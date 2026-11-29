@@ -526,7 +526,7 @@ async function removeItem() {
 | `title`      | 侧栏显示标题                                                                          |
 | `icon`       | MDI 图标名，如 `mdi-rss`                                                              |
 | `section`    | 分组：`start` / `discovery` / `subscribe` / `organize` / `system`                     |
-| `permission` | 可选：`subscribe` / `discovery` / `search` / `manage` / `admin`，与主应用菜单权限一致 |
+| `permission` | 主应用会统一设为 `admin`，插件菜单仅超级管理员可见；插件声明的值不改变此限制 |
 | `order`      | 可选：同组内排序，数值越小越靠前                                                      |
 
 ```python
@@ -537,7 +537,6 @@ def get_sidebar_nav(self) -> List[Dict[str, Any]]:
             "title": "示例订阅页",
             "icon": "mdi-rss",
             "section": "subscribe",
-            "permission": "subscribe",
             "order": 10,
         }
     ]
