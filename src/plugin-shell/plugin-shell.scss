@@ -216,6 +216,27 @@ body::-webkit-scrollbar,
   color: var(--mp-text-primary);
 }
 
+/* 菜单外壳沿用 Vuetify 的裁剪与滚动约定，统一圆角并只绘制一次投影。 */
+.v-menu > .v-overlay__content {
+  border: 0 !important;
+  border-radius: var(--mp-sheet-radius) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: transparent !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* 菜单实体继承外壳轮廓，只绘制材质和边框；列表自身继续负责滚动。 */
+.v-menu > .v-overlay__content > :is(.v-card, .v-sheet, .v-list) {
+  border-radius: inherit !important;
+  box-shadow: none !important;
+}
+
+/* WebKit 中为带磨砂的滚动列表建立独立合成层，避免弹出后内容未绘制。 */
+.v-menu > .v-overlay__content > .v-list {
+  transform: translateZ(0);
+}
+
 /* 插件内顶部工具栏默认透明融合原生背景 */
 :is(.mp-shell-root, .v-overlay-container) .v-toolbar:not([class*='bg-']) {
   background: transparent !important;
