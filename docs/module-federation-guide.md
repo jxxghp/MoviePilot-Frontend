@@ -520,14 +520,14 @@ async function removeItem() {
 
 插件需为 **Vue** 渲染模式（`get_render_mode` 返回 `vue`），并实现 `get_sidebar_nav`，返回列表项字段与主应用 `GET /api/v1/plugin/sidebar_nav` 一致：
 
-| 字段         | 说明                                                                         |
-| ------------ | ---------------------------------------------------------------------------- |
-| `nav_key`    | URL 路径段，唯一标识本入口（同一插件可多入口）                               |
-| `title`      | 侧栏显示标题                                                                 |
-| `icon`       | MDI 图标名，如 `mdi-rss`                                                     |
-| `section`    | 分组：`start` / `discovery` / `subscribe` / `organize` / `system`            |
-| `permission` | 主应用会统一设为 `admin`，插件菜单仅超级管理员可见；插件声明的值不改变此限制 |
-| `order`      | 可选：同组内排序，数值越小越靠前                                             |
+| 字段         | 说明                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------- |
+| `nav_key`    | URL 路径段，唯一标识本入口（同一插件可多入口）                                                                |
+| `title`      | 侧栏显示标题                                                                                                  |
+| `icon`       | MDI 图标名，如 `mdi-rss`                                                                                      |
+| `section`    | 分组：`start` / `discovery` / `subscribe` / `organize` / `system`                                             |
+| `permission` | 可选：`subscribe` / `discovery` / `search` / `manage` / `admin`，与主应用菜单权限一致；未声明时登录用户均可见 |
+| `order`      | 可选：同组内排序，数值越小越靠前                                                                              |
 
 ```python
 def get_sidebar_nav(self) -> List[Dict[str, Any]]:
@@ -537,6 +537,7 @@ def get_sidebar_nav(self) -> List[Dict[str, Any]]:
             "title": "示例订阅页",
             "icon": "mdi-rss",
             "section": "subscribe",
+            "permission": "subscribe",
             "order": 10,
         }
     ]
