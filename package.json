@@ -1,6 +1,6 @@
 {
   "name": "moviepilot",
-  "version": "3.2.16",
+  "version": "3.2.17",
   "private": true,
   "type": "module",
   "bin": "dist/service.js",
