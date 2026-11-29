@@ -56,14 +56,6 @@
       "count": 9
     }
   },
-  "src/api/types.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 38
-    },
-    "@typescript-eslint/no-wrapper-object-types": {
-      "count": 2
-    }
-  },
   "src/components/agent/AgentAssistantEntry.vue": {
     "sonarjs/super-linear-regex": {
       "count": 1
