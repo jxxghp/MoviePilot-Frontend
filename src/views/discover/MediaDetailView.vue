@@ -1267,7 +1267,7 @@ useNativePageHeader({
             </ul>
             <ul v-if="!mediaDetail.tmdb_id && mediaDetail.douban_id" class="media-crew">
               <li v-for="director in mediaDetail.directors" :key="director.id">
-                <span>{{ joinArray(director.roles) }}</span>
+                <span>{{ joinArray(director.roles!) }}</span>
                 <a class="crew-name" :href="`${director.url}`" target="_blank">{{ director.name }}</a>
               </li>
             </ul>
