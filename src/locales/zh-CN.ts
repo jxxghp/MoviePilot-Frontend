@@ -3464,6 +3464,14 @@ export default {
       lyricsRetryMaxWaitHint: 'Retry-After 超过该秒数时进入来源冷却，避免阻塞整张专辑',
       secondUnit: '秒',
       musicMetadataToSimplified: '音乐媒体信息转简体中文',
+      musicArtistCanonicalName: '艺人规范名归一',
+      musicArtistCanonicalNameHint:
+        '整理前按 MusicBrainz 统一艺人和专辑艺人名称；首次查询或服务繁忙时保留原名，默认关闭',
+      musicArtistNameFallback: '非汉字艺人显示名回退策略',
+      musicArtistNameFallbackHint: 'MusicBrainz 规范名为韩文、假名等脚本时，按此顺序选择别名；找不到候选时保留规范名',
+      musicArtistNameFallbackNone: '保持 MusicBrainz 规范名',
+      musicArtistNameFallbackZhFirst: '优先中文别名，其次拉丁别名',
+      musicArtistNameFallbackLatinFirst: '优先拉丁别名，其次中文别名',
       musicLyricsToSimplified: '歌词正文转简体中文',
       musicLyricsToSimplifiedHint:
         '写入 LRC/TXT 时转换正文，保留时间轴、LRC 标签和来源 Lyricsfile；已有歌词需选择“总是刮削”重新刮削',

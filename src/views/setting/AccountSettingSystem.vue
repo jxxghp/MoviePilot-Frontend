@@ -148,6 +148,8 @@ const systemSettingsDefaults = {
     LYRICS_BATCH_TIMEOUT: 120,
     LYRICS_PROVIDER_RETRY_MAX_WAIT: 5,
     MUSIC_METADATA_TO_SIMPLIFIED: true,
+    MUSIC_ARTIST_CANONICAL_NAME: false,
+    MUSIC_ARTIST_NAME_FALLBACK: 'zh_then_latin',
     MUSIC_LYRICS_TO_SIMPLIFIED: false,
     MUSIC_CUE_ENABLE: true,
     MUSIC_TRACK_MATCH: 'strict',
@@ -1375,6 +1377,32 @@ function preferenceSelection(setting: 'MUSIC_RELEASE_REGION_PRIORITY' | 'MUSIC_R
 
 const musicReleaseRegionSelection = preferenceSelection('MUSIC_RELEASE_REGION_PRIORITY')
 const musicReleaseScriptSelection = preferenceSelection('MUSIC_RELEASE_SCRIPT_PRIORITY')
+
+// 艺人规范名的脚本回退值与后端配置 Literal 保持一致。
+const MUSIC_ARTIST_NAME_FALLBACK_VALUES = ['none', 'zh_then_latin', 'latin_then_zh'] as const
+type MusicArtistNameFallback = (typeof MUSIC_ARTIST_NAME_FALLBACK_VALUES)[number]
+
+/** 非汉字或拉丁规范名的显示名回退选项。 */
+const musicArtistNameFallbackItems = computed<Array<{ title: string; value: MusicArtistNameFallback }>>(() => [
+  { title: t('setting.system.musicArtistNameFallbackNone'), value: 'none' },
+  { title: t('setting.system.musicArtistNameFallbackZhFirst'), value: 'zh_then_latin' },
+  { title: t('setting.system.musicArtistNameFallbackLatinFirst'), value: 'latin_then_zh' },
+])
+
+/** 将未知或空的回退策略恢复为默认的中文优先策略。 */
+const musicArtistNameFallbackSelection = computed<MusicArtistNameFallback>({
+  get: () => {
+    const raw = String(SystemSettings.value.Advanced.MUSIC_ARTIST_NAME_FALLBACK ?? '')
+      .trim()
+      .toLowerCase()
+    return (MUSIC_ARTIST_NAME_FALLBACK_VALUES as readonly string[]).includes(raw)
+      ? (raw as MusicArtistNameFallback)
+      : 'zh_then_latin'
+  },
+  set: (value: MusicArtistNameFallback) => {
+    SystemSettings.value.Advanced.MUSIC_ARTIST_NAME_FALLBACK = value || 'zh_then_latin'
+  },
+})
 
 // 自动整理音乐专辑允许的曲目对齐策略，与后端 MUSIC_TRACK_MATCH 保持一致
 const MUSIC_TRACK_MATCH_VALUES = ['strict', 'fallback_ignore_duration', 'ignore_duration'] as const
@@ -2809,11 +2837,35 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                       prepend-inner-icon="mdi-playlist-check"
                     />
                   </VCol>
+                  <VCol
+                    v-if="isModuleEnabled('MusicBrainzModule') && SystemSettings.Advanced.MUSIC_ARTIST_CANONICAL_NAME"
+                    cols="12"
+                    md="6"
+                  >
+                    <VSelect
+                      v-model="musicArtistNameFallbackSelection"
+                      :items="musicArtistNameFallbackItems"
+                      :label="t('setting.system.musicArtistNameFallback')"
+                      :hint="t('setting.system.musicArtistNameFallbackHint')"
+                      persistent-hint
+                      prepend-inner-icon="mdi-account-music-outline"
+                    />
+                  </VCol>
+                </VRow>
+                <VRow class="mt-0">
                   <VCol v-if="isModuleEnabled('MusicBrainzModule')" cols="12" md="6">
                     <VSwitch
                       v-model="SystemSettings.Advanced.MUSIC_METADATA_TO_SIMPLIFIED"
                       :label="t('setting.system.musicMetadataToSimplified')"
                       :hint="t('setting.system.musicMetadataToSimplifiedHint')"
+                      persistent-hint
+                    />
+                  </VCol>
+                  <VCol v-if="isModuleEnabled('MusicBrainzModule')" cols="12" md="6">
+                    <VSwitch
+                      v-model="SystemSettings.Advanced.MUSIC_ARTIST_CANONICAL_NAME"
+                      :label="t('setting.system.musicArtistCanonicalName')"
+                      :hint="t('setting.system.musicArtistCanonicalNameHint')"
                       persistent-hint
                     />
                   </VCol>

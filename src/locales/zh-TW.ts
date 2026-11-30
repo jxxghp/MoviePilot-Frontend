@@ -3465,6 +3465,15 @@ export default {
       lyricsRetryMaxWaitHint: 'Retry-After 超過該秒數時進入來源冷卻，避免阻塞整張專輯',
       secondUnit: '秒',
       musicMetadataToSimplified: '音樂媒體資訊轉簡體中文',
+      musicArtistCanonicalName: '藝人規範名稱歸一',
+      musicArtistCanonicalNameHint:
+        '整理前按 MusicBrainz 統一藝人和專輯藝人名稱；首次查詢或服務繁忙時保留原名，預設關閉',
+      musicArtistNameFallback: '非漢字藝人顯示名稱回退策略',
+      musicArtistNameFallbackHint:
+        'MusicBrainz 規範名稱為韓文、假名等文字時，按此順序選擇別名；找不到候選時保留規範名稱',
+      musicArtistNameFallbackNone: '保持 MusicBrainz 規範名稱',
+      musicArtistNameFallbackZhFirst: '優先中文別名，其次拉丁別名',
+      musicArtistNameFallbackLatinFirst: '優先拉丁別名，其次中文別名',
       musicLyricsToSimplified: '歌詞正文轉簡體中文',
       musicLyricsToSimplifiedHint:
         '寫入 LRC/TXT 時轉換正文，保留時間軸、LRC 標籤和來源 Lyricsfile；已有歌詞需選擇「總是刮削」重新刮削',
