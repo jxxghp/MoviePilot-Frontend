@@ -795,11 +795,11 @@
 
       function applyLaunchThemeChrome() {
         const themePreference = getSavedThemePreference()
-        let glassEnabled = true
+        let glassEnabled = false
         try {
-          glassEnabled = JSON.parse(getLocalStorageValue('moviepilot-theme-customizer') || '{}').glassEnabled !== false
+          glassEnabled = JSON.parse(getLocalStorageValue('moviepilot-theme-customizer') || '{}').glassEnabled === true
         } catch {
-          // 无效设置与应用默认值一致，保留玻璃外观。
+          // 无效设置与应用默认值一致，保留普通材质。
         }
         const resolvedLaunchTheme = window.MoviePilotNative?.transportVersion === 1 || glassEnabled ? 'glass' : 'plain'
         const colorScheme = getLaunchColorScheme(themePreference)

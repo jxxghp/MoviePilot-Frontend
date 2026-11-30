@@ -165,7 +165,7 @@ export function getDefaultGlassCustomizerSettings(
 function getDefaultThemeCustomizerSettings(): ThemeCustomizerSettings {
   return {
     ...getDefaultGlassCustomizerSettings(),
-    glassEnabled: true,
+    glassEnabled: false,
     layout: 'vertical',
     primaryColor: defaultPrimaryColor,
     radius: 'default',
@@ -889,7 +889,7 @@ export function useThemeCustomizer() {
   async function resetSettings() {
     await updateSettings({
       ...getDefaultGlassCustomizerSettings(),
-      glassEnabled: true,
+      glassEnabled: false,
       layout: 'vertical',
       primaryColor: defaultPrimaryColor,
       radius: 'default',
