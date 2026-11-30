@@ -1505,6 +1505,32 @@ describe('AccountSettingSystem', () => {
     },
   )
 
+  it('shows artist canonical-name controls in advanced music settings and saves the selected fallback', async () => {
+    systemEnv.MODULE_ENABLE = { MusicBrainzModule: true }
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    const canonicalNameSwitch = dialog.getByLabelText('艺人规范名归一')
+
+    expect(canonicalNameSwitch).not.toBeChecked()
+    expect(dialog.queryByLabelText('非汉字艺人显示名回退策略')).not.toBeInTheDocument()
+    await fireEvent.click(canonicalNameSwitch)
+
+    const fallbackSelect = dialog.getByLabelText('非汉字艺人显示名回退策略')
+    expect(fallbackSelect).toHaveValue('zh_then_latin')
+    const firstMusicSwitch = dialog.getByLabelText('音乐媒体信息转简体中文')
+    expect(fallbackSelect.compareDocumentPosition(firstMusicSwitch) & 4).toBe(4)
+    await selectOption('非汉字艺人显示名回退策略', '优先拉丁别名，其次中文别名')
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(findPost('system/env')?.[1]).toEqual(
+      expect.objectContaining({
+        MUSIC_ARTIST_CANONICAL_NAME: true,
+        MUSIC_ARTIST_NAME_FALLBACK: 'latin_then_zh',
+      }),
+    )
+  })
+
   it('round-trips advanced media metadata, recognition, and Fanart settings', async () => {
     const user = userEvent.setup()
     await renderSettings()

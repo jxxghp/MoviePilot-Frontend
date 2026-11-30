@@ -3542,6 +3542,15 @@ export default {
       lyricsRetryMaxWaitHint: 'Cool down a provider when Retry-After exceeds this limit instead of blocking the album',
       secondUnit: 'sec',
       musicMetadataToSimplified: 'Convert Music Metadata to Simplified Chinese',
+      musicArtistCanonicalName: 'Normalize Artist Names',
+      musicArtistCanonicalNameHint:
+        'Use MusicBrainz names for artists and album artists before organization. Keep the original name if lookup fails; disabled by default.',
+      musicArtistNameFallback: 'Fallback for Non-Chinese Artist Names',
+      musicArtistNameFallbackHint:
+        'Choose a readable alias when the MusicBrainz name uses another script. Keep the canonical name if no alias is available.',
+      musicArtistNameFallbackNone: 'Keep MusicBrainz canonical name',
+      musicArtistNameFallbackZhFirst: 'Chinese alias first, then Latin',
+      musicArtistNameFallbackLatinFirst: 'Latin alias first, then Chinese',
       musicLyricsToSimplified: 'Convert Lyrics to Simplified Chinese',
       musicLyricsToSimplifiedHint:
         'Convert LRC/TXT text while preserving timestamps, LRC tags, and source Lyricsfile. Re-scrape existing lyrics with Always Scrape.',
