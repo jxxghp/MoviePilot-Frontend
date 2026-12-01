@@ -314,54 +314,61 @@ describe('FullCalendarView', () => {
     expect(requests).toBe(1)
   })
 
-  it('requests the visible date window first and cancels stale pages when the month changes', async () => {
-    const requests: URL[] = []
-    let releaseOldWindow = () => {}
-    const oldWindowPending = new Promise<void>(resolve => {
-      releaseOldWindow = resolve
-    })
-    const oldMovie = movieSubscribe(9100, '旧月份迟到的电影')
-    const newMovies = Array.from({ length: 51 }, (_, index) => movieSubscribe(9200 + index, `新月份电影 ${index}`))
-    const subscriptionList = vi.fn()
-    server.use(
-      subscribeListHandler([], 200, subscriptionList),
-      http.get('http://localhost/api/v1/subscribe/calendar', async ({ request }) => {
-        const url = new URL(request.url)
-        requests.push(url)
-        expect(url.searchParams.get('count')).toBe('50')
-        if (url.searchParams.get('start') !== '2027-02-01') {
-          await oldWindowPending
-          return apiJson({ items: [{ subscribe: oldMovie, date: '2027-02-03', episodes: [] }], total: 100 })
-        }
-        const page = Number(url.searchParams.get('page'))
-        return apiJson({
-          items: newMovies.slice((page - 1) * 50, page * 50).map(subscribe => ({
-            subscribe,
-            date: page === 1 ? '2027-02-04' : '2027-02-05',
-            episodes: [],
-          })),
-          total: 51,
-        })
-      }),
-    )
-    await renderCalendar()
-    await waitFor(() => expect(requests).toHaveLength(1))
-    const today = new Date().toISOString().slice(0, 10)
-    expect(requests[0].searchParams.get('start')! <= today).toBe(true)
-    expect(requests[0].searchParams.get('end')! > today).toBe(true)
-    mocks.setRange?.({ start: new Date('2027-02-01T00:00:00'), end: new Date('2027-03-01T00:00:00') })
-    await screen.findByText('新月份电影 50')
-    releaseOldWindow()
-    await waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeInTheDocument())
-    expect(requests.map(url => [url.searchParams.get('start'), url.searchParams.get('page')])).toEqual([
-      [requests[0].searchParams.get('start'), '1'],
-      ['2027-02-01', '1'],
-      ['2027-02-01', '2'],
-    ])
-    expect(screen.queryByText(oldMovie.name)).not.toBeInTheDocument()
-    expect(subscriptionList).not.toHaveBeenCalled()
-    expect(mocks.openSharedDialog).not.toHaveBeenCalled()
-  })
+  it.each(['2026-11-30T21:30:00Z', '2026-12-01T04:30:00Z'])(
+    'requests the visible date window first and cancels stale pages when the month changes (%s)',
+    async currentTime => {
+      // 固定 UTC 与本地日期跨月的时刻，覆盖东西时区的自然日边界。
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(currentTime))
+      const requests: URL[] = []
+      let releaseOldWindow = () => {}
+      const oldWindowPending = new Promise<void>(resolve => {
+        releaseOldWindow = resolve
+      })
+      const oldMovie = movieSubscribe(9100, '旧月份迟到的电影')
+      const newMovies = Array.from({ length: 51 }, (_, index) => movieSubscribe(9200 + index, `新月份电影 ${index}`))
+      const subscriptionList = vi.fn()
+      server.use(
+        subscribeListHandler([], 200, subscriptionList),
+        http.get('http://localhost/api/v1/subscribe/calendar', async ({ request }) => {
+          const url = new URL(request.url)
+          requests.push(url)
+          expect(url.searchParams.get('count')).toBe('50')
+          if (url.searchParams.get('start') !== '2027-02-01') {
+            await oldWindowPending
+            return apiJson({ items: [{ subscribe: oldMovie, date: '2027-02-03', episodes: [] }], total: 100 })
+          }
+          const page = Number(url.searchParams.get('page'))
+          return apiJson({
+            items: newMovies.slice((page - 1) * 50, page * 50).map(subscribe => ({
+              subscribe,
+              date: page === 1 ? '2027-02-04' : '2027-02-05',
+              episodes: [],
+            })),
+            total: 51,
+          })
+        }),
+      )
+      await renderCalendar()
+      await waitFor(() => expect(requests).toHaveLength(1))
+      const now = new Date()
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      expect(requests[0].searchParams.get('start')! <= today).toBe(true)
+      expect(requests[0].searchParams.get('end')! > today).toBe(true)
+      mocks.setRange?.({ start: new Date('2027-02-01T00:00:00'), end: new Date('2027-03-01T00:00:00') })
+      await screen.findByText('新月份电影 50')
+      releaseOldWindow()
+      await waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeInTheDocument())
+      expect(requests.map(url => [url.searchParams.get('start'), url.searchParams.get('page')])).toEqual([
+        [requests[0].searchParams.get('start'), '1'],
+        ['2027-02-01', '1'],
+        ['2027-02-01', '2'],
+      ])
+      expect(screen.queryByText(oldMovie.name)).not.toBeInTheDocument()
+      expect(subscriptionList).not.toHaveBeenCalled()
+      expect(mocks.openSharedDialog).not.toHaveBeenCalled()
+    },
+  )
 
   it('starts the mobile timeline near today and requests the next thirty days only on demand', async () => {
     setViewport(390)
