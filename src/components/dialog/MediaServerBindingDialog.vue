@@ -107,7 +107,10 @@ async function submitBinding() {
       formError.value = t('mediaServerBinding.tokenRequired')
       return
     }
-  } else if (!username.value.trim() || !password.value) {
+  } else if (!username.value.trim()) {
+    formError.value = t('mediaServerBinding.usernameRequired')
+    return
+  } else if (target.server_type === 'plex' && !password.value) {
     formError.value = t('mediaServerBinding.credentialsRequired')
     return
   }
@@ -318,6 +321,9 @@ onBeforeUnmount(() => {
                         :type="showPassword ? 'text' : 'password'"
                         :append-inner-icon="showPassword ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
                         :label="t('mediaServerBinding.password')"
+                        :placeholder="
+                          item.server_type === 'plex' ? undefined : t('mediaServerBinding.passwordOptionalPlaceholder')
+                        "
                         autocomplete="current-password"
                         hide-details="auto"
                         @click:append-inner="showPassword = !showPassword"

@@ -86,4 +86,72 @@ describe('MediaServerBindingDialog', () => {
     await fireEvent.click(screen.getByRole('button', { name: '解绑' }))
     await waitFor(() => expect(screen.getByText('仅进度同步')).toBeInTheDocument())
   })
+
+  it('允许 Emby 无密码用户仅填写用户名绑定，同时仍要求 Plex 密码模式填写密码', async () => {
+    const submittedBodies: Array<Record<string, unknown>> = []
+    server.use(
+      http.get(BINDINGS_URL, () =>
+        apiJson([
+          {
+            server: '客厅 Emby',
+            server_type: 'emby',
+            sync_mode: 'userdata',
+            supports_binding: true,
+            bound: false,
+            status: 'unbound',
+            remote_username: null,
+            source: null,
+            updated_at: null,
+          },
+          {
+            server: '家里 Plex',
+            server_type: 'plex',
+            sync_mode: 'session',
+            supports_binding: true,
+            bound: false,
+            status: 'unbound',
+            remote_username: null,
+            source: null,
+            updated_at: null,
+          },
+        ]),
+      ),
+      http.post(BINDINGS_URL, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        submittedBodies.push(body)
+        return apiJson({
+          server: String(body.server),
+          server_type: 'emby',
+          sync_mode: 'session',
+          supports_binding: true,
+          bound: true,
+          status: 'bound',
+          remote_username: String(body.username),
+          source: 'manual',
+          updated_at: 1700000001,
+        })
+      }),
+    )
+
+    await renderDialog()
+
+    expect(await screen.findByText('客厅 Emby')).toBeInTheDocument()
+    const bindButtons = screen.getAllByRole('button', { name: '绑定' })
+
+    // Emby 仅填用户名、密码留空可直接提交绑定
+    await fireEvent.click(bindButtons[0])
+    await fireEvent.update(screen.getByLabelText('媒体服务器用户名 / 邮箱'), 'guest')
+    await fireEvent.click(screen.getByRole('button', { name: '验证并绑定' }))
+
+    expect(await screen.findByText(/已绑定账号：guest/)).toBeInTheDocument()
+    expect(submittedBodies).toEqual([{ server: '客厅 Emby', username: 'guest', password: '' }])
+
+    // Plex 账号密码模式留空密码仍拦截提示
+    await fireEvent.click(screen.getAllByRole('button', { name: '绑定' })[0])
+    await fireEvent.update(screen.getByLabelText('媒体服务器用户名 / 邮箱'), 'plex_user')
+    await fireEvent.click(screen.getByRole('button', { name: '验证并绑定' }))
+
+    expect(await screen.findByText('请填写媒体服务器用户名和密码')).toBeInTheDocument()
+    expect(submittedBodies).toHaveLength(1)
+  })
 })
