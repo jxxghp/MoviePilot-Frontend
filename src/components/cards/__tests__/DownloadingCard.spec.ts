@@ -331,7 +331,7 @@ describe('DownloadingCard display and pause state', () => {
     const image = container.querySelector<HTMLImageElement>('img')
 
     expect(image?.src).toContain('system/cache/image?url=')
-    expect(image?.src).toContain(encodeURIComponent(downloading().media.poster))
+    expect(image?.src).toContain(encodeURIComponent(downloading().media.poster!))
   })
 
   it('hides a failed poster and retries when the task receives a new poster', async () => {

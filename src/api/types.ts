@@ -1,3 +1,6 @@
+import type { UserPermissions } from '@/utils/permission'
+import type { WorkflowCardActionItem, WorkflowCardFlowItem } from '@/@core/utils/workflowGradient'
+
 /** 主程序内置的媒体来源常量；插件可以注册额外的稳定来源标识。 */
 export enum MediaSource {
   TMDB = 'themoviedb',
@@ -210,11 +213,11 @@ export interface Subscribe {
   // 订阅站点
   sites: number[]
   // 是否洗版，数字或者boolean
-  best_version: any
+  best_version?: number | boolean | string | null
   // 是否只洗全集整包，数字或者boolean
-  best_version_full?: any
+  best_version_full?: number | boolean | string | null
   // 使用 imdbid 搜索
-  search_imdbid?: any
+  search_imdbid?: number | boolean
   // 当前优先级
   current_priority: number
   // 当前音乐版本格式
@@ -266,6 +269,7 @@ export type CalendarSubscription = Pick<
   | 'year'
   | 'season'
   | 'poster'
+  | 'start_episode'
   | 'total_episode'
   | 'lack_episode'
   | 'completed_episode'
@@ -378,9 +382,9 @@ export interface WorkflowShare {
   // 事件类型（当trigger_type为event时使用）
   event_type?: string
   // 动作列表（接口以JSON字符串返回，兼容数组形式）
-  actions?: any[] | string
+  actions?: WorkflowAction[] | string
   // 动作流（接口以JSON字符串返回，兼容数组形式）
-  flows?: any[] | string
+  flows?: WorkflowFlow[] | string
   // 上下文
   context?: string
   // 时间
@@ -595,9 +599,9 @@ export interface MediaInfo {
   // 季详情
   season_info?: TmdbSeason[]
   // 导演
-  directors?: any[]
+  directors?: Person[]
   // 演员
-  actors?: any[]
+  actors?: Person[]
   // 成人内容
   adult?: boolean
   // 创建人
@@ -625,9 +629,9 @@ export interface MediaInfo {
   // 原名
   original_name?: string
   // 出品公司
-  production_companies?: any[]
+  production_companies?: { id?: number; name?: string; logo_path?: string | null; origin_country?: string }[]
   // 出品国
-  production_countries?: any[]
+  production_countries?: { iso_3166_1?: string; name?: string }[]
   // 语种
   spoken_languages?: string[]
   // 数字/实体发行日期
@@ -928,9 +932,9 @@ export interface TmdbEpisode {
   // 评分
   vote_average?: number
   // 演职人员
-  crew: Object[]
+  crew: Person[]
   // 嘉宾
-  guest_stars: Object[]
+  guest_stars: Person[]
 }
 
 // TMDB人物信息
@@ -943,6 +947,8 @@ export interface Person {
   name?: string
   // 角色
   character?: string
+  // 演职任务（如 Director）
+  job?: string
   // 性别
   gender?: number | string
   // 生日
@@ -978,7 +984,7 @@ export interface Person {
   // 详情页面
   url?: string
   // 图片
-  avatar?: any
+  avatar?: string | { normal?: string; large?: string; small?: string }
   // 别名
   latin_name?: string
   // bangumi
@@ -1094,11 +1100,11 @@ export interface Site {
   // User-Agent
   ua?: string
   // 是否使用代理
-  proxy?: any
+  proxy?: number | boolean
   // 过滤规则
   filter?: string
   // 是否演染
-  render?: any
+  render?: number | boolean
   // 是否公开站点
   public?: number
   // 备注
@@ -1162,17 +1168,37 @@ export interface SiteUserData {
   // 下载体积
   leeching_size?: number // 默认为 0
   // 做种人数, 种子大小
-  seeding_info?: any[] // 默认为空数组
+  seeding_info?: (number | undefined)[][] // 默认为空数组
   // 未读消息
   message_unread?: number // 默认为 0
   // 未读消息内容
-  message_unread_contents?: any[] // 默认为空数组
+  message_unread_contents?: unknown[] // 默认为空数组
   // 错误信息
   err_msg?: string | null // 默认为 null
   // 更新日期
   updated_day?: string
   // 更新时间
   updated_time?: string
+}
+
+/** 下载接口返回的媒体摘要，季集号兼容数字、文本和数组形式。 */
+export interface DownloadTaskMedia {
+  type?: string | null
+  title?: string | null
+  season?: number[] | number | string | null
+  episode?: number[] | number | string | null
+  image?: string | null
+  poster?: string | null
+  backdrop?: string | null
+  media_source?: MediaDataSource | null
+  media_id?: string | null
+  music_type?: string | null
+  artists?: string[]
+  album?: string | null
+  album_id?: string | null
+  total_tracks?: number | null
+  track_number?: number | null
+  site_name?: string
 }
 
 // 正在下载
@@ -1220,7 +1246,7 @@ export interface DownloadingInfo {
   // 来源站点
   site_name?: string
   // 媒体信息
-  media: { [key: string]: any }
+  media: DownloadTaskMedia
   // 下载用户ID
   userid?: string
   // 下载用户名称
@@ -1634,10 +1660,10 @@ export interface RenderProps {
   component: string
   text?: string
   html?: string
-  content?: any
-  slots?: any
-  props?: any
-  events?: any
+  content?: RenderProps[]
+  slots?: Record<string, RenderProps[]>
+  props?: Record<string, unknown>
+  events?: Record<string, { api: string; method: string; params?: Record<string, unknown> }>
 }
 
 // 仪表板组件
@@ -1649,7 +1675,7 @@ export interface DashboardItem {
   // 插件的仪表板key
   key: string
   // 全局配置
-  attrs: { [key: string]: any }
+  attrs: { refresh?: number; [key: string]: unknown }
   // col列数
   cols: { [key: string]: number }
   // Grid行数
@@ -1958,7 +1984,7 @@ export interface User {
   // 是否开启二次验证
   is_otp: boolean
   // 用户权限 json
-  permissions: { [key: string]: any }
+  permissions: Partial<UserPermissions>
   // 用户个性化设置 json
   settings: { [key: string]: string | null }
   // 昵称
@@ -2149,20 +2175,26 @@ export interface NotificationSwitch {
   webpush: boolean
 }
 
+/** 文件浏览各操作共享的 HTTP 端点描述。 */
+export interface FileEndpoint {
+  url: string
+  method?: string
+}
+
 // 文件浏览接口
 export interface EndPoints {
   // 文件列表
-  list: any
+  list: FileEndpoint
   // 创建目录
-  mkdir: any
+  mkdir: FileEndpoint
   // 删除文件
-  delete: any
+  delete: FileEndpoint
   // 下载文件
-  download: any
+  download: FileEndpoint
   // 图片预览
-  image: any
+  image: FileEndpoint
   // 重命名
-  rename: any
+  rename: FileEndpoint
 }
 
 // 文件浏览项目
@@ -2286,7 +2318,7 @@ export interface Message {
   // 消息方向：0-接收，1-发送
   action?: number
   // JSON
-  note?: string | any[] | Record<string, any>
+  note?: string | unknown[] | Record<string, unknown>
 }
 
 // 系统通知
@@ -2310,7 +2342,7 @@ export interface DownloaderConf {
   // 是否默认
   default: boolean
   // 配置
-  config: { [key: string]: any }
+  config: Record<string, unknown>
   // 是否启用
   enabled: boolean
   // 路径映射
@@ -2326,7 +2358,7 @@ export interface NotificationConf {
   // 类型 telegram/wechat/vocechat/synologychat
   type: string
   // 配置
-  config: { [key: string]: any }
+  config: Record<string, unknown>
   // 场景开关
   switchs?: string[]
   // 是否启用
@@ -2350,7 +2382,7 @@ export interface StorageConf {
   // 类型 local/alipan/u115/rclone
   type: string
   // 配置
-  config?: { [key: string]: any }
+  config?: Record<string, unknown>
 }
 
 // 不包含连接配置的存储选择项
@@ -2377,7 +2409,7 @@ export interface MediaServerConf {
   // 类型 emby/zspace/jellyfin/plex/trimemedia/ugreen/navidrome/mediavault
   type: string
   // 配置
-  config: { [key: string]: any }
+  config: Record<string, unknown>
   // 是否启用
   enabled: boolean
   // 同步媒体体库列表
@@ -2900,7 +2932,7 @@ export interface DiscoverSource {
   // 媒体数据源API地址
   api_path: string
   // 过滤参数
-  filter_params: { [key: string]: any }
+  filter_params: Record<string, unknown>
   // 过滤参数UI配置
   filter_ui: RenderProps[]
   // UI依赖关系字典
@@ -2923,6 +2955,12 @@ export interface SiteCategory {
   cat: string
   desc: string
 }
+
+/** 工作流节点保留编辑器和插件扩展字段，已知展示字段复用卡片契约。 */
+export type WorkflowAction = WorkflowCardActionItem & Record<string, unknown>
+
+/** 工作流连线保留编辑器扩展字段及来源、目标身份。 */
+export type WorkflowFlow = WorkflowCardFlowItem & Record<string, unknown>
 
 // 工作流
 export interface Workflow {
@@ -2947,13 +2985,13 @@ export interface Workflow {
   // 已执行次数
   run_count?: number
   // 动作列表
-  actions?: any[]
+  actions?: WorkflowAction[]
   // 动作流
-  flows?: any[]
+  flows?: WorkflowFlow[]
   // 工作流执行配置
-  execution_config?: { [key: string]: any }
+  execution_config?: Record<string, unknown>
   // 工作流结构化执行状态
-  execution_state?: { [key: string]: any }
+  execution_state?: { nodes?: Record<string, unknown>; runtime?: Record<string, unknown> }
   // 创建时间
   add_time?: string
   // 最后执行时间
@@ -3205,6 +3243,8 @@ export interface SubscriptionActivityEvent {
 
 /** 采用固定行游标分页的订阅活动响应。 */
 export interface SubscriptionActivityPage {
+  /** 旧后端可能省略；仅显式支持时允许指定日期，避免忽略边界后误显结果。 */
+  supports_date_filter?: boolean
   items: SubscriptionActivityEvent[]
   next_cursor: string | null
 }

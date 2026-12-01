@@ -158,7 +158,7 @@ describe('useThemeCustomizer glass settings', () => {
   it('uses the checkpoint appearance, quality, and strength values by default', () => {
     const settings = readThemeCustomizerSettings()
 
-    expect(settings.glassEnabled).toBe(true)
+    expect(settings.glassEnabled).toBe(false)
     expect(settings.theme).toBe('auto')
     expect(settings.glassAppearance).toBe('clear')
     expect(settings.glassUIStyle).toBe('adaptive')
@@ -174,8 +174,19 @@ describe('useThemeCustomizer glass settings', () => {
     expect(settings.glassTransparencyStrength).toBe(52)
   })
 
-  it.each([undefined, null, 'false', 1, true])('defaults glass to enabled for stored value %s', glassEnabled => {
+  it.each([undefined, null, 'false', 1])('defaults glass to disabled for stored value %s', glassEnabled => {
     localStorage.setItem(THEME_CUSTOMIZER_STORAGE_KEY, JSON.stringify({ glassEnabled, glassQuality: 'high' }))
+    applyStoredThemeCustomizerAppearance(vuetify.theme)
+
+    expect(readThemeCustomizerSettings().glassEnabled).toBe(false)
+    expect(useGlassEffectsEnabled().value).toBe(false)
+    expect(vuetify.theme.global.name.value).toBe('plain')
+    expect(document.documentElement.dataset.theme).toBe('plain')
+    expect(document.body.dataset.theme).toBe('plain')
+  })
+
+  it('preserves an explicitly enabled glass setting', () => {
+    localStorage.setItem(THEME_CUSTOMIZER_STORAGE_KEY, JSON.stringify({ glassEnabled: true, glassQuality: 'high' }))
     applyStoredThemeCustomizerAppearance(vuetify.theme)
 
     expect(readThemeCustomizerSettings().glassEnabled).toBe(true)
@@ -217,7 +228,7 @@ describe('useThemeCustomizer glass settings', () => {
     expect(useGlassEffectsEnabled().value).toBe(true)
     expect(customizer.settings.value.glassDeformationStrength).toBe(73)
     await customizer.resetSettings()
-    expect(useGlassEffectsEnabled().value).toBe(true)
+    expect(useGlassEffectsEnabled().value).toBe(false)
     wrapper.unmount()
   })
 
@@ -244,6 +255,7 @@ describe('useThemeCustomizer glass settings', () => {
 
     await customizer.resetSettings()
     expect(customizer.settings.value).toMatchObject(getDefaultGlassCustomizerSettings('css'))
+    expect(customizer.settings.value.glassEnabled).toBe(false)
     expect(customizer.settings.value.theme).toBe('auto')
     expect(isDefaultThemeCustomizerSettings(customizer.settings.value)).toBe(true)
     expect(customizer.isCustomized.value).toBe(false)

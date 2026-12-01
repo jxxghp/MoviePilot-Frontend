@@ -11,6 +11,7 @@ export const PLUGIN_HOST_KEYS = {
     nativeSubscribe: 'moviepilot:nativeSubscribe',
     subscriptionManager: 'moviepilot:subscriptionManager',
     agent: 'moviepilot:agent',
+    native: 'moviepilot:native',
 };
 /** 宿主实际实现的现有订阅管理操作。 */
 export const PLUGIN_SUBSCRIPTION_ACTIONS = [
@@ -50,14 +51,35 @@ export function createPluginHostSDK(services) {
         if (services[namespace])
             capabilities.push(namespace);
     }
+    if (services.navigation?.onBack)
+        capabilities.push('navigation.back');
+    if (services.navigation?.close)
+        capabilities.push('navigation.close');
     if (services.shell?.registerButton)
         capabilities.push('shell.button');
     if (services.shell?.registerTabs)
         capabilities.push('shell.tabs');
+    if (services.shell?.close)
+        capabilities.push('shell.close');
+    if (services.shell?.minimize)
+        capabilities.push('shell.minimize');
     if (services.agent)
         capabilities.push('agent');
     if (services.pet)
         capabilities.push('agent.pet');
+    if (services.native) {
+        capabilities.push('native', 'native.audio', 'native.audio.record', 'native.audio.play', 'native.audio.nowPlaying', 'native.audio.lyrics', 'native.audio.customActions', 'native.media', 'native.device', 'native.overlay');
+        if (typeof services.native.audio?.getSystemVolume === 'function' ||
+            typeof services.native.audio?.setSystemVolume === 'function') {
+            capabilities.push('native.audio.systemVolume');
+        }
+        if (typeof services.native.audio?.setSpectrum === 'function') {
+            capabilities.push('native.audio.spectrum');
+        }
+        if (services.native.widget) {
+            capabilities.push('native.widget');
+        }
+    }
     const available = new Set(capabilities);
     return Object.freeze({
         apiVersion: PLUGIN_HOST_SDK_VERSION,
@@ -83,6 +105,7 @@ export function createPluginHostSDK(services) {
         workflows: services.workflows ? Object.freeze({ ...services.workflows }) : undefined,
         agent: services.agent,
         pet: services.pet,
+        native: services.native ? Object.freeze({ ...services.native }) : undefined,
         supports: (capability) => available.has(capability),
     });
 }

@@ -121,7 +121,7 @@ async function performAction(
   bulk: boolean,
   confirmed: boolean,
 ) {
-  if (saving.value) return
+  if (saving.value || (action === 'approve' && !actionScopes.value.length)) return
   const current = generation
   saving.value = true
   error.value = ''
@@ -679,6 +679,7 @@ onBeforeUnmount(() => {
         <VBtn
           variant="flat"
           :color="actionDialog.action === 'delete' ? 'error' : 'primary'"
+          :disabled="actionDialog.action === 'approve' && !actionScopes.length"
           :loading="saving"
           @click="
             performAction(

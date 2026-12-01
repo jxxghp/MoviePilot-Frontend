@@ -403,9 +403,17 @@ describe('渠道授权删除与批量操作', () => {
     await fireEvent.click(await screen.findByText('批量通过审批', { selector: '.v-list-item-title' }))
     expect(await screen.findByText(/批量通过统一授予普通成员角色/)).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: '定时任务' })).not.toBeChecked()
-    await fireEvent.click(screen.getByRole('checkbox', { name: '下载' }))
-    await fireEvent.click(screen.getByRole('checkbox', { name: '定时任务' }))
-    await fireEvent.click(screen.getByRole('button', { name: '确认' }))
+    for (const name of ['资源搜索', '订阅', '下载']) {
+      await fireEvent.click(screen.getByRole('checkbox', { name }))
+    }
+    const confirm = screen.getByRole('button', { name: '确认' })
+    expect(confirm).toBeDisabled()
+    expect(changed).not.toHaveBeenCalled()
+    for (const name of ['资源搜索', '订阅', '定时任务']) {
+      await fireEvent.click(screen.getByRole('checkbox', { name }))
+    }
+    expect(confirm).toBeEnabled()
+    await fireEvent.click(confirm)
     await waitFor(() =>
       expect(changed).toHaveBeenCalledWith({
         action: 'approve',

@@ -45,6 +45,12 @@ describe('image URL helpers', () => {
     expect(proxied).toContain('&use_cookies=true')
   })
 
+  it('keeps same-origin built asset URLs direct even when global caching is enabled', () => {
+    const builtAsset = `${window.location.origin}/assets/avatar-1-CxOKCzdw.png`
+
+    expect(getDisplayImageUrl(builtAsset, true)).toBe(builtAsset)
+  })
+
   it('does not proxy local, data, or empty image sources', () => {
     expect(getProxyImageUrl('/images/local.png', { useCache: true })).toBe('/images/local.png')
     expect(getProxyImageUrl('data:image/png;base64,abc', { useCache: true })).toBe('data:image/png;base64,abc')

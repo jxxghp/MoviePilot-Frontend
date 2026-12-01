@@ -4,6 +4,9 @@
 /* stylelint-disable no-descending-specificity */
 @use 'sass:map';
 @use 'vuetify/settings' as vuetify-settings;
+@use 'overlay-transitions' as mp-overlay-transitions;
+@use 'responsive-input' as mp-responsive-input;
+@use 'semantic-tonal' as mp-semantic-tonal;
 
 // 返回 Vuetify 指定 elevation 的完整三层 box-shadow，供主题定制器映射全局阴影档位。
 @function app-vuetify-elevation($level) {
@@ -254,129 +257,7 @@ html[data-theme-radius='extra'] {
   min-block-size: 100%;
 }
 
-.mp-dialog-transition-enter-active,
-.mp-dialog-transition-leave-active,
-.dialog-transition-enter-active,
-.dialog-transition-leave-active,
-.v-overlay__content.mp-dialog-transition-enter-active,
-.v-overlay__content.mp-dialog-transition-leave-active,
-.v-overlay__content.dialog-transition-enter-active,
-.v-overlay__content.dialog-transition-leave-active {
-  transition:
-    opacity var(--mp-motion-duration-overlay) var(--mp-motion-ease-standard),
-    transform var(--mp-motion-duration-overlay) var(--mp-motion-ease-standard),
-    filter var(--mp-motion-duration-overlay) var(--mp-motion-ease-standard);
-  will-change: opacity, transform;
-}
-
-.mp-dialog-transition-leave-active,
-.dialog-transition-leave-active {
-  transition-duration: 120ms;
-  transition-timing-function: var(--mp-motion-ease-exit);
-}
-
-.mp-dialog-transition-enter-from,
-.mp-dialog-transition-leave-to,
-.dialog-transition-enter-from,
-.dialog-transition-leave-to {
-  filter: blur(0.5px);
-  opacity: 0;
-  transform: translate3d(0, 0.625rem, 0) scale(0.985);
-}
-
-.mp-popover-transition-enter-active,
-.mp-popover-transition-leave-active,
-.v-overlay__content.mp-popover-transition-enter-active,
-.v-overlay__content.mp-popover-transition-leave-active {
-  transition:
-    opacity 120ms var(--mp-motion-ease-standard),
-    transform 120ms var(--mp-motion-ease-standard);
-  will-change: opacity, transform;
-}
-
-.mp-popover-transition-leave-active {
-  transition-duration: 90ms;
-  transition-timing-function: var(--mp-motion-ease-exit);
-}
-
-.mp-popover-transition-enter-from,
-.mp-popover-transition-leave-to {
-  opacity: 0;
-  transform: translate3d(0, -0.25rem, 0) scale(0.98);
-}
-
-.mp-bottom-sheet-transition-enter-active,
-.mp-bottom-sheet-transition-leave-active,
-.dialog-bottom-transition-enter-active,
-.dialog-bottom-transition-leave-active,
-.v-overlay__content.mp-bottom-sheet-transition-enter-active,
-.v-overlay__content.mp-bottom-sheet-transition-leave-active,
-.v-overlay__content.dialog-bottom-transition-enter-active,
-.v-overlay__content.dialog-bottom-transition-leave-active {
-  transition:
-    opacity var(--mp-motion-duration-overlay) var(--mp-motion-ease-standard),
-    transform var(--mp-motion-duration-overlay) var(--mp-motion-ease-standard);
-  will-change: opacity, transform;
-}
-
-.mp-bottom-sheet-transition-leave-active,
-.dialog-bottom-transition-leave-active {
-  transition-duration: 120ms;
-  transition-timing-function: var(--mp-motion-ease-exit);
-}
-
-.mp-bottom-sheet-transition-enter-from,
-.mp-bottom-sheet-transition-leave-to,
-.dialog-bottom-transition-enter-from,
-.dialog-bottom-transition-leave-to {
-  opacity: 0;
-  transform: translate3d(0, 1.25rem, 0);
-}
-
-.v-dialog > .v-overlay__content {
-  transform-origin: center;
-}
-
-.v-menu > .v-overlay__content,
-.v-tooltip > .v-overlay__content {
-  transform-origin: top center;
-}
-
-.v-overlay__scrim,
-.v-navigation-drawer__scrim {
-  transition:
-    background-color var(--mp-motion-duration-overlay) var(--mp-motion-ease-standard),
-    opacity var(--mp-motion-duration-overlay) var(--mp-motion-ease-standard);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mp-dialog-transition-enter-active,
-  .mp-dialog-transition-leave-active,
-  .dialog-transition-enter-active,
-  .dialog-transition-leave-active,
-  .mp-popover-transition-enter-active,
-  .mp-popover-transition-leave-active,
-  .mp-bottom-sheet-transition-enter-active,
-  .mp-bottom-sheet-transition-leave-active,
-  .dialog-bottom-transition-enter-active,
-  .dialog-bottom-transition-leave-active {
-    transition-duration: 1ms !important;
-  }
-
-  .mp-dialog-transition-enter-from,
-  .mp-dialog-transition-leave-to,
-  .dialog-transition-enter-from,
-  .dialog-transition-leave-to,
-  .mp-popover-transition-enter-from,
-  .mp-popover-transition-leave-to,
-  .mp-bottom-sheet-transition-enter-from,
-  .mp-bottom-sheet-transition-leave-to,
-  .dialog-bottom-transition-enter-from,
-  .dialog-bottom-transition-leave-to {
-    filter: none !important;
-    transform: none !important;
-  }
-}
+@include mp-overlay-transitions.overlay-transitions;
 
 // 底部导航卡片原本就是胶囊形态，不参与主题圆角切换。
 .footer-nav-card.v-card {
@@ -450,317 +331,7 @@ html[data-theme-radius='extra'] {
   }
 }
 
-// 小屏录入控件统一为左侧说明、右侧操作的紧凑行；桌面端由适配器直接渲染 Vuetify 原组件。
-.app-responsive-input {
-  display: grid;
-  min-block-size: 4.5rem;
-  min-inline-size: 0;
-  padding-block: 0.75rem;
-  align-items: center;
-  column-gap: 1rem;
-  grid-template-columns: minmax(0, 1fr) minmax(7rem, var(--app-responsive-input-control-width, 42%));
-}
-
-.app-responsive-input__meta,
-.app-responsive-input__control {
-  min-inline-size: 0;
-}
-
-.app-responsive-input__label {
-  display: block;
-  color: var(--mp-fg);
-  cursor: default;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.app-responsive-input__hint {
-  margin-block-start: 0.25rem;
-  color: var(--mp-muted-fg);
-  font-size: 0.75rem;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.app-responsive-input__control {
-  display: flex;
-  align-items: center;
-}
-
-.app-responsive-input__native {
-  inline-size: 100%;
-  margin: 0;
-}
-
-.app-responsive-input__native .v-input__control,
-.app-responsive-input__native .v-field,
-.app-responsive-input__native .v-field__field,
-.app-responsive-input__native .v-field__input {
-  min-inline-size: 0;
-}
-
-// 移动录入行隐藏字段内部的装饰图标，避免挤压右栏中的实际内容。
-.app-responsive-input__native .v-field__prepend-inner,
-.app-responsive-input__native .v-field__append-inner,
-.app-responsive-input__native .v-field__clearable {
-  display: none;
-}
-
-// 清除控件与具备按钮语义的末端操作仍需可用；下拉箭头仅重复整字段操作，不单独展示。
-.app-responsive-input__native .v-field__clearable,
-.app-responsive-input__native
-  .v-field__append-inner:has(
-    button,
-    [role='button']:not(.v-select__menu-icon, .v-autocomplete__menu-icon, .v-combobox__menu-icon)
-  ) {
-  display: inline-flex;
-}
-
-.app-responsive-input--field .v-field,
-.app-responsive-input--multiline .v-field {
-  border-radius: var(--app-control-radius) !important;
-  background-color: transparent;
-  column-gap: 0.25rem;
-  transition:
-    background-color 0.18s ease,
-    box-shadow 0.18s ease;
-}
-
-.app-responsive-input--empty:not(:has(.v-field--dirty)) .v-field {
-  background-color: transparent;
-}
-
-.app-responsive-input--empty:not(:has(.v-field--dirty)) .v-field__input::placeholder {
-  color: var(--mp-muted-fg);
-  opacity: 1;
-}
-
-.app-responsive-input--field .v-field__outline,
-.app-responsive-input--field .v-field__overlay,
-.app-responsive-input--multiline .v-field__outline,
-.app-responsive-input--multiline .v-field__overlay {
-  display: none;
-}
-
-.app-responsive-input--field .v-field__input,
-.app-responsive-input--multiline .v-field__input {
-  min-block-size: 2.75rem;
-  padding: 0.5rem;
-  font-size: 0.9375rem;
-  line-height: 1.4;
-}
-
-// 左右布局的单行字段将值放在右栏中央；整行字段会在移动端规则中恢复左对齐。
-.app-responsive-input--field .v-field__input {
-  justify-content: var(--app-responsive-input-value-alignment, center);
-  text-align: var(--app-responsive-input-value-alignment, center);
-}
-
-// 移动端单行字段内容超出可视宽度时保持一行并显示省略号。
-.app-responsive-input--field .v-field__input {
-  overflow: hidden;
-  flex-wrap: nowrap;
-}
-
-.app-responsive-input--field
-  :is(
-    input.v-field__input,
-    .v-field__input > input,
-    .v-select__selection,
-    .v-select__selection-text,
-    .v-autocomplete__selection,
-    .v-autocomplete__selection-text,
-    .v-combobox__selection,
-    .v-combobox__selection-text
-  ) {
-  overflow: hidden;
-  min-inline-size: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-responsive-input--field :is(input.v-field__input, .v-field__input > input),
-.app-responsive-input--field :is(input.v-field__input, .v-field__input > input)::placeholder {
-  text-align: var(--app-responsive-input-value-alignment, center);
-}
-
-.app-responsive-input--field
-  .app-responsive-input__native:is(.v-select--single, .v-autocomplete--single, .v-combobox--single)
-  :is(.v-select__selection, .v-autocomplete__selection, .v-combobox__selection) {
-  inline-size: 100%;
-  justify-content: var(--app-responsive-input-value-alignment, center);
-  text-align: var(--app-responsive-input-value-alignment, center);
-}
-
-.app-responsive-input__native:is(.v-select--multiple, .v-autocomplete--multiple, .v-combobox--multiple)
-  .v-field__input {
-  overflow: visible;
-  flex-wrap: wrap;
-  row-gap: 0.25rem;
-}
-
-.app-responsive-input__native:is(.v-select--multiple, .v-autocomplete--multiple, .v-combobox--multiple)
-  :is(
-    .v-select__selection,
-    .v-select__selection-text,
-    .v-autocomplete__selection,
-    .v-autocomplete__selection-text,
-    .v-combobox__selection,
-    .v-combobox__selection-text
-  ) {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-}
-
-.app-responsive-input__native:is(.v-select--multiple, .v-autocomplete--multiple, .v-combobox--multiple) .v-chip {
-  max-inline-size: 100%;
-}
-
-.app-responsive-input__native:is(.v-select--multiple, .v-autocomplete--multiple, .v-combobox--multiple)
-  .v-chip__content {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-responsive-input--field .v-field--focused,
-.app-responsive-input--multiline .v-field--focused {
-  background-color: var(--mp-primary-soft);
-  box-shadow: inset 0 0 0 1px var(--mp-primary-border);
-}
-
-.app-responsive-input--multiline {
-  row-gap: 0.5rem;
-  align-items: start;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.app-responsive-input--multiline .app-responsive-input__control {
-  inline-size: 100%;
-}
-
-.app-responsive-input--multiline .v-field__input {
-  min-block-size: 5.5rem;
-  align-items: start;
-  text-align: start;
-}
-
-.app-responsive-input--choice .app-responsive-input__control,
-.app-responsive-input--choice .v-input__control,
-.app-responsive-input--group .v-selection-control-group {
-  justify-content: center;
-}
-
-.app-responsive-input--choice .v-input__control {
-  display: flex;
-}
-
-.app-responsive-input--choice .v-selection-control {
-  flex: 0 0 auto;
-  min-block-size: 2.75rem;
-}
-
-.app-responsive-input--range .v-input__control {
-  min-inline-size: 0;
-}
-
-.app-responsive-input--range .v-slider {
-  padding-block: 0.375rem;
-}
-
-.app-responsive-input__native .v-input__details {
-  padding-inline: 0.5rem 0;
-}
-
-.app-responsive-input__native .v-messages__message:empty {
-  display: none;
-}
-
-.app-responsive-input__native
-  .v-input__details:has(> .v-messages > .v-messages__message:empty):not(
-    :has(> .v-messages > .v-messages__message:not(:empty))
-  ):not(:has(> :not(.v-messages))) {
-  display: none;
-}
-
-.app-responsive-input__native .v-field--error {
-  background-color: var(--mp-destructive-soft);
-  box-shadow: inset 0 0 0 1px rgb(var(--v-theme-error));
-}
-
-.app-responsive-input--disabled .app-responsive-input__meta {
-  opacity: var(--v-disabled-opacity);
-}
-
-// 进入移动录入模式的控件强制独占一行，避免原 VCol 小于 12 列时两栏布局被再次压缩。
-@media (width < 960px) {
-  .v-row > :is(.v-col, [class*='v-col-']):has(.app-responsive-input) {
-    flex: 0 0 100%;
-    max-width: 100%;
-  }
-
-  // 移动录入行自身已经提供纵向留白，移除 VCol 纵向 gutter 避免堆叠字段间距过大。
-  .v-row > :is(.v-col, [class*='v-col-']):has(> .app-responsive-input) {
-    padding-block: 0;
-  }
-
-  // 从第二个录入项开始绘制顶部线；表单内允许字段包装，表单外仅匹配浅层结构以避免穿透嵌套卡片。
-  .app-responsive-input ~ .app-responsive-input,
-  .v-form .v-row > :is(.v-col, [class*='v-col-']) ~ :is(.v-col, [class*='v-col-']) .app-responsive-input,
-  .v-form .v-row + .v-row > :is(.v-col, [class*='v-col-']):first-child .app-responsive-input,
-  .v-row > :is(.v-col, [class*='v-col-']) ~ :is(.v-col, [class*='v-col-']) > .app-responsive-input,
-  .v-row > :is(.v-col, [class*='v-col-']) ~ :is(.v-col, [class*='v-col-']) > * > .app-responsive-input,
-  .v-row + .v-row > :is(.v-col, [class*='v-col-']):first-child > .app-responsive-input,
-  .v-row + .v-row > :is(.v-col, [class*='v-col-']):first-child > * > .app-responsive-input {
-    border-block-start: 1px solid var(--mp-list-row-divider);
-  }
-
-  // 表单顶层在桌面也占满 12 格的字段改为上下两行，避免把嵌套 md=12 字段误判为整行字段。
-  .v-form
-    > .v-row
-    > :is(
-      .v-col-12:not([class*='v-col-sm-']):not([class*='v-col-md-']):not([class*='v-col-lg-']):not(
-          [class*='v-col-xl-']
-        ):not([class*='v-col-xxl-']),
-      .v-col-sm-12:not([class*='v-col-md-']):not([class*='v-col-lg-']):not([class*='v-col-xl-']):not(
-          [class*='v-col-xxl-']
-        ),
-      .v-col-md-12:not([class*='v-col-lg-']):not([class*='v-col-xl-']):not([class*='v-col-xxl-'])
-    )
-    > :is(.app-responsive-input--field, .app-responsive-input--range) {
-    --app-responsive-input-value-alignment: start;
-
-    row-gap: 0.5rem;
-    align-items: start;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .v-form
-    > .v-row
-    > :is(
-      .v-col-12:not([class*='v-col-sm-']):not([class*='v-col-md-']):not([class*='v-col-lg-']):not(
-          [class*='v-col-xl-']
-        ):not([class*='v-col-xxl-']),
-      .v-col-sm-12:not([class*='v-col-md-']):not([class*='v-col-lg-']):not([class*='v-col-xl-']):not(
-          [class*='v-col-xxl-']
-        ),
-      .v-col-md-12:not([class*='v-col-lg-']):not([class*='v-col-xl-']):not([class*='v-col-xxl-'])
-    )
-    > :is(.app-responsive-input--field, .app-responsive-input--range)
-    .app-responsive-input__control {
-    inline-size: 100%;
-  }
-}
-
-@media (hover: hover) {
-  .app-responsive-input--field .v-field:hover,
-  .app-responsive-input--multiline .v-field:hover {
-    background-color: var(--mp-list-row-hover);
-  }
-}
+@include mp-responsive-input.responsive-input;
 
 .v-btn:not(.v-btn--variant-plain, .v-btn--variant-text, .v-btn--flat, .theme-horizontal-nav__item) {
   box-shadow: var(--app-surface-shadow) !important;
@@ -772,83 +343,7 @@ html[data-theme-radius='extra'] {
   transition: border-radius 0.2s ease;
 }
 
-// 平面与玻璃主题统一消费明度自适应语义前景与柔和染色底，避免浅色琥珀发白、深色暗紫与暗红糊底
-html[data-theme] {
-  .v-btn.v-btn--variant-tonal.text-primary,
-  .v-btn.theme-horizontal-nav__item.v-btn--variant-tonal {
-    border-color: var(--mp-primary-border) !important;
-    background-color: var(--mp-primary-soft) !important;
-    color: var(--mp-primary-fg) !important;
-  }
-
-  .v-btn.v-btn--variant-tonal.text-error {
-    border-color: var(--mp-destructive-border) !important;
-    background-color: var(--mp-destructive-soft) !important;
-    color: var(--mp-destructive-fg) !important;
-  }
-
-  .v-btn.v-btn--variant-tonal.text-success {
-    border-color: var(--mp-success-border) !important;
-    background-color: var(--mp-success-soft) !important;
-    color: var(--mp-success-fg) !important;
-  }
-
-  .v-btn.v-btn--variant-tonal.text-warning {
-    border-color: var(--mp-warning-border) !important;
-    background-color: var(--mp-warning-soft) !important;
-    color: var(--mp-warning-fg) !important;
-  }
-
-  .v-btn.v-btn--variant-tonal.text-info {
-    border-color: var(--mp-info-border) !important;
-    background-color: var(--mp-info-soft) !important;
-    color: var(--mp-info-fg) !important;
-  }
-
-  .v-chip.v-chip--variant-tonal.text-primary {
-    border: 1px solid var(--mp-primary-border) !important;
-    background-color: var(--mp-primary-soft) !important;
-    color: var(--mp-primary-fg) !important;
-  }
-
-  .v-chip.v-chip--variant-outlined.text-primary {
-    color: var(--mp-primary-fg) !important;
-  }
-
-  .v-chip.v-chip--variant-tonal.text-error {
-    border: 1px solid var(--mp-destructive-border) !important;
-    background-color: var(--mp-destructive-soft) !important;
-    color: var(--mp-destructive-fg) !important;
-  }
-
-  .v-chip.v-chip--variant-tonal.text-success {
-    border: 1px solid var(--mp-success-border) !important;
-    background-color: var(--mp-success-soft) !important;
-    color: var(--mp-success-fg) !important;
-  }
-
-  .v-chip.v-chip--variant-tonal.text-warning {
-    border: 1px solid var(--mp-warning-border) !important;
-    background-color: var(--mp-warning-soft) !important;
-    color: var(--mp-warning-fg) !important;
-  }
-
-  .v-chip.v-chip--variant-tonal.text-info {
-    border: 1px solid var(--mp-info-border) !important;
-    background-color: var(--mp-info-soft) !important;
-    color: var(--mp-info-fg) !important;
-  }
-
-  // 已改用语义柔底 --mp-*-soft 时关闭 Vuetify 原生 currentColor underlay，避免双重叠加变浑。
-  .v-chip.v-chip--variant-tonal:is(.text-primary, .text-error, .text-success, .text-warning, .text-info)
-    .v-chip__underlay {
-    opacity: 0 !important;
-  }
-
-  .v-tab.v-tab--selected.text-primary {
-    color: var(--mp-primary-fg) !important;
-  }
-}
+@include mp-semantic-tonal.semantic-tonal;
 
 .v-btn-group:not(.v-btn-group--variant-plain, .v-btn-group--variant-text) {
   border-radius: var(--app-control-radius);
@@ -2379,10 +1874,20 @@ html .app-table-flush-top > .v-card > .v-table {
   padding: 0;
 }
 
-// 筛选栏与独立画布控件共享静态阅读衬底与紧凑行距，不吸顶也不叠加二层背景模糊。
+// 标准筛选栏采用无外框流式轨道，靠每颗胶囊与范围舱自带高对比微衬底在任意壁纸与平面下清晰可读；
+// 紧凑页签栏（--compact）与第三方插件动态表单（.extra-source-filters）保留整块阅读衬底。
 .app-filter-bar {
-  margin-block-end: 0.75rem;
+  margin-block-end: 0.5rem;
   margin-inline: 0.5rem;
+  padding-block: 0.25rem;
+  padding-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.app-filter-bar--compact,
+.app-filter-bar.extra-source-filters {
   padding-block: 0.625rem;
   padding-inline: 0.875rem;
   border: 1px solid var(--mp-reading-border);
@@ -2399,24 +1904,123 @@ html .app-table-flush-top > .v-card > .v-table {
   padding-inline: 0.5rem;
 }
 
-.app-filter-row {
+.app-filter-bar__head {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.app-filter-bar__primary {
+  flex: 1 1 0%;
+  min-inline-size: 0;
+}
+
+.app-filter-toggle-pill {
+  display: none;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  block-size: 2rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--mp-filter-pill-border);
+  border-radius: 9999px;
+  background: var(--mp-filter-pill-bg);
+  box-shadow: var(--mp-filter-pill-shadow);
+  color: var(--mp-filter-pill-fg);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    border-color 160ms var(--mp-motion-ease-standard),
+    background-color 160ms var(--mp-motion-ease-standard),
+    color 160ms var(--mp-motion-ease-standard);
+}
+
+.app-filter-toggle-pill.is-active {
+  border-color: var(--mp-primary-border);
+  color: var(--mp-primary-fg);
+  font-weight: 600;
+}
+
+.app-filter-toggle-pill:focus-visible {
+  outline: 2px solid var(--mp-ring);
+  outline-offset: 2px;
+}
+
+.app-filter-toggle-pill__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  padding-inline: 0.25rem;
+  border-radius: 9999px;
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.app-filter-collapsible {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 200ms var(--mp-motion-ease-standard),
+    opacity 160ms ease;
+}
+
+.app-filter-collapsible__inner {
+  min-inline-size: 0;
+  overflow: hidden;
+  padding-block-start: 0.375rem;
+}
+
+.app-filter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
   min-inline-size: 0;
 }
 
 .app-filter-row + .app-filter-row {
-  margin-block-start: 0.125rem;
+  margin-block-start: 0.375rem;
 }
 
 .app-filter-label {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  block-size: 2.25rem;
   min-inline-size: 2.5rem;
-  color: var(--mp-muted-fg);
+  color: color-mix(in oklab, var(--mp-fg) 84%, transparent);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   opacity: 1;
+}
+
+// 浅色玻璃下分组标签采用无阴影 6px 轻量小标牌，既在深色/高反差壁纸上清晰可读，又与右侧 32px 可点圆胶囊拉开形状层级。
+html[data-theme='glass'][data-glass-color-scheme='light'] .app-filter-label {
+  justify-content: center;
+  block-size: 1.5rem;
+  margin-block-start: 0.375rem;
+  padding-inline: 0.4375rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.56);
+  box-shadow: none;
+  color: rgba(24, 24, 27, 0.78);
+  font-size: 0.75rem;
+  text-shadow: none;
+}
+
+html[data-theme='glass']:not([data-glass-color-scheme='light']) .app-filter-label {
+  color: rgba(242, 245, 250, 0.92);
+  text-shadow:
+    0 1px 3px rgba(6, 10, 19, 0.92),
+    0 0 10px rgba(6, 10, 19, 0.72);
 }
 
 .app-filter-chips {
@@ -2425,12 +2029,174 @@ html .app-table-flush-top > .v-card > .v-table {
 }
 
 .app-filter-chips .v-slide-group__content {
+  gap: 0.4375rem;
   padding-block: 0.125rem;
+}
+
+// 隐藏 VChipGroup 自动插入的左右占位箭头，保证桌面所有筛选行左边缘严格垂直对齐。
+.app-filter-chips :is(.v-slide-group__prev, .v-slide-group__next) {
+  display: none !important;
+}
+
+// 筛选胶囊采用高权重作用域覆盖，屏蔽 glass.scss 的镜面 sheen 与 34% 降透规则，不波及全站其他 Chip。
+html[data-theme] .app-filter-bar .app-filter-chips .v-chip {
+  margin: 0 !important;
+  block-size: 2rem;
+  padding-inline: 0.8125rem;
+  border: 1px solid var(--mp-filter-pill-border) !important;
+  border-radius: 9999px !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: var(--mp-filter-pill-bg) !important;
+  background-image: none !important;
+  box-shadow: var(--mp-filter-pill-shadow) !important;
+  color: var(--mp-filter-pill-fg) !important;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition:
+    background-color 160ms var(--mp-motion-ease-standard),
+    border-color 160ms var(--mp-motion-ease-standard),
+    color 160ms var(--mp-motion-ease-standard),
+    box-shadow 160ms var(--mp-motion-ease-standard);
+}
+
+html[data-theme] .app-filter-bar .app-filter-chips .v-chip .v-chip__underlay {
+  opacity: 0 !important;
+}
+
+html[data-theme] .app-filter-bar .app-filter-chips .v-chip:focus-visible {
+  outline: 2px solid var(--mp-ring);
+  outline-offset: 2px;
+}
+
+// 选中筛选胶囊克制降饱和：平面与浅色玻璃用饱满柔染衬底配语义前景，深色玻璃用暗底叠半透主色配中性亮字，避免荧光色块抢海报主角。
+html[data-theme] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected {
+  border-color: rgba(var(--v-theme-primary), 0.42) !important;
+  background-color: color-mix(in oklab, rgb(var(--v-theme-primary)) 16%, var(--mp-surface)) !important;
+  background-image: none !important;
+  box-shadow: 0 1px 3px rgba(var(--v-theme-primary), 0.14) !important;
+  color: var(--mp-primary-fg) !important;
+  font-weight: 600;
+}
+
+html[data-theme='glass'][data-glass-color-scheme='light'] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected {
+  border-color: rgba(var(--v-theme-primary), 0.56) !important;
+  background-color: color-mix(in oklab, rgb(var(--v-theme-primary)) 26%, rgba(255, 255, 255, 0.92)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.76),
+    0 1px 4px rgba(var(--v-theme-primary), 0.18) !important;
+  color: var(--mp-primary-fg) !important;
+}
+
+html[data-theme='glass']:not([data-glass-color-scheme='light'])
+  .app-filter-bar
+  .app-filter-chips
+  .v-chip.v-chip--selected {
+  border-color: rgba(var(--v-theme-primary), 0.62) !important;
+  background-color: rgba(var(--glass-material-rgb), 0.6) !important;
+  background-image: linear-gradient(
+    180deg,
+    rgba(var(--v-theme-primary), 0.46),
+    rgba(var(--v-theme-primary), 0.34)
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 4px rgba(0, 0, 0, 0.24) !important;
+  color: rgb(var(--v-theme-on-surface)) !important;
+}
+
+html[data-theme] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected .v-chip__overlay {
+  opacity: 0 !important;
+}
+
+// 评分滑块与最少评价人数整合为紧凑 32px 自衬底胶囊舱，避免桌面横跨全宽长轨与无标签空框。
+.app-filter-range-capsule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  block-size: 2rem;
+  margin-block: 0.125rem;
+  inline-size: min(100%, 26rem);
+  padding-inline: 0.75rem;
+  border: 1px solid var(--mp-filter-pill-border);
+  border-radius: 9999px;
+  background: var(--mp-filter-pill-bg);
+  box-shadow: var(--mp-filter-pill-shadow);
+  color: var(--mp-filter-pill-fg);
+}
+
+.app-filter-range-capsule--compact {
+  inline-size: min(100%, 19rem);
+}
+
+.app-filter-range-readout {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  min-inline-size: 3.25rem;
+  color: var(--mp-muted-fg);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.app-filter-range-readout.is-active {
+  color: var(--mp-primary-fg);
+}
+
+.app-filter-range-readout__star {
+  color: var(--mp-warning-fg);
 }
 
 .app-filter-slider {
   flex: 1 1 0%;
-  min-inline-size: 0;
+  min-inline-size: 5rem;
+}
+
+.app-filter-vote-count {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  padding-inline-start: 0.625rem;
+  border-inline-start: 1px solid var(--mp-filter-pill-border);
+}
+
+.app-filter-vote-prefix {
+  color: var(--mp-muted-fg);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.app-filter-vote-input {
+  inline-size: 2.75rem;
+  flex: 0 0 auto;
+}
+
+.app-filter-vote-input .v-field {
+  min-block-size: 1.5rem !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.app-filter-vote-input .v-field__input {
+  min-block-size: 1.5rem !important;
+  padding: 0 !important;
+  color: var(--mp-fg) !important;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+// 仅当用户在主题定制器显式切换硬朗圆角档时同步收为 8px。
+html[data-theme-radius='none'] .app-filter-bar .app-filter-chips .v-chip,
+html[data-theme-radius='none'] .app-filter-range-capsule,
+html[data-theme-radius='none'] .app-filter-toggle-pill {
+  border-radius: 8px !important;
 }
 
 // 直接放置于壁纸画布上的紧凑读数与状态胶囊（零 backdrop-filter 开销），保证高反差壁纸下依然清晰可读。
@@ -2450,15 +2216,61 @@ html .app-table-flush-top > .v-card > .v-table {
   white-space: nowrap;
 }
 
+html[data-theme='glass'][data-glass-color-scheme='light'] .mp-canvas-pill {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+// 桌面宽屏自动换行呈现全部筛选项，零箭头遮挡；窄屏保持贴边横滑与右缘柔和渐隐。
+@media (width >= 960px) {
+  .app-filter-chips .v-slide-group__container {
+    overflow: visible;
+  }
+
+  .app-filter-chips .v-slide-group__content {
+    flex: 1 1 auto !important;
+    flex-wrap: wrap !important;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    row-gap: 0.4375rem;
+    white-space: normal;
+  }
+}
+
+@media (width < 960px) {
+  .app-filter-chips {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 1.5rem), transparent);
+  }
+
+  .app-filter-chips .v-slide-group__content {
+    padding-inline-end: 1.5rem;
+  }
+}
+
 @media (width <= 600px) {
   .app-filter-bar {
-    padding-block: 0.5rem;
-    padding-inline: 0.75rem;
+    margin-block-end: 0.375rem;
   }
 
   .app-filter-bar--compact {
     padding-block: 0.2rem;
     padding-inline: 0.375rem;
+  }
+
+  .app-filter-toggle-pill {
+    display: inline-flex;
+  }
+
+  .app-filter-collapsible:not(.is-expanded) {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .app-filter-collapsible:not(.is-expanded) .app-filter-collapsible__inner {
+    padding-block-start: 0;
   }
 
   .app-filter-row {
@@ -2467,6 +2279,28 @@ html .app-table-flush-top > .v-card > .v-table {
 
   .app-filter-label {
     min-inline-size: 2.25rem;
+  }
+
+  .app-filter-range-capsule,
+  .app-filter-range-capsule--compact {
+    inline-size: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-filter-collapsible {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme='glass'],
+  html[data-theme='glass'][data-glass-color-scheme='light'] {
+    --mp-filter-pill-bg: rgb(var(--mp-surface-rgb));
+  }
+
+  html[data-theme='glass'][data-glass-color-scheme='light'] .app-filter-label {
+    background: rgb(var(--mp-surface-rgb));
   }
 }
 

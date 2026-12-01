@@ -132,6 +132,22 @@ describe('共享连接设置', () => {
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull()
   })
 
+  it('准入校验失败后保留编辑器和未保存的选择', async () => {
+    const validation = new ApiRequestError('Unprocessable Content', {
+      payload: { detail: '该连接无法验证所选接入方式' },
+    })
+    validation.status = 422
+    requests.editInteraction.mockRejectedValue(validation)
+    await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'interaction', active: true } })
+    await openCard()
+    const enabled = await screen.findByRole('checkbox', { name: '启用机器人交互' })
+    await fireEvent.click(enabled)
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(requests.error).toHaveBeenCalledWith('该连接无法验证所选接入方式'))
+    expect(screen.getByRole('checkbox', { name: '启用机器人交互' })).not.toBeChecked()
+    expect(requests.load).toHaveBeenCalledTimes(1)
+  })
+
   it('轮换失败且连接已暂停时刷新两页共用的连接状态', async () => {
     const before = settings()
     before.connections[0].can_rotate_credential = true
