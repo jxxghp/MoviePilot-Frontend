@@ -224,13 +224,30 @@ export function getProxyImageUrl(url: string, options: ImageProxyOptions = {}): 
 }
 
 /**
+ * 判断图片地址是否与当前前端页面同源（如 Vite `base: './'` 构建产物生成的静态资源绝对 URL）。
+ * 同源资源可由浏览器直接加载，不应再转发到后端远程图片缓存接口。
+ * @param url 原始图片地址
+ * @returns 是否与当前页面同源
+ */
+function isSameOriginUrl(url: string): boolean {
+  if (typeof window === 'undefined' || !window.location?.origin || window.location.origin === 'null') {
+    return false
+  }
+  try {
+    return new URL(url).origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
+/**
  * 将远程图片地址转换为前端可直接展示的地址。
  * @param url 原始图片地址
  * @param useCache 是否使用后端图片缓存
  * @returns 转换后的图片地址
  */
 export function getDisplayImageUrl(url: string, useCache = false): string {
-  if (!url || !/^https?:\/\//i.test(url)) return url
+  if (!url || !/^https?:\/\//i.test(url) || isSameOriginUrl(url)) return url
   const encodedUrl = encodeURIComponent(url)
   const bangumiSettings = getBangumiImageProxySettings()
   if (isBangumiImageUrl(url) && bangumiSettings.enabled) {

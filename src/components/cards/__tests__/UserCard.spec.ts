@@ -68,7 +68,12 @@ const ImageStub = defineComponent({
 
 /** 渲染用户卡片，无法在 jsdom 执行的图片加载仅替换浏览器边界。 */
 async function renderCard(
-  options: { currentUserId?: number; superUser?: boolean; user?: Parameters<typeof createUser>[0] } = {},
+  options: {
+    currentUserId?: number
+    globalImageCache?: boolean
+    superUser?: boolean
+    user?: Parameters<typeof createUser>[0]
+  } = {},
 ) {
   const user = createUser({ id: 7, name: 'alice', settings: { nickname: 'Alice' }, ...options.user })
   const events = { remove: vi.fn(), save: vi.fn() }
@@ -80,7 +85,7 @@ async function renderCard(
       onSave: events.save,
     },
     initialState: {
-      global: { globalSettings: { GLOBAL_IMAGE_CACHE: false } },
+      globalSettings: { data: { GLOBAL_IMAGE_CACHE: options.globalImageCache ?? false } },
       user: { superUser: options.superUser ?? true, userID: options.currentUserId ?? 99 },
     },
     global: { stubs: { VBtn: ButtonStub, VIcon: IconStub, VImg: ImageStub } },
@@ -135,8 +140,8 @@ describe('UserCard', () => {
     expect(screen.getByText('未设置邮箱')).toBeInTheDocument()
   })
 
-  it.each(['', '   '])('shows the built-in avatar when the new user has no avatar (%j)', async avatar => {
-    const { container } = await renderCard({ user: { avatar } })
+  it.each(['', '   '])('shows the built-in avatar directly when the new user has no avatar (%j)', async avatar => {
+    const { container } = await renderCard({ globalImageCache: true, user: { avatar } })
     expect(container.querySelector('.v-avatar img')).toHaveAttribute('src', avatar1)
   })
 
@@ -152,6 +157,36 @@ describe('UserCard', () => {
     const uploaded = 'data:image/png;base64,synthetic-avatar'
     await rerender({ user: { ...user, avatar: uploaded } })
     expect(container.querySelector('.v-avatar img')).toHaveAttribute('src', uploaded)
+  })
+
+  it('keeps default and fallback avatars direct while caching remote custom avatars', async () => {
+    const remoteAvatar = 'https://images.example.com/user-avatar.png'
+    const { container } = await renderCard({
+      globalImageCache: true,
+      user: { avatar: remoteAvatar },
+    })
+
+    const image = container.querySelector('.v-avatar img')!
+    expect(image.getAttribute('src')).toContain(`system/cache/image?url=${encodeURIComponent(remoteAvatar)}`)
+
+    await fireEvent.error(image)
+    const fallbackImage = container.querySelector('.v-avatar img')!
+    expect(fallbackImage).toHaveAttribute('src', avatar1)
+    expect(fallbackImage.getAttribute('src')).not.toContain('system/cache/image')
+  })
+
+  it('keeps a same-origin saved default avatar uncached and falls back when it fails', async () => {
+    const staleBuiltAvatar = `${window.location.origin}/assets/avatar-1-old-build.png`
+    const { container } = await renderCard({
+      globalImageCache: true,
+      user: { avatar: staleBuiltAvatar },
+    })
+
+    const image = container.querySelector('.v-avatar img')!
+    expect(image).toHaveAttribute('src', staleBuiltAvatar)
+
+    await fireEvent.error(image)
+    expect(container.querySelector('.v-avatar img')).toHaveAttribute('src', avatar1)
   })
 
   it('prefers the direct nickname and hides absent permission chips', async () => {

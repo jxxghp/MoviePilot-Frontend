@@ -69,14 +69,13 @@ const displayName = computed(() => {
 })
 
 // 历史默认头像可能保存了旧构建路径，加载失败时使用当前版本内置头像。
+// 内置默认头像在生产构建（base: './'）下会解析为同源完整 URL，直接展示而不走远程图片缓存代理。
 const avatarLoadError = ref(false)
 const avatarSource = computed(() => props.user.avatar?.trim() || '')
-const avatarUrl = computed(() =>
-  getDisplayImageUrl(
-    avatarLoadError.value || !avatarSource.value ? avatar1 : avatarSource.value,
-    globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE,
-  ),
-)
+const avatarUrl = computed(() => {
+  if (avatarLoadError.value || !avatarSource.value) return avatar1
+  return getDisplayImageUrl(avatarSource.value, globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE)
+})
 
 watch(avatarSource, () => {
   avatarLoadError.value = false
@@ -185,7 +184,7 @@ onMounted(() => {
                 ]"
                 :style="user.is_superuser ? 'border: 4px solid rgba(var(--v-theme-warning), 0.3);' : ''"
               >
-                <VImg :src="avatarUrl" :alt="user.name" eager @error="avatarLoadError = true" />
+                <VImg :key="avatarUrl" :src="avatarUrl" :alt="user.name" eager @error="avatarLoadError = true" />
                 <div
                   v-if="!user.is_active"
                   class="position-absolute d-flex align-center justify-center rounded-lg bg-surface-variant opacity-20"
