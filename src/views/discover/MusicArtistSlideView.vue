@@ -3,7 +3,10 @@ import api from '@/api'
 import type { MusicArtistInfo } from '@/api/types'
 import MusicArtistCard from '@/components/cards/MusicArtistCard.vue'
 import VirtualSlideView from '@/components/slide/VirtualSlideView.vue'
+import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { useIntersectionObserver } from '@vueuse/core'
+
+const { minItemWidth, gap } = usePosterCardLayout()
 
 const props = defineProps({
   // 关联艺术家接口路径
@@ -72,14 +75,16 @@ onActivated(() => {
     <VirtualSlideView
       v-if="!componentLoaded || dataList.length > 0"
       :items="dataList"
+      :min-item-width="minItemWidth"
+      :item-gap="gap"
       :loading="!componentLoaded"
       :get-item-key="item => item.media_id || item.name"
     >
       <template #item="{ item }">
-        <MusicArtistCard :artist="item" width="9rem" />
+        <MusicArtistCard :artist="item" />
       </template>
-      <template #loading>
-        <div v-for="i in 10" :key="i" style="width: 9rem">
+      <template #loading="{ itemWidth }">
+        <div v-for="i in 10" :key="i" :style="{ width: `${itemWidth}px` }">
           <VCard class="outline-none overflow-hidden">
             <div style="padding-bottom: 150%"></div>
           </VCard>

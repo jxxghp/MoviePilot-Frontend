@@ -35,6 +35,10 @@ const VirtualSlideViewStub = defineComponent({
       type: Function as PropType<(item: Person) => string | number | undefined>,
       required: true,
     },
+    itemGap: {
+      type: Number,
+      default: undefined,
+    },
     items: {
       type: Array as PropType<Person[]>,
       required: true,
@@ -43,15 +47,28 @@ const VirtualSlideViewStub = defineComponent({
       type: Boolean,
       required: true,
     },
+    minItemWidth: {
+      type: Number,
+      default: undefined,
+    },
   },
   setup(props, { slots }) {
     return () =>
-      h('section', { 'aria-label': '人物横向列表', 'data-loading': String(props.loading) }, [
-        h('output', { 'aria-label': '人物键' }, props.items.map(item => String(props.getItemKey(item))).join('|')),
-        props.loading
-          ? h('span', { role: 'status' }, '正在加载人物')
-          : props.items.flatMap(item => slots.item?.({ item }) ?? []),
-      ])
+      h(
+        'section',
+        {
+          'aria-label': '人物横向列表',
+          'data-item-gap': props.itemGap === undefined ? undefined : String(props.itemGap),
+          'data-loading': String(props.loading),
+          'data-min-item-width': props.minItemWidth === undefined ? undefined : String(props.minItemWidth),
+        },
+        [
+          h('output', { 'aria-label': '人物键' }, props.items.map(item => String(props.getItemKey(item))).join('|')),
+          props.loading
+            ? h('span', { role: 'status' }, '正在加载人物')
+            : props.items.flatMap(item => slots.item?.({ item }) ?? []),
+        ],
+      )
   },
 })
 
@@ -64,7 +81,7 @@ const PersonCardStub = defineComponent({
     },
     width: {
       type: String,
-      required: true,
+      default: undefined,
     },
   },
   setup(props) {
@@ -156,10 +173,12 @@ describe('PersonCardSlideView', () => {
     expect(requested).not.toHaveBeenCalled()
     triggerIntersection()
 
-    expect(await screen.findByRole('article', { name: '人物卡片 人物甲' })).toHaveAttribute('data-width', '9rem')
-    expect(screen.getByRole('article', { name: '人物卡片 人物乙' })).toHaveAttribute('data-width', '9rem')
+    expect(await screen.findByRole('article', { name: '人物卡片 人物甲' })).not.toHaveAttribute('data-width')
+    expect(screen.getByRole('article', { name: '人物卡片 人物乙' })).not.toHaveAttribute('data-width')
     expect(screen.getByLabelText('人物键')).toHaveTextContent('101|202')
     expect(screen.getByLabelText('人物横向列表')).toHaveAttribute('data-loading', 'false')
+    expect(screen.getByLabelText('人物横向列表')).toHaveAttribute('data-min-item-width', '144')
+    expect(screen.getByLabelText('人物横向列表')).toHaveAttribute('data-item-gap', '16')
     expect(requested).toHaveBeenCalledOnce()
   })
 

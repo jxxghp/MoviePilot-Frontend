@@ -6,11 +6,11 @@ import MediaCard from '@/components/cards/MediaCard.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import NoDataFound from '@/components/states/NoDataFound.vue'
 import GlassMediaBackdrop from '@/components/theme/GlassMediaBackdrop.vue'
+import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { useI18n } from 'vue-i18n'
-import { useDisplay } from 'vuetify'
 
 const { t } = useI18n()
-const display = useDisplay()
+const { minItemWidth: gridMinItemWidth, gap: gridGap } = usePosterCardLayout()
 
 const props = defineProps({
   /** 发现源的分页接口路径。 */
@@ -26,10 +26,6 @@ const props = defineProps({
     default: false,
   },
 })
-
-// 移动端（<600px）自动切换紧凑三列网格提升首屏海报密度，桌面端维持 144px 宽裕间距。
-const gridMinItemWidth = computed(() => (display.xs.value ? 104 : 144))
-const gridGap = computed(() => (display.xs.value ? 10 : 16))
 
 /** 未填满视口时继续取页，不能因缓存返回更快而改变原分页终止条件。 */
 function hasScroll() {
@@ -170,7 +166,7 @@ async function fetchData({ done }: { done: (status: 'empty' | 'error' | 'loading
     side="end"
     :items="dataList"
     :margin="dataList.length > 0 ? 600 : 0"
-    class="media-card-list-scroll overflow-visible pt-3 px-2"
+    class="media-card-list-scroll overflow-visible pt-3 px-0 px-sm-2"
     @load="fetchData"
   >
     <template #loading />

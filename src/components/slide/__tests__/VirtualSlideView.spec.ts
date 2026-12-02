@@ -150,6 +150,53 @@ describe('VirtualSlideView', () => {
     expect(container.querySelector('.virtual-track')).toHaveStyle({ width: '2380px' })
   })
 
+  it('matches grid card width and full-page navigation when minItemWidth is provided', async () => {
+    const { container, rerender } = await renderSlide({
+      itemGap: 8,
+      itemWidth: undefined,
+      minItemWidth: 104,
+      overscanItems: 1,
+    })
+    const scroller = configureScroller(container, 390, 2600)
+    scroller.style.paddingLeft = '8px'
+    scroller.style.paddingRight = '8px'
+    const scrollTo = vi.fn()
+    scroller.scrollTo = scrollTo
+    resizeCallbacks[0]?.([], resizeObservers[0])
+
+    // 390px 视口扣除左右 8px 内边距后可用宽 374px，与移动端三列网格一致，单卡宽 (374 - 16) / 3。
+    const mobileWidth = (374 - 16) / 3
+    await waitFor(() => {
+      const renderedWidth = Number.parseFloat(
+        (container.querySelector('.virtual-slide-item') as HTMLElement).style.width,
+      )
+      expect(renderedWidth).toBeCloseTo(mobileWidth, 3)
+    })
+
+    // 桌面 1168px 轨道扣除左右 12px 阴影缓冲后可用宽 1144px，与桌面七列网格一致。
+    await rerender({ itemGap: 16, minItemWidth: 144 })
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 1168 })
+    Object.defineProperty(scroller, 'scrollWidth', { configurable: true, value: 3400 })
+    scroller.style.paddingLeft = '12px'
+    scroller.style.paddingRight = '12px'
+    resizeCallbacks[0]?.([], resizeObservers[0])
+
+    const desktopWidth = (1144 - 96) / 7
+    await waitFor(() => {
+      const renderedWidth = Number.parseFloat(
+        (container.querySelector('.virtual-slide-item') as HTMLElement).style.width,
+      )
+      expect(renderedWidth).toBeCloseTo(desktopWidth, 3)
+    })
+
+    await fireEvent.click(container.querySelector('.nav-button-right') as HTMLElement)
+    expect(scrollTo).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      left: expect.closeTo(7 * (desktopWidth + 16), 3),
+      top: 0,
+    })
+  })
+
   it('scrolls one viewport smoothly and updates navigation state', async () => {
     vi.useFakeTimers()
     const { container } = await renderSlide()

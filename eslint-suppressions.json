@@ -484,11 +484,6 @@
       "count": 1
     }
   },
-  "src/views/discover/PersonCardListView.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "src/views/system/ModuleTestView.vue": {
     "vue/no-unused-vars": {
       "count": 1

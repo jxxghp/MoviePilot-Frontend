@@ -81,6 +81,7 @@ function goArtistDetail() {
 
 <style scoped>
 .music-artist-card-hover-area {
+  container-type: inline-size;
   inline-size: 100%;
 }
 
@@ -110,5 +111,23 @@ function goArtistDetail() {
 
 .music-artist-card-subtitle {
   color: var(--mp-muted-fg);
+}
+
+/* 移动端三列窄卡缩放头像与文字，避免 100px 头像撑出卡片内边距。 */
+@container (width < 136px) {
+  .music-artist-card-avatar {
+    block-size: 72px !important;
+    inline-size: 72px !important;
+  }
+
+  .music-artist-card-name {
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
+
+  .music-artist-card-subtitle {
+    font-size: 0.75rem;
+    line-height: 1.25;
+  }
 }
 </style>

@@ -5,15 +5,12 @@ import MediaCard from '@/components/cards/MediaCard.vue'
 import AppFilterBar from '@/components/filter/AppFilterBar.vue'
 import NoDataFound from '@/components/states/NoDataFound.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
+import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { useI18n } from 'vue-i18n'
-import { useDisplay } from 'vuetify'
 
 // 国际化
 const { t } = useI18n()
-const display = useDisplay()
-
-const gridMinItemWidth = computed(() => (display.xs.value ? 104 : 144))
-const gridGap = computed(() => (display.xs.value ? 10 : 16))
+const { minItemWidth: gridMinItemWidth, gap: gridGap } = usePosterCardLayout()
 
 // 输入参数
 const props = defineProps({
@@ -301,7 +298,7 @@ const secondaryFilterCount = computed(() => {
     side="end"
     :items="dataList"
     :margin="dataList.length > 0 ? 480 : 0"
-    class="overflow-visible px-2"
+    class="overflow-visible px-0 px-sm-2"
     @load="fetchData"
     :key="currentKey"
   >
