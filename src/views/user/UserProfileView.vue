@@ -13,6 +13,7 @@ import { openSharedDialog } from '@/composables/useSharedDialog'
 
 const OTPAuthDialog = defineAsyncComponent(() => import('@/components/dialog/OTPAuthDialog.vue'))
 const PasskeyDialog = defineAsyncComponent(() => import('@/components/dialog/PasskeyDialog.vue'))
+const McpApiKeyDialog = defineAsyncComponent(() => import('@/components/dialog/McpApiKeyDialog.vue'))
 const VerifyPasswordDialog = defineAsyncComponent(() => import('@/components/dialog/VerifyPasswordDialog.vue'))
 const ChannelBindingDialog = defineAsyncComponent(() => import('@/components/dialog/ChannelBindingDialog.vue'))
 const MediaServerBindingDialog = defineAsyncComponent(() => import('@/components/dialog/MediaServerBindingDialog.vue'))
@@ -94,6 +95,7 @@ const verifyText = ref('')
 
 let otpDialogController: ReturnType<typeof openSharedDialog> | null = null
 let passkeyDialogController: ReturnType<typeof openSharedDialog> | null = null
+let mcpApiKeyDialogController: ReturnType<typeof openSharedDialog> | null = null
 let verifyPasswordDialogController: ReturnType<typeof openSharedDialog> | null = null
 
 /** 打开共享 OTP 管理弹窗，并把状态变更回写到用户资料。 */
@@ -133,6 +135,22 @@ function openPasskeyDialog() {
         passkeyList.value = value
       },
       verifyPassword: onVerifyPassword,
+    },
+    { closeOn: ['update:modelValue'] },
+  )
+}
+
+/** 打开个人 MCP API 密钥管理弹窗，供外部 MCP 客户端按当前账号权限接入。 */
+function openMcpApiKeyDialog() {
+  securityMenu.value = false
+  mcpApiKeyDialogController?.close()
+  mcpApiKeyDialogController = openSharedDialog(
+    McpApiKeyDialog,
+    {},
+    {
+      'update:modelValue': (value: boolean) => {
+        if (!value) mcpApiKeyDialogController = null
+      },
     },
     { closeOn: ['update:modelValue'] },
   )
@@ -374,6 +392,12 @@ const nativeSecurityMenu = computed<NativeStandaloneMenuBinding>(() => ({
         : undefined,
       invoke: openPasskeyDialog,
     }),
+    action('mcp-keys', {
+      title: t('profile.mcpKeyManagement'),
+      subtitle: t('profile.mcpKeySubtitle'),
+      icon: 'mdi-key-chain-variant',
+      invoke: openMcpApiKeyDialog,
+    }),
   ],
 }))
 </script>
@@ -458,6 +482,15 @@ const nativeSecurityMenu = computed<NativeStandaloneMenuBinding>(() => ({
                           {{ t('profile.keysCount', { count: passkeyList.length }) }}
                         </VChip>
                       </template>
+                    </VListItem>
+                    <VListItem @click="openMcpApiKeyDialog">
+                      <template #prepend>
+                        <VIcon icon="mdi-key-chain-variant" />
+                      </template>
+                      <VListItemTitle>{{ t('profile.mcpKeyManagement') }}</VListItemTitle>
+                      <VListItemSubtitle>
+                        {{ t('profile.mcpKeySubtitle') }}
+                      </VListItemSubtitle>
                     </VListItem>
                   </VList>
                 </VMenu>

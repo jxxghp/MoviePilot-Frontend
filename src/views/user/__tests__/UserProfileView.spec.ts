@@ -380,6 +380,16 @@ describe('UserProfileView', () => {
     expect(await screen.findByText('2 个密钥')).toBeInTheDocument()
   })
 
+  it('opens the personal MCP API key management dialog from the security menu', async () => {
+    mockSuccessfulLoad()
+    await renderProfile()
+    await screen.findByDisplayValue('alice@example.com')
+
+    await fireEvent.click(screen.getByRole('button', { name: '账号安全' }))
+    await fireEvent.click(await screen.findByText('MCP API 密钥'))
+    expect(mocks.openSharedDialog).toHaveBeenCalledOnce()
+  })
+
   it('forwards MFA password verification through the shared verification dialog', async () => {
     mockSuccessfulLoad()
     const controllers = Array.from({ length: 2 }, () => ({ close: vi.fn(), id: 1, updateProps: vi.fn() }))
