@@ -104,7 +104,7 @@ async function editSubscription(subscriptionId: number) {
 | `resources.search({keyword?, media?, sites?})`                        | 进入原生资源搜索页，保留媒体来源、季、音乐实体类型及站点条件             |
 | `resources.download({title?, media?, torrent?})`                      | 原生添加下载弹窗，由用户完成确认；`torrent` 使用后端资源 payload         |
 | `files.browse()`                                                      | 进入原生文件管理页                                                       |
-| `files.select({instances?, storage?, initial?, kind?, multiple?})`                | 文件/目录选择，支持分页、单选及多选，保留云盘 `fileid/pickcode/drive_id` |
+| `files.select({instances?, storage?, initial?, kind?, multiple?})`    | 文件/目录选择，支持分页、单选及多选，保留云盘 `fileid/pickcode/drive_id` |
 | `files.reorganize({items, targetStorage?, targetPath?})`              | 原生手动整理流程，保留预览与确认                                         |
 | `files.scrape({items, onChanged?})`                                   | 原生刮削参数弹窗，用户确认后按各文件存储提交，显示进度                   |
 | `workflows.manage({action, workflowId?, fromBeginning?, onChanged?})` | `create/edit/design/run/execution/logs`；除 create/logs 外须传正整数 ID  |
