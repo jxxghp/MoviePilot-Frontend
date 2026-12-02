@@ -35,11 +35,13 @@ describe('McpApiKeyDialog', () => {
     toastMocks.success.mockReset()
   })
 
-  it('加载个人密钥列表、创建一次性密钥支持复制，关闭窗口后清除明文', async () => {
+  it('加载个人密钥列表、创建只读一次性密钥支持复制，关闭窗口后清除明文', async () => {
     const issued = {
       key_id: '11111111-1111-4111-8111-111111111111',
       name: 'Claude Desktop',
       key_prefix: 'mpm_11111111...',
+      read_only: true,
+      scopes: ['discovery', 'search'],
       created_at: 1796200000,
       expires_at: 1803976000,
       last_used_at: null,
@@ -51,12 +53,19 @@ describe('McpApiKeyDialog', () => {
     server.use(
       http.get(MCP_KEYS_URL, () => apiJson(stored)),
       http.post(MCP_KEYS_URL, async ({ request }) => {
-        const body = (await request.json()) as { name: string; expires_in_days: number | null }
-        expect(body).toEqual({ name: 'Claude Desktop', expires_in_days: 90 })
+        const body = (await request.json()) as {
+          name: string
+          expires_in_days: number | null
+          read_only: boolean
+          scopes: string[] | null
+        }
+        expect(body).toEqual({ name: 'Claude Desktop', expires_in_days: 90, read_only: true, scopes: null })
         stored.unshift({
           key_id: issued.key_id,
           name: issued.name,
           key_prefix: issued.key_prefix,
+          read_only: issued.read_only,
+          scopes: issued.scopes,
           created_at: issued.created_at,
           expires_at: issued.expires_at,
           last_used_at: issued.last_used_at,
@@ -70,10 +79,14 @@ describe('McpApiKeyDialog', () => {
     expect(await screen.findByText('暂未创建个人 MCP API 密钥')).toBeInTheDocument()
 
     await fireEvent.update(screen.getByLabelText('密钥名称'), '  Claude Desktop  ')
+    await fireEvent.click(screen.getByLabelText('只读模式'))
     await fireEvent.click(screen.getByRole('button', { name: '生成' }))
 
     expect(await screen.findByLabelText('一次性完整密钥')).toHaveValue(issued.secret)
     expect(await screen.findByText('mpm_11111111...')).toBeInTheDocument()
+    expect(screen.getByText('只读')).toBeInTheDocument()
+    expect(screen.getByText('发现')).toBeInTheDocument()
+    expect(screen.getByText('搜索')).toBeInTheDocument()
 
     await fireEvent.click(screen.getByRole('button', { name: '复制密钥' }))
     expect(copyMock).toHaveBeenCalledWith(issued.secret)
@@ -91,6 +104,8 @@ describe('McpApiKeyDialog', () => {
         key_id: keyId,
         name: 'Codex CLI',
         key_prefix: 'mpm_22222222...',
+        read_only: false,
+        scopes: null,
         created_at: 1796200000,
         expires_at: null,
         last_used_at: 1796201000,

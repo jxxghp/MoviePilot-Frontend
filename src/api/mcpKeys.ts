@@ -1,10 +1,15 @@
 import api from './index'
 
+/** 个人 MCP API 密钥可选的权限分类子集。 */
+export type McpKeyScope = 'discovery' | 'search' | 'subscribe' | 'manage'
+
 /** 单条个人 MCP API 密钥的脱敏元数据，不包含明文或摘要。 */
 export interface McpApiKeyInfo {
   key_id: string
   name: string
   key_prefix: string
+  read_only: boolean
+  scopes: McpKeyScope[] | null
   created_at: number
   expires_at: number | null
   last_used_at: number | null
@@ -20,6 +25,8 @@ export interface McpApiKeyCreated extends McpApiKeyInfo {
 export interface McpApiKeyCreatePayload {
   name: string
   expires_in_days?: number | null
+  read_only?: boolean
+  scopes?: McpKeyScope[] | null
 }
 
 /** 获取当前登录用户的个人 MCP API 密钥列表。 */

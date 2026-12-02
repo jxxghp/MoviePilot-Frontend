@@ -4,7 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 import copy from 'copy-to-clipboard'
 import { getApiErrorMessage } from '@/api/client'
-import { createMyMcpKey, listMyMcpKeys, revokeMyMcpKey, type McpApiKeyCreated, type McpApiKeyInfo } from '@/api/mcpKeys'
+import {
+  createMyMcpKey,
+  listMyMcpKeys,
+  revokeMyMcpKey,
+  type McpApiKeyCreated,
+  type McpApiKeyInfo,
+  type McpKeyScope,
+} from '@/api/mcpKeys'
 
 /** 当前网页登录账号的个人 MCP API 密钥管理弹窗。 */
 const props = withDefaults(defineProps<{ modelValue?: boolean }>(), { modelValue: true })
@@ -32,6 +39,8 @@ const confirmRevokeId = ref<string | null>(null)
 
 const keyName = ref('')
 const expiresInDays = ref<number | null>(90)
+const readOnly = ref(false)
+const selectedScopes = ref<McpKeyScope[]>([])
 const createdSecret = ref<McpApiKeyCreated | null>(null)
 const copiedSecret = ref(false)
 const copiedEndpoint = ref(false)
@@ -54,6 +63,25 @@ const expiryOptions = computed(() => [
   { title: t('profile.mcpKeyExpiryDays', { days: 90 }), value: 90 },
   { title: t('profile.mcpKeyExpiryDays', { days: 365 }), value: 365 },
 ])
+
+/** 单把密钥可选收敛的权限分类，留空继承账号实时权限。 */
+const scopeOptions = computed<{ title: string; value: McpKeyScope }[]>(() => [
+  { title: t('profile.mcpKeyScopeDiscovery'), value: 'discovery' },
+  { title: t('profile.mcpKeyScopeSearch'), value: 'search' },
+  { title: t('profile.mcpKeyScopeSubscribe'), value: 'subscribe' },
+  { title: t('profile.mcpKeyScopeManage'), value: 'manage' },
+])
+
+/** 格式化权限分类标签文案。 */
+function formatScopeLabel(scope: McpKeyScope): string {
+  const labels: Record<McpKeyScope, string> = {
+    discovery: t('profile.mcpKeyScopeDiscovery'),
+    search: t('profile.mcpKeyScopeSearch'),
+    subscribe: t('profile.mcpKeyScopeSubscribe'),
+    manage: t('profile.mcpKeyScopeManage'),
+  }
+  return labels[scope]
+}
 
 /** 格式化后端返回的 UTC Unix 秒为本地日期时间。 */
 function formatTimestamp(seconds: number | null): string {
@@ -106,10 +134,14 @@ async function createKey() {
     const created = await createMyMcpKey({
       name: normalizedName,
       expires_in_days: expiresInDays.value,
+      read_only: readOnly.value,
+      scopes: selectedScopes.value.length > 0 ? selectedScopes.value : null,
     })
     if (disposed || !visible.value) return
     createdSecret.value = created
     keyName.value = ''
+    readOnly.value = false
+    selectedScopes.value = []
     confirmRevokeId.value = null
     $toast.success(t('profile.mcpKeyCreateSuccess'))
     await fetchKeys()
@@ -174,7 +206,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <VDialog v-model="visible" max-width="44rem" scrollable>
+  <VDialog v-model="visible" max-width="46rem" scrollable>
     <VCard>
       <VCardItem>
         <VCardTitle>{{ t('profile.mcpKeyManagement') }}</VCardTitle>
@@ -244,6 +276,32 @@ onBeforeUnmount(() => {
                 {{ t('profile.mcpKeyCreate') }}
               </VBtn>
             </VCol>
+            <VCol cols="12" sm="7">
+              <VSelect
+                v-model="selectedScopes"
+                density="compact"
+                :label="t('profile.mcpKeyScopes')"
+                :placeholder="t('profile.mcpKeyScopesInherit')"
+                :items="scopeOptions"
+                item-title="title"
+                item-value="value"
+                multiple
+                chips
+                closable-chips
+                hide-details
+                :disabled="creating"
+              />
+            </VCol>
+            <VCol cols="12" sm="5" class="d-flex align-center">
+              <VSwitch
+                v-model="readOnly"
+                density="compact"
+                color="info"
+                :label="t('profile.mcpKeyReadOnly')"
+                hide-details
+                :disabled="creating"
+              />
+            </VCol>
           </VRow>
         </VForm>
 
@@ -273,6 +331,12 @@ onBeforeUnmount(() => {
             <VListItemTitle class="d-flex flex-wrap align-center ga-2">
               <span class="font-weight-medium">{{ item.name }}</span>
               <VChip size="x-small" variant="tonal">{{ item.key_prefix }}</VChip>
+              <VChip v-if="item.read_only" size="x-small" color="info" variant="tonal">
+                {{ t('profile.mcpKeyReadOnlyBadge') }}
+              </VChip>
+              <VChip v-for="scope in item.scopes ?? []" :key="scope" size="x-small" color="secondary" variant="tonal">
+                {{ formatScopeLabel(scope) }}
+              </VChip>
               <VChip v-if="item.is_expired" size="x-small" color="error" variant="tonal">
                 {{ t('profile.mcpKeyExpired') }}
               </VChip>
