@@ -23,6 +23,10 @@ interface SmbConfig {
 
 // 定义输入
 const props = defineProps({
+  storage: {
+    type: String,
+    default: 'smb',
+  },
   conf: {
     type: Object as PropType<SmbConfig>,
     required: true,
@@ -37,6 +41,8 @@ const draft = reactive<SmbConfig>({ ...props.conf, share: props.conf.share ?? pr
 const multiShare = ref(Array.isArray(props.conf.shares))
 const sharesText = ref((props.conf.shares ?? [props.conf.share || '']).join('\n'))
 const saving = ref(false)
+let generation = 0
+let disposed = false
 const shareNames = computed(() =>
   sharesText.value
     .split(/\r?\n/)
@@ -60,6 +66,8 @@ const sharesError = computed(() => {
 /** 保存明确的共享模式，旧配置默认继续使用共享内路径。 */
 async function handleDone() {
   if (saving.value || sharesError.value) return
+  const requestGeneration = generation
+  const reference = props.storage
   saving.value = true
   try {
     const conf = { ...draft }
@@ -69,28 +77,46 @@ async function handleDone() {
     } else {
       delete conf.shares
     }
-    await manageStorage('smb', 'save_config', { conf })
-    emit('done')
+    await manageStorage(reference, 'save_config', { conf })
+    if (!disposed && requestGeneration === generation) emit('done')
   } catch (e) {
     console.error(e)
   } finally {
-    saving.value = false
+    if (requestGeneration === generation) saving.value = false
   }
 }
 
 /** 重置成功后刷新列表，不再次保存当前表单的旧配置。 */
 async function handleReset() {
   if (saving.value) return
+  const requestGeneration = generation
+  const reference = props.storage
   saving.value = true
   try {
-    await manageStorage('smb', 'reset_config')
-    emit('done')
+    await manageStorage(reference, 'reset_config')
+    if (!disposed && requestGeneration === generation) emit('done')
   } catch (e) {
     console.error(e)
   } finally {
-    saving.value = false
+    if (requestGeneration === generation) saving.value = false
   }
 }
+
+/** 切换账号时重置全部共享模式草稿，忽略前一账号未结束的请求。 */
+function resetDraft(): void {
+  generation++
+  saving.value = false
+  for (const key of Object.keys(draft)) delete draft[key]
+  Object.assign(draft, props.conf, { share: props.conf.share ?? props.conf.shares?.[0] ?? '' })
+  multiShare.value = Array.isArray(props.conf.shares)
+  sharesText.value = (props.conf.shares ?? [props.conf.share || '']).join('\n')
+}
+
+watch(() => props.storage, resetDraft)
+onBeforeUnmount(() => {
+  disposed = true
+  generation++
+})
 </script>
 
 <template>

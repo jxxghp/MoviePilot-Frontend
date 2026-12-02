@@ -2371,6 +2371,8 @@ export interface NotificationSwitchConf {
 
 // 存储配置
 export interface StorageConf {
+  // 稳定实例 ID；兼容没有该字段的旧服务端
+  id?: string
   // 名称
   name: string
   // 类型 local/alipan/u115/rclone
@@ -2381,10 +2383,19 @@ export interface StorageConf {
 
 // 不包含连接配置的存储选择项
 export interface StorageOption {
+  // 稳定实例 ID；选择值使用 id，缺省时兼容 type
+  id?: string
   // 名称
   name: string
   // 类型 local/alipan/u115/rclone
   type: string
+}
+
+/** 可写的实例元数据；不包含连接配置或凭据。 */
+export interface StorageInstanceSettings {
+  id: string
+  type: string
+  name: string
 }
 
 /** 后端返回的可新增存储类型目录项。 */

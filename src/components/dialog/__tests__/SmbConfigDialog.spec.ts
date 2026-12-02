@@ -7,9 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@/api/manage', () => ({ manageStorage: vi.fn() }))
 
 /** 通过真实表单验证配置格式，弹窗容器不依赖浏览器定位。 */
-async function openConfig(conf: Record<string, unknown>) {
+async function openConfig(conf: Record<string, unknown>, storage?: string) {
   return renderWithProviders(SmbConfigDialog, {
-    props: { conf },
+    props: { conf, storage },
     global: { stubs: { VDialog: { template: '<div><slot /></div>' }, VDialogCloseBtn: true } },
   })
 }
@@ -19,6 +19,39 @@ beforeEach(() => {
 })
 
 describe('SmbConfigDialog', () => {
+  it('replaces shared-mode and credential drafts on account switch and discards the prior save result', async () => {
+    let finish!: (value: Record<string, unknown>) => void
+    vi.mocked(manageStorage).mockReturnValueOnce(
+      new Promise(resolve => {
+        finish = resolve
+      }),
+    )
+    const { rerender, emitted } = await openConfig(
+      { host: 'same', username: 'first', shares: ['one', 'two'], oldOnly: true },
+      'storage-first',
+    )
+    await fireEvent.click(screen.getByRole('button', { name: '完成' }))
+    await rerender({ storage: 'storage-second', conf: { host: 'same', username: 'second', share: 'video' } })
+    finish({})
+    await waitFor(() => expect(screen.getByRole('button', { name: '完成' })).toBeEnabled())
+    expect(emitted().done).toBeUndefined()
+    expect(screen.getByRole('checkbox', { name: '同时挂载多个共享' })).not.toBeChecked()
+    await fireEvent.click(screen.getByRole('button', { name: '完成' }))
+    await waitFor(() =>
+      expect(manageStorage).toHaveBeenLastCalledWith('storage-second', 'save_config', {
+        conf: { host: 'same', username: 'second', share: 'video' },
+      }),
+    )
+  })
+  it('keeps same-host credentials and reset requests scoped to the selected instance', async () => {
+    const conf = { host: 'shared-host', share: 'video', username: 'second' }
+    await openConfig(conf, 'storage-second')
+    await fireEvent.click(screen.getByRole('button', { name: '完成' }))
+    await waitFor(() => expect(manageStorage).toHaveBeenCalledWith('storage-second', 'save_config', { conf }))
+    await fireEvent.click(screen.getByRole('button', { name: '重置' }))
+    await waitFor(() => expect(manageStorage).toHaveBeenCalledWith('storage-second', 'reset_config'))
+    expect(conf.username).toBe('second')
+  })
   it('keeps legacy share configuration unchanged when saving', async () => {
     const conf = { host: '10.10.10.11', share: 'video', port: 445 }
     await openConfig(conf)
