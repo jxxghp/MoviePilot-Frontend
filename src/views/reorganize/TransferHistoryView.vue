@@ -471,13 +471,12 @@ function openRedoDialog() {
 
 // 存储字典
 const storageDict = computed(() => {
-  return storages.value.reduce(
-    (dict, item) => {
-      dict[item.type] = item.name
-      return dict
-    },
-    {} as Record<string, string>,
-  )
+  const names = new Map<string, string>()
+  for (const item of storages.value) {
+    if (item.id) names.set(item.id, item.name)
+    if (!names.has(item.type)) names.set(item.type, item.name)
+  }
+  return names
 })
 
 // 转移方式字典
@@ -875,6 +874,7 @@ function updateSearchHintList(list: TransferHistory[]) {
   )
 }
 
+/** 移动端分页重置时需要保留的批量选择状态。 */
 interface MobileHistoryResetOptions {
   /** 是否保持批量模式，通常用于失败项重试。 */
   preserveBatchMode?: boolean
@@ -1685,7 +1685,7 @@ function getHistoryPathParts(path?: string) {
   }
 }
 
-// 获取存储展示名称，配置缺失时回退到原始存储标识。
+/** 历史数据保持原样，旧类型仅显示配置首项名称，精确 ID 显示所属账号。 */
 function getHistoryStorageName(storage?: string) {
   if (!storage) return t('common.unknown')
 
@@ -1696,7 +1696,7 @@ function getHistoryStorageName(storage?: string) {
     smb: 'SMB',
   }
 
-  return storageDict.value[storage] || fallbackNames[storage] || storage
+  return storageDict.value.get(storage) || fallbackNames[storage] || storage
 }
 
 // 桌面和移动端都通过状态入口查看原因与恢复动作。
