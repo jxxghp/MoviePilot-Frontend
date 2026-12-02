@@ -381,7 +381,8 @@ async function addStorage(storageType = 'custom'): Promise<void> {
 /** 删除当前草稿项，提交成功之前保留服务端配置。 */
 function removeStorage(storage: StorageConf) {
   if (storageSaving.value) return
-  const index = storages.value.indexOf(storage)
+  const targetRef = storageReference(storage)
+  const index = storages.value.findIndex(item => item === storage || storageReference(item) === targetRef)
   if (index > -1) {
     storages.value.splice(index, 1)
   }

@@ -248,7 +248,7 @@ const clampedUsage = computed(() => Math.min(100, Math.max(0, usage.value)))
         <VDialogCloseBtn
           :disabled="disabled"
           inner-class="mp-setting-card__action mp-setting-card__action--danger"
-          @click.stop="onClose"
+          @click="onClose"
         />
       </div>
     </div>

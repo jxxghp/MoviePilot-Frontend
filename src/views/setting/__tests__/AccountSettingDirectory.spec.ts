@@ -565,6 +565,9 @@ describe('AccountSettingDirectory', () => {
     expect(payload[2]).toEqual({ id: 'storage-smb', type: 'smb', name: 'SMB' })
     expect(payload[3]).toEqual({ id: expect.stringMatching(/^storage-/), type: 'smb', name: 'SMB 2' })
     expect(payload[3].id).not.toBe('storage-smb')
+
+    await user.click(screen.getByRole('button', { name: 'remove-SMB 2' }))
+    expect(screen.queryByText('SMB 2')).not.toBeInTheDocument()
   })
 
   it('keeps unsaved name, order and removal drafts when authorization refreshes credentials', async () => {

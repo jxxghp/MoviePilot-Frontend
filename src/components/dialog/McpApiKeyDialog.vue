@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
+import { useDisplay } from 'vuetify'
 import copy from 'copy-to-clipboard'
 import { getApiErrorMessage } from '@/api/client'
 import {
@@ -20,6 +21,7 @@ const props = withDefaults(defineProps<{ modelValue?: boolean }>(), { modelValue
 const emit = defineEmits<{ (event: 'close'): void; (event: 'update:modelValue', value: boolean): void }>()
 
 const { t, locale } = useI18n()
+const display = useDisplay()
 const $toast = useToast()
 
 const visible = computed({
@@ -206,16 +208,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <VDialog v-model="visible" max-width="46rem" scrollable>
+  <VDialog v-model="visible" max-width="45rem" scrollable :fullscreen="!display.mdAndUp.value">
     <VCard>
       <VCardItem>
-        <VCardTitle>{{ t('profile.mcpKeyManagement') }}</VCardTitle>
-        <VCardSubtitle>{{ t('profile.mcpKeySubtitle') }}</VCardSubtitle>
+        <VCardTitle class="d-flex align-center pe-8">
+          <VIcon icon="mdi-key-chain-variant" class="me-2" />
+          <span>{{ t('profile.mcpKeyManagement') }}</span>
+        </VCardTitle>
+        <VCardSubtitle class="pe-8">{{ t('profile.mcpKeySubtitle') }}</VCardSubtitle>
         <VDialogCloseBtn v-model="visible" />
       </VCardItem>
+      <VDivider />
 
-      <VCardText class="d-flex flex-column ga-4">
-        <VAlert type="info" variant="tonal" density="comfortable">
+      <VCardText>
+        <VAlert type="info" variant="tonal" class="mb-6">
           <div class="text-body-2 mb-2">{{ t('profile.mcpKeySecurityHint') }}</div>
           <div class="d-flex flex-wrap align-center ga-2">
             <code class="text-caption text-break">{{ mcpEndpointUrl }}</code>
@@ -223,21 +229,23 @@ onBeforeUnmount(() => {
               {{ t(copiedEndpoint ? 'profile.mcpKeyCopied' : 'profile.mcpCopyEndpoint') }}
             </VBtn>
           </div>
-          <div class="text-caption text-medium-emphasis mt-1">
+          <div class="text-caption text-medium-emphasis mt-2">
             {{ t('profile.mcpKeyHeaderHint') }}
           </div>
         </VAlert>
 
-        <VAlert v-if="createdSecret" type="warning" variant="tonal" role="status">
+        <VAlert v-if="createdSecret" type="warning" variant="tonal" role="status" class="mb-6">
           <div class="text-subtitle-2 mb-1">{{ t('profile.mcpKeyCreatedOnceTitle') }}</div>
-          <div class="text-caption mb-2">{{ t('profile.mcpKeyCreatedOnceHint') }}</div>
+          <div class="text-caption mb-3">{{ t('profile.mcpKeyCreatedOnceHint') }}</div>
           <VTextField
             :model-value="createdSecret.secret"
             :label="t('profile.mcpKeySecretLabel')"
+            :mobile-layout="false"
+            variant="outlined"
             readonly
             density="compact"
             hide-details
-            class="mb-2"
+            class="mb-3"
           />
           <div class="d-flex justify-end">
             <VBtn size="small" color="warning" variant="flat" prepend-icon="mdi-content-copy" @click="copySecret">
@@ -246,70 +254,82 @@ onBeforeUnmount(() => {
           </div>
         </VAlert>
 
-        <VForm @submit.prevent="createKey">
-          <VRow dense>
-            <VCol cols="12" sm="6">
-              <VTextField
-                v-model="keyName"
-                density="compact"
-                :label="t('profile.mcpKeyName')"
-                :placeholder="t('profile.mcpKeyNamePlaceholder')"
-                maxlength="64"
-                hide-details
-                :disabled="creating"
-              />
-            </VCol>
-            <VCol cols="12" sm="4">
-              <VSelect
-                v-model="expiresInDays"
-                density="compact"
-                :label="t('profile.mcpKeyExpiry')"
-                :items="expiryOptions"
-                item-title="title"
-                item-value="value"
-                hide-details
-                :disabled="creating"
-              />
-            </VCol>
-            <VCol cols="12" sm="2" class="d-flex align-center">
-              <VBtn type="submit" color="primary" block :loading="creating" :disabled="!keyName.trim()">
-                {{ t('profile.mcpKeyCreate') }}
-              </VBtn>
-            </VCol>
-            <VCol cols="12" sm="7">
-              <VSelect
-                v-model="selectedScopes"
-                density="compact"
-                :label="t('profile.mcpKeyScopes')"
-                :placeholder="t('profile.mcpKeyScopesInherit')"
-                :items="scopeOptions"
-                item-title="title"
-                item-value="value"
-                multiple
-                chips
-                closable-chips
-                hide-details
-                :disabled="creating"
-              />
-            </VCol>
-            <VCol cols="12" sm="5" class="d-flex align-center">
-              <VSwitch
-                v-model="readOnly"
-                density="compact"
-                color="info"
-                :label="t('profile.mcpKeyReadOnly')"
-                hide-details
-                :disabled="creating"
-              />
-            </VCol>
-          </VRow>
-        </VForm>
+        <VCard variant="tonal" class="mb-6">
+          <VCardText>
+            <VForm @submit.prevent="createKey">
+              <VRow>
+                <VCol cols="12" md="6">
+                  <VTextField
+                    v-model="keyName"
+                    :label="t('profile.mcpKeyName')"
+                    :placeholder="t('profile.mcpKeyNamePlaceholder')"
+                    maxlength="64"
+                    variant="outlined"
+                    prepend-inner-icon="mdi-form-textbox"
+                    hide-details="auto"
+                    :disabled="creating"
+                  />
+                </VCol>
+                <VCol cols="12" md="6">
+                  <VSelect
+                    v-model="expiresInDays"
+                    :label="t('profile.mcpKeyExpiry')"
+                    :items="expiryOptions"
+                    item-title="title"
+                    item-value="value"
+                    variant="outlined"
+                    prepend-inner-icon="mdi-clock-outline"
+                    hide-details="auto"
+                    :disabled="creating"
+                  />
+                </VCol>
+                <VCol cols="12" md="8">
+                  <VSelect
+                    v-model="selectedScopes"
+                    :label="t('profile.mcpKeyScopes')"
+                    :placeholder="t('profile.mcpKeyScopesInherit')"
+                    :items="scopeOptions"
+                    item-title="title"
+                    item-value="value"
+                    variant="outlined"
+                    prepend-inner-icon="mdi-shield-lock-outline"
+                    multiple
+                    chips
+                    closable-chips
+                    hide-details="auto"
+                    :disabled="creating"
+                  />
+                </VCol>
+                <VCol cols="12" md="4" align-self="center">
+                  <VSwitch
+                    v-model="readOnly"
+                    color="info"
+                    :label="t('profile.mcpKeyReadOnly')"
+                    hide-details
+                    :disabled="creating"
+                  />
+                </VCol>
+              </VRow>
+              <div class="d-flex justify-end mt-4">
+                <VBtn
+                  type="submit"
+                  color="primary"
+                  variant="flat"
+                  prepend-icon="mdi-plus"
+                  :block="!display.mdAndUp.value"
+                  :loading="creating"
+                  :disabled="!keyName.trim()"
+                >
+                  {{ t('profile.mcpKeyCreate') }}
+                </VBtn>
+              </div>
+            </VForm>
+          </VCardText>
+        </VCard>
 
-        <VDivider />
+        <VProgressLinear v-if="loading" indeterminate color="primary" :aria-label="t('common.loading')" class="my-4" />
 
-        <VProgressLinear v-if="loading" indeterminate color="primary" :aria-label="t('common.loading')" />
-
-        <VAlert v-else-if="loadError" type="error" variant="tonal" role="alert">
+        <VAlert v-else-if="loadError" type="error" variant="tonal" role="alert" class="mt-4">
           <div class="d-flex flex-wrap justify-space-between align-center ga-2">
             <span>{{ loadError }}</span>
             <VBtn size="small" variant="text" color="error" @click="fetchKeys">
@@ -318,46 +338,56 @@ onBeforeUnmount(() => {
           </div>
         </VAlert>
 
-        <div v-else-if="keys.length === 0" class="text-center text-medium-emphasis py-6">
+        <VAlert v-else-if="keys.length === 0" type="info" variant="tonal" class="mt-4">
           {{ t('profile.mcpKeyEmpty') }}
-        </div>
+        </VAlert>
 
-        <VList v-else lines="two" density="comfortable" class="py-0">
-          <VListItem v-for="item in keys" :key="item.key_id" class="px-1">
-            <template #prepend>
-              <VIcon :icon="item.is_expired ? 'mdi-key-remove' : 'mdi-key-variant'" />
-            </template>
+        <div v-else class="px-1">
+          <div
+            v-for="item in keys"
+            :key="item.key_id"
+            class="mcp-key-item py-4 d-flex flex-wrap align-center justify-space-between ga-3 border-b last:border-0"
+          >
+            <div class="mcp-key-item__body d-flex align-start ga-3">
+              <VIcon :icon="item.is_expired ? 'mdi-key-remove' : 'mdi-key-variant'" class="mt-1 shrink-0" />
+              <div class="min-w-0">
+                <div class="d-flex flex-wrap align-center ga-2 mb-1">
+                  <span class="text-body-1 font-weight-bold text-break">{{ item.name }}</span>
+                  <VChip size="x-small" variant="tonal">{{ item.key_prefix }}</VChip>
+                  <VChip v-if="item.read_only" size="x-small" color="info" variant="tonal">
+                    {{ t('profile.mcpKeyReadOnlyBadge') }}
+                  </VChip>
+                  <VChip
+                    v-for="scope in item.scopes ?? []"
+                    :key="scope"
+                    size="x-small"
+                    color="secondary"
+                    variant="tonal"
+                  >
+                    {{ formatScopeLabel(scope) }}
+                  </VChip>
+                  <VChip v-if="item.is_expired" size="x-small" color="error" variant="tonal">
+                    {{ t('profile.mcpKeyExpired') }}
+                  </VChip>
+                </div>
+                <div class="text-caption text-medium-emphasis d-flex flex-wrap gap-x-4 gap-y-1">
+                  <span>{{ t('profile.createdAt') }}: {{ formatTimestamp(item.created_at) }}</span>
+                  <span>
+                    {{ t('profile.mcpKeyExpiry') }}:
+                    {{ item.expires_at ? formatTimestamp(item.expires_at) : t('profile.mcpKeyNeverExpire') }}
+                  </span>
+                  <span>
+                    {{ t('profile.lastUsedAt') }}:
+                    {{ item.last_used_at ? formatTimestamp(item.last_used_at) : t('profile.mcpKeyNeverUsed') }}
+                  </span>
+                </div>
+              </div>
+            </div>
 
-            <VListItemTitle class="d-flex flex-wrap align-center ga-2">
-              <span class="font-weight-medium">{{ item.name }}</span>
-              <VChip size="x-small" variant="tonal">{{ item.key_prefix }}</VChip>
-              <VChip v-if="item.read_only" size="x-small" color="info" variant="tonal">
-                {{ t('profile.mcpKeyReadOnlyBadge') }}
-              </VChip>
-              <VChip v-for="scope in item.scopes ?? []" :key="scope" size="x-small" color="secondary" variant="tonal">
-                {{ formatScopeLabel(scope) }}
-              </VChip>
-              <VChip v-if="item.is_expired" size="x-small" color="error" variant="tonal">
-                {{ t('profile.mcpKeyExpired') }}
-              </VChip>
-            </VListItemTitle>
-
-            <VListItemSubtitle class="d-flex flex-wrap ga-x-4 ga-y-1 mt-1 text-caption">
-              <span>{{ t('profile.createdAt') }}: {{ formatTimestamp(item.created_at) }}</span>
-              <span>
-                {{ t('profile.mcpKeyExpiry') }}:
-                {{ item.expires_at ? formatTimestamp(item.expires_at) : t('profile.mcpKeyNeverExpire') }}
-              </span>
-              <span>
-                {{ t('profile.lastUsedAt') }}:
-                {{ item.last_used_at ? formatTimestamp(item.last_used_at) : t('profile.mcpKeyNeverUsed') }}
-              </span>
-            </VListItemSubtitle>
-
-            <template #append>
-              <div v-if="confirmRevokeId === item.key_id" class="d-flex align-center ga-1">
+            <div class="d-flex align-center ga-1 shrink-0 ms-auto">
+              <template v-if="confirmRevokeId === item.key_id">
                 <VBtn
-                  size="x-small"
+                  size="small"
                   color="error"
                   variant="flat"
                   :loading="revokingId === item.key_id"
@@ -366,14 +396,14 @@ onBeforeUnmount(() => {
                   {{ t('profile.mcpKeyConfirmRevoke') }}
                 </VBtn>
                 <VBtn
-                  size="x-small"
+                  size="small"
                   variant="text"
                   :disabled="revokingId === item.key_id"
                   @click="confirmRevokeId = null"
                 >
                   {{ t('common.cancel') }}
                 </VBtn>
-              </div>
+              </template>
               <VBtn
                 v-else
                 size="small"
@@ -384,15 +414,22 @@ onBeforeUnmount(() => {
               >
                 {{ t('profile.mcpKeyRevoke') }}
               </VBtn>
-            </template>
-          </VListItem>
-        </VList>
+            </div>
+          </div>
+        </div>
       </VCardText>
 
-      <VCardActions class="app-dialog-actions px-4 pb-4">
+      <VCardActions class="app-dialog-actions">
         <VSpacer />
-        <VBtn variant="text" @click="visible = false">{{ t('common.close') }}</VBtn>
+        <VBtn color="primary" variant="flat" class="px-5" @click="visible = false">{{ t('common.close') }}</VBtn>
       </VCardActions>
     </VCard>
   </VDialog>
 </template>
+
+<style scoped>
+.mcp-key-item__body {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+</style>

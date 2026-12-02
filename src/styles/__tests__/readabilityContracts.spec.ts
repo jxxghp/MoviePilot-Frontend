@@ -205,4 +205,23 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
     expect(posterCardSource).toMatch(/\.v-card-text\.poster-card-detail\s*\{[\s\S]*?padding-block:\s*2\.25rem/u)
     expect(posterCardSource).toMatch(/\.poster-card-title\s*\{[\s\S]*?text-wrap:\s*wrap;/u)
   })
+
+  it('浅色平面模式关闭玻璃特效时，底部导航栏保留浅色磨砂底面与清晰前景对比', () => {
+    const glassScss = readFileSync(resolve(root, 'src/styles/themes/glass.scss'), 'utf8')
+    const plainStart = glassScss.indexOf("html[data-theme='plain']")
+    const glassStart = glassScss.indexOf("html[data-theme='glass']")
+    expect(plainStart).toBeGreaterThanOrEqual(0)
+    expect(glassStart).toBeGreaterThan(plainStart)
+
+    const plainBlock = glassScss.slice(plainStart, glassStart)
+    expect(plainBlock).toMatch(
+      /&\[data-glass-color-scheme='light'\]\s+body\s+\.footer-nav-card\s*\{[\s\S]*?background:\s*rgba\(var\(--v-theme-surface\),\s*0\.8[0-9]\)\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /\.footer-nav-btn\s*\{[\s\S]*?opacity:\s*1\s*!important;[\s\S]*?&\.footer-nav-btn-active\s*\{[\s\S]*?color:\s*var\(--mp-primary-fg\)\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /@media\s*\(prefers-reduced-transparency:\s*reduce\)\s*\{[\s\S]*?&\[data-glass-color-scheme='light'\]\s+body\s+\.footer-nav-card[\s\S]*?background:\s*rgb\(var\(--v-theme-surface\)\)\s*!important;/u,
+    )
+  })
 })

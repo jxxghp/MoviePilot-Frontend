@@ -1,3 +1,4 @@
+import DialogCloseBtn from '@/@core/components/DialogCloseBtn.vue'
 import StorageCard from '@/components/cards/StorageCard.vue'
 import { manageStorage } from '@/api/manage'
 import { openSharedDialog } from '@/composables/useSharedDialog'
@@ -16,18 +17,16 @@ vi.mock('@/composables/useCardAccentColor', () => ({
 
 const storage = { id: 'storage-second', type: 'smb', name: '工作', config: { host: 'shared' } }
 
-/** 隔离图片加载与传送门，保留真实卡片、名称输入和按钮。 */
+/** 隔离图片加载与传送门，保留真实卡片、关闭按钮、名称输入和按钮。 */
 async function openCard() {
   return renderWithProviders(StorageCard, {
     props: { storage, 'data-draggable': 'true' },
     global: {
+      components: {
+        VDialogCloseBtn: DialogCloseBtn,
+      },
       stubs: {
         VImg: true,
-        VDialogCloseBtn: {
-          props: ['disabled'],
-          emits: ['click'],
-          template: '<button aria-label="移除" :disabled="disabled" @click.stop="$emit(`click`)">close</button>',
-        },
         VDialog: { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' },
       },
     },
@@ -88,13 +87,20 @@ describe('StorageCard', () => {
     expect(emitted().done).toBeUndefined()
   })
 
+  it('emits close when clicking the real close button without opening the config dialog', async () => {
+    const { emitted } = await openCard()
+    await fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(emitted().close).toEqual([[]])
+    expect(openSharedDialog).not.toHaveBeenCalled()
+  })
+
   it('blocks configuration, rename and removal while metadata is saving', async () => {
     const { rerender, emitted } = await openCard()
     await rerender({ disabled: true })
     await fireEvent.click(screen.getByText('工作'))
     expect(openSharedDialog).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '重命名 工作' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '移除' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '关闭' })).toBeDisabled()
     expect(emitted().close).toBeUndefined()
   })
 })

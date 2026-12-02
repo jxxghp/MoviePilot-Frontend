@@ -139,4 +139,33 @@ describe('McpApiKeyDialog', () => {
     await waitFor(() => expect(screen.getByText('暂未创建个人 MCP API 密钥')).toBeInTheDocument())
     expect(toastMocks.success).toHaveBeenCalledWith('个人 MCP API 密钥已吊销')
   })
+
+  it('窄屏下启用全屏弹窗以适配 iOS PWA 安全边距，且创建按钮位于全部表单项之后', async () => {
+    const previousWidth = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 390 })
+    window.dispatchEvent(new Event('resize'))
+    server.use(http.get(MCP_KEYS_URL, () => apiJson([])))
+
+    try {
+      await renderDialog(true)
+      expect(await screen.findByText('暂未创建个人 MCP API 密钥')).toBeInTheDocument()
+
+      const dialogRoot = document.querySelector('.v-dialog')
+      expect(dialogRoot).toHaveClass('v-dialog--fullscreen')
+
+      const cardText = document.querySelector('.v-dialog .v-card > .v-card-text')
+      expect(cardText).not.toHaveClass('d-flex')
+
+      const actions = document.querySelector('.v-dialog .v-card > .v-card-actions')
+      expect(actions).toHaveClass('app-dialog-actions')
+      expect(actions).not.toHaveClass('pb-4')
+
+      const readOnlySwitch = screen.getByLabelText('只读模式')
+      const createButton = screen.getByRole('button', { name: '生成' })
+      expect(readOnlySwitch.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: previousWidth })
+      window.dispatchEvent(new Event('resize'))
+    }
+  })
 })
