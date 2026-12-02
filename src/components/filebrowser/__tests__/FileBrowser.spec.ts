@@ -45,7 +45,7 @@ vi.mock('vue-router', async importOriginal => {
 
 const FileToolbarStub = defineComponent({
   name: 'FileToolbar',
-  props: ['showNewFolderButton'],
+  props: ['showNewFolderButton', 'storages'],
   emits: ['foldercreated', 'pathchanged', 'storagechanged'],
   setup(_props, { emit, expose }) {
     expose({ openNewFolderDialog: mocks.openNewFolderDialog })
@@ -134,6 +134,21 @@ describe('FileBrowser drag lifecycle', () => {
     mocks.hasPermission.mockReturnValue(false)
     mocks.openNewFolderDialog.mockReset()
     localStorage.setItem('fileBrowser.showDirTree', 'true')
+  })
+
+  it('keeps distinct same-type account values in the toolbar', async () => {
+    const wrapper = mountBrowser()
+    await wrapper.setProps({
+      storages: [
+        { id: 'storage-first', type: 'smb', name: '工作' },
+        { id: 'storage-second', type: 'smb', name: '家庭' },
+      ],
+    })
+    expect(wrapper.getComponent(FileToolbarStub).props('storages')).toEqual([
+      expect.objectContaining({ title: '工作', value: 'storage-first' }),
+      expect.objectContaining({ title: '家庭', value: 'storage-second' }),
+    ])
+    wrapper.unmount()
   })
 
   it('removes document listeners and global selection styles when unmounted during a drag', async () => {

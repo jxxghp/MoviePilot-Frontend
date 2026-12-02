@@ -104,7 +104,7 @@ async function editSubscription(subscriptionId: number) {
 | `resources.search({keyword?, media?, sites?})`                        | 进入原生资源搜索页，保留媒体来源、季、音乐实体类型及站点条件             |
 | `resources.download({title?, media?, torrent?})`                      | 原生添加下载弹窗，由用户完成确认；`torrent` 使用后端资源 payload         |
 | `files.browse()`                                                      | 进入原生文件管理页                                                       |
-| `files.select({storage?, initial?, kind?, multiple?})`                | 文件/目录选择，支持分页、单选及多选，保留云盘 `fileid/pickcode/drive_id` |
+| `files.select({instances?, storage?, initial?, kind?, multiple?})`    | 文件/目录选择，支持分页、单选及多选，保留云盘 `fileid/pickcode/drive_id` |
 | `files.reorganize({items, targetStorage?, targetPath?})`              | 原生手动整理流程，保留预览与确认                                         |
 | `files.scrape({items, onChanged?})`                                   | 原生刮削参数弹窗，用户确认后按各文件存储提交，显示进度                   |
 | `workflows.manage({action, workflowId?, fromBeginning?, onChanged?})` | `create/edit/design/run/execution/logs`；除 create/logs 外须传正整数 ID  |
@@ -125,6 +125,26 @@ if (sdk.supports('media.select')) {
 ## 公共目录、环境与偏好
 
 `catalogs.mediaSources/storages/downloadDirectories/directories/ruleGroups` 查询主程序现有选项。目录查询支持 `directory_type/name/storage_type`，返回统一的 `id/name/storage/path/downloadPath/libraryPath` 等选择字段；不暴露存储连接配置。整理目录要求管理权限，其余公开选择项沿用已登录用户查询接口。
+
+### 存储多实例选择
+
+稳定实例 `id`、驱动 `type` 和展示 `name` 分别使用。原始 REST `GET /storage/options` 返回全部脱敏实例；SDK 为旧插件保留以下默认视图：
+
+- `catalogs.storages()` 每种类型只取配置首项，以旧类型作为 `id`；`catalogs.storages({ instances: true })` 返回全部实例的精确 `id/type/name`。
+- `files.select()` 默认只选择每类型首实例，结果使用旧类型引用。需要选择第二账号时显式传 `{ instances: true }`，并将完整结果继续交给文件操作，保留 `storage/fileid/parent_fileid/drive_id/pickcode` 等字段。
+- `storage` 是区分大小写的稳定身份，不能由显示名称或类型拼出。未知 ID 不回落本地；旧模式显式指定第二实例会拒绝，避免误用首账号。
+- `directories()` 结果还包含目标 `libraryStorage`，不能假定源目录与媒体库使用同一实例。缓存与选择项以实例 ID 加路径或 fileid 区分。
+
+```ts
+const accounts = await sdk.catalogs?.storages({ instances: true })
+// 展示 account.name；持久化 account.id；使用 account.type 选择品牌图标。
+const selected = await sdk.files?.select({ instances: true, kind: 'file', multiple: true })
+if (selected?.success && selected.data) {
+  await sdk.files?.reorganize({ items: selected.data })
+}
+```
+
+同类型首项由配置顺序决定；重排影响新调用，已开始的操作继续使用其固定 ID。以上是 Web 插件 SDK 的合同；原生 App 的音频和设备桥能力需要单独检测，不能据此假定原生桥实现了 `catalogs` 或 `files.select`。后端插件能力声明与事件兼容见 [存储多实例插件开发](https://github.com/jxxghp/MoviePilot-Plugins/blob/main/docs/storage-instances.md)。
 
 `environment.getSnapshot()` 提供只读的语言、主题、移动端、浏览器网络状态、当前用户摘要、分类权限和功能权限快照。`subscribe(listener)` 立即回调一次并返回取消函数；`hasPermission(permission, feature?)` 按主程序现有权限规则检查。权限查询仅用于界面，不代替服务端授权。
 

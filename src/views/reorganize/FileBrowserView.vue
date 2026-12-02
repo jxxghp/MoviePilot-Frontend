@@ -3,6 +3,7 @@ import api from '@/api'
 import { listDownloadDirectories, listStorageOptions } from '@/api/storage'
 import type { DownloadDirectory, FileItem, StorageOption } from '@/api/types'
 import FileBrowser from '@/components/filebrowser/FileBrowser.vue'
+import { resolveStorageReference, storageReference } from '@/utils/storage'
 
 const endpoints = {
   list: {
@@ -33,7 +34,7 @@ const endpoints = {
 
 // 所有存储
 const storages = ref<StorageOption[]>([])
-const storageTypes = computed(() => storages.value.map(s => s.type))
+const storageReferences = computed(() => storages.value.map(storageReference))
 
 // 当前文件项
 const operItem = ref<FileItem | undefined>(undefined)
@@ -86,9 +87,9 @@ interface BrowserInitialParams {
 
 /** 从可用存储和下载目录中选择初始入口，未配置有效目录时回退到存储根路径。 */
 function determineBrowserInitialParams(downloadDirectories: DownloadDirectory[]): BrowserInitialParams {
-  const isAvailable = (storage: string) => storageTypes.value.includes(storage)
+  const isAvailable = (storage: string) => storageReferences.value.includes(storage)
   const buckets = downloadDirectories.reduce<Map<string, string[]>>((dict, item) => {
-    const storage = item.storage || 'local'
+    const storage = resolveStorageReference(storages.value, item.storage || 'local')
     // filter out directories whose storage is not available
     if (!isAvailable(storage)) {
       return dict
@@ -104,11 +105,11 @@ function determineBrowserInitialParams(downloadDirectories: DownloadDirectory[])
     return dict
   }, new Map())
 
-  const cachedStorage = localStorage.getItem(STORAGE_KEY) || ''
+  const cachedStorage = resolveStorageReference(storages.value, localStorage.getItem(STORAGE_KEY) || '')
   // if no download directories are configured, fall back to cached storage or first available storage
   if (buckets.size === 0) {
     return {
-      storage: isAvailable(cachedStorage) ? cachedStorage : storageTypes.value[0] || 'local',
+      storage: isAvailable(cachedStorage) ? cachedStorage : storageReferences.value[0] || 'local',
       path: '/',
       name: '/',
     }

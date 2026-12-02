@@ -31,6 +31,7 @@ import { useDisplay } from 'vuetify'
 import { useGlobalSettingsStore } from '@/stores'
 import { isMusicMediaSource, isValidMediaSourceId } from '@/utils/mediaId'
 import { useMediaSources } from '@/composables/useMediaSources'
+import { findStorage, resolveStorageReference, storageReference } from '@/utils/storage'
 import MusicTransferPreview from './music-transfer/Preview.vue'
 import MusicTransferCorrectionDialog from './music-transfer/CorrectionDialog.vue'
 import {
@@ -228,6 +229,7 @@ const musicTransferBlocked = computed(() =>
 )
 let previewGeneration = 0
 
+/** 艺术家合集拆分后的独立整理实体，保留目录分组说明。 */
 interface ArtistCollectionEntry {
   item: FileItem
   group: string
@@ -249,6 +251,7 @@ const targetPathMatch = ref<ManualTransferTargetPathData>()
 const targetPathMatchFailed = ref(false)
 let targetPathMatchRequestId = 0
 
+/** 剧集格式推荐响应中的规则、样例及可应用字段。 */
 interface EpisodeFormatRecommendData {
   rule_name?: string
   rule_index?: number
@@ -277,9 +280,12 @@ const episodeFormatRecommendState = reactive<{
 
 const episodeFormatRuleConfigured = ref<boolean | undefined>(undefined)
 
+/** 目录选择器的内部值携带实例和路径，提交时只使用各自的原始字段。 */
 interface TargetDirectoryOption {
   title: string
   value: string
+  storage?: string
+  path?: string
 }
 
 const AUTO_TARGET_PATH_VALUE = '__moviepilot_auto_target_path__'
@@ -344,7 +350,18 @@ function getPreviewFailureHint(item: ManualTransferPreviewItem) {
   return lines.join('\n')
 }
 
-const normalizedItems = computed(() => dedupeFileItems(props.items))
+// 选项只在本弹窗入口读取一次，所有后续预览、扫描和整理共用同一实例身份。
+const storages = ref<StorageOption[]>([])
+const storageOptionsLoading = ref(true)
+let disposed = false
+const normalizedItems = computed(() =>
+  dedupeFileItems(
+    props.items?.map(item => ({
+      ...item,
+      storage: resolveStorageReference(storages.value, item.storage),
+    })),
+  ),
+)
 
 // 整理目录代表一个集合实体；音频文件仍按单曲处理，避免目录入口误入 Recording 搜索。
 const defaultMusicEntity = computed<'album' | 'recording'>(() =>
@@ -453,9 +470,6 @@ const mediaSearchHint = computed(() => {
 const previewPage = ref(1)
 const previewPageSize = ref(20)
 
-// 所有存储
-const storages = ref<StorageOption[]>([])
-
 // 所有剧集组
 const episodeGroups = ref<{ id: string; name: string; group_count: number; episode_count: number }[]>([])
 
@@ -466,12 +480,15 @@ const episodeGroupLoading = ref(false)
 let episodeGroupRequestId = 0
 let episodeGroupQueryTimer: ReturnType<typeof setTimeout> | undefined
 
-// 查询存储
+/** 在其他入口请求前固定存储选项，卸载后不再接收旧回执。 */
 async function loadStorages() {
   try {
-    storages.value = await listStorageOptions()
+    const values = await listStorageOptions()
+    if (!disposed) storages.value = values
   } catch (error) {
-    console.log(error)
+    if (!disposed) console.log(error)
+  } finally {
+    if (!disposed) storageOptionsLoading.value = false
   }
 }
 
@@ -484,7 +501,7 @@ const storageOptions = computed(() => {
     },
     ...storages.value.map(item => ({
       title: item.name,
-      value: item.type,
+      value: storageReference(item),
     })),
   ]
 })
@@ -496,7 +513,9 @@ const manualTransferTypeOptions = computed(() => {
       title: t('dialog.reorganize.auto'),
       value: null,
     },
-    ...transferTypeOptions,
+    ...transferTypeOptions.filter(
+      item => !isCrossStorageTransfer.value || !['link', 'softlink', 'reflink'].includes(item.value),
+    ),
   ]
 })
 
@@ -508,6 +527,7 @@ function episodeGroupItemProps(item: { title: string; subtitle?: string }) {
   }
 }
 
+/** 剧集组选项的标题、辅助说明和原始选择值。 */
 interface EpisodeGroupOption {
   title: string
   subtitle: string
@@ -614,6 +634,31 @@ const transferForm = reactive<TransferForm>({
   reorganize: Boolean(props.logids?.length),
 })
 
+/** 把旧类型仅解析为当前弹窗入口的首实例，不改写调用方输入。 */
+function resolveTargetStorage(reference?: string | null): string | null {
+  const value = normalizeOptionalText(reference)
+  return value ? resolveStorageReference(storages.value, value) : null
+}
+
+const selectedTargetStorage = computed({
+  get: () => resolveTargetStorage(transferForm.target_storage),
+  set: (value: string | null) => {
+    transferForm.target_storage = value
+    const path = normalizeTargetPath(transferForm.target_path)
+    if (path) applyTargetDirectoryDefaults(path)
+  },
+})
+const isCrossStorageTransfer = computed(() => {
+  const target = selectedTargetStorage.value
+  return Boolean(target && normalizedItems.value.some(item => item.storage !== target))
+})
+
+watch(manualTransferTypeOptions, options => {
+  if (transferForm.transfer_type && !options.some(item => item.value === transferForm.transfer_type)) {
+    transferForm.transfer_type = null
+  }
+})
+
 // 跳过成功记录时，按钮和请求都采用普通整理语义。
 const isReorganize = computed(() =>
   Boolean(props.logids?.length || (transferForm.reorganize && !skipSuccessfulRecords.value)),
@@ -644,7 +689,7 @@ function setScrape(value: boolean | null) {
 const matchedTargetStorageLabel = computed(() => {
   const storage = targetPathMatch.value?.target_storage
   if (!storage) return t('dialog.reorganize.auto')
-  return storages.value.find(item => item.type === storage)?.name || storage
+  return findStorage(storages.value, storage)?.name || storage
 })
 
 // 当前手动识别与刮削数据源；自动模式按媒体类型解析实际来源。
@@ -685,10 +730,11 @@ function handleMediaSelected(item: Pick<MediaInfo, 'type' | 'music_type'>) {
 // 所有媒体库目录
 const directories = ref<TransferDirectoryConf[]>([])
 
-// 查询目录
+/** 读取媒体库目录供实例和路径的组合选择使用。 */
 async function loadDirectories() {
   try {
-    directories.value = await listTransferDirectories({ directory_type: 'library' })
+    const values = await listTransferDirectories({ directory_type: 'library' })
+    if (!disposed) directories.value = values
   } catch (error) {
     console.log(error)
   }
@@ -696,25 +742,43 @@ async function loadDirectories() {
 
 // 目的目录下拉框，第一项用于把目标路径显式重置为后端自动匹配。
 const targetDirectoryOptions = computed<TargetDirectoryOption[]>(() => {
-  const libraryDirectories = directories.value.map(item => item.library_path).filter(Boolean) as string[]
+  const options = new Map<string, TargetDirectoryOption>()
+  for (const directory of directories.value) {
+    const path = directory.library_path
+    if (!path) continue
+    const storage = resolveTargetStorage(directory.library_storage || 'local') || 'local'
+    const value = JSON.stringify([storage, path])
+    if (options.has(value)) continue
+    const name = findStorage(storages.value, storage)?.name || storage
+    options.set(value, { title: `${path} · ${name}`, value, storage, path })
+  }
   return [
     {
       title: t('dialog.reorganize.auto'),
       value: AUTO_TARGET_PATH_VALUE,
     },
-    ...[...new Set(libraryDirectories)].map(path => ({
-      title: path,
-      value: path,
-    })),
+    ...options.values(),
   ]
 })
 
 // 目标路径选择值，用哨兵值把界面上的“自动”和接口里的 null 解耦。
 const targetPathSelection = computed({
   get() {
-    return transferForm.target_path ?? AUTO_TARGET_PATH_VALUE
+    const path = transferForm.target_path
+    if (!path) return AUTO_TARGET_PATH_VALUE
+    return (
+      targetDirectoryOptions.value.find(item => item.path === path && item.storage === selectedTargetStorage.value)
+        ?.value || path
+    )
   },
   set(value: string | null) {
+    const option = targetDirectoryOptions.value.find(item => item.value === value && item.path)
+    if (option?.path) {
+      transferForm.target_storage = option.storage || 'local'
+      transferForm.target_path = option.path || null
+      applyTargetDirectoryDefaults(option.path)
+      return
+    }
     const targetPath = normalizeTargetPath(value)
     if (!targetPath || targetPath === AUTO_TARGET_PATH_VALUE) {
       resetAutomaticTargetConfig()
@@ -722,8 +786,52 @@ const targetPathSelection = computed({
     }
 
     transferForm.target_path = targetPath
+    applyTargetDirectoryDefaults(targetPath)
   },
 })
+
+/** 按已选实例匹配目录；未选实例时只接受唯一账号，绝不按裸路径取首项。 */
+function matchingTargetDirectories(path: string): TransferDirectoryConf[] {
+  const target = selectedTargetStorage.value
+  return directories.value.filter(
+    item => item.library_path === path && (!target || resolveTargetStorage(item.library_storage || 'local') === target),
+  )
+}
+
+const ambiguousTargetStorage = computed(() => {
+  const path = normalizeTargetPath(transferForm.target_path)
+  if (!path || selectedTargetStorage.value) return false
+  return (
+    new Set(matchingTargetDirectories(path).map(item => resolveTargetStorage(item.library_storage || 'local'))).size > 1
+  )
+})
+
+/** 路径默认值和账号一起应用；同路径的兄弟账号不能覆盖当前选择。 */
+function applyTargetDirectoryDefaults(path: string): void {
+  const matches = matchingTargetDirectories(path)
+  const directory = ambiguousTargetStorage.value ? undefined : matches[0]
+  if (directory) {
+    transferForm.target_storage = resolveTargetStorage(directory.library_storage || 'local')
+    transferForm.transfer_type = transferForm.transfer_type || directory.transfer_type
+    transferForm.scrape = directory.scraping ?? false
+    transferForm.library_category_folder = directory.library_category_folder ?? false
+    transferForm.library_type_folder = directory.library_type_folder ?? false
+  } else {
+    if (!ambiguousTargetStorage.value) transferForm.target_storage = selectedTargetStorage.value || 'local'
+    transferForm.transfer_type = transferForm.transfer_type || 'copy'
+    transferForm.scrape = false
+    transferForm.library_category_folder = false
+    transferForm.library_type_folder = false
+  }
+}
+
+/** 歧义的自由输入路径必须先明确账号，加载选项期间也不能提前发起整理。 */
+function validateTargetStorageSelection(): boolean {
+  if (storageOptionsLoading.value) return false
+  if (!ambiguousTargetStorage.value) return true
+  $toast.error(t('directory.pleaseSelectStorage'))
+  return false
+}
 
 // 重置为完全自动匹配状态，提交时不携带目标路径及其派生配置。
 function resetAutomaticTargetConfig() {
@@ -737,7 +845,7 @@ function resetAutomaticTargetConfig() {
 
 /** 构造目的路径匹配所需的最小来源请求。 */
 function createTargetPathMatchRequest(): ManualTransferTargetPathRequest | undefined {
-  const targetStorage = normalizeOptionalText(transferForm.target_storage)
+  const targetStorage = selectedTargetStorage.value
   if (props.logids?.length) {
     return { logids: [...props.logids], target_storage: targetStorage }
   }
@@ -780,40 +888,12 @@ function applyTargetPathMatch() {
   if (!match || !targetPath) return
 
   transferForm.target_path = targetPath
-  transferForm.target_storage = normalizeOptionalText(match.target_storage) || 'local'
+  transferForm.target_storage = resolveTargetStorage(match.target_storage) || 'local'
   transferForm.transfer_type = normalizeOptionalText(match.transfer_type)
   transferForm.scrape = match.scrape ?? false
   transferForm.library_type_folder = match.library_type_folder ?? false
   transferForm.library_category_folder = match.library_category_folder ?? false
 }
-
-// 监听目的路径变化，配置默认值
-watch(
-  () => transferForm.target_path,
-  async newPath => {
-    if (newPath) {
-      const directory = directories.value.find(item => item.library_path === newPath)
-      if (directory) {
-        transferForm.target_storage = directory.library_storage ?? 'local'
-        transferForm.transfer_type = transferForm.transfer_type || directory.transfer_type
-        transferForm.scrape = directory.scraping ?? false
-        transferForm.library_category_folder = directory.library_category_folder ?? false
-        transferForm.library_type_folder = directory.library_type_folder ?? false
-      } else {
-        transferForm.target_storage = transferForm.target_storage || 'local'
-        transferForm.transfer_type = transferForm.transfer_type || 'copy'
-        transferForm.scrape = false
-        transferForm.library_category_folder = false
-        transferForm.library_type_folder = false
-      }
-    } else {
-      // 路径为空时, 恢复到`自动`条件
-      transferForm.transfer_type = null
-      transferForm.library_type_folder = null
-      transferForm.library_category_folder = null
-    }
-  },
-)
 
 // 自动模式下切换目标存储时重新匹配，不在显式路径模式中产生额外请求。
 watch(
@@ -1347,6 +1427,7 @@ const episodeFormatRecommendSourceItem = computed<FileItem | undefined>(() => {
 const canRecommendEpisodeFormat = computed(() => {
   return (
     (Boolean(episodeFormatRecommendSourceItem.value?.path) || episodeFormatRecommendHasValidSelectedFiles.value) &&
+    !storageOptionsLoading.value &&
     !progressDialog.value &&
     !episodeFormatRecommendState.loading
   )
@@ -1424,7 +1505,7 @@ function createTransferPayload(options: {
     skip_success: skipSuccessfulRecords.value,
     fileitem: sourceItem,
     logid: options.logid ?? 0,
-    target_storage: normalizeOptionalText(transferForm.target_storage),
+    target_storage: selectedTargetStorage.value,
     target_path: normalizeTargetPath(transferForm.target_path),
     transfer_type: normalizeOptionalText(transferForm.transfer_type),
     media_source: undefined,
@@ -1468,6 +1549,7 @@ function createTransferPayload(options: {
   return payload
 }
 
+/** 给合集预览的每一项补充分组和实体类型，不修改原始响应。 */
 function annotateCollectionPreview(
   data: ManualTransferPreviewData,
   entry: ArtistCollectionEntry,
@@ -1532,6 +1614,7 @@ async function loadEpisodeFormatRuleConfiguration() {
 
 // 根据当前文件或同目录多文件请求推荐剧集格式。
 async function handleRecommendEpisodeFormat() {
+  if (storageOptionsLoading.value || disposed) return
   const sourceItem = episodeFormatRecommendSourceItem.value
   const selectedFileItems = episodeFormatRecommendSelectedFileItems.value
   const hasValidSelectedFiles = episodeFormatRecommendHasValidSelectedFiles.value
@@ -1681,6 +1764,7 @@ function mergePreviewData(target: ManualTransferPreviewData, incoming?: ManualTr
 
 // 预览整理结果
 async function previewTransfer() {
+  if (!validateTargetStorageSelection()) return
   if (!props.logids?.length && !normalizedItems.value.length) return
   if (!validateMusicBrainzReleaseSelection()) return
 
@@ -1989,6 +2073,7 @@ function finishTransfer() {
 
 // 整理文件
 async function transfer(background: boolean = false) {
+  if (!validateTargetStorageSelection()) return
   if (!validateMusicBrainzReleaseSelection()) return
   if (
     (!props.logids?.length && !normalizedItems.value.length) ||
@@ -2069,12 +2154,15 @@ async function transfer(background: boolean = false) {
 }
 
 onMounted(async () => {
+  await loadStorages()
+  if (disposed) return
   await Promise.all([loadDirectories(), loadManualTransferHistory(), loadTargetPathMatch()])
-  loadStorages()
+  if (disposed) return
   loadEpisodeFormatRuleConfiguration()
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   episodeGroupRequestId++
   if (episodeGroupQueryTimer) clearTimeout(episodeGroupQueryTimer)
 })
@@ -2150,8 +2238,10 @@ onUnmounted(() => {
                 <VRow>
                   <VCol cols="12" md="6">
                     <VSelect
-                      v-model="transferForm.target_storage"
+                      v-model="selectedTargetStorage"
                       :items="storageOptions"
+                      :disabled="storageOptionsLoading"
+                      :error-messages="ambiguousTargetStorage ? t('directory.pleaseSelectStorage') : undefined"
                       :label="t('dialog.reorganize.targetStorage')"
                       :placeholder="t('dialog.reorganize.targetPathPlaceholder')"
                       :hint="t('dialog.reorganize.targetStorageHint')"
@@ -2173,6 +2263,7 @@ onUnmounted(() => {
                     <VCombobox
                       v-model="targetPathSelection"
                       :items="targetDirectoryOptions"
+                      :disabled="storageOptionsLoading"
                       item-title="title"
                       item-value="value"
                       :return-object="false"

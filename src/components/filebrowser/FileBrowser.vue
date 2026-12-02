@@ -14,6 +14,7 @@ import { useStorageOptions } from '@/composables/useStorageOptions'
 import { useUserStore } from '@/stores'
 import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
 import { useNativePageHeader } from '@/native/page'
+import { storageReference } from '@/utils/storage'
 
 // LocalStorage keys
 // 排序列沿用原有键名（历史值 name / time 直接兼容），方向为新增键。
@@ -236,7 +237,7 @@ watch(navigatorWidth, val => {
 const storagesArray = computed(() => {
   return props.storages?.map(item => ({
     title: item.name,
-    value: item.type,
+    value: storageReference(item),
     icon: storageCatalog.value.find(option => option.type === item.type)?.icon ?? 'mdi-server-network-outline',
   }))
 })

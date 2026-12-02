@@ -7,9 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/manage', () => ({ manageStorage: vi.fn() }))
 
-async function openConfig(storage: 'alist' | 'alistgo' | 'rclone', conf: Record<string, unknown>) {
+/** 保留真实配置表单并隔离弹窗定位和重型编辑器。 */
+async function openConfig(storage: 'alist' | 'alistgo' | 'rclone', conf: Record<string, unknown>, reference?: string) {
   return renderWithProviders(storage === 'rclone' ? RcloneConfigDialog : AlistConfigDialog, {
-    props: storage === 'rclone' ? { conf } : { conf, type: storage },
+    props: storage === 'rclone' ? { conf, storage: reference } : { conf, type: storage, storage: reference },
     global: {
       stubs: {
         VDialog: { template: '<div><slot /></div>' },
@@ -32,6 +33,63 @@ beforeEach(() => {
 })
 
 describe('storage configuration transactions', () => {
+  it.each(['alist', 'rclone'] as const)(
+    '%s replaces the edit draft when switching accounts and ignores an old save result',
+    async type => {
+      let finish!: (value: Record<string, unknown>) => void
+      vi.mocked(manageStorage).mockReturnValueOnce(
+        new Promise(resolve => {
+          finish = resolve
+        }),
+      )
+      const original = { url: 'https://old.invalid', filepath: '/old.conf', content: 'old', oldOnly: true }
+      const { rerender, emitted } = await openConfig(type, original, 'storage-first')
+      await fireEvent.click(screen.getByRole('button', { name: '完成' }))
+      const replacement = { url: 'https://new.invalid', filepath: '/new.conf', content: 'new' }
+      await rerender({ storage: 'storage-second', conf: replacement })
+      finish({})
+      await waitFor(() => expect(screen.getByRole('button', { name: '完成' })).toBeEnabled())
+      expect(emitted().done).toBeUndefined()
+      await fireEvent.click(screen.getByRole('button', { name: '完成' }))
+      await waitFor(() =>
+        expect(manageStorage).toHaveBeenLastCalledWith('storage-second', 'save_config', { conf: replacement }),
+      )
+      expect(original.oldOnly).toBe(true)
+    },
+  )
+  it.each(['alist', 'alistgo', 'rclone'] as const)(
+    '%s configures and resets an explicit second instance',
+    async type => {
+      await openConfig(
+        type,
+        { url: 'https://storage.invalid', content: 'draft', filepath: '/saved/account.conf' },
+        'storage-second',
+      )
+      await fireEvent.click(screen.getByRole('button', { name: '完成' }))
+      await waitFor(() =>
+        expect(manageStorage).toHaveBeenCalledWith('storage-second', 'save_config', {
+          conf: expect.objectContaining({ filepath: '/saved/account.conf' }),
+        }),
+      )
+      await fireEvent.click(screen.getByRole('button', { name: '重置' }))
+      await waitFor(() => expect(manageStorage).toHaveBeenCalledWith('storage-second', 'reset_config'))
+    },
+  )
+
+  it('gives a new rclone instance its own default file without mutating the caller', async () => {
+    const conf = { custom: true }
+    await openConfig('rclone', conf, 'storage-second')
+    expect(screen.getByRole('textbox', { name: 'rclone配置文件路径' })).toHaveValue(
+      '/moviepilot/.config/rclone/storage-second.conf',
+    )
+    await fireEvent.click(screen.getByRole('button', { name: '完成' }))
+    await waitFor(() =>
+      expect(manageStorage).toHaveBeenCalledWith('storage-second', 'save_config', {
+        conf: expect.objectContaining({ filepath: '/moviepilot/.config/rclone/storage-second.conf', custom: true }),
+      }),
+    )
+    expect(conf).toEqual({ custom: true })
+  })
   it.each(['alist', 'alistgo', 'rclone'] as const)(
     '%s resets without restoring the old configuration',
     async storage => {

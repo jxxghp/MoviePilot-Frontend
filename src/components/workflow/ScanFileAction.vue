@@ -1,35 +1,63 @@
 <script setup lang="ts">
 import { listStorageOptions } from '@/api/storage'
 import type { StorageOption } from '@/api/types'
-import { Handle, Position } from '@vue-flow/core'
+import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useI18n } from 'vue-i18n'
+import { resolveStorageReference, storageReference } from '@/utils/storage'
 
 const { t } = useI18n()
 
-defineProps({
+/** 扫描动作的持久化配置，额外契约字段由 VueFlow 合并保留。 */
+interface ScanFileData {
+  storage?: string
+  directory?: string
+  [key: string]: unknown
+}
+
+const props = defineProps({
   id: {
     type: String,
     required: true,
   },
   data: {
-    type: Object,
+    type: Object as PropType<ScanFileData>,
     required: true,
   },
+})
+const { updateNodeData } = useVueFlow()
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+})
+
+// 通过画布的原生节点更新合同维护草稿，不直接修改只读 props。
+const selectedStorage = computed({
+  get: () => resolveStorageReference(storages.value, props.data.storage || ''),
+  set: (storage: string | null) => updateNodeData(props.id, { storage: storage || '' }),
+})
+const directory = computed({
+  get: () => props.data.directory || '',
+  set: (value: string) => updateNodeData(props.id, { directory: value }),
 })
 
 // 所有存储
 const storages = ref<StorageOption[]>([])
 
-// 查询存储
+/** 加载脱敏实例选项；加载本身不改写工作流中的旧类型引用。 */
 async function loadStorages() {
-  storages.value = await listStorageOptions()
+  try {
+    const values = await listStorageOptions()
+    if (!disposed) storages.value = values
+  } catch (error) {
+    if (!disposed) console.warn(error)
+  }
 }
 
 // 存储字典
 const storageOptions = computed(() => {
   return storages.value.map(item => ({
     title: item.name,
-    value: item.type,
+    value: storageReference(item),
   }))
 })
 
@@ -55,7 +83,7 @@ onMounted(() => {
         <VRow>
           <VCol cols="12">
             <VSelect
-              v-model="data.storage"
+              v-model="selectedStorage"
               :label="t('workflow.scanFile.storage')"
               :items="storageOptions"
               outlined
@@ -64,8 +92,8 @@ onMounted(() => {
           </VCol>
           <VCol cols="12">
             <VPathField
-              v-model="data.directory"
-              :storage="data.storage"
+              v-model="directory"
+              :storage="selectedStorage"
               :label="t('workflow.scanFile.directory')"
               clearable
             />

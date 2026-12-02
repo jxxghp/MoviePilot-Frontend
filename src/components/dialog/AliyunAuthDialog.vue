@@ -10,11 +10,12 @@ const display = useDisplay()
 const { t } = useI18n()
 
 // 定义输入
-defineProps({
+const props = defineProps({
   conf: {
-    type: Object as PropType<{ [key: string]: any }>,
+    type: Object as PropType<Record<string, unknown>>,
     required: true,
   },
+  storage: { type: String, default: 'alipan' },
 })
 
 // 定义事件
@@ -33,57 +34,65 @@ const alertType = ref<'success' | 'info' | 'error' | 'warning' | undefined>('inf
 let timeoutTimer: NodeJS.Timeout | undefined = undefined
 
 let disposed = false
-const authController = new AbortController()
+let authGeneration = 0
+let authController = new AbortController()
 
 /** 关闭后立即撤销整个授权会话，而不只取消已经建立的定时器。 */
 function cleanup() {
-  disposed = true
+  authGeneration++
   authController.abort()
+  authController = new AbortController()
   clearTimeout(timeoutTimer)
 }
+
+/** 关闭弹窗后禁止迟到请求建立轮询或触发完成事件。 */
 function handleClose() {
+  disposed = true
   cleanup()
   emit('close')
 }
 
-// 完成
-async function handleDone() {
+/** 完成当前实例授权并撤销所有未结束请求。 */
+function handleDone() {
   if (disposed) return
+  disposed = true
   cleanup()
   emit('done')
 }
 
-// 调用存储统一管理接口生成二维码
+/** 在当前实例和授权代次内生成二维码。 */
 async function getQrcode() {
   if (disposed) return
+  const generation = authGeneration
+  const reference = props.storage
   try {
     const result = await manageStorage<{ codeUrl: string }>(
-      'alipan',
+      reference,
       'generate_qrcode',
       {},
       { feedback: 'silent', signal: authController.signal },
     )
-    if (disposed) return
+    if (disposed || generation !== authGeneration) return
     qrCodeUrl.value = result.codeUrl
-    timeoutTimer = setTimeout(checkQrcode, 3000)
+    timeoutTimer = setTimeout(() => checkQrcode(generation, reference), 3000)
   } catch (e) {
-    if (disposed) return
+    if (disposed || generation !== authGeneration) return
     console.error(e)
     text.value = e instanceof Error ? e.message : t('common.apiRequestFailed')
   }
 }
 
-// 调用存储统一管理接口验证二维码
-async function checkQrcode() {
-  if (disposed) return
+/** 轮询始终绑定生成二维码的实例，切换后不再接纳旧回执。 */
+async function checkQrcode(generation: number, reference: string) {
+  if (disposed || generation !== authGeneration) return
   try {
     const result = await manageStorage<{ status: string; tip: string }>(
-      'alipan',
+      reference,
       'check_login',
       {},
       { feedback: 'silent', signal: authController.signal },
     )
-    if (disposed) return
+    if (disposed || generation !== authGeneration) return
     const qrCodeStatus = result.status
     text.value = result.tip
     if (qrCodeStatus == 'LoginSuccess') {
@@ -94,41 +103,54 @@ async function checkQrcode() {
       // 等待登录扫码成功
       alertType.value = 'info'
       clearTimeout(timeoutTimer)
-      timeoutTimer = setTimeout(checkQrcode, 3000)
+      timeoutTimer = setTimeout(() => checkQrcode(generation, reference), 3000)
     } else {
       // 二维码过期
       alertType.value = 'error'
     }
   } catch (e) {
-    if (disposed) return
+    if (disposed || generation !== authGeneration) return
     console.error(e)
     alertType.value = 'error'
     text.value = e instanceof Error ? e.message : t('common.apiRequestFailed')
   }
 }
 
-// 重置配置
+/** 重置当前账号；失败或切换后不能完成其他账号的授权。 */
 async function handleReset() {
   if (disposed) return
+  const generation = authGeneration
+  const reference = props.storage
   try {
-    await manageStorage('alipan', 'reset_config', {}, { feedback: 'silent', signal: authController.signal })
-    if (disposed) return
+    await manageStorage(reference, 'reset_config', {}, { feedback: 'silent', signal: authController.signal })
+    if (disposed || generation !== authGeneration) return
     // 重置成功
     alertType.value = 'success'
     handleDone()
   } catch (e) {
-    if (disposed) return
+    if (disposed || generation !== authGeneration) return
     console.error(e)
     alertType.value = 'error'
     text.value = e instanceof Error ? e.message : t('common.apiRequestFailed')
   }
 }
 
-onMounted(async () => {
-  await getQrcode()
-})
+/** 账号切换建立全新会话，清除原账号二维码与提示状态。 */
+function startSession(): void {
+  cleanup()
+  disposed = false
+  qrCodeUrl.value = ''
+  text.value = t('dialog.aliyunAuth.scanQrCode')
+  alertType.value = 'info'
+  void getQrcode()
+}
 
-onBeforeUnmount(cleanup)
+watch(() => props.storage, startSession)
+onMounted(startSession)
+onBeforeUnmount(() => {
+  disposed = true
+  cleanup()
+})
 </script>
 
 <template>

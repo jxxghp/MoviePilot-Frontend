@@ -21,7 +21,7 @@ const FileBrowserStub = defineComponent({
 })
 
 function mockSettings(
-  storages: Array<{ name: string; type: string }> | null,
+  storages: Array<{ id?: string; name: string; type: string }> | null,
   directories: Array<{ download_path?: string; storage: string }> | null,
 ) {
   mocks.apiGet.mockImplementation((endpoint: string) => {
@@ -47,6 +47,42 @@ describe('FileBrowserView initialization', () => {
   beforeEach(() => {
     mocks.apiGet.mockReset()
   })
+
+  it.each(['smb', 'storage-second'])(
+    'resolves persisted reference %s without combining same-path sibling accounts',
+    async cached => {
+      localStorage.setItem('fileBrowserView.activeStorage', cached)
+      mockSettings(
+        [
+          { id: 'storage-first', type: 'smb', name: '工作' },
+          { id: 'storage-second', type: 'smb', name: '家庭' },
+        ],
+        [
+          { storage: 'smb', download_path: '/same/first/' },
+          { storage: 'storage-second', download_path: '/same/second/' },
+        ],
+      )
+      const browser = (await mountView()).getComponent(FileBrowserStub)
+      const reference = cached === 'smb' ? 'storage-first' : cached
+      expect(browser.props('item')).toMatchObject({
+        storage: reference,
+        path: cached === 'smb' ? '/same/first/' : '/same/second/',
+      })
+      expect(browser.props('itemstack').every((item: { storage: string }) => item.storage === reference)).toBe(true)
+      browser.vm.$emit('pathchanged', {
+        storage: 'storage-second',
+        name: 'first',
+        path: '/same/first/',
+        fileid: 'second-account',
+        type: 'dir',
+      })
+      await flushPromises()
+      expect(browser.props('itemstack').every((item: { storage: string }) => item.storage === 'storage-second')).toBe(
+        true,
+      )
+      expect(localStorage.getItem('fileBrowserView.activeStorage')).toBe('storage-second')
+    },
+  )
 
   it('falls back to the storage root when download paths are null', async () => {
     mockSettings([{ name: '本地', type: 'local' }], null)

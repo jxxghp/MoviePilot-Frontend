@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { DownloaderConf } from '@/api/types'
+import type { DownloaderConf, StorageOption } from '@/api/types'
+import { listStorageOptions } from '@/api/storage'
 import { cloneDeep } from 'lodash-es'
 import { useToast } from 'vue-toastification'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
 import { useStorageOptions } from '@/composables/useStorageOptions'
+import { resolveStorageReference, splitStorageUri, storageReference } from '@/utils/storage'
 
 // 显示器宽度
 const display = useDisplay()
@@ -58,7 +60,7 @@ const downloaderInfo = ref<DownloaderConf>({
   path_mapping: [],
 })
 
-// 路径映射行定义
+/** 单行存储 URI 与下载器路径，保留编辑前的类型或实例前缀。 */
 interface PathMappingRow {
   id: string
   storage: string
@@ -67,20 +69,36 @@ interface PathMappingRow {
 
 // 路径映射行数据
 const pathMappingRows = ref<PathMappingRow[]>([])
+const storages = ref<StorageOption[]>([])
+let disposed = false
 
-// 路径前缀选项
+/** 配置选项只包含公开账号身份，失败时仍保留已有 URI 和类型目录。 */
+async function loadStorages(): Promise<void> {
+  try {
+    const values = await listStorageOptions()
+    if (!disposed) storages.value = values
+  } catch (error) {
+    if (!disposed) console.warn(error)
+  }
+}
+
+// 已配置账号使用 ID；未配置的旧提供方和未知已有前缀继续可见。
 const prefixOptions = computed(() => {
-  return storageCatalog.value.map(item => ({
-    title: item.name_i18n || item.name,
-    value: item.type,
-  }))
+  const options = storages.value.map(item => ({ title: item.name, value: storageReference(item) }))
+  const configuredTypes = new Set(storages.value.map(item => item.type))
+  for (const item of storageCatalog.value) {
+    if (!configuredTypes.has(item.type)) options.push({ title: item.name_i18n || item.name, value: item.type })
+  }
+  for (const row of pathMappingRows.value) {
+    const value = getStorageReference(row.storage)
+    if (!options.some(item => item.value === value)) options.push({ title: value, value })
+  }
+  return options
 })
 
-/** 获取路径所属的存储类型。 */
-function getStorageType(path: string) {
-  if (!path) return 'local'
-  const storage = storageCatalog.value.find(s => s.type !== 'local' && path.startsWith(`${s.type}:`))
-  return storage?.type || 'local'
+/** 已知旧类型显示首实例，未知安全前缀和 Windows 盘符均保持原意。 */
+function getStorageReference(path: string) {
+  return resolveStorageReference(storages.value, splitStorageUri(path).storage)
 }
 
 /** 将存储类型转换为路径前缀。 */
@@ -91,9 +109,8 @@ function storage2Prefix(storage: string) {
 /** 拆分存储路径的前缀和真实路径。 */
 function parseStoragePath(path: string): [prefix: string, suffix: string] {
   if (!path) return ['', '']
-  const storage = getStorageType(path)
-  const prefix = storage2Prefix(storage)
-  return [prefix, path.slice(prefix.length)]
+  const parsed = splitStorageUri(path)
+  return [path.slice(0, path.length - parsed.path.length), parsed.path]
 }
 
 /** 更新单行路径映射的存储前缀。 */
@@ -184,6 +201,11 @@ function removePathMapping(index: number) {
 
 onMounted(() => {
   initializeDownloaderInfo()
+  void loadStorages()
+})
+
+onBeforeUnmount(() => {
+  disposed = true
 })
 </script>
 
@@ -470,7 +492,7 @@ onMounted(() => {
                       <VRow no-gutters>
                         <VCol cols="12" sm="4" class="path-storage-select-col pe-sm-2">
                           <VSelect
-                            :model-value="getStorageType(row.storage)"
+                            :model-value="getStorageReference(row.storage)"
                             :items="prefixOptions"
                             density="compact"
                             variant="outlined"

@@ -3,8 +3,8 @@ import type { StorageConf, TransferDirectoryConf } from '@/api/types'
 import type { ClassificationCategory } from '@/api/mediaClassification'
 import { manageStorage } from '@/api/manage'
 import { formatClassificationCategoryOptionTitle } from '@/utils/mediaClassification'
-import { nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { findStorage, resolveStorageReference, storageReference } from '@/utils/storage'
 
 const DEFAULT_DIRECTORY_ACCENT_RGB = '141, 81, 249'
 const STORAGE_ACCENT_COLOR_MAP = {
@@ -56,8 +56,18 @@ const typeItems = computed(() => [
 const storageOptions = computed(() => {
   return props.storages.map(item => ({
     title: item.name,
-    value: item.type,
+    value: storageReference(item),
   }))
+})
+
+// 旧类型仅在显示和请求入口解析；不在加载时改写用户保存的目录引用。
+const sourceStorage = computed({
+  get: () => resolveStorageReference(props.storages, props.directory.storage),
+  set: (storage: string | null) => updateDirectory({ storage: storage || '' }),
+})
+const targetStorage = computed({
+  get: () => resolveStorageReference(props.storages, props.directory.library_storage || ''),
+  set: (library_storage: string | null) => updateDirectory({ library_storage: library_storage || '' }),
 })
 
 // 自动整理方式下拉字典
@@ -118,8 +128,9 @@ const directoryAccentStyle = computed(() => ({
 
 /** 根据目录两端的存储类型刷新卡片强调色。 */
 function updateDirectoryAccentColors() {
-  const downloadStorage = props.directory.storage
-  const libraryStorage = props.directory.library_storage || props.directory.storage
+  const downloadStorage = findStorage(props.storages, sourceStorage.value)?.type || sourceStorage.value
+  const libraryReference = targetStorage.value || sourceStorage.value
+  const libraryStorage = findStorage(props.storages, libraryReference)?.type || libraryReference
 
   downloadAccentRgb.value = hexToRgbString(getStorageAccentColor(downloadStorage))
   libraryAccentRgb.value = hexToRgbString(getStorageAccentColor(libraryStorage))
@@ -133,56 +144,31 @@ const MonitorModeItems = computed(() => [
 
 // 整理方式下拉字典
 const transferTypeItems = ref<{ title: string; value: string }[]>([])
+let transferGeneration = 0
+onBeforeUnmount(() => {
+  transferGeneration++
+})
 
 /** 查询目录两端共同支持的整理方式，并同步当前选择。 */
 async function loadTransferTypeItems() {
-  // 参数不全时不查询
-  if (!props.directory.library_storage || !props.directory.storage) return
+  const generation = ++transferGeneration
+  const source = sourceStorage.value
+  const target = targetStorage.value
+  transferTypeItems.value = []
+  if (!source || !target) return
   try {
-    // 下载器储存整理方法
-    const storage_res = await manageStorage<{ transtype?: Record<string, string> }>(
-      props.directory.storage,
-      'support_transtype',
-    )
-    const storage_transtype = storage_res?.transtype
-    // 媒体库储存整理方法
-    const library_storage_res = await manageStorage<{ transtype?: Record<string, string> }>(
-      props.directory.library_storage,
-      'support_transtype',
-    )
-    const library_storage_transtype = library_storage_res?.transtype
-    // 为空终止
-    if (!library_storage_transtype || !storage_transtype) return
-    // 取并集
-    const transtype: { [key: string]: string } = {}
-    Object.keys(storage_transtype).forEach(key => {
-      if (key in library_storage_transtype) {
-        transtype[key] = storage_transtype[key]
-      }
-    })
-    // 非空时设置整理方式下拉字典
-    if (transtype && Object.keys(transtype).length > 0) {
-      transferTypeItems.value = Object.keys(transtype).map(key => ({
-        title: transtype[key],
-        value: key,
-      }))
-      // 如果整理方式下拉字典不为空，且当前值不在新的transferTypeItems里，则设置整理方式为第一个
-      if (
-        transferTypeItems.value.length > 0 &&
-        !transferTypeItems.value.find(item => item.value === props.directory.transfer_type)
-      ) {
-        nextTick(() => {
-          props.directory.transfer_type = transferTypeItems.value[0].value
-        })
-      }
-      // 如果整理方式下拉字典为空，清空整理方式
-      if (transferTypeItems.value.length === 0) {
-        props.directory.transfer_type = ''
-      }
-    } else {
-      // 无可用整理方式，清除已选值
-      transferTypeItems.value = []
-      props.directory.transfer_type = ''
+    const [sourceResult, targetResult] = await Promise.all([
+      manageStorage<{ transtype?: Record<string, string> }>(source, 'support_transtype'),
+      manageStorage<{ transtype?: Record<string, string> }>(target, 'support_transtype'),
+    ])
+    if (generation !== transferGeneration || source !== sourceStorage.value || target !== targetStorage.value) return
+    if (!sourceResult?.transtype || !targetResult?.transtype) return
+    const targetTypes = targetResult.transtype
+    transferTypeItems.value = Object.entries(sourceResult.transtype)
+      .filter(([key]) => key in targetTypes && (source === target || !['link', 'softlink', 'reflink'].includes(key)))
+      .map(([value, title]) => ({ title, value }))
+    if (!transferTypeItems.value.some(item => item.value === props.directory.transfer_type)) {
+      updateDirectory({ transfer_type: transferTypeItems.value[0]?.value || '' })
     }
   } catch (e) {
     console.log(e)
@@ -211,7 +197,12 @@ const overwriteModeItems = computed(() => [
 ])
 
 // 定义触发的自定义事件
-const emit = defineEmits(['close', 'changed', 'update:modelValue'])
+const emit = defineEmits(['close', 'changed', 'update:modelValue', 'update:directory'])
+
+/** 将目录字段补丁交给持有草稿的父级，子组件不直接修改输入对象。 */
+function updateDirectory(patch: Partial<TransferDirectoryConf>): void {
+  emit('update:directory', patch)
+}
 
 /** 通知父页面移除当前目录卡片。 */
 function onClose() {
@@ -294,24 +285,18 @@ const categoryDiagnostic = computed(() => {
 
 /** 切换媒体类型时清除不再具备类型语义的稳定 ID 和路径快照。 */
 function onMediaTypeChanged(value: string | null): void {
-  // 该卡片沿用现有约定，直接维护父页面传入的目录草稿。
-  // eslint-disable-next-line vue/no-mutating-props
-  props.directory.media_type = value ?? ''
-  props.directory.media_category_id = null
-  props.directory.media_category = ''
+  updateDirectory({ media_type: value ?? '', media_category_id: null, media_category: '' })
 }
 
 /** 更新稳定分类选择；路径快照等待保存后的服务端规范化回读。 */
 function onMediaCategoryChanged(value: string | null): void {
   const nextCategoryId = value?.trim() || null
   if (nextCategoryId === (props.directory.media_category_id?.trim() || null)) return
-  // eslint-disable-next-line vue/no-mutating-props
-  props.directory.media_category_id = nextCategoryId
-  props.directory.media_category = ''
-  if (nextCategoryId) {
-    props.directory.download_category_folder = false
-    props.directory.library_category_folder = false
-  }
+  updateDirectory({
+    media_category_id: nextCategoryId,
+    media_category: '',
+    ...(nextCategoryId ? { download_category_folder: false, library_category_folder: false } : {}),
+  })
 }
 
 // 旧路径只按同媒体类型的完整规范路径唯一精确匹配，不进行名称、末级或模糊推断。
@@ -324,26 +309,17 @@ watch(
   ],
   () => {
     if (props.directory.media_category_id || legacyCategoryMatches.value.length !== 1) return
-    // eslint-disable-next-line vue/no-mutating-props
-    props.directory.media_category_id = legacyCategoryMatches.value[0].id
+    updateDirectory({ media_category_id: legacyCategoryMatches.value[0].id })
   },
   { immediate: true, deep: true },
 )
 
 // 监听 资源存储与媒体库储存 变化，重新加载整理方式下拉字典
-watch(
-  [() => props.directory.library_storage, () => props.directory.storage],
-  ([newLibraryStorage, newStorage], [oldLibraryStorage, oldStorage]) => {
-    if (newLibraryStorage !== oldLibraryStorage || newStorage !== oldStorage) {
-      loadTransferTypeItems()
-    }
-  },
-  { immediate: true },
-)
+watch([sourceStorage, targetStorage], loadTransferTypeItems, { immediate: true })
 
 // 存储类型切换后主动重新提取图标色，避免图片缓存导致 load 事件不触发。
 watch(
-  [() => props.directory.storage, () => props.directory.library_storage],
+  [sourceStorage, targetStorage, () => props.storages],
   () => {
     updateDirectoryAccentColors()
   },
@@ -355,8 +331,7 @@ watch(
   () => props.directory.media_type,
   (newMediaType, oldMediaType) => {
     if (newMediaType && newMediaType !== oldMediaType) {
-      props.directory.download_type_folder = false
-      props.directory.library_type_folder = false
+      updateDirectory({ download_type_folder: false, library_type_folder: false })
     }
   },
 )
@@ -364,7 +339,7 @@ watch(
 /** 根据存储类型值返回用户可读的存储名称。 */
 function getStorageName(storageType?: string): string {
   if (!storageType) return t('directory.pleaseSelectStorage')
-  return props.storages.find(item => item.type === storageType)?.name || storageType
+  return findStorage(props.storages, storageType)?.name || storageType
 }
 
 // 目录折叠摘要所需的展示标签：媒体范围、整理方式与启用的自动化能力。
@@ -532,7 +507,8 @@ function toggleCollapsed() {
         <VRow dense>
           <VCol cols="12">
             <VTextField
-              v-model="props.directory.name"
+              :model-value="props.directory.name"
+              @update:model-value="updateDirectory({ name: $event })"
               variant="underlined"
               :label="t('directory.alias')"
               mobile-control-width="65%"
@@ -595,7 +571,7 @@ function toggleCollapsed() {
           <VRow dense>
             <VCol cols="4">
               <VAutocomplete
-                v-model="props.directory.storage"
+                v-model="sourceStorage"
                 variant="underlined"
                 :items="storageOptions"
                 :label="t('directory.resourceStorage')"
@@ -604,8 +580,9 @@ function toggleCollapsed() {
             </VCol>
             <VCol cols="8">
               <VPathField
-                v-model="props.directory.download_path"
-                :storage="props.directory.storage"
+                :model-value="props.directory.download_path"
+                @update:model-value="updateDirectory({ download_path: $event })"
+                :storage="sourceStorage"
                 variant="underlined"
                 :label="t('directory.resourceDirectory')"
                 mobile-control-width="65%"
@@ -613,14 +590,16 @@ function toggleCollapsed() {
             </VCol>
             <VCol cols="6" v-if="!props.directory.media_type || props.directory.media_type === ''">
               <VSwitch
-                v-model="props.directory.download_type_folder"
+                :model-value="props.directory.download_type_folder"
+                @update:model-value="updateDirectory({ download_type_folder: $event ?? false })"
                 :label="t('directory.sortByType')"
                 mobile-control-width="65%"
               />
             </VCol>
             <VCol cols="6" v-if="!props.directory.media_category_id && !props.directory.media_category">
               <VSwitch
-                v-model="props.directory.download_category_folder"
+                :model-value="props.directory.download_category_folder"
+                @update:model-value="updateDirectory({ download_category_folder: $event ?? false })"
                 :label="t('directory.sortByCategory')"
                 mobile-control-width="65%"
               />
@@ -636,7 +615,8 @@ function toggleCollapsed() {
           <VRow dense>
             <VCol cols="12">
               <VSelect
-                v-model="props.directory.monitor_type"
+                :model-value="props.directory.monitor_type"
+                @update:model-value="updateDirectory({ monitor_type: $event })"
                 variant="underlined"
                 :items="transferSourceItems"
                 :label="t('directory.autoTransfer')"
@@ -647,7 +627,8 @@ function toggleCollapsed() {
           <VRow v-if="props.directory.monitor_type" dense>
             <VCol cols="12" v-if="props.directory.monitor_type == 'monitor'">
               <VSelect
-                v-model="props.directory.monitor_mode"
+                :model-value="props.directory.monitor_mode"
+                @update:model-value="updateDirectory({ monitor_mode: $event })"
                 variant="underlined"
                 :items="MonitorModeItems"
                 :label="t('directory.monitorMode')"
@@ -656,7 +637,7 @@ function toggleCollapsed() {
             </VCol>
             <VCol cols="4">
               <VAutocomplete
-                v-model="props.directory.library_storage"
+                v-model="targetStorage"
                 variant="underlined"
                 :items="storageOptions"
                 :label="t('directory.libraryStorage')"
@@ -665,8 +646,9 @@ function toggleCollapsed() {
             </VCol>
             <VCol cols="8">
               <VPathField
-                v-model="props.directory.library_path"
-                :storage="props.directory.library_storage"
+                :model-value="props.directory.library_path"
+                @update:model-value="updateDirectory({ library_path: $event })"
+                :storage="targetStorage || 'local'"
                 variant="underlined"
                 :label="t('directory.libraryDirectory')"
                 mobile-control-width="65%"
@@ -674,7 +656,8 @@ function toggleCollapsed() {
             </VCol>
             <VCol cols="4">
               <VSelect
-                v-model="props.directory.transfer_type"
+                :model-value="props.directory.transfer_type"
+                @update:model-value="updateDirectory({ transfer_type: $event })"
                 variant="underlined"
                 :items="transferTypeItems"
                 :label="t('directory.transferType')"
@@ -684,7 +667,8 @@ function toggleCollapsed() {
             </VCol>
             <VCol cols="8">
               <VSelect
-                v-model="props.directory.overwrite_mode"
+                :model-value="props.directory.overwrite_mode"
+                @update:model-value="updateDirectory({ overwrite_mode: $event })"
                 variant="underlined"
                 :items="overwriteModeItems"
                 :label="t('directory.overwriteMode')"
@@ -693,35 +677,40 @@ function toggleCollapsed() {
             </VCol>
             <VCol cols="6" v-if="!props.directory.media_type || props.directory.media_type === ''">
               <VSwitch
-                v-model="props.directory.library_type_folder"
+                :model-value="props.directory.library_type_folder"
+                @update:model-value="updateDirectory({ library_type_folder: $event ?? false })"
                 :label="t('directory.sortByType')"
                 mobile-control-width="65%"
               />
             </VCol>
             <VCol cols="6">
               <VSwitch
-                v-model="props.directory.library_category_folder"
+                :model-value="props.directory.library_category_folder"
+                @update:model-value="updateDirectory({ library_category_folder: $event ?? false })"
                 :label="t('directory.sortByCategory')"
                 mobile-control-width="65%"
               />
             </VCol>
             <VCol cols="6">
               <VSwitch
-                v-model="props.directory.renaming"
+                :model-value="props.directory.renaming"
+                @update:model-value="updateDirectory({ renaming: $event ?? false })"
                 :label="t('directory.smartRename')"
                 mobile-control-width="65%"
               />
             </VCol>
             <VCol cols="6">
               <VSwitch
-                v-model="props.directory.scraping"
+                :model-value="props.directory.scraping"
+                @update:model-value="updateDirectory({ scraping: $event ?? false })"
                 :label="t('directory.scrapingMetadata')"
                 mobile-control-width="65%"
               />
             </VCol>
             <VCol cols="6">
               <VSwitch
-                v-model="props.directory.notify"
+                :model-value="props.directory.notify"
+                @update:model-value="updateDirectory({ notify: $event ?? false })"
                 :label="t('directory.sendNotification')"
                 mobile-control-width="65%"
               />

@@ -94,6 +94,30 @@ beforeEach(() => {
 })
 
 describe('插件 SDK 数据、环境及流', () => {
+  it('默认目录按类型取首实例，显式多实例查询返回完整身份与提供方且不泄露配置', async () => {
+    const { services, unmount } = await harness()
+    const first = { id: 'storage-first', type: 'smb', name: '工作', config: { private: true } }
+    const second = { id: 'storage-second', type: 'smb', name: '家庭', config: { private: true } }
+    mocks.storage.mockResolvedValue([first, second, { type: 'local', name: '本地' }])
+    expect(await services.catalogs.storages()).toEqual([
+      { id: 'smb', name: '工作' },
+      { id: 'local', name: '本地' },
+    ])
+    expect(await services.catalogs.storages({ instances: true })).toEqual([
+      { id: 'storage-first', type: 'smb', name: '工作' },
+      { id: 'storage-second', type: 'smb', name: '家庭' },
+      { id: 'local', type: 'local', name: '本地' },
+    ])
+    mocks.storage.mockResolvedValue([second, first])
+    expect(await services.catalogs.storages()).toEqual([{ id: 'smb', name: '家庭' }])
+    mocks.directories.mockResolvedValue([
+      { name: '整理', storage: 'storage-first', library_storage: 'storage-second', library_path: '/same/' },
+    ])
+    expect(await services.catalogs.directories()).toEqual([
+      expect.objectContaining({ storage: 'storage-first', libraryStorage: 'storage-second', libraryPath: '/same/' }),
+    ])
+    unmount()
+  })
   it('仅投影公共目录和选项字段，不泄露连接参数', async () => {
     const { services, unmount } = await harness()
     mocks.storage.mockResolvedValue([{ type: 'local', name: '本地', token: 'not-public' }])
@@ -197,6 +221,15 @@ describe('插件 SDK 数据、环境及流', () => {
 })
 
 describe('插件 SDK 原生业务入口', () => {
+  it('显式多实例文件选择参数透传到宿主弹窗，返回原始精确身份', async () => {
+    const { services, unmount } = await harness()
+    const pending = services.files.select({ instances: true, storage: 'storage-second' })
+    expect(mocks.open.mock.calls[0][1]).toMatchObject({ instances: true, storage: 'storage-second' })
+    const item = { storage: 'storage-second', type: 'file', name: 'movie.mkv', path: '/same/', fileid: 'same' }
+    mocks.open.mock.calls[0][2].select([item])
+    expect(await pending).toMatchObject({ success: true, data: [item] })
+    unmount()
+  })
   it('按媒体身份进入原生详情和资源搜索，不依赖订阅 ID', async () => {
     const { services, router, unmount } = await harness()
     expect(await services.media.detail({ media_source: 'themoviedb', media_id: 42, title: '演示' })).toMatchObject({

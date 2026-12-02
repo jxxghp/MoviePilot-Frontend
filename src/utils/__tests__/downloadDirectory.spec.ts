@@ -6,11 +6,24 @@ import {
   toDownloadDirectoryValue,
 } from '@/utils/downloadDirectory'
 
+/** 构造含旧默认本地引用的最小下载目录。 */
 function directory(overrides: Partial<DownloadDirectory>): DownloadDirectory {
   return { storage: 'local', priority: 0, ...overrides }
 }
 
 describe('buildDownloadDirectoryOptions', () => {
+  it('两个账号的同路径按完整 URI 独立保留，只合并同账号路径的别名', () => {
+    expect(
+      buildDownloadDirectoryOptions([
+        directory({ name: '工作', storage: 'storage-first', save_path: 'storage-first:/same/' }),
+        directory({ name: '家庭', storage: 'storage-second', save_path: 'storage-second:/same/' }),
+        directory({ name: '备份', storage: 'storage-first', save_path: 'storage-first:/same/' }),
+      ]),
+    ).toEqual([
+      { title: '工作 / 备份 (storage-first:/same/)', value: 'storage-first:/same/' },
+      { title: '家庭 (storage-second:/same/)', value: 'storage-second:/same/' },
+    ])
+  })
   it('shows the alias with its path and keeps the raw path as the value', () => {
     expect(buildDownloadDirectoryOptions([directory({ name: '可心影视库', save_path: '/downloads/movies' })])).toEqual([
       { title: '可心影视库 (/downloads/movies)', value: '/downloads/movies' },
