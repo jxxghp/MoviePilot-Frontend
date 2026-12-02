@@ -322,6 +322,11 @@ function updateDirectoryPaths(directory: TransferDirectoryConf, value?: { downlo
   directory.library_path = value?.library
 }
 
+/** 在父页面持有的目录草稿上应用卡片的显式字段补丁。 */
+function applyDirectoryPatch(directory: TransferDirectoryConf, patch: Partial<TransferDirectoryConf>): void {
+  Object.assign(directory, patch)
+}
+
 // 调用API查询自动分类配置
 async function loadMediaCategories() {
   classificationLoadError.value = null
@@ -530,6 +535,7 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 :directory="element"
                 :categories="mediaCategories"
                 :storages="storages"
+                @update:directory="applyDirectoryPatch(element, $event)"
                 @update:modelValue="updateDirectoryPaths(element, $event)"
                 @close="removeDirectory(element)"
               />

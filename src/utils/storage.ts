@@ -19,6 +19,16 @@ export function resolveStorageReference(storages: readonly StorageOption[], refe
   return storage ? storageReference(storage) : reference
 }
 
+/** 为不支持多实例的旧调用方保留每种提供方的配置首项及原有顺序。 */
+export function firstStorageInstances<T extends Pick<StorageOption, 'type'>>(storages: readonly T[]): T[] {
+  const seen = new Set<string>()
+  return storages.filter(storage => {
+    if (seen.has(storage.type)) return false
+    seen.add(storage.type)
+    return true
+  })
+}
+
 /** 拆分实例或插件类型 URI，保留 Windows 绝对和 drive-relative 盘符路径。 */
 export function splitStorageUri(uri: string, defaultStorage = 'local'): { storage: string; path: string } {
   const match = /^([A-Za-z0-9][A-Za-z0-9_.-]*):([\s\S]*)$/.exec(uri)

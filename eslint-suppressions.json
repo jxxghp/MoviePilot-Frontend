@@ -66,11 +66,6 @@
       "count": 7
     }
   },
-  "src/components/cards/DirectoryCard.vue": {
-    "vue/no-mutating-props": {
-      "count": 26
-    }
-  },
   "src/components/cards/PluginMixedSortCard.vue": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -265,11 +260,6 @@
   "src/components/workflow/NoteAction.vue": {
     "vue/no-mutating-props": {
       "count": 1
-    }
-  },
-  "src/components/workflow/ScanFileAction.vue": {
-    "vue/no-mutating-props": {
-      "count": 2
     }
   },
   "src/components/workflow/SendMessageAction.vue": {

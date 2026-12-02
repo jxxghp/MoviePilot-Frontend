@@ -7,6 +7,7 @@ import { listDownloadDirectories, listStorageOptions, listTransferDirectories } 
 import { listFilterRuleGroups } from '@/api/rule'
 import { getCurrentLocale } from '@/plugins/i18n'
 import { sseManagerSingleton } from '@/utils/sseManager'
+import { firstStorageInstances, storageReference } from '@/utils/storage'
 import type {
   PluginCatalogServices,
   PluginEnvironmentServices,
@@ -62,6 +63,7 @@ export function usePluginDataServices(scope: PluginSDKScope) {
       )
     },
   }
+  /** 查询前后校验宿主权限与作用域，避免销毁后的回执泄露到插件。 */
   async function read<T>(loader: () => Promise<T>, permission?: 'manage' | 'subscribe') {
     const check = scope.capture(permission)
     const data = await loader()
@@ -77,7 +79,13 @@ export function usePluginDataServices(scope: PluginSDKScope) {
           mediaTypes: [...item.media_types],
         })),
       ),
-    storages: () => read(async () => (await listStorageOptions()).map(item => ({ id: item.type, name: item.name }))),
+    storages: options =>
+      read(async () => {
+        const storages = await listStorageOptions()
+        return options?.instances
+          ? storages.map(item => ({ id: storageReference(item), type: item.type, name: item.name }))
+          : firstStorageInstances(storages).map(item => ({ id: item.type, name: item.name }))
+      }),
     downloadDirectories: () =>
       read(async () =>
         (await listDownloadDirectories()).map((item, index) => ({
@@ -99,6 +107,7 @@ export function usePluginDataServices(scope: PluginSDKScope) {
             storage: item.storage,
             downloadPath: item.download_path,
             libraryPath: item.library_path,
+            libraryStorage: item.library_storage,
             mediaType: item.media_type,
             priority: item.priority,
           })),
@@ -107,6 +116,7 @@ export function usePluginDataServices(scope: PluginSDKScope) {
     ruleGroups: () =>
       read(async () => (await listFilterRuleGroups()).map(item => ({ id: item.name, name: item.name }))),
   }
+  /** 限制偏好键格式，并隔离不同插件的用户配置命名空间。 */
   function preferencePath(key: string) {
     if (typeof key !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(key)) scope.fail('INVALID_REQUEST')
     return `user/config/${encodeURIComponent(`PluginFrontend.${scope.pluginId()}.${key}`)}`

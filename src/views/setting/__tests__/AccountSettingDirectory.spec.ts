@@ -40,17 +40,17 @@ vi.mock('@/components/cards/DirectoryCard.vue', async () => {
         directory: { type: Object, required: true },
         categories: { type: Array, default: () => [] },
       },
-      emits: ['close', 'update:modelValue'],
+      emits: ['close', 'update:modelValue', 'update:directory'],
       template: `
       <section :aria-label="'directory-' + directory.name">
         <span>{{ directory.name }}</span>
         <span :data-testid="'category-path-' + directory.name">{{ directory.media_category }}</span>
         <span :data-testid="'category-count-' + directory.name">{{ categories.length }}</span>
-        <button :aria-label="'rename-' + directory.name" @click="directory.name = '目录1'">rename</button>
+        <button :aria-label="'rename-' + directory.name" @click="$emit('update:directory', { name: '目录1' })">rename</button>
         <button :aria-label="'remove-' + directory.name" @click="$emit('close')">remove</button>
         <button
           :aria-label="'paths-' + directory.name"
-          @click="directory.download_path = '/new-download'; directory.library_path = '/new-library'"
+          @click="$emit('update:directory', { download_path: '/new-download', library_path: '/new-library' })"
         >paths</button>
       </section>
     `,
