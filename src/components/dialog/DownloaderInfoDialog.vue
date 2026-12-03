@@ -126,10 +126,16 @@ function updateStorageSuffix(row: PathMappingRow, suffix: string) {
   row.storage = currentPrefix + suffix
 }
 
-const pathValidationRules = [
-  (v: string) => !!v || t('downloader.pathMappingRequired'),
-  (v: string) => v.startsWith('/') || t('downloader.pathMappingError'),
-]
+/** 下载器及本地存储允许 Windows 盘符绝对路径，远端存储保持 POSIX 路径语义。 */
+function pathValidationRules(allowWindows: boolean) {
+  return [
+    (v: string) => !!v || t('downloader.pathMappingRequired'),
+    (v: string) =>
+      v.startsWith('/') ||
+      (allowWindows && /^[A-Za-z]:[\\/]/.test(v)) ||
+      t(allowWindows ? 'downloader.windowsPathMappingError' : 'downloader.pathMappingError'),
+  ]
+}
 
 /** 生成路径映射行使用的临时唯一 ID。 */
 function generateId() {
@@ -507,7 +513,7 @@ onBeforeUnmount(() => {
                             density="compact"
                             variant="outlined"
                             hide-details="auto"
-                            :rules="pathValidationRules"
+                            :rules="pathValidationRules(getStorageReference(row.storage) === 'local')"
                             @update:model-value="v => updateStorageSuffix(row, v)"
                           />
                         </VCol>
@@ -531,7 +537,7 @@ onBeforeUnmount(() => {
                             density="compact"
                             variant="outlined"
                             hide-details="auto"
-                            :rules="pathValidationRules"
+                            :rules="pathValidationRules(true)"
                           />
                         </VCol>
                       </VRow>

@@ -22,7 +22,7 @@ vi.mock('@/composables/useStorageOptions', () => ({
 }))
 
 /** 保留真实表单和存储控件，观察保存后的完整路径映射。 */
-async function renderDownloader(storagePath: string) {
+async function renderDownloader(storagePath: string, downloadPath = '/downloads/') {
   const requestCount = mocks.storages.mock.calls.length + 1
   const downloader: DownloaderConf = {
     name: 'qb-test',
@@ -30,7 +30,7 @@ async function renderDownloader(storagePath: string) {
     default: false,
     enabled: true,
     config: { host: 'http://downloader.invalid' },
-    path_mapping: [[storagePath, '/downloads/']],
+    path_mapping: [[storagePath, downloadPath]],
   }
   const view = await renderWithProviders(DownloaderInfoDialog, {
     props: { downloader, downloaders: [downloader] },
@@ -49,6 +49,38 @@ beforeEach(() => {
 })
 
 describe('DownloaderInfoDialog 存储实例映射', () => {
+  it.each(['F:\\downloads\\qb', 'F:/downloads/qb'])('保存 Windows 下载器路径 %s', async downloadPath => {
+    const view = await renderDownloader('/incoming/', downloadPath)
+    await fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(view.emitted().change).toHaveLength(1))
+    expect(view.emitted().change).toEqual([
+      [expect.objectContaining({ path_mapping: [['/incoming/', downloadPath]] }), 'qb-test'],
+    ])
+  })
+
+  it('本地存储路径支持 Windows 绝对路径', async () => {
+    const view = await renderDownloader('C:\\Movies\\')
+    await fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(view.emitted().change).toHaveLength(1))
+    expect(view.emitted().change).toEqual([
+      [expect.objectContaining({ path_mapping: [['C:\\Movies\\', '/downloads/']] }), 'qb-test'],
+    ])
+  })
+
+  it.each(['relative/path', 'F:downloads'])('拒绝下载器相对路径 %s', async downloadPath => {
+    const view = await renderDownloader('/incoming/', downloadPath)
+    await fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('请输入绝对路径，如 /downloads 或 F:\\downloads')).toBeInTheDocument()
+    expect(view.emitted().change).toBeUndefined()
+  })
+
+  it('远端存储路径仍要求 POSIX 绝对路径', async () => {
+    const view = await renderDownloader('smb:F:\\downloads')
+    await fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('必须以 / 开头')).toBeInTheDocument()
+    expect(view.emitted().change).toBeUndefined()
+  })
+
   it('按实例展示同类型账号，明确切换前缀时保持路径并保存精确 ID', async () => {
     const user = userEvent.setup()
     const view = await renderDownloader('smb:/same/')
