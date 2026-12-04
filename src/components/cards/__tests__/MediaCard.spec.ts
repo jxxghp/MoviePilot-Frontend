@@ -18,7 +18,8 @@ import { renderWithProviders } from '@tests/support/render'
 import { HttpResponse, http } from 'msw'
 import { apiJson } from '@tests/support/msw/response'
 import { invalidateSharedData } from '@/utils/sharedDataCache'
-import { defineComponent, h, nextTick, reactive, ref, type PropType } from 'vue'
+import { setNavigatingState } from '@/utils/requestOptimizer'
+import { defineComponent, h, KeepAlive, nextTick, reactive, ref, type PropType } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -274,7 +275,7 @@ describe('MediaCard', () => {
     const { menu } = nativeMediaMenu(container)
     expect(menu?.items.map(item => [item.title, item.icon])).toEqual([
       ['搜索', 'mdi-magnify'],
-      ['订阅', 'mdi-heart-outline'],
+      ['订阅 · 未知', 'mdi-help-circle-outline'],
     ])
     expect(container.querySelector('[data-native-card-menu-trigger]')).toBeNull()
     expect(getActionButtons(container)).toEqual(buttons)
@@ -320,11 +321,15 @@ describe('MediaCard', () => {
   it('uses the original TV season subscription dialog for native and inline subscribe', async () => {
     const media = createMediaInfo({ tmdb_id: 9592, type: '电视剧', season: 3 })
     server.use(
+      querySubscribeByMediaHandler('9592', {}),
+      mediaExistsHandler({ data: { item: {} }, success: true }),
       http.get(new URL('system/setting/public/DefaultTvSubscribeConfig', API_BASE_URL).href, () =>
         apiJson({ value: {} }),
       ),
     )
     const { container } = await renderCard(media)
+    getStatusObservers()[0]?.trigger()
+    await waitFor(() => expect(nativeMediaMenu(container).menu?.items[1]?.enabled).toBe(true))
     const { menu } = nativeMediaMenu(container)
     expect(await nativeCardMenus.menus.select(menu!.presentationId, 'action-subscribe', vi.fn())).toBe(true)
     await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
@@ -339,7 +344,7 @@ describe('MediaCard', () => {
 
   it.each([
     [true, false, ['搜索']],
-    [false, true, ['订阅']],
+    [false, true, ['订阅 · 未知']],
     [false, false, []],
   ])('keeps original search=%s subscribe=%s permissions in the native menu', async (search, subscribe, titles) => {
     const { container } = await renderCard(createMediaInfo({ tmdb_id: 9593 }), {
@@ -457,6 +462,79 @@ describe('MediaCard', () => {
     })
   })
 
+  it('retries a canceled status batch when cached cards become visible again', async () => {
+    const media = [
+      createMediaInfo({ tmdb_id: 1003596, title: '已订阅电影' }),
+      createMediaInfo({ tmdb_id: 171802, title: '已入库剧集', type: '电视剧' }),
+    ]
+    const requests: string[][] = []
+    const statuses = [
+      { subscribed: true, item_id: null, seasons: {} },
+      { subscribed: false, item_id: 'library-171802', server: 'Emby', seasons: {} },
+    ]
+    let releaseFirstBatch!: () => void
+    const firstBatch = new Promise<void>(resolve => {
+      releaseFirstBatch = resolve
+    })
+    server.use(
+      http.post(`${API_BASE_URL}media/status`, async ({ request }) => {
+        const items = (await request.json()) as { media_id: string }[]
+        requests.push(items.map(item => item.media_id))
+        if (requests.length === 1) await firstBatch
+        return apiJson(statuses)
+      }),
+    )
+    const visible = ref(true)
+    const recommendations = defineComponent(
+      () => () =>
+        h(
+          'div',
+          media.map(item => h(MediaCard, { media: item })),
+        ),
+    )
+    const host = defineComponent(() => () => h(KeepAlive, null, () => (visible.value ? h(recommendations) : null)))
+    const { container } = await renderWithProviders(host, { initialState: { user: { superUser: true } } })
+
+    try {
+      getStatusObservers().forEach(observer => observer.trigger())
+      await waitFor(() => expect(requests).toEqual([['1003596', '171802']]))
+      await fireEvent.mouseEnter(getHoverArea(container))
+      await waitFor(() => expect(getActionButtons(container)[1]).toBeDefined())
+      expect(getActionButtons(container)[1]).toHaveAttribute('disabled')
+      expect(getActionButtons(container)[1]).toHaveAccessibleName('订阅 · 未知')
+
+      setNavigatingState(true)
+      visible.value = false
+      await nextTick()
+      setNavigatingState(false)
+      visible.value = true
+      await nextTick()
+
+      const reactivatedObservers = getStatusObservers().slice(2)
+      expect(reactivatedObservers).toHaveLength(2)
+      reactivatedObservers.forEach(observer => observer.trigger(false))
+      expect(requests).toHaveLength(1)
+      reactivatedObservers.forEach(observer => observer.trigger())
+
+      await fireEvent.mouseEnter(getHoverArea(container))
+      await waitFor(() => expect(getActionButtons(container)[1]).toHaveClass('text-error'))
+      expect(container.querySelector('.exist-icon-badge')).not.toBeNull()
+      expect(requests).toEqual([
+        ['1003596', '171802'],
+        ['1003596', '171802'],
+      ])
+
+      visible.value = false
+      await nextTick()
+      visible.value = true
+      await nextTick()
+      expect(getStatusObservers()).toHaveLength(4)
+    } finally {
+      setNavigatingState(false)
+      releaseFirstBatch()
+    }
+  })
+
   it('keeps the local-exists marker hidden when the exists request reports a business failure', async () => {
     const media = createMediaInfo({ title: '存在查询失败电影', tmdb_id: 9103 })
     const existsRequest = vi.fn<(url: URL) => void>()
@@ -536,17 +614,19 @@ describe('MediaCard', () => {
     )
 
     const { unmount } = await renderCard(createMediaInfo({ collection_id: 44, tmdb_id: 9301 }))
-    getStatusObservers()[0]?.trigger()
-    await Promise.resolve()
-
+    expect(getStatusObservers()).toHaveLength(0)
     expect(subscribeRequest).not.toHaveBeenCalled()
     expect(existsRequest).not.toHaveBeenCalled()
     expect(addListener).toHaveBeenCalledWith('pointerdown', expect.any(Function))
 
     unmount()
 
-    expect(getStatusObservers()[0]?.disconnect).toHaveBeenCalledOnce()
     expect(removeListener).toHaveBeenCalledWith('pointerdown', expect.any(Function))
+
+    const card = await renderCard(createMediaInfo({ tmdb_id: 9301 }))
+    const [observer] = getStatusObservers()
+    card.unmount()
+    expect(observer.disconnect).toHaveBeenCalledOnce()
   })
 
   it.each([

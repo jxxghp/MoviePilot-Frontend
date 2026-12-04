@@ -15,6 +15,7 @@ function nextMediaCardId() {
 import { useI18n } from 'vue-i18n'
 import { vNativeCardMenu, nativeCardAction, type NativeCardMenuBinding } from '@/native/card'
 import { getDisplayImageUrl, getLogoUrl } from '@/utils/imageUtils'
+import { isApiRequestCancellation } from '@/api'
 import { getSharedConfiguration } from '@/api/configuration'
 import { getMediaStatus, getMediaSubscribedSeasons, type MediaStatusResult } from '@/api/mediaStatus'
 import { formatRating } from '@/@core/utils/formatters'
@@ -118,9 +119,19 @@ function completePosterReveal(revision: number, src: string) {
 
 // 当前订阅状态
 const isSubscribed = ref(false)
+const subscribeStatusLoaded = ref(false)
+const subscribeIcon = computed(() => {
+  if (!subscribeStatusLoaded.value) return 'mdi-help-circle-outline'
+  return isSubscribed.value ? 'mdi-heart' : 'mdi-heart-outline'
+})
+const subscribeLabel = computed(() => {
+  if (!subscribeStatusLoaded.value) return `${t('common.subscribe')} · ${t('common.unknown')}`
+  return t(isSubscribed.value && props.media?.type !== '电视剧' ? 'common.unsubscribe' : 'common.subscribe')
+})
 
 // 本地存在状态
 const isExists = ref(false)
+const existsStatusLoaded = ref(false)
 const existsItemId = ref<string>()
 const existsServer = ref<string>()
 
@@ -153,8 +164,10 @@ const mediaSource = computed(() => props.media?.media_source)
 // 绑定MediaCard元素
 const mediaCardRef = ref<HTMLElement | null>(null)
 
-// 创建Intersection Observer实例
-const observer = ref<IntersectionObserver | null>(null)
+let statusObserver: IntersectionObserver | undefined
+let pendingStatusCheck: Promise<unknown> | undefined
+let statusRevision = 0
+let isCardActive = false
 
 // 所有站点
 const allSites = ref<Site[]>([])
@@ -244,14 +257,16 @@ function getChipColor(type: string) {
 
 // 查询当前媒体是否已订阅
 async function handleCheckSubscribe() {
-  const media = props.media
+  const revision = statusRevision
   try {
     const subscribed = await getCachedMediaSubscribeStatus(getSubscribeStatusKey(props.media?.season ?? null), () =>
       checkSubscribe(props.media?.season ?? null),
     )
-    if (media === props.media) isSubscribed.value = subscribed
+    if (revision !== statusRevision) return
+    isSubscribed.value = subscribed
+    subscribeStatusLoaded.value = true
   } catch (error) {
-    console.error(error)
+    if (!isApiRequestCancellation(error)) console.error(error)
   }
 }
 
@@ -286,9 +301,7 @@ async function querySubscribedSeasons() {
 
 /** 查询媒体入库状态并保留电影对应条目 ID，供长按菜单播放使用。 */
 async function handleCheckExists() {
-  existsItemId.value = undefined
-  existsServer.value = undefined
-  if (props.media?.type === '音乐') return
+  const revision = statusRevision
   const media = props.media
   const key = getExistsStatusKey()
   try {
@@ -299,18 +312,19 @@ async function handleCheckExists() {
       if (status.legacyFailures?.exists) throw new Error(status.legacyFailures.exists)
       return Boolean(status.item_id)
     })
-    if (media !== props.media) return
+    if (revision !== statusRevision) return
     isExists.value = exists
     if (exists && !status && media) {
       status = await getMediaStatus(media)
       if (status.legacyFailures?.exists) throw new Error(status.legacyFailures.exists)
     }
-    if (media !== props.media) return
+    if (revision !== statusRevision) return
     existsItemId.value = exists ? status?.item_id || undefined : undefined
     existsServer.value = exists ? status?.server || undefined : undefined
     setCachedMediaExistsStatus(key, exists)
+    existsStatusLoaded.value = true
   } catch (error) {
-    console.error(error)
+    if (!isApiRequestCancellation(error)) console.error(error)
   }
 }
 
@@ -330,6 +344,7 @@ async function checkSubscribe(season: number | null) {
 
 // 爱心订阅按钮响应
 async function handleSubscribe() {
+  if (!subscribeStatusLoaded.value) return
   await querySubscribedSeasons()
   subscribeActions.handleSubscribe()
 }
@@ -440,34 +455,37 @@ function searchSites(sites: number[]) {
   handleSearch()
 }
 
-// 懒加载检查
-function handleCheckLazy() {
-  if (props.media?.collection_id) {
-    return
-  }
-  handleCheckSubscribe()
-  handleCheckExists()
+function stopStatusObserver() {
+  statusObserver?.disconnect()
+  statusObserver = undefined
 }
 
-// 在元素进入视窗时触发懒加载函数
-function setupIntersectionObserver() {
-  if (mediaCardRef.value) {
-    observer.value = new IntersectionObserver(
-      entries => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            // 只要MediaCard进入视窗，就调用懒加载的操作
-            handleCheckLazy()
-            // 加载后销毁观察者实例
-            observer.value?.disconnect()
-            observer.value = null
-          }
-        })
-      },
-      { threshold: 0.1 },
-    )
-    observer.value.observe(mediaCardRef.value)
-  }
+/** 缓存页重新可见时补查尚未完成的状态，沿用原有视口懒加载。 */
+function observeMediaStatus() {
+  const card = mediaCardRef.value
+  if (!isCardActive || !card || statusObserver || !props.media || props.media.collection_id) return
+  if (subscribeStatusLoaded.value && (existsStatusLoaded.value || props.media.type === '音乐')) return
+
+  const observer = new IntersectionObserver(
+    async entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return
+      // 快速返回时，先等旧请求退出共享缓存，再决定哪些状态需要补查。
+      if (pendingStatusCheck) await pendingStatusCheck
+      if (statusObserver !== observer) return
+      stopStatusObserver()
+
+      const check = Promise.all([
+        subscribeStatusLoaded.value ? undefined : handleCheckSubscribe(),
+        existsStatusLoaded.value || props.media?.type === '音乐' ? undefined : handleCheckExists(),
+      ])
+      pendingStatusCheck = check
+      await check
+      if (pendingStatusCheck === check) pendingStatusCheck = undefined
+    },
+    { threshold: 0.1 },
+  )
+  statusObserver = observer
+  observer.observe(card)
 }
 
 // 媒体占位图标：电影/电视剧/音乐各自使用对应图标，缺失封面时统一渲染图标 + 底色占位
@@ -600,10 +618,11 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => {
         invoke: clickSearch,
       }),
       nativeCardAction('subscribe', {
-        title: t(isSubscribed.value && props.media?.type !== '电视剧' ? 'common.unsubscribe' : 'common.subscribe'),
-        icon: isSubscribed.value ? 'mdi-heart' : 'mdi-heart-outline',
+        title: subscribeLabel.value,
+        icon: subscribeIcon.value,
         color: isSubscribed.value ? 'error' : undefined,
         selected: isSubscribed.value,
+        enabled: subscribeStatusLoaded.value,
         visible: canSubscribe.value,
         invoke: handleSubscribe,
       }),
@@ -618,6 +637,23 @@ watch(isSubscribed, subscribed => {
     subscribedSeasonModes.value = {}
   }
 })
+
+watch(
+  [() => getSubscribeStatusKey(), getExistsStatusKey, () => props.media?.collection_id],
+  () => {
+    statusRevision += 1
+    pendingStatusCheck = undefined
+    subscribeStatusLoaded.value = false
+    existsStatusLoaded.value = false
+    isSubscribed.value = false
+    isExists.value = false
+    existsItemId.value = undefined
+    existsServer.value = undefined
+    stopStatusObserver()
+    observeMediaStatus()
+  },
+  { flush: 'sync' },
+)
 
 watch(
   [() => props.media, resolvedPosterUrl],
@@ -638,21 +674,31 @@ watch(
 )
 
 onMounted(() => {
-  setupIntersectionObserver()
+  isCardActive = true
+  observeMediaStatus()
   if (isTouchLikePointer.value) {
     document.addEventListener('pointerdown', handleDocumentPointerDown)
   }
 })
 
-onActivated(resetMediaCardDetailState)
-onDeactivated(resetMediaCardDetailState)
+onActivated(() => {
+  isCardActive = true
+  resetMediaCardDetailState()
+  observeMediaStatus()
+})
+onDeactivated(() => {
+  isCardActive = false
+  resetMediaCardDetailState()
+  stopStatusObserver()
+})
 
 onBeforeUnmount(() => {
   resetPosterRevealState()
   resetMediaCardDetailState()
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
-  observer.value?.disconnect()
-  observer.value = null
+  isCardActive = false
+  statusRevision += 1
+  stopStatusObserver()
 })
 </script>
 
@@ -716,8 +762,11 @@ onBeforeUnmount(() => {
               <VSpacer />
               <IconBtn
                 v-if="canSubscribe"
-                :icon="isSubscribed ? 'mdi-heart' : 'mdi-heart-outline'"
+                :icon="subscribeIcon"
                 :color="isSubscribed ? 'error' : 'white'"
+                :aria-label="subscribeLabel"
+                :title="subscribeLabel"
+                :disabled="!subscribeStatusLoaded"
                 size="small"
                 @click.stop="handleSubscribe"
               />
