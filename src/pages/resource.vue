@@ -87,6 +87,10 @@ const resourceSearchParamsStorageKey = 'MP_ResourceSearchParams'
 type TorrentViewType = 'card' | 'row'
 // 只有最新搜索可以提交结果和可重放参数，避免旧请求覆盖新查询。
 let activeSearchRequestId = 0
+// 最近一次搜索完整结束的时间戳；KeepAlive 返回时据此判断结果是否仍然新鲜，避免每次回到页面都重新请求全部站点。
+let lastSearchSettledAt = 0
+/** KeepAlive 返回页面时静默重搜的最小间隔，期间直接展示已有结果。 */
+const SILENT_REFRESH_MIN_INTERVAL_MS = 10 * 60 * 1000
 const searchDiagnostics = shallowRef<SearchDiagnostics | null>(null)
 
 /** 接受内置或插件扩展来源，并拒绝格式非法的来源标识。 */
@@ -756,6 +760,13 @@ function resetSearchResults() {
 }
 
 // 判断当前页面是否已经完成过一次带关键词的空结果搜索，避免 keep-alive 返回时自动重搜。
+// 判断已有结果是否仍在新鲜期内；新鲜期内 KeepAlive 返回直接复用，不再向站点发起整轮搜索。
+function hasFreshSearchResults() {
+  const dataLength = isSubtitleSearch.value ? rawSubtitleDataList.value.length : rawDataList.value.length
+  if (!isRefreshed.value || dataLength === 0 || lastSearchSettledAt === 0) return false
+  return Date.now() - lastSearchSettledAt < SILENT_REFRESH_MIN_INTERVAL_MS
+}
+
 function hasLoadedEmptySearchResult() {
   const dataLength = isSubtitleSearch.value ? rawSubtitleDataList.value.length : rawDataList.value.length
   return isRefreshed.value && !progressActive.value && dataLength === 0 && hasSearchKeyword(activeSearchParams.value)
@@ -1213,6 +1224,13 @@ async function fetchData(options: { force?: boolean; params?: SearchParams; sile
         throw error
       }
       if (requestId !== activeSearchRequestId) return
+      if (results.length === 0) {
+        // 后台静默刷新只用于更新做种数等信息；站点限流或超时返回空列表时保留已有结果，
+        // 避免用户离开再回来后结果被清空。显式「重新搜索」仍会按新结果替换。
+        errorDescription.value = t('resource.noResourceFound')
+        lastSearchSettledAt = Date.now()
+        return
+      }
       errorDescription.value = t('resource.noResourceFound')
       searchDiagnostics.value = null
       streamTotalCount.value = results.length
@@ -1243,6 +1261,7 @@ async function fetchData(options: { force?: boolean; params?: SearchParams; sile
       }
       if (requestId !== activeSearchRequestId) return
       stopLoadingProgress()
+      lastSearchSettledAt = Date.now()
       // 搜索完成后移除地址栏参数，避免分享/刷新残留搜索条件
       if (route.path === searchPath && Object.keys(route.query).length > 0) {
         await router.replace({ path: route.path, query: {} })
@@ -1251,6 +1270,7 @@ async function fetchData(options: { force?: boolean; params?: SearchParams; sile
     if (requestId !== activeSearchRequestId) return
     // 标记已刷新
     isRefreshed.value = true
+    lastSearchSettledAt = Date.now()
   } catch (error) {
     if (requestId !== activeSearchRequestId) return
     console.error(error)
@@ -1646,6 +1666,7 @@ useKeepAliveRefresh(async () => {
   if (searchPagination.value.sources.length || loadingNextPage.value) return
   if (progressActive.value || isRefreshing.value || isRecommending.value || showingAiResults.value) return
   if (hasLoadedEmptySearchResult()) return
+  if (hasFreshSearchResults()) return
 
   const refreshParams = await resolveRefreshSearchParams()
   if (!refreshParams) return
