@@ -772,35 +772,45 @@ onBeforeUnmount(() => {
               />
             </div>
           </VCardText>
-          <!-- 类型角标 -->
-          <VChip
-            v-if="!props.hideTypeBadge"
-            v-show="isImageLoaded"
-            variant="flat"
-            size="small"
-            :class="[getChipColor(props.media?.type || ''), 'media-card-badge--type']"
-            class="media-card-badge absolute left-2 top-2"
-          >
-            {{ getMediaTypeText(props.media?.type) }}
-          </VChip>
-          <!-- 本地存在标识 -->
-          <ExistIcon v-if="isExists && !isMediaCardActive(hover.isHovering)" />
-          <!-- 评分角标 -->
-          <VChip
-            v-if="isImageLoaded && props.media?.vote_average && !(isExists && !isMediaCardActive(hover.isHovering))"
-            variant="flat"
-            size="small"
-            :class="getChipColor('rating')"
-            class="media-card-badge num absolute right-2 top-2"
-          >
-            <svg class="media-card-badge__star" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
-              />
-            </svg>
-            {{ formatRating(props.media?.vote_average) }}
-          </VChip>
+          <!-- 封面角标在操作层上方，点击穿透到原有卡片交互。 -->
+          <div class="media-card-badges">
+            <VChip
+              v-if="!props.hideTypeBadge"
+              v-show="isImageLoaded"
+              variant="flat"
+              size="small"
+              :class="[getChipColor(props.media?.type || ''), 'media-card-badge--type']"
+              class="media-card-badge"
+            >
+              {{ getMediaTypeText(props.media?.type) }}
+            </VChip>
+            <div class="media-card-badges-end">
+              <VChip
+                v-if="isImageLoaded && props.media?.vote_average && !isExists"
+                variant="flat"
+                size="small"
+                :class="getChipColor('rating')"
+                class="media-card-badge num"
+              >
+                <svg class="media-card-badge__star" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
+                  />
+                </svg>
+                {{ formatRating(props.media?.vote_average) }}
+              </VChip>
+              <span
+                v-if="isSubscribed"
+                class="media-card-subscribed-badge"
+                role="img"
+                :aria-label="t('media.status.subscribed')"
+              >
+                <VIcon icon="mdi-heart" size="14" aria-hidden="true" />
+              </span>
+              <ExistIcon v-if="isExists" role="img" :aria-label="t('media.status.inLibrary')" />
+            </div>
+          </div>
           <!--来源图标-->
           <VAvatar
             size="20"
@@ -918,6 +928,38 @@ onBeforeUnmount(() => {
   margin-inline-end: -0.25rem;
 }
 
+.media-card-badges {
+  position: absolute;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  inset-block-start: 0.5rem;
+  inset-inline: 0.5rem;
+  pointer-events: none;
+}
+
+.media-card-badges-end {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+
+.media-card-subscribed-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(248, 250, 252, 0.36);
+  border-radius: 50%;
+  background: #a81848;
+  block-size: 1.375rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  color: var(--mp-on-media);
+  inline-size: 1.375rem;
+}
+
 .media-card-badge {
   block-size: 1.375rem !important;
   padding-inline: 0.4375rem !important;
@@ -974,10 +1016,13 @@ onBeforeUnmount(() => {
     display: none !important;
   }
 
+  .media-card-badges {
+    inset-block-start: 0.375rem;
+    inset-inline: 0.375rem;
+  }
+
   .media-card-badge {
     block-size: 1.25rem !important;
-    inset-block-start: 0.375rem !important;
-    inset-inline-end: 0.375rem !important;
     padding-inline: 0.375rem !important;
     font-size: 0.625rem !important;
   }

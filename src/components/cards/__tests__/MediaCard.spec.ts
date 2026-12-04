@@ -380,16 +380,25 @@ describe('MediaCard', () => {
     expect(mocks.routerPush).not.toHaveBeenCalled()
   })
 
-  it('reflects the original subscribed heart state and unsubscribe action', async () => {
+  it('shows both poster statuses while keeping the existing unsubscribe action', async () => {
     const media = createMediaInfo({ tmdb_id: 9596, type: '电影' })
     server.use(
       querySubscribeByMediaHandler('9596', { id: 96 }),
-      mediaExistsHandler({ data: { item: {} }, success: true }),
+      mediaExistsHandler({ data: { item: { id: 'library-9596' } }, success: true }),
     )
     const { container } = await renderCard(media)
     getStatusObservers()[0]?.trigger()
+    await waitFor(() => {
+      expect(container.querySelector('[role="img"][aria-label="已订阅"]')).toBeInTheDocument()
+      expect(container.querySelector('[role="img"][aria-label="已入库"]')).toBeInTheDocument()
+    })
+    expect(getActionButtons(container)).toHaveLength(0)
+
     await fireEvent.mouseEnter(getHoverArea(container))
     await waitFor(() => expect(getActionButtons(container)[1]).toHaveClass('text-error'))
+    expect(getActionButtons(container)[1]).toHaveAccessibleName('取消订阅')
+    expect(container.querySelector('[role="img"][aria-label="已订阅"]')).toBeInTheDocument()
+    expect(container.querySelector('[role="img"][aria-label="已入库"]')).toBeInTheDocument()
     expect(nativeMediaMenu(container).menu?.items[1]).toMatchObject({
       title: '取消订阅',
       icon: 'mdi-heart',
