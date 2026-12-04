@@ -6175,6 +6175,7 @@ export default {
     pathMapping: 'Path Mapping',
     pathMappingRequired: 'Path cannot be empty',
     pathMappingError: 'Must start with /',
+    windowsPathMappingError: 'Enter an absolute path, e.g. /downloads or F:\\downloads',
     storagePath: 'Storage Path',
     downloadPath: 'Download Path',
   },

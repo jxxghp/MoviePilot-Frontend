@@ -6001,6 +6001,7 @@ export default {
     pathMapping: '路徑映射',
     pathMappingRequired: '路徑不能為空',
     pathMappingError: '必須以 / 開頭',
+    windowsPathMappingError: '請輸入絕對路徑，如 /downloads 或 F:\\downloads',
     storagePath: '存儲路徑',
     downloadPath: '下載路徑',
   },
