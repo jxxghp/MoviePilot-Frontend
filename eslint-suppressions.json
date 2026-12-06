@@ -14,11 +14,6 @@
       "count": 3
     }
   },
-  "src/@core/utils/formatters.ts": {
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    }
-  },
   "src/@core/utils/index.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5

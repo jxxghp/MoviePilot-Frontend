@@ -2,13 +2,14 @@
 import api from '@/api'
 import { subscriptionDownloadKey } from '@/utils/subscriptionDownload'
 import type { Subscribe, SubscrbieInfo, SubscriptionActivityEvent, SubscriptionActivityPage } from '@/api/types'
-import { parseDate } from '@/@core/utils/formatters'
+import { formatDateDifference, parseDate } from '@/@core/utils/formatters'
 import { formatSeasonLabel } from '@/@core/utils/season'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 import { useGlobalSettingsStore } from '@/stores'
 import { useI18n } from 'vue-i18n'
 import { useId } from 'vue'
 import { useDisplay } from 'vuetify'
+import { en, zhHans, zhHant } from 'vuetify/locale'
 
 const SubscribeLogDialog = defineAsyncComponent(() => import('./SubscribeLogDialog.vue'))
 
@@ -70,7 +71,7 @@ interface DayLoadJob extends DayLoadRequest {
   resolve: () => void
 }
 const dayStates = ref(new Map<string, ActivityDayState>())
-/** 日历锚点可在跨午夜或页面恢复时更新，不依赖接口返回的活动日期。 */
+/** 当天日期同时驱动日历窗口和相对时间标签，指定日模式也在跨午夜或页面恢复时更新。 */
 const calendarToday = ref(localDateKey(new Date()))
 const calendarDateKeys = computed(() => {
   const filter = timeFilter.value
@@ -116,6 +117,8 @@ const supportsDateFilter = ref(false)
 const dateMenu = ref(false)
 const choosingDate = ref(false)
 const draftDate = ref<Date>()
+/** 只为此日历提供组件文案；日期适配器同时使用应用的地区语言标识。 */
+const datePickerMessages = { 'zh-CN': zhHans, 'zh-TW': zhHant, 'en-US': en }
 const dateTriggerId = `activity-date-${useId()}`
 const expanded = ref<string | null>(null)
 /** 日期折叠与选中活动独立；批量选择也作用于随后加载的新日期。 */
@@ -771,20 +774,22 @@ function time(value: string) {
   return new Date(value).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-/** 按用户本地日期显示日期分组和今天、昨天提示。 */
+/** 按用户本地日期显示分组，保留今天、昨天提示，其余日期使用公共相对时间格式器。 */
 function dateLabel(value: string) {
   const date = new Date(value)
-  const today = new Date()
-  const yesterday = new Date()
-  yesterday.setDate(yesterday.getDate() - 1)
-  const suffix =
-    date.toDateString() === today.toDateString()
-      ? t('subscriptionActivity.today')
-      : date.toDateString() === yesterday.toDateString()
-        ? t('subscriptionActivity.yesterday')
-        : ''
+  const today = parseDate(calendarToday.value)!
+  const now = new Date()
+  today.setHours(now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds())
   const dateText = date.toLocaleDateString(locale.value, { year: 'numeric', month: 'long', day: 'numeric' })
-  return suffix ? `${dateText} · ${suffix}` : dateText
+  // 日期分组比较自然日，先对齐本地时刻，避免午夜至次日中午的 36 小时被取整为两天。
+  date.setHours(today.getHours(), today.getMinutes(), today.getSeconds(), today.getMilliseconds())
+  const yesterday = new Date(today)
+  yesterday.setDate(yesterday.getDate() - 1)
+  let suffix: string
+  if (date.toDateString() === today.toDateString()) suffix = t('subscriptionActivity.today')
+  else if (date.toDateString() === yesterday.toDateString()) suffix = t('subscriptionActivity.yesterday')
+  else suffix = formatDateDifference(date.toISOString())
+  return `${dateText} · ${suffix}`
 }
 
 /** 汇总轮次计数；共享 RSS 候选与本订阅相关资源使用不同口径。 */
@@ -898,12 +903,13 @@ function stages(event: SubscriptionActivityEvent) {
 
 /** 恢复时为新展开日期补首屏；筛选重置前只校准日期，避免排入即将作废的请求。 */
 function rotateCalendarWindow(loadExpandedDates = true) {
-  if (timeFilter.value.mode !== 'range') return false
   const today = localDateKey(new Date())
   if (today === calendarToday.value) return false
 
   const previousDates = calendarDateKeys.value
   calendarToday.value = today
+  // 指定日保留所选日期与缓存，只触发标签重算，不滚动窗口或额外加载历史数据。
+  if (timeFilter.value.mode !== 'range') return true
   const nextDates = calendarDateKeys.value
   const nextDateSet = new Set(nextDates)
   const expiredDates = previousDates.filter(date => !nextDateSet.has(date))
@@ -1115,7 +1121,14 @@ onBeforeUnmount(() => {
                   </p>
                 </template>
                 <template v-else>
-                  <VDatePicker v-model="draftDate" :title="t('subscriptionActivity.specificDate')" hide-header />
+                  <VLocaleProvider :locale="locale" :messages="datePickerMessages">
+                    <VDatePicker
+                      v-model="draftDate"
+                      :title="t('subscriptionActivity.specificDate')"
+                      color="primary"
+                      hide-header
+                    />
+                  </VLocaleProvider>
                   <VCardActions>
                     <VSpacer />
                     <VBtn variant="text" @click="dateMenu = false">{{ t('common.cancel') }}</VBtn>
