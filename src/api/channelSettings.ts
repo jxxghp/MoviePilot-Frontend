@@ -139,6 +139,7 @@ export interface ChannelConnectionForm {
 
 const path = 'notification/channels'
 
+/** 读取当前管理员可见的连接、通知和交互配置。 */
 export function getChannelSettings(signal: AbortSignal) {
   return api.get<ChannelSettings>(path, { signal, feedback: 'silent' })
 }
@@ -149,10 +150,12 @@ export interface NotificationRuleAccount {
   identity: string
 }
 
+/** 读取通知规则可选的本地账号及稳定业务身份。 */
 export function getNotificationRuleAccounts(signal: AbortSignal) {
   return api.get<NotificationRuleAccount[]>(`${path}/notification-accounts`, { signal, feedback: 'silent' })
 }
 
+/** 创建共享连接并由后端分配独立身份空间。 */
 export function createChannelConnection(name: string, provider: string, config: Record<string, unknown>) {
   return api.post<ChannelConnection>(
     `${path}/connections`,
@@ -161,6 +164,7 @@ export function createChannelConnection(name: string, provider: string, config: 
   )
 }
 
+/** 按连接版本保存名称、启停状态与显式提供的凭据配置。 */
 export function updateChannelConnection(
   connection: ChannelConnection,
   name: string,
@@ -181,6 +185,7 @@ export function updateChannelConnection(
   )
 }
 
+/** 读取连接的非敏感表单字段和当前资源版本。 */
 export function getChannelConnectionForm(connection: ChannelConnection, signal: AbortSignal) {
   return api.get<ChannelConnectionForm>(`${path}/${encodeURIComponent(connection.id)}/connection`, {
     signal,
@@ -188,10 +193,12 @@ export function getChannelConnectionForm(connection: ChannelConnection, signal: 
   })
 }
 
+/** 对照原始顺序保存指定管理页的卡片排序。 */
 export function reorderChannelCards(feature: ChannelFeature, order: string[], expectedOrder: string[]) {
   return api.put<string[]>(`${path}/order/${feature}`, { order, expected_order: expectedOrder }, { feedback: 'silent' })
 }
 
+/** 读取删除连接前需要展示的成员和任务引用数量。 */
 export function getChannelConnectionReferences(connection: ChannelConnection, signal: AbortSignal) {
   return api.get<ChannelConnectionReferences>(`${path}/${encodeURIComponent(connection.id)}/references`, {
     signal,
@@ -224,6 +231,7 @@ export function rotateChannelCredential(connection: ChannelConnection, secret: s
   )
 }
 
+/** 按路由版本保存投递规则或沿用的通知类别。 */
 export function updateNotificationRoute(
   route: NotificationRoute,
   enabled: boolean,
@@ -237,6 +245,7 @@ export function updateNotificationRoute(
   )
 }
 
+/** 按策略版本保存交互状态、准入规则和自动下载偏好。 */
 export function updateInteractionPolicy(
   policy: InteractionPolicy,
   enabled: boolean,

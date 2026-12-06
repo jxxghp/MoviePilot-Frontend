@@ -25,6 +25,7 @@ function rule(): NotificationRule {
     owner_identity: null,
   }
 }
+/** 渲染规则组并保留外部提交监听，区分弹窗草稿与实际保存。 */
 async function renderRules(source = rule()) {
   const apply = vi.fn()
   await renderWithProviders(NotificationRuleDialog, {
@@ -55,7 +56,7 @@ describe('投递规则多选范围', () => {
     await user.click(await screen.findByRole('option', { name: '操作用户通知' }))
     await user.keyboard('{Escape}')
     await user.click(editor.getByRole('button', { name: '保存' }))
-    await user.click(main.getByRole('button', { name: '保存' }))
+    await user.click(main.getByRole('button', { name: '应用到草稿' }))
     expect(apply).toHaveBeenCalledWith([expect.objectContaining({ audience: 'any', audiences: ['admin', 'user'] })])
     expect(source.audience).toBe('admin')
     expect(source.audiences).toBeUndefined()
@@ -74,7 +75,7 @@ describe('投递规则多选范围', () => {
     const exported = JSON.parse(mocks.copy.mock.calls[0][0])
     expect(exported.version).toBe(2)
     expect(exported.rules[0].audiences).toEqual(['admin'])
-    await user.click(main.getByRole('button', { name: '保存' }))
+    await user.click(main.getByRole('button', { name: '应用到草稿' }))
     expect(apply).toHaveBeenCalledWith([expect.objectContaining({ audiences: ['admin'] })])
   })
   it('接受旧版单选导入，并拒绝个人范围指向第三方的多选规则', async () => {
@@ -102,7 +103,7 @@ describe('投递规则多选范围', () => {
       }),
     )
     expect(mocks.error).toHaveBeenCalled()
-    await fireEvent.click(main.getByRole('button', { name: '保存' }))
+    await fireEvent.click(main.getByRole('button', { name: '应用到草稿' }))
     expect(apply).toHaveBeenCalledWith([expect.objectContaining({ name: '旧个人规则', audiences: ['user'] })])
   })
 })

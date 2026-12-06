@@ -141,6 +141,7 @@ const notificationKinds = computed(() => settings.value?.notification_target_kin
 const platformOptions = ref<Record<string, unknown>>({})
 const capabilities = computed(() => settings.value?.capabilities?.[selectedId.value ?? ''] ?? {})
 
+/** 将投递规则应用到当前连接草稿，只有父级保存才会写入后端。 */
 function applyNotificationRules(rules: NotificationRule[]) {
   notificationRules.value = rules
   notificationRuleEditor.value = false
@@ -171,6 +172,7 @@ const downloadOptions = computed(() =>
 const hasAdmissionRules = computed(() => admission.value === 'manual_rules' || admission.value === 'rules')
 const invalidPolicy = computed(() => !!allowedModes.value && !allowedModes.value.includes(admission.value))
 
+/** 将当前用途的规则应用到交互草稿，不在子弹窗中发起持久化。 */
 function applyRules(rules: AdmissionRule[]) {
   if (ruleEditor.value === 'admission') admissionRules.value = rules
   if (ruleEditor.value === 'download')
@@ -194,6 +196,12 @@ const editorOpen = computed({
   },
 })
 const deleteConfirm = ref(false)
+const clearRulesConfirm = ref(false)
+const discardedRuleCount = computed(
+  () =>
+    (hasAdmissionRules.value ? 0 : admissionRules.value.length) +
+    (autoDownload.value === 'specified' ? 0 : autoDownloadRules.value.length),
+)
 const deleteReferences = ref<ChannelConnectionReferences>()
 const connectionName = ref('')
 const connectionEnabled = ref(false)
@@ -241,6 +249,7 @@ watch(connectionEditor, open => {
 
 watch(editorSession, open => {
   if (open) return
+  clearRulesConfirm.value = false
   credential.value = ''
   inboundToken.value = ''
   providerForm.value = undefined
@@ -276,6 +285,7 @@ function endPageSession() {
   connectionEditor.value = false
   deleteConfirm.value = false
   credential.value = ''
+  clearRulesConfirm.value = false
   saving.value = false
   newConnections.value = []
   draftOrder.value = undefined
@@ -440,7 +450,19 @@ async function saveCards() {
   if (createdAny && failed && props.active && current === generation) await reload()
 }
 
+/** 当前模式会丢弃已有规则时先确认；取消不会修改草稿或后端资源。 */
+function requestFeatureSave() {
+  if (saving.value) return
+  if (managementSection.value === 'interaction' && allowedModes.value && discardedRuleCount.value > 0) {
+    clearRulesConfirm.value = true
+    return
+  }
+  saveFeature()
+}
+
+/** 使用当前资源版本持久化已确认的功能草稿。 */
 function saveFeature() {
+  clearRulesConfirm.value = false
   const route = notification.value
   const policy = interaction.value
   const selectedEnabled = enabled.value
@@ -473,6 +495,7 @@ function saveFeature() {
   }
 }
 
+/** 从卡片打开同一连接的功能草稿，新增连接继续使用平台配置表单。 */
 function editFeature(id: string, section: ManagementSection = props.feature) {
   const draft = newConnections.value.find(item => item.id === id)
   if (draft) {
@@ -544,10 +567,12 @@ function deleteConnection() {
   void runSave(() => deleteChannelConnection(item, route, policy), generation)
 }
 
+/** 使用共用保存逻辑提交连接名称、开关和可编辑字段。 */
 function saveConnection() {
   saveProviderConnection()
 }
 
+/** 只提交平台允许编辑的字段，空令牌保留已有凭据。 */
 function saveProviderConnection(value?: NotificationConf) {
   const item = connection.value
   if (!item || !(value?.name ?? connectionName.value).trim()) return
@@ -589,6 +614,7 @@ function addConnection(provider: string, title: string) {
   newConnections.value.push({ id, name: `${title} ${sequence}`, type: provider, config: {}, enabled: false })
 }
 
+/** 编辑尚未持久化的新连接，并保留卡片排序草稿。 */
 function editNewConnection(draft: NotificationConf) {
   const current = generation
   const names = [
@@ -624,6 +650,7 @@ function editNewConnection(draft: NotificationConf) {
   )
 }
 
+/** 读取当前连接的脱敏表单，拒绝迟到响应和版本不一致的结果。 */
 async function loadProviderForm(item: ChannelConnection) {
   providerRequest?.abort()
   const request = new AbortController()
@@ -826,7 +853,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
   <VDialog
     v-model="editorOpen"
     :persistent="saving"
-    :retain-focus="!notificationRuleEditor && !ruleEditor"
+    :retain-focus="!notificationRuleEditor && !ruleEditor && !clearRulesConfirm"
     :transition="false"
     max-width="40rem"
     scrollable
@@ -910,6 +937,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                   v-model="admission"
                   :items="admissionOptions"
                   :label="t('channelSettings.admissionLabel')"
+                  :aria-label="t('channelSettings.admissionLabel')"
                   :disabled="saving"
                   prepend-inner-icon="mdi-shield-account-outline"
                   :hint="allowedKinds.length ? undefined : t('channelSettings.rulesUnavailable')"
@@ -935,6 +963,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                   v-model="autoDownload"
                   :items="downloadOptions"
                   :label="t('channelSettings.autoDownloadLabel')"
+                  :aria-label="t('channelSettings.autoDownloadLabel')"
                   :hint="t('channelSettings.autoDownloadHint')"
                   :disabled="saving"
                   prepend-inner-icon="mdi-download-outline"
@@ -976,7 +1005,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
           prepend-icon="mdi-content-save"
           :loading="saving"
           :disabled="state !== 'ready' || (managementSection === 'interaction' && invalidPolicy)"
-          @click="saveFeature"
+          @click="requestFeatureSave"
           >{{ t('common.save') }}</VBtn
         >
       </VCardActions>
@@ -1117,6 +1146,23 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
       </div>
     </template>
   </ProviderDialog>
+
+  <VDialog v-if="clearRulesConfirm && featureEditor" v-model="clearRulesConfirm" max-width="30rem" scrollable>
+    <VCard :title="t('channelSettings.clearRulesTitle')">
+      <DialogCloseBtn v-model="clearRulesConfirm" />
+      <VDivider />
+      <VCardText>
+        {{ t('channelSettings.clearRulesWarning', { count: discardedRuleCount }) }}
+      </VCardText>
+      <VCardActions class="app-dialog-actions">
+        <VSpacer />
+        <VBtn variant="text" @click="clearRulesConfirm = false">{{ t('common.cancel') }}</VBtn>
+        <VBtn color="warning" variant="flat" @click="saveFeature">
+          {{ t('channelSettings.clearRulesAndSave') }}
+        </VBtn>
+      </VCardActions>
+    </VCard>
+  </VDialog>
 
   <VDialog v-if="deleteConfirm" v-model="deleteConfirm" :persistent="saving" max-width="40rem" scrollable>
     <VCard :title="t('channelSettings.deleteTitle')">

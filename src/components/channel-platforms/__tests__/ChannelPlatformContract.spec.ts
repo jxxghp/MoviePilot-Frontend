@@ -40,7 +40,7 @@ describe('平台能力契约', () => {
     const editor = within(screen.getByText('编辑投递规则', { exact: true }).closest('.v-card')!)
     expect(editor.getByDisplayValue('thread-red')).toBeVisible()
     await fireEvent.click(editor.getByRole('button', { name: '保存' }))
-    await fireEvent.click(main.getByRole('button', { name: '保存' }))
+    await fireEvent.click(main.getByRole('button', { name: '应用到草稿' }))
     expect(apply).toHaveBeenCalledWith([expect.objectContaining({ thread_id: 'thread-red', target: 'g-room' })])
     expect(fixtureRule.thread_id).toBe('thread-red')
   })

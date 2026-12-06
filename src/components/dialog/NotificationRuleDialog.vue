@@ -99,6 +99,7 @@ const validDraft = computed(() => {
   )
 })
 
+/** 深拷贝规则的可变字段，避免取消编辑后污染父级草稿。 */
 function copy(rule: NotificationRule): NotificationRule {
   return {
     ...rule,
@@ -116,15 +117,18 @@ function selectedAudiences(rule: NotificationRule): NotificationRuleAudience[] {
   return rule.audiences ?? (rule.audience === 'any' ? [] : [rule.audience])
 }
 
+/** 将规则的有效通知范围转换为摘要标签。 */
 function audienceLabel(rule: NotificationRule) {
   const values = selectedAudiences(rule)
   return values.length ? values.map(value => text('audiences.' + value)).join('、') : text('audiences.any')
 }
 
+/** 优先使用平台能力目录描述接收对象类型。 */
 function kindLabel(kind: NotificationTargetKind) {
   return t(props.capabilities?.target_labels?.[kind] ?? 'channelSettings.deliveryRules.kinds.' + kind)
 }
 
+/** 为没有自定义名称的规则生成可识别的目标摘要。 */
 function label(rule: NotificationRule) {
   const target =
     rule.kind === 'account'
@@ -133,6 +137,7 @@ function label(rule: NotificationRule) {
   return target ? kindLabel(rule.kind) + ' · ' + target : kindLabel(rule.kind)
 }
 
+/** 展示全天、普通或跨午夜的发送时间范围。 */
 function scheduleLabel(rule: NotificationRule) {
   if (!rule.send_time || rule.send_time.start === rule.send_time.end) return t('channelSettings.allDay')
   return (
@@ -143,6 +148,7 @@ function scheduleLabel(rule: NotificationRule) {
   )
 }
 
+/** 创建独立的单条规则草稿，既有规则保持原值直到确认。 */
 function openRule(id?: number) {
   editId.value = id
   const rule = rows.value.find(row => row.id === id)?.rule
@@ -165,6 +171,7 @@ function openRule(id?: number) {
   }
 }
 
+/** 切换目标类型时清除不再适用的地址、话题和受众。 */
 function changeKind() {
   if (!draft.value) return
   const rule = draft.value
@@ -174,6 +181,7 @@ function changeKind() {
   rule.audience = rule.kind === 'all' ? 'all' : 'any'
 }
 
+/** 将有效的单条规则合入弹窗草稿，等待父级持久化。 */
 function saveRule() {
   if (!draft.value || !validDraft.value) return
   const rule = copy(draft.value)
@@ -187,6 +195,7 @@ function saveRule() {
   draft.value = undefined
 }
 
+/** 分享当前规则组，不包含连接凭据。 */
 async function shareRules() {
   try {
     if (
@@ -206,6 +215,7 @@ async function shareRules() {
   }
 }
 
+/** 校验版本、平台和目标权限，拒绝将个人通知路由到第三方。 */
 function readImport(code: string) {
   const { version, provider, purpose, rules } = JSON.parse(code)
   if (
@@ -289,6 +299,7 @@ function readImport(code: string) {
   })
 }
 
+/** 在共享导入弹窗中读取规则，并保留当前规则组直到校验成功。 */
 function openImport() {
   importing.value = true
   importer = openSharedDialog(
@@ -357,6 +368,7 @@ function openImport() {
       </VCardItem>
       <VDivider />
       <VCardText>
+        <p class="text-caption text-medium-emphasis">{{ t('channelSettings.ruleDraftHint') }}</p>
         <div v-if="!rows.length" class="text-center">{{ t('filterRule.add') }}</div>
         <div v-else-if="!visible.length" class="text-center">{{ t('channelSettings.ruleSearchEmpty') }}</div>
         <div v-else class="grid gap-3 grid-filterrule-card">
@@ -445,7 +457,7 @@ function openImport() {
             )
           "
         >
-          {{ t('common.save') }}
+          {{ t('channelSettings.applyRules') }}
         </VBtn>
       </VCardActions>
     </VCard>

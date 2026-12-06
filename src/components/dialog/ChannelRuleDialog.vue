@@ -68,10 +68,12 @@ const validDraft = computed(() => {
   )
 })
 
+/** 优先显示平台能力目录提供的规则类型名称。 */
 function kindLabel(kind: RuleKind) {
   return t(props.capabilities?.rule_labels?.[kind] ?? `channelSettings.ruleKind.${kind}`)
 }
 
+/** 为新增或编辑创建独立规则草稿，取消时不污染规则列表。 */
 function openEditor(id?: number) {
   const kind = props.kinds[0]
   if (!kind) return
@@ -88,6 +90,7 @@ function openEditor(id?: number) {
       }
 }
 
+/** 将校验后的单条规则写入弹窗草稿，仍等待父级显式保存。 */
 function saveRule() {
   if (!draft.value || !validDraft.value) return
   const rule = {
@@ -128,6 +131,7 @@ async function shareRules() {
   }
 }
 
+/** 校验导入规则的用途、平台能力和权限边界。 */
 function readRule(input: unknown): AdmissionRule {
   if (!input || typeof input !== 'object') throw new Error('Invalid rule')
   const { name, kind, target, enabled, scopes } = input as Partial<AdmissionRule>
@@ -156,6 +160,7 @@ function readRule(input: unknown): AdmissionRule {
   }
 }
 
+/** 仅将当前平台和用途的有效规则导入本次编辑草稿。 */
 function openImport() {
   importOpen.value = true
   importDialog = openSharedDialog(
@@ -236,6 +241,7 @@ function openImport() {
       </VCardItem>
       <VDivider />
       <VCardText>
+        <p class="text-caption text-medium-emphasis">{{ t('channelSettings.ruleDraftHint') }}</p>
         <div v-if="!rows.length" class="text-center">{{ t('filterRule.add') }}</div>
         <div v-else-if="!visibleRows.length" class="text-center">{{ t('channelSettings.ruleSearchEmpty') }}</div>
         <div v-else class="grid gap-3 grid-filterrule-card">
@@ -329,7 +335,7 @@ function openImport() {
             )
           "
         >
-          {{ t('common.save') }}
+          {{ t('channelSettings.applyRules') }}
         </VBtn>
       </VCardActions>
     </VCard>

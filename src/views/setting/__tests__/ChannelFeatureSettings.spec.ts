@@ -3,6 +3,7 @@ import type { ChannelSettings } from '@/api/channelSettings'
 import { clearSharedDialogs, useSharedDialog } from '@/composables/useSharedDialog'
 import ChannelFeatureSettings from '@/views/setting/ChannelFeatureSettings.vue'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@tests/support/render'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -64,6 +65,36 @@ function settings(): ChannelSettings {
   }
 }
 
+/** 提供已保存的准入、自动下载和投递规则，验证草稿与清空操作的真实交互。 */
+function ruleSettings(): ChannelSettings {
+  const data = settings()
+  data.admission_modes = { bot: ['manual', 'manual_rules', 'rules', 'open'] }
+  data.rule_kinds = { bot: ['user', 'group', 'private'] }
+  data.notification_target_kinds = { bot: ['bound', 'user', 'conversation'] }
+  data.interactions[0] = {
+    ...data.interactions[0],
+    admission: 'rules',
+    admission_rules: [{ name: '准入白名单', kind: 'user', target: '42', enabled: true, scopes: ['search'] }],
+    auto_download: 'specified',
+    auto_download_rules: [{ name: '下载白名单', kind: 'user', target: '42', enabled: true }],
+  }
+  data.notifications[0].rules = [
+    {
+      name: '投递白名单',
+      kind: 'bound',
+      enabled: true,
+      message_types: ['订阅'],
+      audience: 'admin',
+      target: null,
+      thread_id: null,
+      fallback_only: false,
+      legacy_usernames: [],
+      owner_identity: null,
+    },
+  ]
+  return data
+}
+
 /** 通过卡片打开当前页面的功能设置。 */
 async function openCard(name = '示例机器人') {
   await fireEvent.click(await screen.findByRole('button', { name }))
@@ -80,6 +111,91 @@ describe('共享连接设置', () => {
     clearSharedDialogs()
     vi.resetAllMocks()
     requests.load.mockImplementation(async () => settings())
+  })
+
+  it.each([
+    { label: '人工审批', field: '首次使用策略', admission: 'manual', download: 'specified' },
+    { label: '无需审批', field: '首次使用策略', admission: 'open', download: 'specified' },
+    { label: '关闭', field: '搜索后自动下载', admission: 'rules', download: 'off' },
+    { label: '全部', field: '搜索后自动下载', admission: 'rules', download: 'all' },
+  ])('切换到 $label 时确认清空规则，取消保留草稿，确认才提交', async scenario => {
+    const user = userEvent.setup()
+    requests.load.mockResolvedValue(ruleSettings())
+    await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'interaction', active: true } })
+    await openCard()
+    const parent = within(screen.getByRole('dialog'))
+    await user.click(parent.getByLabelText(scenario.field))
+    await user.click(await screen.findByRole('option', { name: scenario.label }))
+    await user.click(parent.getByRole('button', { name: '保存' }))
+    const warning = await screen.findByText('保存后将清空不适用于当前模式的 1 条规则，无法直接恢复。是否继续？')
+    expect(requests.editInteraction).not.toHaveBeenCalled()
+    await user.click(within(warning.closest('.v-card')!).getByRole('button', { name: '取消' }))
+    expect(requests.editInteraction).not.toHaveBeenCalled()
+    await user.click(parent.getByRole('button', { name: '保存' }))
+    await user.click(await screen.findByRole('button', { name: '清空并保存' }))
+    await waitFor(() =>
+      expect(requests.editInteraction).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ connection_id: 'bot', revision: 3 }),
+        true,
+        expect.objectContaining({
+          admission: scenario.admission,
+          auto_download: scenario.download,
+          admission_rules: scenario.admission === 'rules' ? [expect.objectContaining({ target: '42' })] : [],
+          auto_download_rules: scenario.download === 'specified' ? [expect.objectContaining({ target: '42' })] : [],
+        }),
+      ),
+    )
+  })
+
+  it.each([
+    { feature: 'interaction', button: /编辑首次使用规则/, name: '准入白名单', field: 'admission_rules' },
+    { feature: 'interaction', button: /编辑自动下载规则/, name: '下载白名单', field: 'auto_download_rules' },
+    { feature: 'notification', button: /投递规则/, name: '投递白名单', field: 'rules' },
+  ] as const)('$name 应用到草稿后等待父级保存，原始规则不受编辑污染', async scenario => {
+    const user = userEvent.setup()
+    const data = ruleSettings()
+    requests.load.mockResolvedValue(data)
+    await renderWithProviders(ChannelFeatureSettings, { props: { feature: scenario.feature, active: true } })
+    await openCard()
+    const parent = within(screen.getByRole('dialog'))
+    await user.click(parent.getByRole('button', { name: scenario.button }))
+    expect(await screen.findByText('回到渠道设置后保存生效。')).toBeVisible()
+    await user.click(screen.getByLabelText('启用规则 ' + scenario.name))
+    await user.click(screen.getByRole('button', { name: '应用到草稿' }))
+    expect(requests.editInteraction).not.toHaveBeenCalled()
+    expect(requests.editNotification).not.toHaveBeenCalled()
+    expect(data.interactions[0].admission_rules?.[0].enabled).toBe(true)
+    expect(data.notifications[0].rules?.[0].enabled).toBe(true)
+    await user.click(parent.getByRole('button', { name: '保存' }))
+    const rules = [expect.objectContaining({ name: scenario.name, enabled: false })]
+    await waitFor(() => {
+      if (scenario.feature === 'notification') {
+        expect(requests.editNotification).toHaveBeenCalledWith(expect.anything(), true, ['订阅'], rules)
+      } else {
+        expect(requests.editInteraction).toHaveBeenCalledWith(
+          expect.anything(),
+          true,
+          expect.objectContaining({ [scenario.field]: rules }),
+        )
+      }
+    })
+  })
+
+  it('离开页面后关闭清空确认，重新进入仍读取已保存规则', async () => {
+    const user = userEvent.setup()
+    requests.load.mockResolvedValue(ruleSettings())
+    const view = await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'interaction', active: true } })
+    await openCard()
+    await user.click(screen.getByLabelText('首次使用策略'))
+    await user.click(await screen.findByRole('option', { name: '人工审批' }))
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByRole('button', { name: '清空并保存' })).toBeVisible()
+    await view.rerender({ active: false })
+    await waitFor(() => expect(screen.queryByRole('button', { name: '清空并保存' })).toBeNull())
+    expect(requests.editInteraction).not.toHaveBeenCalled()
+    await view.rerender({ active: true })
+    await openCard()
+    expect(screen.getByRole('button', { name: '编辑首次使用规则' })).toBeVisible()
   })
 
   it('关闭通知只保存路由，交互页关闭只保存对应策略', async () => {
