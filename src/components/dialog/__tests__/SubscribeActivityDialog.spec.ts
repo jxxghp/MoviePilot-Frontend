@@ -838,6 +838,20 @@ describe('date filters and backend compatibility', () => {
 })
 
 describe('date groups and independent expansion', () => {
+  it.each([1436, 375].flatMap(width => [0, 12, 23].map(hour => ({ width, hour }))))(
+    'keeps today and yesterday and formats earlier calendar dates correctly at $width px and $hour:05',
+    async ({ width, hour }) => {
+      vi.setSystemTime(new Date(2026, 9, 12, hour, 5))
+      server.use(http.get(activityUrl, ({ request }) => activityPage(request, { items: [], next_cursor: null })))
+      await renderActivity(false, width)
+      await settled()
+      expect(dayControl('2026-10-12')).toHaveTextContent('2026年10月12日 · 今天')
+      expect(dayControl('2026-10-11')).toHaveTextContent('2026年10月11日 · 昨天')
+      expect(dayControl('2026-10-10')).toHaveTextContent('2026年10月10日 · 2 天前')
+      expect(dayControl('2026-10-09')).toHaveTextContent('2026年10月9日 · 3 天前')
+    },
+  )
+
   it('preserves API order and separates date visibility from the single selected event', async () => {
     server.use(
       http.get(activityUrl, ({ request }) =>
@@ -1584,6 +1598,44 @@ describe('daily polling and lifecycle', () => {
     expect(requests).toHaveLength(active ? 2 : 1)
     expect(requests.every(url => url.searchParams.get('history') === 'true')).toBe(true)
   })
+
+  it.each([1436, 375].flatMap(width => ['poll', 'visibility'].map(trigger => ({ width, trigger }))))(
+    'updates completed history labels for a fixed date after midnight via $trigger at $width px without refetching',
+    async ({ width, trigger }) => {
+      const poll = polling()
+      server.use(
+        http.get(activityUrl, ({ request }) =>
+          activityPage(request, { items: [datedEvent('history', '2026-10-11')], next_cursor: null }),
+        ),
+      )
+      await renderActivity(true, width, true)
+      await settled()
+      await selectDate('2026-10-11')
+      expect(screen.getByText('2026年10月11日 · 昨天')).toBeInTheDocument()
+      expect(eventControl('history')).toHaveAttribute('aria-expanded', 'true')
+      const requestsBeforeMidnight = activityRequests.length
+      const visibility = vi.spyOn(document, 'visibilityState', 'get')
+      if (trigger === 'visibility') {
+        visibility.mockReturnValue('hidden')
+        document.dispatchEvent(new Event('visibilitychange'))
+      }
+      vi.setSystemTime(new Date(2026, 9, 13, 0, 5))
+      if (trigger === 'poll') await poll()
+      else {
+        visibility.mockReturnValue('visible')
+        document.dispatchEvent(new Event('visibilitychange'))
+        await settled()
+      }
+      expect(screen.getByText('2026年10月11日 · 2 天前')).toBeInTheDocument()
+      expect(document.querySelectorAll('.activity-date-label')).toHaveLength(1)
+      expect(eventControl('history')).toHaveAttribute('aria-expanded', 'true')
+      expect(activityRequests).toHaveLength(requestsBeforeMidnight)
+      vi.setSystemTime(new Date(2026, 9, 14, 0, 5))
+      await poll()
+      expect(screen.getByText('2026年10月11日 · 3 天前')).toBeInTheDocument()
+      expect(activityRequests).toHaveLength(requestsBeforeMidnight)
+    },
+  )
 
   it.each(['default', 'none'])(
     'rebuilds the window after midnight with expansion mode %s and keeps overlapping caches',
