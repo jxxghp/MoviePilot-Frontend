@@ -9,6 +9,7 @@ import { useGlobalSettingsStore } from '@/stores'
 import { useI18n } from 'vue-i18n'
 import { useId } from 'vue'
 import { useDisplay } from 'vuetify'
+import { en, zhHans, zhHant } from 'vuetify/locale'
 
 const SubscribeLogDialog = defineAsyncComponent(() => import('./SubscribeLogDialog.vue'))
 
@@ -116,6 +117,8 @@ const supportsDateFilter = ref(false)
 const dateMenu = ref(false)
 const choosingDate = ref(false)
 const draftDate = ref<Date>()
+/** 只为此日历提供组件文案；日期适配器同时使用应用的地区语言标识。 */
+const datePickerMessages = { 'zh-CN': zhHans, 'zh-TW': zhHant, 'en-US': en }
 const dateTriggerId = `activity-date-${useId()}`
 const expanded = ref<string | null>(null)
 /** 日期折叠与选中活动独立；批量选择也作用于随后加载的新日期。 */
@@ -1118,7 +1121,14 @@ onBeforeUnmount(() => {
                   </p>
                 </template>
                 <template v-else>
-                  <VDatePicker v-model="draftDate" :title="t('subscriptionActivity.specificDate')" hide-header />
+                  <VLocaleProvider :locale="locale" :messages="datePickerMessages">
+                    <VDatePicker
+                      v-model="draftDate"
+                      :title="t('subscriptionActivity.specificDate')"
+                      color="primary"
+                      hide-header
+                    />
+                  </VLocaleProvider>
                   <VCardActions>
                     <VSpacer />
                     <VBtn variant="text" @click="dateMenu = false">{{ t('common.cancel') }}</VBtn>
