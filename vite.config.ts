@@ -315,6 +315,7 @@ export default defineConfig(({ command, mode, isPreview }) => ({
         'src/api/manage.ts',
         'src/utils/recommendSources.ts',
         'src/utils/permission.ts',
+        'src/utils/storage.ts',
         'src/utils/pluginSidebarNav.ts',
         'src/utils/requestOptimizer.ts',
         'src/@core/utils/workflow.ts',

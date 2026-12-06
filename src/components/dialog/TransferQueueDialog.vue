@@ -7,9 +7,11 @@ import { useToast } from 'vue-toastification'
 import noImage from '@images/no-image.jpeg'
 import { formatFileSize } from '@/@core/utils/formatters'
 import api from '@/api'
+import { listStorageOptions } from '@/api/storage'
 import type {
   FileItem,
   MediaInfo,
+  StorageOption,
   TransferManualReviewPage,
   TransferManualReviewTask,
   TransferQueue,
@@ -20,9 +22,12 @@ import { openSharedDialog } from '@/composables/useSharedDialog'
 import { useGlobalSettingsStore } from '@/stores'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 import TransferManualReviewDialog from './TransferManualReviewDialog.vue'
+import TransferManualReviewPanel from './TransferManualReviewPanel.vue'
 
 type TransferTask = TransferQueue['tasks'][number]
 type FileProgressSSE = ReturnType<ReturnType<typeof useBackground>['useProgressSSE']>
+type QueueWorkspace = 'queue' | 'review'
+type ManualReviewState = 'manual_review' | 'retry_wait'
 
 interface MediaTaskGroup {
   key: string
@@ -34,6 +39,7 @@ interface MediaTaskGroup {
 }
 
 const TRANSFER_QUEUE_PAGE_SIZE = 100
+const MANUAL_REVIEW_PAGE_SIZE = 100
 const MAX_FILE_PROGRESS_STREAMS = 12
 
 // 多语言支持
@@ -53,15 +59,26 @@ const emit = defineEmits(['close'])
 
 // 数据列表
 const dataList = ref<TransferQueue[]>([])
-
 const queueLoadFailed = ref(false)
 
-// durable 整理执行异常后等待管理员判定的任务。
-const manualReviews = ref<TransferManualReviewTask[]>([])
-const manualReviewTotal = ref(0)
+// durable 整理执行异常后等待管理员判定的任务，按状态分桶以支持独立分页与批量操作。
+const manualReviewItems = ref<TransferManualReviewTask[]>([])
+const retryWaitItems = ref<TransferManualReviewTask[]>([])
+const manualReviewPendingTotal = ref(0)
+const retryWaitTotal = ref(0)
+const manualReviewLoadedPages = ref(1)
+const retryWaitLoadedPages = ref(1)
 const manualReviewLoadFailed = ref(false)
-// 默认收起复核明细，为活动整理进度保留空间；轮询只更新数据，不重置用户的展开选择。
-const manualReviewExpanded = ref(false)
+const manualReviewLoadingMore = ref(false)
+const manualReviewBusy = ref(false)
+
+// 懒加载存储配置以把多实例存储 ID 映射为可读名称。
+const storages = ref<StorageOption[]>([])
+let storagesLoadStarted = false
+
+// 活动工作区：仅有人工复核任务时直接全屏展开复核工作区；同时存在整理进度时提供标签切换。
+const activeWorkspace = ref<QueueWorkspace>('queue')
+const hasUserSelectedWorkspace = ref(false)
 
 // 文件进度映射
 const fileProgressMap = ref<Map<string, { enable: boolean; value: number }>>(new Map())
@@ -96,6 +113,35 @@ const stateDict = computed<Record<string, string>>(() => ({
   failed: t('dialog.transferQueue.failedState'),
   cancelled: t('dialog.transferQueue.cancelledState'),
 }))
+
+const hasManualReviewItems = computed(() => manualReviewItems.value.length > 0 || retryWaitItems.value.length > 0)
+const manualReviewTotal = computed(() => manualReviewPendingTotal.value + retryWaitTotal.value)
+const hasReviewContent = computed(() => hasManualReviewItems.value || manualReviewLoadFailed.value)
+const showWorkspaceTabs = computed(() => dataList.value.length > 0 && hasReviewContent.value)
+
+// 根据当前队列与复核任务的存在情况同步工作区视图，但尊重用户手动切换的选择。
+watch(
+  () => [dataList.value.length, hasReviewContent.value] as const,
+  ([queueLength, hasReview]) => {
+    if (queueLength === 0 && hasReview) {
+      activeWorkspace.value = 'review'
+      return
+    }
+    if (!hasReview && queueLength > 0) {
+      activeWorkspace.value = 'queue'
+      return
+    }
+    if (!hasUserSelectedWorkspace.value) {
+      activeWorkspace.value = queueLength > 0 ? 'queue' : 'review'
+    }
+  },
+  { immediate: true },
+)
+
+function selectWorkspace(workspace: QueueWorkspace) {
+  hasUserSelectedWorkspace.value = true
+  activeWorkspace.value = workspace
+}
 
 // 队列作业由来源原生媒体 ID 与季号共同标识；缺少媒体 ID 时才退回展示标题。
 function getMediaIdentity(item: TransferQueue) {
@@ -231,10 +277,46 @@ function getTaskProgress(task: TransferTask) {
   return getFileProgress(task.fileitem.path).value
 }
 
-// 从完整源路径提取文件名，列表保留完整路径作为 title 方便定位原文件。
-function getManualReviewFileName(path: string) {
-  const normalizedPath = path.replace(/\\/g, '/')
-  return normalizedPath.split('/').pop() || path
+// 仅在存在人工复核任务时加载存储选项，避免空队列额外发起网络请求。
+async function ensureStorageOptionsLoaded() {
+  if (storagesLoadStarted) return
+  storagesLoadStarted = true
+  try {
+    const values = await listStorageOptions()
+    if (isMounted) storages.value = values
+  } catch (error) {
+    storagesLoadStarted = false
+    console.error('加载存储名称映射失败:', error)
+  }
+}
+
+// 按状态拉取 1..pageCount 页人工复核任务，并按 task_id 去重保持服务端顺序。
+async function fetchManualReviewStatePages(state: ManualReviewState, pageCount: number) {
+  const pages = await Promise.all(
+    Array.from({ length: pageCount }, (_, index) =>
+      api.get<TransferManualReviewPage>('transfer/tasks/manual-reviews', {
+        params: {
+          state,
+          page: index + 1,
+          page_size: MANUAL_REVIEW_PAGE_SIZE,
+        },
+      }),
+    ),
+  )
+
+  const uniqueItems = new Map<string, TransferManualReviewTask>()
+  let total = 0
+  pages.forEach(page => {
+    if (typeof page?.total === 'number') total = page.total
+    if (Array.isArray(page?.items)) {
+      page.items.forEach(item => uniqueItems.set(item.task_id, item))
+    }
+  })
+
+  return {
+    items: Array.from(uniqueItems.values()),
+    total,
+  }
 }
 
 // 调用API获取队列信息。
@@ -275,33 +357,40 @@ async function get_manual_reviews() {
   const requestId = ++nextManualReviewRequestId
 
   try {
-    const results = await Promise.allSettled(
-      (['manual_review', 'retry_wait'] as const).map(state =>
-        api.get<TransferManualReviewPage>('transfer/tasks/manual-reviews', {
-          params: {
-            state,
-            page: 1,
-            page_size: 100,
-          },
-        }),
-      ),
-    )
+    const [manualResult, retryResult] = await Promise.allSettled([
+      fetchManualReviewStatePages('manual_review', manualReviewLoadedPages.value),
+      fetchManualReviewStatePages('retry_wait', retryWaitLoadedPages.value),
+    ])
     if (!isMounted || requestId < latestCommittedManualReviewRequestId) return
 
     latestCommittedManualReviewRequestId = requestId
-    const pages = results.map(result => (result.status === 'fulfilled' ? result.value : null))
-    const manualPage = pages[0]
-    const retryPage = pages[1]
-    const items = pages.flatMap(page => (Array.isArray(page?.items) ? page.items : []))
-    const uniqueItems = new Map<string, TransferManualReviewTask>()
-    items.forEach(item => uniqueItems.set(item.task_id, item))
-    manualReviews.value = Array.from(uniqueItems.values())
-    manualReviewTotal.value =
-      (typeof manualPage?.total === 'number' ? manualPage.total : 0) +
-      (typeof retryPage?.total === 'number' ? retryPage.total : 0)
+    if (manualResult.status === 'fulfilled') {
+      manualReviewItems.value = manualResult.value.items
+      manualReviewPendingTotal.value = manualResult.value.total
+      const maxPages = Math.max(1, Math.ceil(manualResult.value.total / MANUAL_REVIEW_PAGE_SIZE))
+      if (manualReviewLoadedPages.value > maxPages) manualReviewLoadedPages.value = maxPages
+    } else {
+      manualReviewItems.value = []
+      manualReviewPendingTotal.value = 0
+    }
+
+    if (retryResult.status === 'fulfilled') {
+      retryWaitItems.value = retryResult.value.items
+      retryWaitTotal.value = retryResult.value.total
+      const maxPages = Math.max(1, Math.ceil(retryResult.value.total / MANUAL_REVIEW_PAGE_SIZE))
+      if (retryWaitLoadedPages.value > maxPages) retryWaitLoadedPages.value = maxPages
+    } else {
+      retryWaitItems.value = []
+      retryWaitTotal.value = 0
+    }
+
     // 任一状态页失败都向用户保留重试入口；已成功返回的另一页仍照常展示，
     // 避免“人工复核可见但后台重试被静默漏掉”的半成功假象。
-    manualReviewLoadFailed.value = results.some(result => result.status === 'rejected')
+    manualReviewLoadFailed.value = manualResult.status === 'rejected' || retryResult.status === 'rejected'
+
+    if (manualReviewItems.value.length > 0 || retryWaitItems.value.length > 0) {
+      void ensureStorageOptionsLoaded()
+    }
   } catch (error) {
     if (!isMounted || requestId < latestCommittedManualReviewRequestId) return
 
@@ -311,11 +400,25 @@ async function get_manual_reviews() {
   }
 }
 
+// 加载更多分页任务，突破单页 100 条上限。
+async function loadMoreManualReviews(state: ManualReviewState) {
+  if (manualReviewLoadingMore.value) return
+  manualReviewLoadingMore.value = true
+  if (state === 'manual_review') manualReviewLoadedPages.value += 1
+  else retryWaitLoadedPages.value += 1
+
+  try {
+    await get_manual_reviews()
+  } finally {
+    manualReviewLoadingMore.value = false
+  }
+}
+
 // 打开人工复核详情；提交成功后同时刷新 durable 复核列表和活动队列。
 function openManualReview(review: TransferManualReviewTask) {
   openSharedDialog(
     TransferManualReviewDialog,
-    { review },
+    { review, storages: storages.value },
     {
       resolved: () => {
         void refreshQueue()
@@ -326,6 +429,10 @@ function openManualReview(review: TransferManualReviewTask) {
     },
     { closeOn: ['close', 'resolved', 'discarded'] },
   )
+}
+
+function handleManualReviewBusyChange(busy: boolean) {
+  manualReviewBusy.value = busy
 }
 
 // 移除队列任务。
@@ -434,8 +541,12 @@ function scheduleQueueRefresh() {
   }, 3000)
 }
 
-async function refreshQueue() {
+async function refreshQueue(force = false) {
   if (!isMounted || queueRefreshInFlight) return
+  if (manualReviewBusy.value && !force) {
+    scheduleQueueRefresh()
+    return
+  }
 
   queueRefreshInFlight = true
   try {
@@ -473,16 +584,21 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <VDialog scrollable max-width="60rem" :fullscreen="!display.mdAndUp.value">
-    <VCard class="mx-auto" width="100%">
-      <VCardItem :class="{ 'py-2': dataList.length > 0 || manualReviews.length > 0 }">
+  <VDialog scrollable max-width="64rem" :fullscreen="!display.mdAndUp.value">
+    <VCard class="transfer-queue-card mx-auto" width="100%">
+      <VCardItem :class="{ 'py-2': dataList.length > 0 || hasManualReviewItems }">
         <VDialogCloseBtn @click="emit('close')" />
         <template #prepend>
           <VIcon icon="mdi-menu" color="primary" size="28" class="me-2" />
         </template>
         <VCardTitle class="d-flex align-center ga-2">
           <span>{{ t('dialog.transferQueue.title') }}</span>
-          <VChip v-if="manualReviews.length > 0" color="warning" size="small" variant="tonal">
+          <VChip
+            v-if="hasManualReviewItems"
+            :color="manualReviewPendingTotal > 0 ? 'warning' : 'info'"
+            size="small"
+            variant="tonal"
+          >
             {{ manualReviewTotal }}
           </VChip>
         </VCardTitle>
@@ -496,23 +612,52 @@ onUnmounted(() => {
         </VCardSubtitle>
       </VCardItem>
 
+      <div v-if="showWorkspaceTabs" class="workspace-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          class="workspace-tab"
+          :class="{ 'workspace-tab--active': activeWorkspace === 'queue' }"
+          :aria-selected="activeWorkspace === 'queue'"
+          @click="selectWorkspace('queue')"
+        >
+          <VIcon icon="mdi-playlist-play" size="18" />
+          <span>{{ t('dialog.transferQueue.manualReviewTabQueue') }}</span>
+          <VChip size="x-small" color="primary" variant="tonal">{{ totalTaskCount }}</VChip>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="workspace-tab"
+          :class="{ 'workspace-tab--active': activeWorkspace === 'review' }"
+          :aria-selected="activeWorkspace === 'review'"
+          @click="selectWorkspace('review')"
+        >
+          <VIcon icon="mdi-help-circle-outline" size="18" />
+          <span>{{ t('dialog.transferQueue.manualReviewTabReview') }}</span>
+          <VChip size="x-small" :color="manualReviewPendingTotal > 0 ? 'warning' : 'info'" variant="tonal">
+            {{ manualReviewTotal }}
+          </VChip>
+        </button>
+      </div>
+
       <VDivider />
 
       <VCardText
-        v-if="queueLoadFailed && dataList.length === 0 && manualReviews.length === 0 && !manualReviewLoadFailed"
+        v-if="queueLoadFailed && dataList.length === 0 && !hasManualReviewItems && !manualReviewLoadFailed"
         class="transfer-queue-empty"
       >
         <VIcon class="transfer-queue-empty__icon" icon="mdi-alert-outline" size="30" />
         <div class="transfer-queue-empty__headline">
           {{ t('common.serverConnectionFailed') }}
         </div>
-        <VBtn color="primary" variant="tonal" @click="refreshQueue">
+        <VBtn color="primary" variant="tonal" @click="refreshQueue(true)">
           {{ t('common.retry') }}
         </VBtn>
       </VCardText>
 
       <VCardText
-        v-else-if="dataList.length === 0 && manualReviews.length === 0 && !manualReviewLoadFailed"
+        v-else-if="dataList.length === 0 && !hasManualReviewItems && !manualReviewLoadFailed"
         class="transfer-queue-empty"
       >
         <VIcon class="transfer-queue-empty__icon" icon="mdi-sync" size="30" />
@@ -528,92 +673,48 @@ onUnmounted(() => {
         <section v-if="queueLoadFailed" class="manual-review-load-error app-surface-shape" role="alert">
           <VIcon icon="mdi-alert-outline" color="error" size="22" />
           <span class="manual-review-load-error__message">{{ t('common.serverConnectionFailed') }}</span>
-          <VBtn color="primary" variant="tonal" size="small" @click="refreshQueue">
+          <VBtn color="primary" variant="tonal" size="small" @click="refreshQueue(true)">
             {{ t('common.retry') }}
           </VBtn>
         </section>
 
-        <section
-          v-if="manualReviews.length > 0"
-          class="manual-review-section app-surface-shape"
-          :aria-labelledby="'transfer-manual-review-title'"
-        >
-          <header class="manual-review-section__header">
-            <div class="manual-review-section__heading">
-              <VIcon icon="mdi-help-circle-outline" color="warning" size="24" />
-              <div>
-                <h2 id="transfer-manual-review-title" class="manual-review-section__title">
-                  {{ t('dialog.transferQueue.manualReviewTitle') }}
-                </h2>
-                <p v-if="manualReviewExpanded" class="manual-review-section__hint">
-                  {{ t('dialog.transferQueue.manualReviewHint') }}
-                </p>
-              </div>
-            </div>
-            <div class="manual-review-section__actions">
-              <VChip color="warning" size="small" variant="tonal">
-                {{ t('dialog.transferQueue.manualReviewCount', { count: manualReviewTotal }) }}
-              </VChip>
-              <VBtn
-                :icon="manualReviewExpanded ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-                :aria-label="
-                  t(
-                    manualReviewExpanded
-                      ? 'dialog.transferQueue.manualReviewCollapse'
-                      : 'dialog.transferQueue.manualReviewExpand',
-                  )
-                "
-                :aria-expanded="manualReviewExpanded"
-                aria-controls="transfer-manual-review-list"
-                variant="text"
-                size="small"
-                @click="manualReviewExpanded = !manualReviewExpanded"
-              />
-            </div>
-          </header>
+        <TransferManualReviewPanel
+          v-if="activeWorkspace === 'review' && hasReviewContent"
+          :manual-reviews="manualReviewItems"
+          :retry-wait-reviews="retryWaitItems"
+          :manual-review-total="manualReviewPendingTotal"
+          :retry-wait-total="retryWaitTotal"
+          :storages="storages"
+          :load-failed="manualReviewLoadFailed"
+          :loading-more="manualReviewLoadingMore"
+          @inspect="openManualReview"
+          @reload="get_manual_reviews"
+          @load-more="loadMoreManualReviews"
+          @mutated="refreshQueue(true)"
+          @busy-change="handleManualReviewBusyChange"
+        />
 
-          <div v-show="manualReviewExpanded" id="transfer-manual-review-list" class="manual-review-list">
-            <article v-for="review in manualReviews" :key="review.task_id" class="manual-review-item">
-              <VIcon class="manual-review-item__icon" icon="mdi-alert-circle-outline" color="warning" size="22" />
-              <div class="manual-review-item__content">
-                <div class="manual-review-item__name" :title="review.source.path">
-                  {{ getManualReviewFileName(review.source.path) }}
-                </div>
-                <div class="manual-review-item__path">{{ review.source.path }}</div>
-                <div class="manual-review-item__meta">{{ review.source.storage }} · {{ review.step.kind }}</div>
-                <div v-if="review.step.error" class="manual-review-item__error">
-                  {{ review.step.error }}
-                </div>
-                <div v-if="review.state === 'retry_wait'" class="manual-review-item__retry-hint">
-                  {{ t('dialog.transferQueue.manualReviewRetryWaitHint') }}
-                </div>
-              </div>
-              <VBtn
-                v-if="review.state === 'manual_review'"
-                class="manual-review-item__action"
-                color="warning"
-                variant="tonal"
-                size="small"
-                @click="openManualReview(review)"
-              >
-                {{ t('dialog.transferQueue.manualReviewDetails') }}
-              </VBtn>
-              <VChip v-else color="info" size="small" variant="tonal">
-                {{ t('dialog.transferQueue.manualReviewRetryWait') }}
-              </VChip>
-            </article>
-          </div>
-        </section>
+        <template v-else-if="dataList.length > 0">
+          <section v-if="manualReviewPendingTotal > 0" class="manual-review-banner app-surface-shape">
+            <VIcon icon="mdi-help-circle-outline" color="warning" size="20" />
+            <span class="manual-review-banner__text">
+              {{ t('dialog.transferQueue.manualReviewBannerText', { count: manualReviewPendingTotal }) }}
+            </span>
+            <VBtn color="warning" variant="tonal" size="small" @click="selectWorkspace('review')">
+              {{ t('dialog.transferQueue.manualReviewBannerAction') }}
+            </VBtn>
+          </section>
 
-        <section v-if="manualReviewLoadFailed" class="manual-review-load-error app-surface-shape" role="alert">
-          <VIcon icon="mdi-alert-outline" color="warning" size="22" />
-          <span class="manual-review-load-error__message">{{ t('dialog.transferQueue.manualReviewLoadFailed') }}</span>
-          <VBtn color="warning" variant="tonal" size="small" @click="get_manual_reviews">
-            {{ t('dialog.transferQueue.manualReviewRetry') }}
-          </VBtn>
-        </section>
+          <section v-if="manualReviewLoadFailed" class="manual-review-load-error app-surface-shape" role="alert">
+            <VIcon icon="mdi-alert-outline" color="warning" size="22" />
+            <span class="manual-review-load-error__message">{{
+              t('dialog.transferQueue.manualReviewLoadFailed')
+            }}</span>
+            <VBtn color="warning" variant="tonal" size="small" @click="get_manual_reviews">
+              {{ t('dialog.transferQueue.manualReviewRetry') }}
+            </VBtn>
+          </section>
 
-        <template v-if="dataList.length > 0">
           <section class="queue-overall app-surface-shape" :aria-label="t('dialog.transferQueue.overallProgress')">
             <div class="queue-overall__label">{{ t('dialog.transferQueue.overallProgress') }}</div>
             <div class="queue-overall__count">
@@ -757,137 +858,69 @@ onUnmounted(() => {
 <style scoped>
 /* stylelint-disable selector-pseudo-class-no-unknown */
 
+.workspace-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 1.5rem 0.75rem;
+}
+
+.workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(var(--v-theme-on-surface), 0.72);
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 500;
+  gap: 0.45rem;
+  padding: 0.42rem 0.85rem;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.workspace-tab:hover {
+  background: rgba(var(--v-theme-on-surface), 0.04);
+  color: rgba(var(--v-theme-on-surface), 0.92);
+}
+
+.workspace-tab--active {
+  border-color: rgba(var(--v-theme-primary), 0.32);
+  background: rgba(var(--v-theme-primary), 0.1);
+  color: rgba(var(--v-theme-on-surface), 0.96);
+  font-weight: 600;
+}
+
 .transfer-queue-content {
   display: flex;
   overflow: hidden;
   flex-direction: column;
-  padding: 1.5rem !important;
-  min-block-size: 34rem;
+  padding: 1.25rem 1.5rem !important;
+  block-size: min(44rem, 76vh);
+  min-block-size: 32rem;
   scrollbar-width: none;
 }
 
-.manual-review-section {
+.manual-review-banner {
+  display: flex;
   flex: 0 0 auto;
-  border: 1px solid rgba(var(--v-theme-warning), 0.24);
-  margin-block-end: 1.5rem;
-  padding: 1.1rem 1.25rem;
-}
-
-.manual-review-section__header {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  border: 1px solid rgba(var(--v-theme-warning), 0.28);
+  background: rgba(var(--v-theme-warning), 0.06);
+  gap: 0.65rem;
+  margin-block-end: 1rem;
+  padding: 0.65rem 1rem;
 }
 
-.manual-review-section__actions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.manual-review-section__heading {
-  display: flex;
-  align-items: flex-start;
+.manual-review-banner__text {
+  flex: 1 1 auto;
   min-inline-size: 0;
-  gap: 0.75rem;
-}
-
-.manual-review-section__title {
-  margin: 0;
-  color: rgba(var(--v-theme-on-surface), 0.92);
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.manual-review-section__hint {
-  margin: 0.3rem 0 0;
-  color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.82rem;
-  line-height: 1.5;
-}
-
-.manual-review-list {
-  display: flex;
-  flex-direction: column;
-  max-block-size: min(20rem, 35vh);
-  overflow-y: auto;
-  margin-block-start: 1rem;
-  scrollbar-width: none;
-}
-
-.manual-review-list::-webkit-scrollbar {
-  display: none;
-}
-
-.manual-review-item {
-  display: grid;
-  align-items: start;
-  border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  gap: 0.75rem;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  padding-block: 0.9rem 0;
-}
-
-.manual-review-item + .manual-review-item {
-  margin-block-start: 0.9rem;
-}
-
-.manual-review-item__icon {
-  margin-block-start: 0.1rem;
-}
-
-.manual-review-item__content {
-  min-inline-size: 0;
-}
-
-.manual-review-item__name {
-  overflow: hidden;
-  color: rgba(var(--v-theme-on-surface), 0.92);
-  font-size: 0.88rem;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.manual-review-item__path,
-.manual-review-item__meta,
-.manual-review-item__error,
-.manual-review-item__retry-hint {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.manual-review-item__path {
-  color: rgba(var(--v-theme-on-surface), 0.58);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  font-size: 0.74rem;
-  margin-block-start: 0.28rem;
-}
-
-.manual-review-item__meta {
-  color: rgba(var(--v-theme-on-surface), 0.5);
-  font-size: 0.75rem;
-  margin-block-start: 0.35rem;
-}
-
-.manual-review-item__error {
-  color: var(--mp-destructive-fg);
-  font-size: 0.78rem;
-  margin-block-start: 0.35rem;
-}
-
-.manual-review-item__retry-hint {
-  color: var(--mp-info-fg);
-  font-size: 0.78rem;
-  margin-block-start: 0.35rem;
-}
-
-.manual-review-item__action {
-  align-self: center;
+  color: rgba(var(--v-theme-on-surface), 0.86);
+  font-size: 0.85rem;
 }
 
 .manual-review-load-error {
@@ -897,6 +930,7 @@ onUnmounted(() => {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   color: rgba(var(--v-theme-on-surface), 0.78);
   gap: 0.65rem;
+  margin-block-end: 1rem;
   padding: 0.8rem 1rem;
 }
 
@@ -1175,7 +1209,12 @@ onUnmounted(() => {
 }
 
 @media (width <= 959.98px) {
+  .workspace-tabs {
+    padding: 0 1rem 0.65rem;
+  }
+
   .transfer-queue-content {
+    block-size: auto;
     min-block-size: 0;
     overflow-y: auto;
     padding-block: 0.75rem calc(0.75rem + env(safe-area-inset-bottom)) !important;
@@ -1188,11 +1227,6 @@ onUnmounted(() => {
     grid-template-columns: auto 1fr auto;
     padding-block: 0.75rem;
     padding-inline: 1rem;
-  }
-
-  .manual-review-section {
-    margin-block-end: 1rem;
-    padding: 1rem;
   }
 
   .queue-overall__count {
@@ -1338,18 +1372,8 @@ onUnmounted(() => {
 }
 
 @media (width <= 600px) {
-  .manual-review-section__header {
-    gap: 0.5rem;
-  }
-
-  .manual-review-item {
-    grid-template-columns: 1.5rem minmax(0, 1fr);
-  }
-
-  .manual-review-item__action {
-    grid-column: 2;
-    justify-self: start;
-    margin-block-start: 0.25rem;
+  .manual-review-banner {
+    flex-wrap: wrap;
   }
 
   .manual-review-load-error {

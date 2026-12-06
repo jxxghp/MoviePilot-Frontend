@@ -5,14 +5,16 @@ import MusicArtistCard from '@/components/cards/MusicArtistCard.vue'
 import PersonCard from '@/components/cards/PersonCard.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import NoDataFound from '@/components/states/NoDataFound.vue'
+import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
+const { minItemWidth: gridMinItemWidth, gap: gridGap } = usePosterCardLayout()
 
 // 输入参数
 const props = defineProps({
   apipath: String,
-  params: Object as PropType<{ [key: string]: any }>,
+  params: Object as PropType<Record<string, unknown>>,
   type: String,
 })
 
@@ -72,7 +74,7 @@ function getParams(): Record<string, unknown> {
 }
 
 // 获取列表数据
-async function fetchData({ done }: { done: any }) {
+async function fetchData({ done }: { done: (status: 'empty' | 'error' | 'loading' | 'ok') => void }) {
   try {
     if (!props.apipath) return
     loadFailed.value = false
@@ -145,7 +147,7 @@ async function fetchData({ done }: { done: any }) {
     side="end"
     :items="dataList"
     :margin="dataList.length > 0 ? 600 : 0"
-    class="overflow-visible px-3"
+    class="overflow-visible px-0 px-sm-2"
     @load="fetchData"
   >
     <template #loading />
@@ -161,6 +163,8 @@ async function fetchData({ done }: { done: any }) {
     <ProgressiveCardGrid
       v-if="dataList.length > 0"
       :items="dataList"
+      :min-item-width="gridMinItemWidth"
+      :gap="gridGap"
       :item-aspect-ratio="1.5"
       :get-item-key="getPersonSearchItemKey"
       tabindex="0"

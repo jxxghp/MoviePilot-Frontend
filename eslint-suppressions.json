@@ -14,11 +14,6 @@
       "count": 3
     }
   },
-  "src/@core/utils/formatters.ts": {
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    }
-  },
   "src/@core/utils/index.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 5
@@ -66,11 +61,6 @@
       "count": 7
     }
   },
-  "src/components/cards/DirectoryCard.vue": {
-    "vue/no-mutating-props": {
-      "count": 26
-    }
-  },
   "src/components/cards/PluginMixedSortCard.vue": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -81,19 +71,6 @@
       "count": 1
     },
     "vue/no-v-text-v-html-on-component": {
-      "count": 1
-    }
-  },
-  "src/components/dialog/AlistConfigDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "vue/no-mutating-props": {
-      "count": 4
-    }
-  },
-  "src/components/dialog/AliyunAuthDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -111,14 +88,6 @@
     },
     "prefer-const": {
       "count": 1
-    }
-  },
-  "src/components/dialog/RcloneConfigDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "vue/no-mutating-props": {
-      "count": 4
     }
   },
   "src/components/dialog/SharedDialogHost.vue": {
@@ -154,14 +123,6 @@
   },
   "src/components/dialog/SubscribeShareStatisticsDialog.vue": {
     "vue/no-side-effects-in-computed-properties": {
-      "count": 1
-    }
-  },
-  "src/components/dialog/U115AuthDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -294,11 +255,6 @@
   "src/components/workflow/NoteAction.vue": {
     "vue/no-mutating-props": {
       "count": 1
-    }
-  },
-  "src/components/workflow/ScanFileAction.vue": {
-    "vue/no-mutating-props": {
-      "count": 2
     }
   },
   "src/components/workflow/SendMessageAction.vue": {
@@ -521,11 +477,6 @@
   "src/views/dashboard/AnalyticsSpeed.vue": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "src/views/discover/PersonCardListView.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
     }
   },
   "src/views/system/ModuleTestView.vue": {

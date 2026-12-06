@@ -46,10 +46,17 @@ const activedDirs = ref<FileItem[]>([])
 const openedDirs = ref<FileItem[]>([])
 const nextPages = new Map<string, number>()
 const pendingPaths = new Set<string>()
+let generation = 0
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+  generation++
+})
 
 /** 每次只加载一页子项，使用续载节点保留后续目录的访问入口。 */
 async function fetchDirs(value: unknown) {
   if (!isFileItem(value)) return
+  const version = generation
   const node = value
   const root = treeItems.value[0]
   const item = node.moreFor ? findPath(treeItems.value[0], node.moreFor) : node
@@ -64,7 +71,7 @@ async function fetchDirs(value: unknown) {
         params: { page, count: 200, sort: 'name' },
       },
     )
-    if (root !== treeItems.value[0]) return
+    if (disposed || version !== generation || root !== treeItems.value[0]) return
     const children: DirectoryNode[] = [
       ...(item.children ?? []).filter(child => !child.moreFor),
       ...data.filter(i => i.type === 'dir'),
@@ -84,9 +91,9 @@ async function fetchDirs(value: unknown) {
     }
     item.children = children
   } catch (err) {
-    console.warn(err)
+    if (!disposed && version === generation) console.warn(err)
   } finally {
-    if (root === treeItems.value[0]) pendingPaths.delete(item.path)
+    if (!disposed && version === generation && root === treeItems.value[0]) pendingPaths.delete(item.path)
   }
 }
 
@@ -108,14 +115,21 @@ function findPath(item: DirectoryNode, path: string): DirectoryNode | null {
 
 /** 逐级定位现有路径；目标不在首屏时按需续载所在目录。 */
 async function expandDirs(path: string) {
-  // 分割路径
-  const paths = path.split('/').filter(i => i)
+  const version = generation
   // 展开根目录
   const root_item = treeItems.value[0]
+  let rootEnd = root_item.path.length
+  while (rootEnd > 1 && root_item.path[rootEnd - 1] === '/') rootEnd--
+  const rootPath = root_item.path.slice(0, rootEnd) || '/'
+  const targetPath = path.endsWith('/') ? path : `${path}/`
+  const rootPrefix = rootPath === '/' ? '/' : `${rootPath}/`
+  const paths = (rootPath === '/' ? path : path.slice(rootPath.length)).split('/').filter(Boolean)
   await fetchDirs(root_item)
+  if (disposed || version !== generation || root_item !== treeItems.value[0]) return
   openedDirs.value.push(root_item)
+  if (!targetPath.startsWith(rootPrefix)) return
   // 逐级展开
-  let currentPath = '/'
+  let currentPath = rootPrefix
   let parent = root_item
   for (const p of paths) {
     currentPath += `${p}/`
@@ -124,6 +138,7 @@ async function expandDirs(path: string) {
     while (!item && nextPages.has(parent.path)) {
       const previousPage = nextPages.get(parent.path)
       await fetchDirs(parent)
+      if (disposed || version !== generation || root_item !== treeItems.value[0]) return
       item = findPath(root_item, currentPath)
       if (nextPages.get(parent.path) === previousPage) break
     }
@@ -133,13 +148,14 @@ async function expandDirs(path: string) {
     // 加载子目录
     if (item.children?.length === 0) {
       await fetchDirs(item)
+      if (disposed || version !== generation || root_item !== treeItems.value[0]) return
     }
     // 打开当前目录
-    if (!openedDirs.value.includes(item) && path != currentPath) {
+    if (!openedDirs.value.includes(item) && targetPath !== currentPath) {
       openedDirs.value.push(item)
     }
     // 选中当前目录
-    if (path == currentPath) {
+    if (targetPath === currentPath) {
       activedDirs.value = [item]
     }
     parent = item
@@ -163,7 +179,14 @@ function isFileItem(value: unknown): value is DirectoryNode {
 function activateDir({ id }: { id: unknown }) {
   const item = isFileItem(id) ? id : typeof id === 'string' ? findPath(treeItems.value[0], id) : null
 
-  if (!item || item.type !== 'dir') return
+  if (
+    !item ||
+    item.type !== 'dir' ||
+    item.storage !== props.storage ||
+    disposed ||
+    findPath(treeItems.value[0], item.path) !== item
+  )
+    return
   if (item.moreFor) {
     void fetchDirs(item)
     return
@@ -181,6 +204,7 @@ watch(activedDirs, newVal => {
 watch(
   () => menuVisible.value,
   async visible => {
+    generation++
     if (visible) {
       nextPages.clear()
       pendingPaths.clear()
@@ -201,25 +225,24 @@ watch(
   },
 )
 
-watch(
-  () => props.storage,
-  async newVal => {
-    nextPages.clear()
-    pendingPaths.clear()
-    treeItems.value = [
-      {
-        name: '/',
-        path: props.root,
-        children: [],
-        type: 'dir',
-        basename: props.root,
-        storage: newVal,
-      },
-    ]
-    activedDirs.value = []
-    openedDirs.value = []
-  },
-)
+watch([() => props.storage, () => props.root], async ([storage, root]) => {
+  generation++
+  nextPages.clear()
+  pendingPaths.clear()
+  treeItems.value = [
+    {
+      name: '/',
+      path: root,
+      children: [],
+      type: 'dir',
+      basename: root,
+      storage,
+    },
+  ]
+  activedDirs.value = []
+  openedDirs.value = []
+  if (menuVisible.value) await expandDirs(props.modelValue)
+})
 </script>
 
 <template>

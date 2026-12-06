@@ -1,6 +1,6 @@
 import AccountSettingDirectory from '@/views/setting/AccountSettingDirectory.vue'
 import type { ClassificationCategory } from '@/api/mediaClassification'
-import type { TransferDirectoryConf } from '@/api/types'
+import type { StorageConf, TransferDirectoryConf } from '@/api/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@tests/support/render'
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   useSilentSettingRefresh: vi.fn(),
+  openSharedDialog: vi.fn(),
 }))
 
 vi.mock('@/api', () => ({
@@ -28,6 +29,8 @@ vi.mock('@/composables/useSilentSettingRefresh', () => ({
   useSilentSettingRefresh: mocks.useSilentSettingRefresh,
 }))
 
+vi.mock('@/composables/useSharedDialog', () => ({ openSharedDialog: mocks.openSharedDialog }))
+
 vi.mock('@/components/cards/DirectoryCard.vue', async () => {
   const { defineComponent } = await import('vue')
   return {
@@ -37,17 +40,17 @@ vi.mock('@/components/cards/DirectoryCard.vue', async () => {
         directory: { type: Object, required: true },
         categories: { type: Array, default: () => [] },
       },
-      emits: ['close', 'update:modelValue'],
+      emits: ['close', 'update:modelValue', 'update:directory'],
       template: `
       <section :aria-label="'directory-' + directory.name">
         <span>{{ directory.name }}</span>
         <span :data-testid="'category-path-' + directory.name">{{ directory.media_category }}</span>
         <span :data-testid="'category-count-' + directory.name">{{ categories.length }}</span>
-        <button :aria-label="'rename-' + directory.name" @click="directory.name = '目录1'">rename</button>
+        <button :aria-label="'rename-' + directory.name" @click="$emit('update:directory', { name: '目录1' })">rename</button>
         <button :aria-label="'remove-' + directory.name" @click="$emit('close')">remove</button>
         <button
           :aria-label="'paths-' + directory.name"
-          @click="directory.download_path = '/new-download'; directory.library_path = '/new-library'"
+          @click="$emit('update:directory', { download_path: '/new-download', library_path: '/new-library' })"
         >paths</button>
       </section>
     `,
@@ -61,10 +64,12 @@ vi.mock('@/components/cards/StorageCard.vue', async () => {
     default: defineComponent({
       name: 'StorageCardStub',
       props: { storage: { type: Object, required: true } },
-      emits: ['close', 'done'],
+      emits: ['close', 'done', 'rename'],
       template: `
       <section :aria-label="'storage-' + storage.name">
         <span>{{ storage.name }}</span>
+        <span :data-testid="'storage-reference-' + storage.name">{{ storage.id || storage.type }}</span>
+        <button :aria-label="'rename-storage-' + storage.name" @click="$emit('rename', storage.name + ' 已改名')">rename</button>
         <button :aria-label="'remove-' + storage.name" @click="$emit('close')">remove</button>
         <button :aria-label="'reload-' + storage.name" @click="$emit('done')">done</button>
       </section>
@@ -134,8 +139,8 @@ const AceEditorStub = defineComponent({
 })
 
 const storagesFixture = [
-  { name: '本地存储', type: 'local', config: {} },
-  { name: '自定义存储 1', type: 'custom1', config: {} },
+  { id: 'local', name: '本地存储', type: 'local', config: {} },
+  { id: 'storage-plugin', name: '自定义存储 1', type: 'custom1', config: {} },
 ]
 
 const directoriesFixture: TransferDirectoryConf[] = [
@@ -188,9 +193,12 @@ function mockLoadedSettings(
     directories?: TransferDirectoryConf[]
     reloadedDirectories?: TransferDirectoryConf[]
     categories?: ClassificationCategory[]
+    storages?: StorageConf[]
+    reloadedStorages?: StorageConf[]
   } = {},
 ) {
   let directoryReadCount = 0
+  let storageReadCount = 0
   mocks.apiGet.mockImplementation((endpoint: string, config?: { params?: { setting_key?: string } }) => {
     if (endpoint === 'storage/directories') {
       directoryReadCount += 1
@@ -200,7 +208,24 @@ function mockLoadedSettings(
           : (options.directories ?? directoriesFixture)
       return { data: structuredClone(value) }
     }
-    if (endpoint === 'system/setting/Storages') return { data: { value: structuredClone(storagesFixture) } }
+    if (endpoint === 'system/setting/Storages') {
+      storageReadCount++
+      return {
+        data: {
+          value: structuredClone(
+            storageReadCount > 1 && options.reloadedStorages
+              ? options.reloadedStorages
+              : (options.storages ?? storagesFixture),
+          ),
+        },
+      }
+    }
+    if (endpoint === 'storage/catalog')
+      return [
+        { type: 'local', name: '本地', name_i18n: '本地', icon: 'mdi-folder', remote: false },
+        { type: 'smb', name: 'SMB', name_i18n: 'SMB', icon: 'mdi-server', remote: true },
+      ]
+    if (endpoint === 'media/source') return []
     if (endpoint === 'media/classification/policy') {
       return {
         ...structuredClone(classificationPolicyFixture),
@@ -251,7 +276,9 @@ function mockLoadedSettings(
     }
     throw new Error(`Unexpected GET ${endpoint}`)
   })
-  mocks.apiPost.mockResolvedValue({ success: true })
+  mocks.apiPost.mockImplementation((endpoint: string, payload: unknown) =>
+    endpoint === 'storage/instances' ? { data: payload } : { success: true },
+  )
   return () => directoryReadCount
 }
 
@@ -282,7 +309,29 @@ describe('AccountSettingDirectory', () => {
     mocks.toastError.mockReset()
     mocks.toastSuccess.mockReset()
     mocks.useSilentSettingRefresh.mockReset()
+    mocks.openSharedDialog.mockReset()
+    mocks.openSharedDialog.mockReturnValue({ close: vi.fn(), updateProps: vi.fn() })
     mockLoadedSettings()
+  })
+
+  it('blocks metadata writes until the original configuration is loaded', async () => {
+    const user = userEvent.setup()
+    const fallback = mocks.apiGet.getMockImplementation()!
+    let finish!: (value: unknown) => void
+    mocks.apiGet.mockImplementation((endpoint: string, config?: { params?: { setting_key?: string } }) =>
+      endpoint === 'system/setting/Storages'
+        ? new Promise(resolve => {
+            finish = resolve
+          })
+        : fallback(endpoint, config),
+    )
+    await renderDirectorySettings()
+    await screen.findByText('目录1')
+    expect(getCard('存储').getByRole('button', { name: '保存' })).toBeDisabled()
+    await user.click(getCard('存储').getByRole('button', { name: '保存' }))
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+    finish({ data: { value: storagesFixture } })
+    await waitFor(() => expect(getCard('存储').getByRole('button', { name: '保存' })).toBeEnabled())
   })
 
   it('loads owned values, keeps the mounted-disk default, and follows active refresh state', async () => {
@@ -458,12 +507,10 @@ describe('AccountSettingDirectory', () => {
     mocks.apiPost.mockClear()
     await user.click(screen.getByRole('button', { name: 'remove-自定义存储 1' }))
     await user.click(getCard('存储').getByRole('button', { name: '保存' }))
-    expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/Storages', [
-      expect.objectContaining({ name: '本地存储', type: 'local' }),
-    ])
+    expect(mocks.apiPost).toHaveBeenCalledWith('storage/instances', [{ id: 'local', name: '本地存储', type: 'local' }])
   })
 
-  it('filters existing storage types and creates unique custom storage names', async () => {
+  it('filters only local and confirms a custom type before its first metadata save', async () => {
     const user = userEvent.setup()
     await renderDirectorySettings()
     await screen.findByText('自定义存储 1')
@@ -474,12 +521,76 @@ describe('AccountSettingDirectory', () => {
     expect(screen.queryByText('本地', { selector: '.v-list-item-title' })).not.toBeInTheDocument()
     await user.click(await screen.findByText('自定义', { selector: '.v-list-item-title' }))
 
-    await waitFor(() => {
-      expect(mocks.apiPost).toHaveBeenCalledWith(
-        'system/setting/Storages',
-        expect.arrayContaining([expect.objectContaining({ name: '自定义 3', type: 'custom3' })]),
-      )
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+    const [, props, events] = mocks.openSharedDialog.mock.calls[0]
+    expect(props.allowTypeEdit).toBe(true)
+    await events.done({ ...props.storage, type: 'my-plugin', name: '插件账号' })
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'storage/instances',
+      expect.arrayContaining([{ id: expect.stringMatching(/^storage-/), name: '插件账号', type: 'my-plugin' }]),
+    )
+  })
+
+  it('keeps the custom form open with its draft after a rejected initial save', async () => {
+    const user = userEvent.setup()
+    await renderDirectorySettings()
+    await screen.findByText('自定义存储 1')
+    await user.click(getCard('存储').getAllByRole('button').at(-1)!)
+    await user.click(await screen.findByText('自定义', { selector: '.v-list-item-title' }))
+    const [, props, events] = mocks.openSharedDialog.mock.calls[0]
+    const controller = mocks.openSharedDialog.mock.results[0].value
+    mocks.apiPost.mockRejectedValueOnce(new Error('offline'))
+    const confirmed = { ...props.storage, type: 'plugin', name: '草稿' }
+    await events.done(confirmed)
+    expect(controller.close).not.toHaveBeenCalled()
+    expect(controller.updateProps).toHaveBeenLastCalledWith({ saving: false })
+    expect(screen.queryByText('草稿')).not.toBeInTheDocument()
+    await events.done(confirmed)
+    expect(controller.close).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('草稿')).toBeInTheDocument()
+  })
+
+  it('adds another instance of an existing type with a stable independent identity and no credentials in the request', async () => {
+    const user = userEvent.setup()
+    mockLoadedSettings({
+      storages: [...storagesFixture, { id: 'storage-smb', type: 'smb', name: 'SMB', config: { password: 'private' } }],
     })
+    await renderDirectorySettings()
+    await screen.findByText('SMB')
+    await user.click(getCard('存储').getAllByRole('button').at(-1)!)
+    await user.click(await screen.findByText('SMB', { selector: '.v-list-item-title' }))
+    await screen.findByText('SMB 2')
+    const payload = mocks.apiPost.mock.calls.at(-1)?.[1]
+    expect(payload).toHaveLength(4)
+    expect(payload[2]).toEqual({ id: 'storage-smb', type: 'smb', name: 'SMB' })
+    expect(payload[3]).toEqual({ id: expect.stringMatching(/^storage-/), type: 'smb', name: 'SMB 2' })
+    expect(payload[3].id).not.toBe('storage-smb')
+
+    await user.click(screen.getByRole('button', { name: 'remove-SMB 2' }))
+    expect(screen.queryByText('SMB 2')).not.toBeInTheDocument()
+  })
+
+  it('keeps unsaved name, order and removal drafts when authorization refreshes credentials', async () => {
+    const user = userEvent.setup()
+    mockLoadedSettings({
+      storages: [...storagesFixture, { id: 'storage-smb', type: 'smb', name: 'SMB', config: {} }],
+      reloadedStorages: [...storagesFixture, { id: 'storage-smb', type: 'smb', name: 'SMB', config: { token: 'new' } }],
+    })
+    await renderDirectorySettings()
+    await screen.findByText('SMB')
+    await user.click(screen.getByRole('button', { name: 'remove-自定义存储 1' }))
+    await user.click(screen.getByRole('button', { name: 'rename-storage-SMB' }))
+    await user.click(screen.getByRole('button', { name: 'reverse-本地存储' }))
+    await user.click(screen.getByRole('button', { name: 'reload-SMB 已改名' }))
+    await waitFor(() =>
+      expect(mocks.apiGet.mock.calls.filter(([url]) => url === 'system/setting/Storages')).toHaveLength(2),
+    )
+    await user.click(getCard('存储').getByRole('button', { name: '保存' }))
+    expect(mocks.apiPost).toHaveBeenCalledWith('storage/instances', [
+      { id: 'storage-smb', type: 'smb', name: 'SMB 已改名' },
+      { id: 'local', type: 'local', name: '本地存储' },
+    ])
+    expect(screen.queryByText('自定义存储 1')).not.toBeInTheDocument()
   })
 
   it('converts cleared rename formats to null and requires both organization saves to succeed', async () => {

@@ -241,6 +241,8 @@ export interface PluginFileItem {
 export interface PluginFileServices {
   browse(): Promise<PluginOperationResult>
   select(options?: {
+    /** 显式启用全部实例及精确 ID；缺省保持每种类型的首实例兼容视图。 */
+    instances?: boolean
     storage?: string
     initial?: PluginFileItem
     kind?: 'file' | 'directory' | 'any'
@@ -261,17 +263,24 @@ export interface PluginCatalogOption {
 export interface PluginMediaSourceOption extends PluginCatalogOption {
   mediaTypes: string[]
 }
+/** 多实例查询额外提供品牌类型；默认查询仍以旧类型作为 id。 */
+export interface PluginStorageOption extends PluginCatalogOption {
+  type?: string
+}
 export interface PluginDirectoryOption extends PluginCatalogOption {
   storage?: string
   path?: string
   downloadPath?: string
   libraryPath?: string
+  /** 媒体库的存储实例或旧类型引用，可能不同于源 storage。 */
+  libraryStorage?: string
   mediaType?: string
   priority?: number
 }
 export interface PluginCatalogServices {
   mediaSources(): Promise<PluginMediaSourceOption[]>
-  storages(): Promise<PluginCatalogOption[]>
+  /** 缺省按类型取首项；instances=true 返回所有稳定实例 ID。 */
+  storages(options?: { instances?: boolean }): Promise<PluginStorageOption[]>
   downloadDirectories(): Promise<PluginDirectoryOption[]>
   directories(query?: {
     directory_type?: 'all' | 'download' | 'library'

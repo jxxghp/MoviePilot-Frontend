@@ -1,4 +1,5 @@
 import SubscribeActivityDialog from '@/components/dialog/SubscribeActivityDialog.vue'
+import i18n, { setI18nLanguage } from '@/plugins/i18n'
 import type { SubscriptionActivityEvent, SubscriptionActivityPage } from '@/api/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import { createSubscribe } from '@tests/support/factories/subscribe'
@@ -37,6 +38,7 @@ beforeEach(() => {
 
 /** 首次、分页、轮询、失败和降级的每个列表请求都必须保留完整时间边界。 */
 afterEach(() => {
+  i18n.global.locale.value = 'zh-CN'
   server.events.removeListener('request:start', recordActivityRequest)
   for (const url of activityRequests) {
     const params = url.searchParams
@@ -491,6 +493,46 @@ it('keeps expanded details during unchanged summary polling', async () => {
 })
 
 describe('date filters and backend compatibility', () => {
+  it('highlights the real calendar selection, restores it and updates month labels with the application language', async () => {
+    server.use(http.get(activityUrl, ({ request }) => activityPage(request, { items: [], next_cursor: null })))
+    await renderActivity()
+    await settled()
+    await fireEvent.click(screen.getByRole('textbox', { name: '时间范围' }))
+    await fireEvent.click(await screen.findByText('指定日期'))
+    const picker = () => document.querySelector('.v-date-picker')!
+    const dayButton = (date: string) => picker().querySelector(`[data-v-date="${date}"] button`)!
+    await waitFor(() => expect(picker()).toHaveTextContent('2026年10月'))
+    await fireEvent.click(dayButton('2026-10-10'))
+    expect(dayButton('2026-10-10')).toHaveClass('bg-primary')
+    expect(dayButton('2026-10-09')).not.toHaveClass('bg-primary')
+    expect(dayButton('2026-10-12')).toHaveClass('v-btn--variant-outlined')
+    expect(activityRequests).toHaveLength(1)
+    await setI18nLanguage('en-US')
+    await waitFor(() => expect(picker()).toHaveTextContent('October 2026'))
+    expect(dayControl('2026-10-12')).toHaveTextContent('Today')
+    expect(dayControl('2026-10-11')).toHaveTextContent('Yesterday')
+    expect(dayControl('2026-10-10')).toHaveTextContent('2 days ago')
+    expect(dayButton('2026-10-10')).toHaveClass('bg-primary')
+    await fireEvent.click(within(picker() as HTMLElement).getByRole('button', { name: 'October 2026' }))
+    await waitFor(() => expect(picker().querySelector('.v-date-picker-months')).toBeInTheDocument())
+    expect(picker()).toHaveTextContent('Jan')
+    await setI18nLanguage('zh-TW')
+    await waitFor(() => expect(picker()).toHaveTextContent('1月'))
+    expect(picker()).not.toHaveTextContent('Jan')
+    await setI18nLanguage('zh-CN')
+    await fireEvent.click(within(picker() as HTMLElement).getByRole('button', { name: '10月' }))
+    await fireEvent.click(screen.getByRole('button', { name: '确认' }))
+    await settled()
+    expect(activityRequests).toHaveLength(2)
+    expectDayRequest(activityRequests[1], '2026-10-10')
+    await fireEvent.click(screen.getByRole('textbox', { name: '时间范围' }))
+    await fireEvent.click(await screen.findByText('指定日期'))
+    await waitFor(() => expect(dayButton('2026-10-10')).toHaveClass('bg-primary'))
+    await fireEvent.click(dayButton('2026-10-09'))
+    await fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(activityRequests).toHaveLength(2)
+  })
+
   it('keeps calendar drafts local, confirms once, combines kind, retries and switches mutually exclusive filters', async () => {
     const requests: URL[] = []
     let fail = false
@@ -838,6 +880,20 @@ describe('date filters and backend compatibility', () => {
 })
 
 describe('date groups and independent expansion', () => {
+  it.each([1436, 375].flatMap(width => [0, 12, 23].map(hour => ({ width, hour }))))(
+    'keeps today and yesterday and formats earlier calendar dates correctly at $width px and $hour:05',
+    async ({ width, hour }) => {
+      vi.setSystemTime(new Date(2026, 9, 12, hour, 5))
+      server.use(http.get(activityUrl, ({ request }) => activityPage(request, { items: [], next_cursor: null })))
+      await renderActivity(false, width)
+      await settled()
+      expect(dayControl('2026-10-12')).toHaveTextContent('2026年10月12日 · 今天')
+      expect(dayControl('2026-10-11')).toHaveTextContent('2026年10月11日 · 昨天')
+      expect(dayControl('2026-10-10')).toHaveTextContent('2026年10月10日 · 2 天前')
+      expect(dayControl('2026-10-09')).toHaveTextContent('2026年10月9日 · 3 天前')
+    },
+  )
+
   it('preserves API order and separates date visibility from the single selected event', async () => {
     server.use(
       http.get(activityUrl, ({ request }) =>
@@ -1584,6 +1640,44 @@ describe('daily polling and lifecycle', () => {
     expect(requests).toHaveLength(active ? 2 : 1)
     expect(requests.every(url => url.searchParams.get('history') === 'true')).toBe(true)
   })
+
+  it.each([1436, 375].flatMap(width => ['poll', 'visibility'].map(trigger => ({ width, trigger }))))(
+    'updates completed history labels for a fixed date after midnight via $trigger at $width px without refetching',
+    async ({ width, trigger }) => {
+      const poll = polling()
+      server.use(
+        http.get(activityUrl, ({ request }) =>
+          activityPage(request, { items: [datedEvent('history', '2026-10-11')], next_cursor: null }),
+        ),
+      )
+      await renderActivity(true, width, true)
+      await settled()
+      await selectDate('2026-10-11')
+      expect(screen.getByText('2026年10月11日 · 昨天')).toBeInTheDocument()
+      expect(eventControl('history')).toHaveAttribute('aria-expanded', 'true')
+      const requestsBeforeMidnight = activityRequests.length
+      const visibility = vi.spyOn(document, 'visibilityState', 'get')
+      if (trigger === 'visibility') {
+        visibility.mockReturnValue('hidden')
+        document.dispatchEvent(new Event('visibilitychange'))
+      }
+      vi.setSystemTime(new Date(2026, 9, 13, 0, 5))
+      if (trigger === 'poll') await poll()
+      else {
+        visibility.mockReturnValue('visible')
+        document.dispatchEvent(new Event('visibilitychange'))
+        await settled()
+      }
+      expect(screen.getByText('2026年10月11日 · 2 天前')).toBeInTheDocument()
+      expect(document.querySelectorAll('.activity-date-label')).toHaveLength(1)
+      expect(eventControl('history')).toHaveAttribute('aria-expanded', 'true')
+      expect(activityRequests).toHaveLength(requestsBeforeMidnight)
+      vi.setSystemTime(new Date(2026, 9, 14, 0, 5))
+      await poll()
+      expect(screen.getByText('2026年10月11日 · 3 天前')).toBeInTheDocument()
+      expect(activityRequests).toHaveLength(requestsBeforeMidnight)
+    },
+  )
 
   it.each(['default', 'none'])(
     'rebuilds the window after midnight with expansion mode %s and keeps overlapping caches',

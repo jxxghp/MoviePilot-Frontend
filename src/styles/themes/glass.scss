@@ -77,6 +77,40 @@ html[data-theme='plain'] {
     background: transparent !important;
   }
 
+  // 浅色平面模式关闭玻璃特效后，底栏仍需白雾磨砂衬底与清晰前景，避免压在深色海报上失去可读性。
+  &[data-glass-color-scheme='light'] body .footer-nav-card {
+    border: 1px solid rgba(15, 23, 42, 0.1) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    backdrop-filter: blur(18px) saturate(160%) !important;
+    background: rgba(var(--v-theme-surface), 0.86) !important;
+    box-shadow:
+      0 6px 20px rgba(15, 23, 42, 0.1),
+      0 1px 3px rgba(15, 23, 42, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+
+    .footer-nav-btn {
+      color: rgba(var(--v-theme-on-surface), 0.84) !important;
+      opacity: 1 !important;
+
+      &.footer-nav-btn-active {
+        background: rgba(var(--v-theme-primary), 0.12) !important;
+        color: var(--mp-primary-fg) !important;
+      }
+    }
+
+    &.dynamic-btn-card .footer-nav-btn .v-icon {
+      color: inherit !important;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    &[data-glass-color-scheme='light'] body .footer-nav-card {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      background: rgb(var(--v-theme-surface)) !important;
+    }
+  }
+
   body .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed .navbar-content-container {
     background: transparent !important;
     box-shadow: none !important;

@@ -19,6 +19,14 @@ const props = defineProps({
     type: Object as PropType<StorageConf>,
     required: true,
   },
+  allowTypeEdit: {
+    type: Boolean,
+    default: false,
+  },
+  saving: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 // 定义事件
@@ -41,12 +49,12 @@ const customConfigDialog = computed({
 
 /** 保存自定义存储基础信息并通知父级刷新。 */
 function handleDone() {
+  if (props.saving || !customName.value.trim() || !storageType.value.trim()) return
   const nextStorage = {
     ...props.storage,
-    name: customName.value,
-    type: storageType.value,
+    name: customName.value.trim(),
+    type: props.allowTypeEdit ? storageType.value.trim() : props.storage.type,
   }
-  customConfigDialog.value = false
   emit('done', nextStorage)
 }
 </script>
@@ -73,6 +81,7 @@ function handleDone() {
           <VCol cols="12" md="6">
             <VTextField
               v-model="storageType"
+              :readonly="!allowTypeEdit"
               :label="t('storage.type')"
               :hint="t('storage.customTypeHint')"
               persistent-hint
@@ -91,7 +100,15 @@ function handleDone() {
       </VCardText>
       <VCardActions class="app-dialog-actions">
         <VSpacer />
-        <VBtn color="primary" variant="flat" @click="handleDone" prepend-icon="mdi-content-save" class="px-5">
+        <VBtn
+          color="primary"
+          variant="flat"
+          :loading="saving"
+          :disabled="saving || !customName.trim() || !storageType.trim()"
+          @click="handleDone"
+          prepend-icon="mdi-content-save"
+          class="px-5"
+        >
           {{ t('common.save') }}
         </VBtn>
       </VCardActions>

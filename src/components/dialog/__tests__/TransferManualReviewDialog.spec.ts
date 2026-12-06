@@ -1,4 +1,4 @@
-import type { TransferManualReviewTask } from '@/api/types'
+import type { StorageOption, TransferManualReviewTask } from '@/api/types'
 import TransferManualReviewDialog from '@/components/dialog/TransferManualReviewDialog.vue'
 import { screen, waitFor } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
@@ -65,9 +65,9 @@ function createCleanupReview(): TransferManualReviewTask {
 }
 
 /** 隔离弹窗容器，验证用户复核操作及请求。 */
-async function renderDialog(review = createManualReview()) {
+async function renderDialog(review = createManualReview(), storages?: StorageOption[]) {
   return renderWithProviders(TransferManualReviewDialog, {
-    props: { review },
+    props: { review, storages },
     global: {
       stubs: {
         VDialog: { template: '<div><slot /></div>' },
@@ -235,12 +235,72 @@ describe('TransferManualReviewDialog', () => {
     expect(screen.getByRole('button', { name: '确认源文件已删除，继续' })).toBeDisabled()
   })
 
-  it('does not enable legacy execution completion even when target evidence exists', async () => {
-    const review = createManualReview({ item: { path: '/media/episode.mkv' } })
-    review.step.kind = 'legacy_execution_review'
-    await renderDialog(review)
+  it.each(['legacy_execution_review', 'unhandled_execution_review'])(
+    'does not enable completion for %s even when target evidence exists',
+    async kind => {
+      const review = createManualReview({ item: { path: '/media/episode.mkv' } })
+      review.step.kind = kind
+      await renderDialog(review)
 
-    expect(screen.getByRole('button', { name: '确认已完成，继续后续步骤' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: '确认已完成，继续后续步骤' })).toBeDisabled()
+      expect(
+        screen.getByText('当前为执行异常兜底复核，无法直接确认完成，请选择重新整理或放弃任务。'),
+      ).toBeInTheDocument()
+    },
+  )
+
+  it('displays resolved storage name and localized step label', async () => {
+    const review = createManualReview()
+    review.source.storage = 'storage-115-plus'
+    review.step.kind = 'unhandled_execution_review'
+
+    await renderDialog(review, [{ id: 'storage-115-plus', type: 'u115', name: '115网盘Plus' }])
+
+    expect(screen.getByText('115网盘Plus')).toBeInTheDocument()
+    expect(screen.getByText('执行异常复核')).toBeInTheDocument()
+  })
+
+  it('treats backend discarded=false as an error instead of false success', async () => {
+    const user = userEvent.setup()
+    mocks.apiPost.mockResolvedValueOnce({
+      task_id: 'manual-review-task-1',
+      operation_id: 'manual-review-operation-1',
+      discarded: false,
+      message: '整理任务正在处理中，暂时无法放弃',
+    })
+    const { emitted } = await renderDialog()
+
+    await user.click(screen.getByRole('checkbox', { name: '我确认仅放弃本次整理任务，保留源文件和目标文件不变' }))
+    await user.click(screen.getByRole('button', { name: '放弃任务' }))
+    await flushPromises()
+
+    expect(await screen.findByText('整理任务正在处理中，暂时无法放弃')).toBeInTheDocument()
+    expect(mocks.toastError).toHaveBeenCalledWith('整理任务正在处理中，暂时无法放弃')
+    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    expect(emitted('discarded')).toBeUndefined()
+  })
+
+  it('emits discarded when backend confirms discard succeeded', async () => {
+    const user = userEvent.setup()
+    mocks.apiPost.mockResolvedValueOnce({
+      task_id: 'manual-review-task-1',
+      operation_id: 'manual-review-operation-1',
+      discarded: true,
+      message: '已放弃整理任务；未修改任何文件',
+    })
+    const { emitted } = await renderDialog()
+
+    await user.click(screen.getByRole('checkbox', { name: '我确认仅放弃本次整理任务，保留源文件和目标文件不变' }))
+    await user.click(screen.getByRole('button', { name: '放弃任务' }))
+    await flushPromises()
+
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'transfer/tasks/manual-review-task-1/manual-review/discard',
+      { operation_id: 'manual-review-operation-1', reason: '' },
+      { feedback: 'silent' },
+    )
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('已放弃整理任务；未修改任何文件')
+    expect(emitted('discarded')).toEqual([[]])
   })
 
   it('preserves backend rejection and review notes so the user can recover', async () => {

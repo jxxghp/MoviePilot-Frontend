@@ -4,7 +4,10 @@ import { nativeReadonlyCache } from '@/native/cache'
 import type { MediaInfo } from '@/api/types'
 import MediaCard from '@/components/cards/MediaCard.vue'
 import VirtualSlideView from '@/components/slide/VirtualSlideView.vue'
+import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { useIntersectionObserver, until } from '@vueuse/core'
+
+const { minItemWidth, gap } = usePosterCardLayout()
 
 // 输入参数
 const props = defineProps({
@@ -104,14 +107,16 @@ onActivated(() => {
   <div ref="containerRef">
     <VirtualSlideView
       :items="dataList"
+      :min-item-width="minItemWidth"
+      :item-gap="gap"
       :loading="!componentLoaded"
       :get-item-key="item => `${item.media_source || 'unknown'}:${item.media_id || item.title || ''}`"
     >
       <template #item="{ item }">
-        <MediaCard :media="item" width="9rem" />
+        <MediaCard :media="item" />
       </template>
-      <template #loading>
-        <div v-for="i in 10" :key="i" style="width: 9rem">
+      <template #loading="{ itemWidth }">
+        <div v-for="i in 10" :key="i" :style="{ width: `${itemWidth}px` }">
           <VCard class="outline-none overflow-hidden">
             <div style="padding-bottom: 150%"></div>
           </VCard>

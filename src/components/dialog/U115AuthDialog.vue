@@ -19,9 +19,10 @@ const { t } = useI18n()
 // Props 定义
 const props = defineProps({
   conf: {
-    type: Object as PropType<{ [key: string]: any }>,
+    type: Object as PropType<Record<string, unknown>>,
     required: true,
   },
+  storage: { type: String, default: 'u115' },
 })
 
 // Events 定义
@@ -29,7 +30,6 @@ const emit = defineEmits(['done', 'close'])
 
 // 响应式状态
 const authUrl = ref('')
-const authState = ref('')
 const text = ref('')
 const alertType = ref<'success' | 'info' | 'error' | 'warning'>('info')
 
@@ -40,7 +40,7 @@ let disposed = false
 let authGeneration = 0
 let authController = new AbortController()
 
-// 清理资源
+/** 撤销当前代次的请求、轮询及独立授权窗口。 */
 function cleanup() {
   authGeneration++
   authController.abort()
@@ -55,25 +55,26 @@ function cleanup() {
   }
 }
 
-// 设置提示消息
+/** 更新当前会话的授权提示。 */
 function setMessage(type: typeof alertType.value, message: string) {
   alertType.value = type
   text.value = message
 }
 
-// 完成授权
+/** 完成当前账号授权，阻止重复完成或迟到操作。 */
 function handleDone() {
   if (disposed) return
+  disposed = true
   cleanup()
   emit('done')
 }
 
-// 重置配置
+/** 重置精确账号，忽略关闭或切换后的回执。 */
 async function handleReset() {
   if (disposed) return
   const generation = authGeneration
   try {
-    await manageStorage('u115', 'reset_config', {}, { feedback: 'silent', signal: authController.signal })
+    await manageStorage(props.storage, 'reset_config', {}, { feedback: 'silent', signal: authController.signal })
     if (disposed || generation !== authGeneration) return
     setMessage('success', t('dialog.u115Auth.authSuccess'))
     handleDone()
@@ -84,20 +85,19 @@ async function handleReset() {
   }
 }
 
-// 获取授权URL
+/** 获取精确账号的授权 URL，保留请求代次。 */
 async function fetchAuthUrl() {
   if (disposed) return
   const generation = authGeneration
   try {
-    const result = await manageStorage<{ authUrl: string; state: string }>(
-      'u115',
+    const result = await manageStorage<{ authUrl: string }>(
+      props.storage,
       'generate_auth_url',
       {},
       { feedback: 'silent', signal: authController.signal },
     )
     if (disposed || generation !== authGeneration) return
     authUrl.value = result.authUrl
-    authState.value = result.state
   } catch (error) {
     if (disposed || generation !== authGeneration) return
     console.error('Fetch auth URL failed:', error)
@@ -105,7 +105,7 @@ async function fetchAuthUrl() {
   }
 }
 
-// 打开授权窗口
+/** 以实例身份命名授权窗口，避免同类型兄弟账号复用窗口。 */
 function openAuthWindow() {
   if (disposed) return
   cleanup()
@@ -129,7 +129,7 @@ function openAuthWindow() {
     'resizable=yes',
   ].join(',')
 
-  authWindow = window.open(authUrl.value, '115授权', features)
+  authWindow = window.open(authUrl.value, `moviepilot-u115-${props.storage}`, features)
 
   if (authWindow) {
     setMessage('info', t('dialog.u115Auth.authorizing'))
@@ -139,13 +139,13 @@ function openAuthWindow() {
   }
 }
 
-// 检查授权状态
+/** 轮询当前授权会话；关闭和实例切换后不能接纳旧状态。 */
 async function checkAuthStatus() {
   if (disposed) return
   const generation = authGeneration
   try {
     const result = await manageStorage<{ status: number; tip?: string }>(
-      'u115',
+      props.storage,
       'check_login',
       {},
       { feedback: 'silent', signal: authController.signal },
@@ -185,16 +185,25 @@ async function checkAuthStatus() {
   pollTimer = setTimeout(checkAuthStatus, POLL_INTERVAL)
 }
 
+/** 关闭弹窗并释放授权资源。 */
 function handleClose() {
   disposed = true
   cleanup()
   emit('close')
 }
 
-// 生命周期钩子
-onMounted(() => {
-  fetchAuthUrl()
-})
+/** 实例切换时清除旧 URL 和窗口，再开启独立会话。 */
+function startSession(): void {
+  cleanup()
+  disposed = false
+  authUrl.value = ''
+  text.value = ''
+  alertType.value = 'info'
+  void fetchAuthUrl()
+}
+
+watch(() => props.storage, startSession)
+onMounted(startSession)
 
 onBeforeUnmount(() => {
   disposed = true

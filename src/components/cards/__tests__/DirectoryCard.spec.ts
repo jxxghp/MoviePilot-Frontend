@@ -10,6 +10,8 @@ import { apiJson } from '@tests/support/msw/response'
 import { server } from '@tests/support/msw/server'
 import { http } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 
 vi.mock('@/api/manage', () => ({
   manageStorage: vi.fn(),
@@ -56,18 +58,19 @@ function createDirectory(overrides: Partial<TransferDirectoryConf> = {}): Transf
   }
 }
 
-/** 渲染并展开目录卡片，返回被组件直接维护的目录对象。 */
+/** 父级应用卡片字段补丁并展开，保留真实选择与路径交互。 */
 async function renderExpandedDirectory(
   overrides: Partial<TransferDirectoryConf> = {},
   availableCategories: ClassificationCategory[] = categories,
   availableStorages: StorageConf[] = [storages[0]],
 ) {
-  const directory = createDirectory(overrides)
+  const directory = reactive(createDirectory(overrides))
   await renderWithProviders(DirectoryCard, {
     props: {
       directory,
       categories: availableCategories,
       storages: availableStorages,
+      'onUpdate:directory': (patch: Partial<TransferDirectoryConf>) => Object.assign(directory, patch),
     },
     global: { components: { VPathField: PathField } },
   })
@@ -76,6 +79,61 @@ async function renderExpandedDirectory(
 }
 
 describe('DirectoryCard download storage', () => {
+  it('displays a legacy type as the first instance without rewriting it and selects another exact account', async () => {
+    const availableStorages = [
+      { id: 'storage-first', type: 'smb', name: '工作' },
+      { id: 'storage-second', type: 'smb', name: '家庭' },
+    ]
+    const user = userEvent.setup()
+    const directory = await renderExpandedDirectory(
+      { storage: 'smb', download_path: '/same/' },
+      categories,
+      availableStorages,
+    )
+    expect(directory.storage).toBe('smb')
+    expect(screen.getByRole('textbox', { name: '资源存储' }).closest('.v-autocomplete')).toHaveTextContent('工作')
+    await user.click(screen.getByRole('textbox', { name: '资源存储' }))
+    await user.click(await screen.findByRole('option', { name: '家庭' }))
+    expect(directory.storage).toBe('storage-second')
+    expect(directory.download_path).toBe('/same/')
+  })
+
+  it('intersects capabilities for frozen account IDs, removes cross-account links and ignores late results', async () => {
+    const user = userEvent.setup()
+    const availableStorages = [
+      { id: 'storage-first', type: 'smb', name: '工作' },
+      { id: 'storage-second', type: 'smb', name: '家庭' },
+    ]
+    const abilities = { copy: '复制', move: '移动', link: '硬链接', softlink: '软链接', reflink: '写时复制' }
+    let finishOld!: (value: { transtype: Record<string, string> }) => void
+    vi.mocked(manageStorage).mockReset().mockResolvedValue({ transtype: abilities })
+    vi.mocked(manageStorage).mockReturnValueOnce(
+      new Promise(resolve => {
+        finishOld = resolve
+      }),
+    )
+    const directory = await renderExpandedDirectory(
+      { storage: 'smb', library_storage: 'smb', monitor_type: 'manual', transfer_type: 'link' },
+      categories,
+      availableStorages,
+    )
+    expect(manageStorage).toHaveBeenCalledWith('storage-first', 'support_transtype')
+    await user.click(screen.getByRole('textbox', { name: '媒体库存储' }))
+    await user.click(await screen.findByRole('option', { name: '家庭' }))
+    await waitFor(() => expect(directory.transfer_type).toBe('copy'))
+    finishOld({ transtype: { link: '硬链接' } })
+    await flushPromises()
+    expect(directory.transfer_type).toBe('copy')
+    expect(directory.library_storage).toBe('storage-second')
+    await user.click(
+      within(screen.getAllByText('整理方式', { selector: 'label' })[0].closest('.v-select') as HTMLElement).getByRole(
+        'combobox',
+      ),
+    )
+    expect(await screen.findByRole('option', { name: '复制' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: '硬链接' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: '软链接' })).not.toBeInTheDocument()
+  })
   it.each(['downloader', 'monitor', 'manual', ''])('lists every configured storage in %s mode', async monitorType => {
     const user = userEvent.setup()
     await renderExpandedDirectory({ monitor_type: monitorType }, categories, storages)

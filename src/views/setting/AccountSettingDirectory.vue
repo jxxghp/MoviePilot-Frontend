@@ -3,7 +3,7 @@
 import type { NativeStandaloneMenuBinding } from '@/native/standalone'
 import { useToast } from 'vue-toastification'
 import api, { getApiErrorMessage } from '@/api'
-import { listTransferDirectories } from '@/api/storage'
+import { listTransferDirectories, saveStorageInstances } from '@/api/storage'
 import { getSystemSetting } from '@/api/systemSettings'
 import type { StorageConf, TransferDirectoryConf } from '@/api/types'
 import type { ClassificationCategory } from '@/api/mediaClassification'
@@ -16,6 +16,8 @@ import { configureAceEditorPadding } from '@/utils/aceEditor'
 import { useMediaClassification } from '@/composables/useMediaClassification'
 import { useMediaSources } from '@/composables/useMediaSources'
 import { useStorageOptions } from '@/composables/useStorageOptions'
+import { openSharedDialog } from '@/composables/useSharedDialog'
+import { createStorageId, findStorage, storageReference } from '@/utils/storage'
 
 const { t } = useI18n()
 const { global: globalTheme } = useTheme()
@@ -34,12 +36,18 @@ const Draggable = defineAsyncComponent(() => import('vuedraggable').then(module 
 const AccountSettingClassification = defineAsyncComponent(() =>
   import('@/views/setting/AccountSettingClassification.vue').then(module => module.default),
 )
+const StorageCustomConfigDialog = defineAsyncComponent(
+  () => import('@/components/dialog/StorageCustomConfigDialog.vue'),
+)
 
 // 所有下载目录
 const directories = ref<TransferDirectoryConf[]>([])
 
 // 所有存储
 const storages = ref<StorageConf[]>([])
+const storageSaving = ref(false)
+const storagesLoaded = ref(false)
+let storageReadGeneration = 0
 
 const { activePolicy, refreshPolicy } = useMediaClassification()
 const classificationDialogOpen = ref(false)
@@ -62,11 +70,10 @@ const $toast = useToast()
 // 数据源
 const sourceItems = getMediaSourceItems()
 
-// 存储选项（排除已添加的）
+// 只有本地存储保持单实例，其他提供方可重复添加。
 const storageOptions = computed(() => {
-  const existingTypes = storages.value.map(storage => storage.type)
   return storageCatalog.value
-    .filter(item => !existingTypes.includes(item.type))
+    .filter(item => item.type !== 'local' || !storages.value.some(storage => storage.type === 'local'))
     .map(item => ({
       title: item.name_i18n || item.name,
       value: item.type,
@@ -167,25 +174,60 @@ function orderDirectoryCards() {
   })
 }
 
-// 查询存储
+/** 首次加载完整配置，后续刷新只合并凭据，保留名称、排序和删除草稿。 */
 async function loadStorages() {
+  const generation = ++storageReadGeneration
   try {
     const result = await api.get<{ value?: StorageConf[] }>('system/setting/Storages')
-    storages.value = result.value ?? []
+    if (generation !== storageReadGeneration) return
+    const latest = result.value ?? []
+    if (!storagesLoaded.value) {
+      storages.value = latest
+      storagesLoaded.value = true
+    } else {
+      storages.value = storages.value.map(storage => {
+        const saved = findStorage(latest, storageReference(storage))
+        return saved ? { ...storage, config: saved.config } : storage
+      })
+    }
   } catch (error) {
     console.log(error)
   }
 }
 
-// 保存存储
-async function saveStorages() {
+/** 保存元数据并使用服务端身份回读；不提交可能已过期的连接凭据。 */
+async function persistStorages(candidate: StorageConf[]): Promise<boolean> {
+  if (storageSaving.value || !storagesLoaded.value) return false
+  storageSaving.value = true
   try {
-    await api.post('system/setting/Storages', storages.value, { feedback: 'silent' })
+    const saved = await saveStorageInstances(
+      candidate.map(storage => ({
+        id: storageReference(storage),
+        type: storage.type,
+        name: storage.name,
+      })),
+    )
+    storages.value = saved.map(storage => ({ ...findStorage(candidate, storageReference(storage)), ...storage }))
+    await loadStorages()
     $toast.success(t('setting.directory.storageSaveSuccess'))
+    return true
   } catch (error) {
     console.log(error)
     $toast.error(t('setting.directory.storageSaveFailed'))
+    return false
+  } finally {
+    storageSaving.value = false
   }
+}
+
+/** 显式保存当前卡片草稿，防止点击事件被误当作候选配置。 */
+async function saveStorages(): Promise<void> {
+  await persistStorages(storages.value)
+}
+
+/** 卡片只修改当前名称草稿，实例身份与提供方类型保持不变。 */
+function renameStorage(storage: StorageConf, name: string): void {
+  if (!storageSaving.value && name.trim()) storage.name = name.trim()
 }
 
 // 查询目录
@@ -280,6 +322,11 @@ function updateDirectoryPaths(directory: TransferDirectoryConf, value?: { downlo
   directory.library_path = value?.library
 }
 
+/** 在父页面持有的目录草稿上应用卡片的显式字段补丁。 */
+function applyDirectoryPatch(directory: TransferDirectoryConf, patch: Partial<TransferDirectoryConf>): void {
+  Object.assign(directory, patch)
+}
+
 // 调用API查询自动分类配置
 async function loadMediaCategories() {
   classificationLoadError.value = null
@@ -291,47 +338,51 @@ async function loadMediaCategories() {
   }
 }
 
-/** 提取名称末尾的十进制数字，避免正则回溯。 */
-function extractTrailingNumber(name: string): number {
-  let index = name.length
-  while (index > 0 && name[index - 1] >= '0' && name[index - 1] <= '9') {
-    index--
-  }
-  return index < name.length ? Number.parseInt(name.slice(index), 10) : 1
-}
-
-/** 根据原存储类型创建本地待保存项，不在菜单接管层复制配置流程。 */
-function addStorage(storageType = 'custom') {
-  let name: string
-  let type: string
-
+/** 新实例先保存身份再显示；自定义类型在首次持久化前确认。 */
+async function addStorage(storageType = 'custom'): Promise<void> {
+  if (
+    !storagesLoaded.value ||
+    storageSaving.value ||
+    (storageType === 'local' && storages.value.some(item => item.type === 'local'))
+  )
+    return
+  const baseName =
+    storageCatalog.value.find(item => item.type === storageType)?.name_i18n || t(`storage.${storageType}`)
+  let name = baseName
+  let ordinal = 1
+  while (storages.value.some(item => item.name === name)) name = `${baseName} ${++ordinal}`
+  let id = storageType === 'local' ? 'local' : createStorageId()
+  while (storages.value.some(item => storageReference(item) === id)) id = createStorageId()
+  const storage: StorageConf = { id, name, type: storageType, config: {} }
   if (storageType === 'custom') {
-    // 自定义存储需要数字序号
-    name = `${t(`storage.${storageType}`)} ${storages.value.length + 1}`
-    while (storages.value.some(item => item.name === name)) {
-      const num = extractTrailingNumber(name) + 1
-      name = `${t(`storage.${storageType}`)} ${num}`
-    }
-    type = `custom${storages.value.length + 1}`
-  } else {
-    // 预定义存储类型直接使用类型名称
-    name = t(`storage.${storageType}`)
-    type = storageType
+    storage.type = `custom${storages.value.length + 1}`
+    const controller = openSharedDialog(
+      StorageCustomConfigDialog,
+      { storage, allowTypeEdit: true },
+      {
+        done: async (confirmed: StorageConf) => {
+          if (storageSaving.value) return
+          controller.updateProps({ saving: true })
+          const saved = await persistStorages([
+            ...storages.value,
+            { ...storage, name: confirmed.name, type: confirmed.type },
+          ])
+          if (saved) controller.close()
+          else controller.updateProps({ saving: false })
+        },
+      },
+      { closeOn: ['close'] },
+    )
+    return
   }
-
-  storages.value.push({
-    name: name,
-    type: type,
-    config: {},
-  })
-
-  // 保存存储
-  saveStorages()
+  await persistStorages([...storages.value, storage])
 }
 
-// 移除存储
+/** 删除当前草稿项，提交成功之前保留服务端配置。 */
 function removeStorage(storage: StorageConf) {
-  const index = storages.value.indexOf(storage)
+  if (storageSaving.value) return
+  const targetRef = storageReference(storage)
+  const index = storages.value.findIndex(item => item === storage || storageReference(item) === targetRef)
   if (index > -1) {
     storages.value.splice(index, 1)
   }
@@ -353,6 +404,7 @@ async function saveSystemSettings(value: DirectorySystemSettings['Basic']) {
   }
 }
 
+/** 并行加载目录页所属数据，存储刷新保留本地元数据草稿。 */
 async function loadPageData() {
   await Promise.all([
     loadDirectories(),
@@ -398,22 +450,35 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
           <Draggable
             v-model="storages"
             handle=".cursor-move"
-            item-key="name"
+            :item-key="storageReference"
+            :disabled="storageSaving"
             tag="div"
             :component-data="{ 'class': 'grid gap-3 grid-app-card' }"
           >
             <template #item="{ element }">
-              <StorageCard :storage="element" @close="removeStorage(element)" @done="loadStorages" />
+              <StorageCard
+                :storage="element"
+                :disabled="storageSaving"
+                @close="removeStorage(element)"
+                @rename="renameStorage(element, $event)"
+                @done="loadStorages"
+              />
             </template>
           </Draggable>
         </VCardText>
         <VCardText>
           <VForm @submit.prevent="() => {}">
             <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveStorages" prepend-icon="mdi-content-save">
+              <VBtn
+                type="submit"
+                :loading="storageSaving"
+                :disabled="storageSaving || !storagesLoaded"
+                @click="saveStorages()"
+                prepend-icon="mdi-content-save"
+              >
                 {{ t('common.save') }}
               </VBtn>
-              <VBtn color="success" variant="tonal">
+              <VBtn color="success" variant="tonal" :disabled="storageSaving || !storagesLoaded">
                 <VIcon icon="mdi-plus" />
                 <VMenu activator="parent" close-on-content-click :native-menu="nativeAddStorageMenu">
                   <VList>
@@ -471,6 +536,7 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 :directory="element"
                 :categories="mediaCategories"
                 :storages="storages"
+                @update:directory="applyDirectoryPatch(element, $event)"
                 @update:modelValue="updateDirectoryPaths(element, $event)"
                 @close="removeDirectory(element)"
               />

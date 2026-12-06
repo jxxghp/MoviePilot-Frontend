@@ -1,5 +1,11 @@
 import api from '@/api'
-import type { DownloadDirectory, StorageCatalogOption, StorageOption, TransferDirectoryConf } from '@/api/types'
+import type {
+  DownloadDirectory,
+  StorageCatalogOption,
+  StorageInstanceSettings,
+  StorageOption,
+  TransferDirectoryConf,
+} from '@/api/types'
 
 /** 目录查询支持的用途筛选。 */
 export type TransferDirectoryType = 'all' | 'download' | 'library'
@@ -24,6 +30,15 @@ export async function listDownloadDirectories(): Promise<DownloadDirectory[]> {
 export async function listStorageOptions(): Promise<StorageOption[]> {
   const result = await api.get<StorageOption[]>('storage/options', { feedback: 'silent' })
   return Array.isArray(result) ? result : []
+}
+
+/** 原子保存实例身份、名称和顺序，明确剔除调用方附带的连接配置。 */
+export async function saveStorageInstances(instances: readonly StorageInstanceSettings[]): Promise<StorageOption[]> {
+  return api.post<StorageOption[]>(
+    'storage/instances',
+    instances.map(({ id, type, name }) => ({ id, type, name })),
+    { feedback: 'silent' },
+  )
 }
 
 /** 查询所有可新增存储类型及其展示元数据。 */

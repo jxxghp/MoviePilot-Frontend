@@ -596,6 +596,32 @@ describe('TransferHistoryView', () => {
     expect(requests).toEqual([{ count: 50, page: 1, title: '科幻' }])
   })
 
+  it.each([true, false])('历史按首类型和精确 ID 展示账号名称，桌面模式=%s', async desktop => {
+    mocks.desktop = desktop
+    const item = createHistory(42, '账号历史', { src_storage: 'smb', dest_storage: 'storage-second' })
+    mocks.apiGet.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === 'storage/options'
+          ? [
+              { id: 'storage-first', type: 'smb', name: '工作' },
+              { id: 'storage-second', type: 'smb', name: '家庭' },
+            ]
+          : historyResponse([item]),
+      ),
+    )
+    const { container } = await renderHistory()
+    if (!desktop) await fireEvent.click(screen.getByRole('button', { name: '加载下一页' }))
+    await screen.findByText('账号历史')
+    await waitFor(() =>
+      expect([...container.querySelectorAll('.transfer-history-path-storage')].map(node => node.textContent)).toEqual([
+        '工作',
+        '家庭',
+      ]),
+    )
+    expect(item.src_storage).toBe('smb')
+    expect(item.dest_storage).toBe('storage-second')
+  })
+
   it('成功整理历史播放目标文件并把不含路径的票据交给原生桥', async () => {
     nativeLayout.setActive(true)
     window.MoviePilotNative = {

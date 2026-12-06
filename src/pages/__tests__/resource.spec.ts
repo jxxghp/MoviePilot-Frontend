@@ -543,6 +543,14 @@ const searchRouteCases: SearchRouteCase[] = [
   },
 ]
 
+/** 让 KeepAlive 静默刷新越过结果新鲜期，返回恢复函数。 */
+function advancePastSilentRefreshWindow() {
+  const realNow = Date.now
+  const offset = 11 * 60 * 1000
+  const spy = vi.spyOn(Date, 'now').mockImplementation(() => realNow.call(Date) + offset)
+  return () => spy.mockRestore()
+}
+
 describe('resource page search flow', () => {
   beforeEach(() => {
     nativeLayout.setActive(false)
@@ -1376,6 +1384,7 @@ describe('resource page search flow', () => {
     const source = await latestEventSource()
     finishStream(source, [oldResult])
     expect(await screen.findByText('现有结果')).toBeInTheDocument()
+    const restoreNow = advancePastSilentRefreshWindow()
 
     let resolveRefresh!: (value: unknown) => void
     mocks.apiGet.mockReturnValueOnce(
@@ -1394,9 +1403,49 @@ describe('resource page search flow', () => {
 
     expect(await screen.findByText('静默刷新结果')).toBeInTheDocument()
     expect(screen.queryByText('现有结果')).not.toBeInTheDocument()
+    restoreNow()
   })
 
-  it('restores the default empty-state message after a failed silent refresh is followed by an empty success', async () => {
+  it('reuses fresh results without searching sites again when KeepAlive reactivates', async () => {
+    await renderResource({
+      path: '/resource',
+      query: { keyword: '新鲜结果', result_type: 'torrent' },
+    })
+    const source = await latestEventSource()
+    finishStream(source, [createTorrent({ title: '刚搜到的结果' })])
+    expect(await screen.findByText('刚搜到的结果')).toBeInTheDocument()
+
+    await mocks.keepAliveRefresh()
+
+    expect(EventSourceFake.instances).toHaveLength(1)
+    expect(mocks.apiGet).not.toHaveBeenCalled()
+    expect(screen.getByText('刚搜到的结果')).toBeInTheDocument()
+  })
+
+  it('keeps existing results when a background silent refresh returns no resources', async () => {
+    await renderResource({
+      path: '/resource',
+      query: { keyword: '站点限流', result_type: 'torrent' },
+    })
+    const source = await latestEventSource()
+    finishStream(source, [createTorrent({ title: '离开前的结果' })])
+    expect(await screen.findByText('离开前的结果')).toBeInTheDocument()
+    const restoreNow = advancePastSilentRefreshWindow()
+
+    mocks.apiGet.mockResolvedValueOnce({ data: [], success: true })
+    await mocks.keepAliveRefresh()
+
+    expect(mocks.apiGet).toHaveBeenCalledOnce()
+    expect(screen.getByText('离开前的结果')).toBeInTheDocument()
+    expect(screen.queryByTestId('resource-empty-state')).not.toBeInTheDocument()
+
+    // 空刷新同样记为一次结算，新鲜期内再次返回不会立即重试站点。
+    await mocks.keepAliveRefresh()
+    expect(mocks.apiGet).toHaveBeenCalledOnce()
+    restoreNow()
+  })
+
+  it('keeps existing results and clears a stale failure after a failed silent refresh is followed by an empty success', async () => {
     await renderResource({
       path: '/resource',
       query: { keyword: '静默刷新空态', result_type: 'torrent' },
@@ -1404,6 +1453,7 @@ describe('resource page search flow', () => {
     const source = await latestEventSource()
     finishStream(source, [createTorrent({ title: '刷新前结果' })])
     expect(await screen.findByText('刷新前结果')).toBeInTheDocument()
+    const restoreNow = advancePastSilentRefreshWindow()
 
     mocks.apiGet.mockResolvedValueOnce({ message: '静默刷新失败', success: false })
     await expect(mocks.keepAliveRefresh()).rejects.toThrow('静默刷新失败')
@@ -1412,8 +1462,10 @@ describe('resource page search flow', () => {
     mocks.apiGet.mockResolvedValueOnce({ data: [], success: true })
     await mocks.keepAliveRefresh()
 
-    expect(await screen.findByTestId('resource-empty-state')).toHaveTextContent('没有找到匹配的资源')
+    expect(screen.getByText('刷新前结果')).toBeInTheDocument()
+    expect(screen.queryByTestId('resource-empty-state')).not.toBeInTheDocument()
     expect(screen.queryByText('静默刷新失败')).not.toBeInTheDocument()
+    restoreNow()
   })
 
   it('falls back to card view for an invalid persisted view type', async () => {

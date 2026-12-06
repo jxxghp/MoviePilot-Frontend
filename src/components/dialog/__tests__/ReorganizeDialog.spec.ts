@@ -115,6 +115,23 @@ const SelectStub = defineComponent({
   },
 })
 
+/** 保留选择项协议，同时提供真实 Combobox 的自由路径输入入口。 */
+const FreePathComboboxStub = defineComponent({
+  props: { items: Array as PropType<SelectItem[]>, label: String, modelValue: { default: null } },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    return () =>
+      h('div', [
+        h(SelectStub, { ...props, 'onUpdate:modelValue': value => emit('update:modelValue', value) }),
+        h('input', {
+          'aria-label': `${props.label}自由输入`,
+          value: props.modelValue ?? '',
+          onInput: (event: Event) => emit('update:modelValue', (event.target as HTMLInputElement).value),
+        }),
+      ])
+  },
+})
+
 const TextFieldStub = defineComponent({
   name: 'NativeTextFieldStub',
   props: {
@@ -319,6 +336,8 @@ function publicSettingHandlers({
 /** 挂载整理弹窗并等待初始化请求完成。 */
 async function renderDialog({
   cueEnabled = true,
+  freePathInput = false,
+  realTargetPath = false,
   directories = [],
   episodeRules = [],
   historyCount = 0,
@@ -334,6 +353,8 @@ async function renderDialog({
   targetStorage,
 }: {
   cueEnabled?: boolean
+  freePathInput?: boolean
+  realTargetPath?: boolean
   directories?: TransferDirectoryConf[]
   episodeRules?: unknown[]
   historyCount?: number
@@ -367,12 +388,12 @@ async function renderDialog({
         IconBtn: IconButtonStub,
         MediaIdSelector: MediaIdSelectorStub,
         ProgressDialog: ProgressDialogStub,
-        VCombobox: SelectStub,
+        VCombobox: realTargetPath ? false : freePathInput ? FreePathComboboxStub : SelectStub,
         VDialog: DialogStub,
         VDialogCloseBtn: DialogCloseButtonStub,
         VSelect: SelectStub,
         VSwitch: SwitchStub,
-        VTextField: TextFieldStub,
+        VTextField: realTargetPath ? false : TextFieldStub,
         VTooltip: TooltipStub,
       },
     },
@@ -931,6 +952,158 @@ describe('ReorganizeDialog payloads and lifecycle', () => {
     response.resolve(apiEnvelope(null))
     await requestCompleted.promise
     await new Promise(resolve => setTimeout(resolve, 0))
+  })
+
+  it('同路径的两份媒体库分别选择，源旧类型固定首实例且不改写原始文件', async () => {
+    const bodies: ManualTransferPayload[] = []
+    const source = createFileItem({ storage: 'smb', fileid: 'same-file' })
+    const directories: TransferDirectoryConf[] = [
+      {
+        storage: 'smb',
+        name: '工作目录',
+        priority: 0,
+        library_storage: 'smb',
+        library_path: '/same/',
+        scraping: true,
+        transfer_type: 'copy',
+      },
+      {
+        storage: 'smb',
+        name: '家庭目录',
+        priority: 1,
+        library_storage: 'storage-second',
+        library_path: '/same/',
+        scraping: false,
+        transfer_type: 'copy',
+      },
+    ]
+    server.use(
+      http.post(new URL('transfer/manual', API_BASE_URL).href, async ({ request }) => {
+        bodies.push((await request.json()) as ManualTransferPayload)
+        return HttpResponse.json(apiEnvelope(null))
+      }),
+    )
+    const user = userEvent.setup()
+    await renderDialog({
+      items: [source],
+      directories,
+      storages: [
+        { id: 'storage-first', type: 'smb', name: '工作' },
+        { id: 'storage-second', type: 'smb', name: '家庭' },
+      ],
+    })
+    expect(screen.getByRole('option', { name: '/same/ · 工作' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: '/same/ · 家庭' })).toBeInTheDocument()
+    await selectOption('目的路径', 2)
+    expect(screen.getByLabelText('目的存储')).toHaveDisplayValue('家庭')
+    expect(screen.queryByRole('option', { name: '硬链接' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '加入整理队列' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({
+      fileitems: [{ storage: 'storage-first', fileid: 'same-file' }],
+      target_storage: 'storage-second',
+      target_path: '/same/',
+      scrape: false,
+    })
+    await selectOption('目的路径', 1)
+    await user.click(screen.getByRole('button', { name: '加入整理队列' }))
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    expect(bodies[1]).toMatchObject({ target_storage: 'storage-first', target_path: '/same/', scrape: true })
+    expect(source.storage).toBe('smb')
+  })
+
+  it('真实 Combobox 展示账号名称，组合选项值不会作为真实目录提交', async () => {
+    const bodies: ManualTransferPayload[] = []
+    server.use(
+      http.post(new URL('transfer/manual', API_BASE_URL).href, async ({ request }) => {
+        bodies.push((await request.json()) as ManualTransferPayload)
+        return HttpResponse.json(apiEnvelope(null))
+      }),
+    )
+    const user = userEvent.setup()
+    await renderDialog({
+      realTargetPath: true,
+      directories: ['storage-first', 'storage-second'].map((storage, priority) => ({
+        name: storage,
+        priority,
+        storage: 'local',
+        library_storage: storage,
+        library_path: '/same/',
+        transfer_type: 'copy',
+      })),
+      storages: [
+        { id: 'storage-first', type: 'smb', name: '工作' },
+        { id: 'storage-second', type: 'smb', name: '家庭' },
+      ],
+    })
+    await user.click(screen.getByLabelText('目的路径'))
+    await user.click(await screen.findByRole('option', { name: '/same/ · 家庭' }))
+    expect(screen.getByLabelText('目的路径')).toHaveValue('/same/ · 家庭')
+    expect(screen.getByLabelText('目的存储')).toHaveDisplayValue('家庭')
+    await user.click(screen.getByRole('button', { name: '加入整理队列' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ target_storage: 'storage-second', target_path: '/same/' })
+  })
+
+  it('自由输入的同路径存在账号歧义时阻止请求，明确选中账号后才提交', async () => {
+    const bodies: ManualTransferPayload[] = []
+    const directories: TransferDirectoryConf[] = ['storage-first', 'storage-second'].map((storage, priority) => ({
+      name: storage,
+      priority,
+      storage: 'local',
+      library_storage: storage,
+      library_path: '/same/',
+      transfer_type: 'copy',
+    }))
+    server.use(
+      http.post(new URL('transfer/manual', API_BASE_URL).href, async ({ request }) => {
+        bodies.push((await request.json()) as ManualTransferPayload)
+        return HttpResponse.json(apiEnvelope(null))
+      }),
+    )
+    const user = userEvent.setup()
+    await renderDialog({
+      freePathInput: true,
+      directories,
+      storages: [
+        { id: 'storage-first', type: 'smb', name: '工作' },
+        { id: 'storage-second', type: 'smb', name: '家庭' },
+      ],
+    })
+    await fireEvent.update(screen.getByRole('textbox', { name: '目的路径自由输入' }), '/same/')
+    await user.click(screen.getByRole('button', { name: '加入整理队列' }))
+    expect(bodies).toHaveLength(0)
+    expect(mocks.toastError).toHaveBeenCalledWith('请选择存储')
+    await selectOption('目的存储', 2)
+    await user.click(screen.getByRole('button', { name: '加入整理队列' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ target_storage: 'storage-second', target_path: '/same/' })
+  })
+
+  it('同账号别名和 ID 去重，但相同路径/fileid 的兄弟账号文件都保留', async () => {
+    const bodies: ManualTransferPayload[] = []
+    const targetRequests: ManualTransferTargetPathRequest[] = []
+    const source = createFileItem({ storage: 'smb', fileid: 'same-file' })
+    server.use(
+      http.post(new URL('transfer/manual', API_BASE_URL).href, async ({ request }) => {
+        bodies.push((await request.json()) as ManualTransferPayload)
+        return HttpResponse.json(apiEnvelope(null))
+      }),
+    )
+    const user = userEvent.setup()
+    await renderDialog({
+      items: [source, { ...source, storage: 'storage-first' }, { ...source, storage: 'storage-second' }],
+      onTargetPathRequest: body => targetRequests.push(body),
+      storages: [
+        { id: 'storage-first', type: 'smb', name: '工作' },
+        { id: 'storage-second', type: 'smb', name: '家庭' },
+      ],
+    })
+    await user.click(screen.getByRole('button', { name: '加入整理队列' }))
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0].fileitems?.map(item => item.storage)).toEqual(['storage-first', 'storage-second'])
+    expect(targetRequests).toEqual([{ fileitems: bodies[0].fileitems, target_storage: null }])
+    expect(source.storage).toBe('smb')
   })
 
   it('applies a configured library target and can reset every derived field back to automatic', async () => {

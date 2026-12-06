@@ -2377,6 +2377,8 @@ export interface NotificationSwitchConf {
 
 // 存储配置
 export interface StorageConf {
+  // 稳定实例 ID；兼容没有该字段的旧服务端
+  id?: string
   // 名称
   name: string
   // 类型 local/alipan/u115/rclone
@@ -2387,10 +2389,19 @@ export interface StorageConf {
 
 // 不包含连接配置的存储选择项
 export interface StorageOption {
+  // 稳定实例 ID；选择值使用 id，缺省时兼容 type
+  id?: string
   // 名称
   name: string
   // 类型 local/alipan/u115/rclone
   type: string
+}
+
+/** 可写的实例元数据；不包含连接配置或凭据。 */
+export interface StorageInstanceSettings {
+  id: string
+  type: string
+  name: string
 }
 
 /** 后端返回的可新增存储类型目录项。 */
@@ -2877,6 +2888,18 @@ export interface TransferQueuePage {
 
 // 人工复核允许管理员判定 durable 整理步骤的外部执行结果。
 export type TransferManualReviewDecision = 'not_applied' | 'applied'
+
+// 人工复核放弃接口返回的业务结果。
+export interface TransferManualReviewDiscardData {
+  // durable 整理任务标识
+  task_id: string
+  // 稳定的整理操作标识
+  operation_id: string
+  // 是否实际完成了放弃操作；为 false 时表示任务状态已变化或正在执行
+  discarded: boolean
+  // 服务端返回的结果说明
+  message: string
+}
 
 // 人工复核任务中的步骤证据与冻结意图。
 export interface TransferManualReviewStep {
