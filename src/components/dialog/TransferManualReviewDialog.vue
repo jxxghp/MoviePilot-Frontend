@@ -3,11 +3,23 @@ import { computed, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
-import api from '@/api'
-import type { TransferManualReviewDecision, TransferManualReviewTask } from '@/api/types'
+import type { StorageOption, TransferManualReviewDecision, TransferManualReviewTask } from '@/api/types'
+import {
+  formatManualReviewStepKind,
+  getCleanupSourcePath,
+  getManualReviewAppliedPayload,
+  getManualReviewTargetPath,
+  isMoveSourceCleanupStep,
+  isUnhandledReviewStep,
+  resolveManualReviewStorageName,
+  submitManualReviewDecision,
+  submitManualReviewDiscard,
+  type TransferManualReviewAction,
+} from '@/utils/transferManualReview'
 
 const props = defineProps<{
   review: TransferManualReviewTask
+  storages?: StorageOption[]
 }>()
 
 const emit = defineEmits<{
@@ -16,25 +28,21 @@ const emit = defineEmits<{
   discarded: []
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const toast = useToast()
 // 小屏详情弹窗占满可用屏幕，避免长提示和操作区被裁切。
 const display = useDisplay()
 
 const reason = ref('')
 const submitError = ref('')
-const submittingDecision = ref<TransferManualReviewDecision | null>(null)
+const submittingAction = ref<TransferManualReviewAction | null>(null)
 const sourceCleanupConfirmed = ref(false)
 const discardConfirmed = ref(false)
 
 // 跨存储移动的上传已完成，此处判定的是源文件删除，不能复用目标落地证据。
-const isMoveSourceCleanup = computed(() => props.review.step.kind === 'delete_move_source')
-const cleanupSourcePath = computed(() => {
-  const source = props.review.step.intent.source
-  if (!source || typeof source !== 'object' || Array.isArray(source)) return ''
-  const path = (source as Record<string, unknown>).path
-  return typeof path === 'string' ? path : ''
-})
+const isMoveSourceCleanup = computed(() => isMoveSourceCleanupStep(props.review))
+const isUnhandledReview = computed(() => isUnhandledReviewStep(props.review))
+const cleanupSourcePath = computed(() => getCleanupSourcePath(props.review))
 
 // 人工确认只适用于当前步骤和复核版本，刷新任务后必须重新核验。
 watch(
@@ -42,25 +50,30 @@ watch(
   () => {
     sourceCleanupConfirmed.value = false
     discardConfirmed.value = false
+    submitError.value = ''
   },
 )
 
-// 删除步骤必须由管理员确认已清理；其他步骤继续使用已有目标事实证据。
-const appliedResultPayload = computed<Record<string, unknown> | null>(() => {
-  if (isMoveSourceCleanup.value) {
-    return sourceCleanupConfirmed.value && cleanupSourcePath.value
-      ? { source_path: cleanupSourcePath.value, deleted: true }
-      : null
-  }
-  const evidence = props.review.step.evidence
-  return props.review.step.kind !== 'legacy_execution_review' && evidence?.item ? evidence : null
-})
+// 删除步骤必须由管理员确认已清理；兜底异常复核禁止直接判定完成；其他步骤使用已有目标事实证据。
+const appliedResultPayload = computed<Record<string, unknown> | null>(() =>
+  getManualReviewAppliedPayload(props.review, {
+    sourceCleanupConfirmed: sourceCleanupConfirmed.value,
+  }),
+)
 const canMarkApplied = computed(() => appliedResultPayload.value !== null)
 
 // 展示冻结意图中的目标位置，避免把整段任意 JSON 塞进主信息区。
-const targetPath = computed(() => {
-  const value = props.review.step.intent.target_path
-  return typeof value === 'string' ? value : ''
+const targetPath = computed(() => getManualReviewTargetPath(props.review))
+
+const storageDisplayName = computed(() =>
+  resolveManualReviewStorageName(props.storages ?? [], props.review.source.storage),
+)
+const stepKindLabel = computed(() => formatManualReviewStepKind(props.review.step.kind, t, te))
+
+const subtitleKey = computed(() => {
+  if (isMoveSourceCleanup.value) return 'dialog.transferQueue.manualReviewCleanupHint'
+  if (isUnhandledReview.value) return 'dialog.transferQueue.manualReviewUnhandledHint'
+  return 'dialog.transferQueue.manualReviewHint'
 })
 
 // 把接口返回的证据转换成可读摘要，异常数据也不能阻塞详情弹窗。
@@ -76,37 +89,28 @@ const evidenceSummary = computed(() => {
   }
 })
 
-const isSubmitting = computed(() => submittingDecision.value !== null)
+const isSubmitting = computed(() => submittingAction.value !== null)
 
 // 复核说明选填；提交人工判定后，让队列弹窗重新拉取 durable 状态。
 async function resolveManualReview(decision: TransferManualReviewDecision) {
   const trimmedReason = reason.value.trim()
-  if (submittingDecision.value) return
+  if (submittingAction.value) return
   if (decision === 'applied' && !canMarkApplied.value) {
-    toast.error(t('dialog.transferQueue.manualReviewAppliedUnavailable'))
+    toast.error(
+      t(
+        isUnhandledReview.value
+          ? 'dialog.transferQueue.manualReviewUnhandledAppliedUnavailable'
+          : 'dialog.transferQueue.manualReviewAppliedUnavailable',
+      ),
+    )
     return
   }
 
   submitError.value = ''
-  submittingDecision.value = decision
-  const payload: {
-    operation_id: string
-    decision: TransferManualReviewDecision
-    reason: string
-    result_payload?: Record<string, unknown>
-  } = {
-    operation_id: props.review.step.operation_id,
-    decision,
-    reason: trimmedReason,
-  }
-  if (decision === 'applied' && appliedResultPayload.value) {
-    payload.result_payload = appliedResultPayload.value
-  }
+  submittingAction.value = decision
 
   try {
-    await api.post(`transfer/tasks/${encodeURIComponent(props.review.task_id)}/manual-review`, payload, {
-      feedback: 'silent',
-    })
+    await submitManualReviewDecision(props.review, decision, trimmedReason, appliedResultPayload.value)
     toast.success(t('dialog.transferQueue.manualReviewSubmitted'))
     emit('resolved', decision)
   } catch (error) {
@@ -114,32 +118,29 @@ async function resolveManualReview(decision: TransferManualReviewDecision) {
     submitError.value = error instanceof Error ? error.message : t('dialog.transferQueue.manualReviewSubmitFailed')
     toast.error(submitError.value)
   } finally {
-    submittingDecision.value = null
+    submittingAction.value = null
   }
 }
 
-// 显式放弃只释放 durable 整理任务，后端不会移动、删除或回滚任何文件。
+// 显式放弃只释放 durable 整理任务，后端不会移动、删除或回滚任何文件；严格校验业务返回 discarded。
 async function discardManualReview() {
-  if (submittingDecision.value || !discardConfirmed.value) return
+  if (submittingAction.value || !discardConfirmed.value) return
   submitError.value = ''
-  submittingDecision.value = 'not_applied'
+  submittingAction.value = 'discard'
   try {
-    await api.post(
-      `transfer/tasks/${encodeURIComponent(props.review.task_id)}/manual-review/discard`,
-      {
-        operation_id: props.review.step.operation_id,
-        reason: reason.value.trim(),
-      },
-      { feedback: 'silent' },
+    const result = await submitManualReviewDiscard(
+      props.review,
+      reason.value.trim(),
+      t('dialog.transferQueue.manualReviewDiscardFailed'),
     )
-    toast.success('已放弃整理任务，未修改任何文件')
+    toast.success(result?.message || t('dialog.transferQueue.manualReviewDiscardSuccess'))
     emit('discarded')
   } catch (error) {
     console.error('放弃整理人工复核失败:', error)
-    submitError.value = error instanceof Error ? error.message : t('dialog.transferQueue.manualReviewSubmitFailed')
+    submitError.value = error instanceof Error ? error.message : t('dialog.transferQueue.manualReviewDiscardFailed')
     toast.error(submitError.value)
   } finally {
-    submittingDecision.value = null
+    submittingAction.value = null
   }
 }
 </script>
@@ -148,7 +149,7 @@ async function discardManualReview() {
   <VDialog scrollable max-width="52rem" :fullscreen="!display.mdAndUp.value">
     <VCard class="manual-review-dialog" width="100%">
       <VCardItem class="manual-review-dialog__header">
-        <VDialogCloseBtn @click="emit('close')" />
+        <VDialogCloseBtn :disabled="isSubmitting" @click="emit('close')" />
         <template #prepend>
           <VIcon icon="mdi-help-circle-outline" color="warning" size="28" class="me-2" />
         </template>
@@ -156,13 +157,7 @@ async function discardManualReview() {
           {{ t('dialog.transferQueue.manualReviewTitle') }}
         </VCardTitle>
         <VCardSubtitle class="manual-review-dialog__subtitle">
-          {{
-            t(
-              isMoveSourceCleanup
-                ? 'dialog.transferQueue.manualReviewCleanupHint'
-                : 'dialog.transferQueue.manualReviewHint',
-            )
-          }}
+          {{ t(subtitleKey) }}
         </VCardSubtitle>
       </VCardItem>
 
@@ -181,12 +176,20 @@ async function discardManualReview() {
           </div>
           <div class="manual-review-dialog__summary-row">
             <span class="manual-review-dialog__label">{{ t('dialog.transferQueue.manualReviewStorage') }}</span>
-            <span class="manual-review-dialog__value">{{ review.source.storage }}</span>
+            <span class="manual-review-dialog__value" :title="review.source.storage">
+              <span>{{ storageDisplayName }}</span>
+              <span v-if="storageDisplayName !== review.source.storage" class="manual-review-dialog__raw-meta">
+                ({{ review.source.storage }})
+              </span>
+            </span>
           </div>
           <div class="manual-review-dialog__summary-row">
             <span class="manual-review-dialog__label">{{ t('dialog.transferQueue.manualReviewOperation') }}</span>
-            <span class="manual-review-dialog__value manual-review-dialog__value--mono">
-              {{ review.step.kind }} · {{ review.step.operation_id }}
+            <span class="manual-review-dialog__value">
+              <span>{{ stepKindLabel }}</span>
+              <span class="manual-review-dialog__value--mono manual-review-dialog__raw-meta">
+                {{ review.step.kind }} · {{ review.step.operation_id }}
+              </span>
             </span>
           </div>
           <div v-if="targetPath" class="manual-review-dialog__summary-row">
@@ -211,6 +214,15 @@ async function discardManualReview() {
           {{ t('dialog.transferQueue.manualReviewCleanupWarning') }}
         </VAlert>
         <VAlert
+          v-else-if="isUnhandledReview"
+          class="manual-review-dialog__notice"
+          type="warning"
+          variant="tonal"
+          density="comfortable"
+        >
+          {{ t('dialog.transferQueue.manualReviewUnhandledAppliedUnavailable') }}
+        </VAlert>
+        <VAlert
           v-else-if="!canMarkApplied"
           class="manual-review-dialog__notice"
           type="warning"
@@ -228,13 +240,6 @@ async function discardManualReview() {
           v-model="sourceCleanupConfirmed"
           :label="t('dialog.transferQueue.manualReviewCleanupConfirm')"
           :disabled="isSubmitting || !cleanupSourcePath"
-          hide-details
-        />
-
-        <VCheckbox
-          v-model="discardConfirmed"
-          label="我确认仅放弃本次整理任务，保留源文件和目标文件不变"
-          :disabled="isSubmitting"
           hide-details
         />
 
@@ -263,6 +268,16 @@ async function discardManualReview() {
           maxlength="2000"
           variant="outlined"
         />
+
+        <div class="manual-review-dialog__discard-box app-surface-shape">
+          <VCheckbox
+            v-model="discardConfirmed"
+            :label="t('dialog.transferQueue.manualReviewDiscardConfirm')"
+            :disabled="isSubmitting"
+            density="compact"
+            hide-details
+          />
+        </div>
       </VCardText>
 
       <VDivider />
@@ -275,16 +290,16 @@ async function discardManualReview() {
         <VBtn
           color="error"
           variant="text"
-          :loading="isSubmitting && discardConfirmed"
+          :loading="submittingAction === 'discard'"
           :disabled="isSubmitting || !discardConfirmed"
           @click="discardManualReview"
         >
-          放弃任务
+          {{ t('dialog.transferQueue.manualReviewDiscard') }}
         </VBtn>
         <VBtn
           color="warning"
           variant="tonal"
-          :loading="submittingDecision === 'not_applied'"
+          :loading="submittingAction === 'not_applied'"
           :disabled="isSubmitting"
           @click="resolveManualReview('not_applied')"
         >
@@ -299,7 +314,7 @@ async function discardManualReview() {
         <VBtn
           color="primary"
           variant="flat"
-          :loading="submittingDecision === 'applied'"
+          :loading="submittingAction === 'applied'"
           :disabled="isSubmitting || !canMarkApplied"
           @click="resolveManualReview('applied')"
         >
@@ -385,6 +400,12 @@ async function discardManualReview() {
   font-size: 0.78rem;
 }
 
+.manual-review-dialog__raw-meta {
+  color: rgba(var(--v-theme-on-surface), 0.52);
+  font-size: 0.76rem;
+  margin-inline-start: 0.4rem;
+}
+
 .manual-review-dialog__error {
   display: flex;
   align-items: flex-start;
@@ -428,6 +449,12 @@ async function discardManualReview() {
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.manual-review-dialog__discard-box {
+  border: 1px dashed rgba(var(--v-theme-error), 0.32);
+  background: rgba(var(--v-theme-error), 0.04);
+  padding: 0.65rem 0.9rem;
 }
 
 .manual-review-dialog__actions {

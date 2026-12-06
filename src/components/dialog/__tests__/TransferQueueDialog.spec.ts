@@ -1,4 +1,4 @@
-import type { MetaInfo, TransferManualReviewTask, TransferQueue, TransferQueuePage } from '@/api/types'
+import type { MetaInfo, StorageOption, TransferManualReviewTask, TransferQueue, TransferQueuePage } from '@/api/types'
 import TransferQueueDialog from '@/components/dialog/TransferQueueDialog.vue'
 import { screen, waitFor, within } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   apiDelete: vi.fn(),
   apiGet: vi.fn(),
   apiManualReviewGet: vi.fn(),
+  apiPost: vi.fn(),
+  listStorageOptions: vi.fn(),
   openSharedDialog: vi.fn(),
   progressControllers: [] as Array<{
     handler: (event: MessageEvent) => void
@@ -22,6 +24,8 @@ const mocks = vi.hoisted(() => ({
     stop: ReturnType<typeof vi.fn>
   }>,
   toastError: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastWarning: vi.fn(),
   useProgressSSE: vi.fn(),
 }))
 
@@ -30,7 +34,12 @@ vi.mock('@/api', () => ({
     delete: (...args: unknown[]) => mocks.apiDelete(...args),
     get: (url: unknown, ...args: unknown[]) =>
       url === 'transfer/tasks/manual-reviews' ? mocks.apiManualReviewGet(url, ...args) : mocks.apiGet(url, ...args),
+    post: (...args: unknown[]) => mocks.apiPost(...args),
   },
+}))
+
+vi.mock('@/api/storage', () => ({
+  listStorageOptions: (...args: unknown[]) => mocks.listStorageOptions(...args),
 }))
 
 vi.mock('@/composables/useSharedDialog', () => ({
@@ -44,7 +53,11 @@ vi.mock('@/composables/useBackground', () => ({
 }))
 
 vi.mock('vue-toastification', () => ({
-  useToast: () => ({ error: mocks.toastError }),
+  useToast: () => ({
+    error: mocks.toastError,
+    success: mocks.toastSuccess,
+    warning: mocks.toastWarning,
+  }),
 }))
 
 /** 构造整理任务所需的最小识别信息。 */
@@ -124,15 +137,18 @@ function createQueue(title: string, path: string, state = 'running'): TransferQu
 }
 
 /** 构造需要人工判定的整理任务及执行证据。 */
-function createManualReview(path = '/downloads/needs-review.mkv'): TransferManualReviewTask {
+function createManualReview(
+  path = '/downloads/needs-review.mkv',
+  overrides: Partial<TransferManualReviewTask> = {},
+): TransferManualReviewTask {
   return {
-    task_id: 'manual-review-task-1',
-    source: {
+    task_id: overrides.task_id ?? 'manual-review-task-1',
+    source: overrides.source ?? {
       storage: 'local',
       path,
     },
-    state: 'manual_review',
-    step: {
+    state: overrides.state ?? 'manual_review',
+    step: overrides.step ?? {
       operation_id: 'manual-review-operation-1',
       kind: 'materialize_target',
       intent: {
@@ -147,7 +163,7 @@ function createManualReview(path = '/downloads/needs-review.mkv'): TransferManua
       },
       error: '上传 smb 失败',
     },
-    review_revision: 1,
+    review_revision: overrides.review_revision ?? 1,
   }
 }
 
@@ -165,7 +181,10 @@ async function renderDialog() {
   return renderWithProviders(TransferQueueDialog, {
     global: {
       stubs: {
-        VDialog: { template: '<div><slot /></div>' },
+        VDialog: {
+          props: ['modelValue'],
+          template: '<div v-if="modelValue === undefined || modelValue"><slot /></div>',
+        },
         VDialogCloseBtn: { template: '<button type="button">关闭</button>' },
       },
     },
@@ -184,12 +203,17 @@ describe('TransferQueueDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.progressControllers.length = 0
+    mocks.listStorageOptions.mockResolvedValue([
+      { id: 'local', type: 'local', name: '本地' },
+      { id: 'storage-115-plus', type: 'u115', name: '115网盘Plus' },
+    ] satisfies StorageOption[])
     mocks.apiManualReviewGet.mockResolvedValue({
       items: [],
       total: 0,
       page: 1,
       page_size: 100,
     })
+    mocks.apiPost.mockResolvedValue({})
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.useProgressSSE.mockImplementation((_url: string, handler: (event: MessageEvent) => void) => {
       const controller = {
@@ -211,6 +235,7 @@ describe('TransferQueueDialog', () => {
 
     expect(screen.getByText('没有正在整理的任务')).toBeInTheDocument()
     expect(mocks.apiGet).toHaveBeenCalledOnce()
+    expect(mocks.listStorageOptions).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(3000)
 
@@ -235,43 +260,53 @@ describe('TransferQueueDialog', () => {
     })
   })
 
-  it('shows manual-review tasks in the queue and opens their detail dialog', async () => {
+  it('opens directly into the manual review workspace when the active queue is empty and resolves storage/step labels', async () => {
     const user = userEvent.setup()
-    const review = createManualReview()
-    mocks.apiGet.mockResolvedValue([])
-    mocks.apiManualReviewGet.mockResolvedValue({
-      items: [review],
-      total: 1,
-      page: 1,
-      page_size: 100,
+    const review = createManualReview('/downloads/needs-review.mkv', {
+      source: { storage: 'storage-115-plus', path: '/downloads/needs-review.mkv' },
+      step: {
+        operation_id: 'op-unhandled',
+        kind: 'unhandled_execution_review',
+        intent: {},
+        evidence: null,
+        error: "'P115Api' object has no attribute 'supports_rename_move'",
+      },
     })
+    mocks.apiGet.mockResolvedValue([])
+    mocks.apiManualReviewGet.mockImplementation((_url: string, config: { params: { state: string } }) =>
+      Promise.resolve({
+        items: config.params.state === 'manual_review' ? [review] : [],
+        total: config.params.state === 'manual_review' ? 1 : 0,
+        page: 1,
+        page_size: 100,
+      }),
+    )
 
     await renderDialog()
 
-    expect(await screen.findByText('待人工复核')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '展开待人工复核' }))
-    expect(screen.getByText('needs-review.mkv')).toBeInTheDocument()
+    expect(await screen.findByText('needs-review.mkv')).toBeInTheDocument()
     expect(screen.getByText('/downloads/needs-review.mkv')).toBeInTheDocument()
-    expect(screen.getByText('上传 smb 失败')).toBeInTheDocument()
-    expect(mocks.apiManualReviewGet).toHaveBeenCalledWith('transfer/tasks/manual-reviews', {
-      params: {
-        state: 'manual_review',
-        page: 1,
-        page_size: 100,
-      },
-    })
+    expect(screen.getByText("'P115Api' object has no attribute 'supports_rename_move'")).toBeInTheDocument()
+    expect(await screen.findByText('115网盘Plus')).toBeInTheDocument()
+    expect(screen.getByText('执行异常复核')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '查看详情' }))
 
     expect(mocks.openSharedDialog).toHaveBeenCalledWith(
       expect.anything(),
-      { review },
+      {
+        review,
+        storages: [
+          { id: 'local', type: 'local', name: '本地' },
+          { id: 'storage-115-plus', type: 'u115', name: '115网盘Plus' },
+        ],
+      },
       { resolved: expect.any(Function), discarded: expect.any(Function) },
       { closeOn: ['close', 'resolved', 'discarded'] },
     )
   })
 
-  it('keeps review details collapsed through polling and allows keyboard toggling without changing tasks', async () => {
+  it('switches cleanly between active queue and manual review workspaces without losing user selection during polling', async () => {
     vi.useFakeTimers()
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     mocks.apiGet.mockResolvedValue(createQueue('正在整理', '/downloads/active.mkv'))
@@ -289,35 +324,165 @@ describe('TransferQueueDialog', () => {
     await renderDialog()
     await flushPromises()
 
-    const toggle = screen.getByRole('button', { name: '展开待人工复核' })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('needs-review.mkv')).not.toBeVisible()
     expect(screen.getByText('整体进度')).toBeVisible()
     expect(screen.getByText('正在整理.mkv')).toBeVisible()
+    expect(screen.getByText('有 1 条整理任务等待人工复核，点击进入批量处理。')).toBeVisible()
 
-    toggle.focus()
-    await user.keyboard('{Enter}')
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: '查看详情' })).toBeVisible()
-    await vi.advanceTimersByTimeAsync(3000)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('button', { name: '立即处理' }))
+    expect(screen.getByText('needs-review.mkv')).toBeVisible()
 
-    await user.click(screen.getByRole('button', { name: '收起待人工复核' }))
-    reviews = [review, { ...createManualReview('/downloads/new-review.mkv'), task_id: 'new-review' }]
+    reviews = [review, createManualReview('/downloads/new-review.mkv', { task_id: 'new-review' })]
     await vi.advanceTimersByTimeAsync(3000)
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('2 条待处理')).toBeVisible()
-    expect(screen.getByText('new-review.mkv')).not.toBeVisible()
+    await flushPromises()
+
+    expect(screen.getByText('new-review.mkv')).toBeVisible()
+
+    await user.click(screen.getByRole('tab', { name: /整理队列/ }))
     expect(screen.getByText('正在整理.mkv')).toBeVisible()
     expect(mocks.apiDelete).not.toHaveBeenCalled()
     expect(mocks.openSharedDialog).not.toHaveBeenCalled()
+  })
 
-    await user.click(toggle)
-    expect(screen.getByText('new-review.mkv')).toBeVisible()
+  it('supports filtering, quick single-item retry, and batch retry/discard with partial failure preservation', async () => {
+    const user = userEvent.setup()
+    const first = createManualReview('/downloads/John.Wick.mkv', {
+      task_id: 'task-john',
+      source: { storage: 'local', path: '/downloads/John.Wick.mkv' },
+      step: {
+        operation_id: 'op-john',
+        kind: 'unhandled_execution_review',
+        intent: {},
+        evidence: null,
+        error: 'RecognitionMixin error',
+      },
+    })
+    const second = createManualReview('/downloads/Game.of.Thrones.S02E08.mkv', {
+      task_id: 'task-got-8',
+      source: { storage: 'storage-115-plus', path: '/downloads/Game.of.Thrones.S02E08.mkv' },
+      step: {
+        operation_id: 'op-got-8',
+        kind: 'unhandled_execution_review',
+        intent: {},
+        evidence: null,
+        error: "'P115Api' object has no attribute 'supports_rename_move'",
+      },
+    })
+    const third = createManualReview('/downloads/Game.of.Thrones.S02E07.mkv', {
+      task_id: 'task-got-7',
+      source: { storage: 'storage-115-plus', path: '/downloads/Game.of.Thrones.S02E07.mkv' },
+      step: {
+        operation_id: 'op-got-7',
+        kind: 'unhandled_execution_review',
+        intent: {},
+        evidence: null,
+        error: "'P115Api' object has no attribute 'supports_rename_move'",
+      },
+    })
+
+    mocks.apiGet.mockResolvedValue([])
+    mocks.apiManualReviewGet.mockImplementation((_url: string, config: { params: { state: string } }) =>
+      Promise.resolve({
+        items: config.params.state === 'manual_review' ? [first, second, third] : [],
+        total: config.params.state === 'manual_review' ? 3 : 0,
+        page: 1,
+        page_size: 100,
+      }),
+    )
+
+    await renderDialog()
+    expect(await screen.findByText('John.Wick.mkv')).toBeInTheDocument()
+
+    // 按关键字筛选仅选中匹配的两条剧集，并执行批量重新整理。
+    await user.type(screen.getByPlaceholderText('搜索文件名、路径、存储或错误信息'), 'P115Api')
+    expect(screen.queryByText('John.Wick.mkv')).not.toBeInTheDocument()
+    expect(screen.getByText('Game.of.Thrones.S02E08.mkv')).toBeInTheDocument()
+    expect(screen.getByText('Game.of.Thrones.S02E07.mkv')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: '全选当前 (2)' }))
+    expect(screen.getByRole('button', { name: '批量确认完成' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: '批量重新整理' }))
+    await user.click(screen.getByRole('button', { name: '确认执行' }))
+    await flushPromises()
+
+    expect(mocks.apiPost).toHaveBeenCalledTimes(2)
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'transfer/tasks/task-got-8/manual-review',
+      { operation_id: 'op-got-8', decision: 'not_applied', reason: '' },
+      { feedback: 'silent' },
+    )
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'transfer/tasks/task-got-7/manual-review',
+      { operation_id: 'op-got-7', decision: 'not_applied', reason: '' },
+      { feedback: 'silent' },
+    )
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('已完成 2 条任务的批量处理')
+
+    // 验证批量放弃时严格识别后端 discarded=false 并保留失败项勾选。
+    mocks.apiPost.mockReset()
+    mocks.apiPost
+      .mockResolvedValueOnce({ task_id: 'task-got-8', operation_id: 'op-got-8', discarded: true, message: 'ok' })
+      .mockResolvedValueOnce({
+        task_id: 'task-got-7',
+        operation_id: 'op-got-7',
+        discarded: false,
+        message: '整理任务正在处理中，暂时无法放弃',
+      })
+
+    await user.click(screen.getByRole('checkbox', { name: '全选当前 (2)' }))
+    await user.click(screen.getByRole('button', { name: '批量放弃任务' }))
+    const confirmAction = screen.getByRole('button', { name: '确认执行' })
+    expect(confirmAction).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: '我确认仅放弃所选 2 条整理任务，保留源文件和目标文件不变' }))
+    expect(confirmAction).toBeEnabled()
+    await user.click(confirmAction)
+    await flushPromises()
+
+    expect(mocks.toastWarning).toHaveBeenCalledWith('已处理 2 条：成功 1 条，失败 1 条')
+    expect(screen.getByText(/整理任务正在处理中，暂时无法放弃/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Game.of.Thrones.S02E07.mkv' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Game.of.Thrones.S02E08.mkv' })).not.toBeChecked()
+  })
+
+  it('supports single-row quick retry and loading more pages when total exceeds page size', async () => {
+    const user = userEvent.setup()
+    const pageOneItem = createManualReview('/downloads/page-1.mkv', { task_id: 'task-page-1' })
+    const pageTwoItem = createManualReview('/downloads/page-2.mkv', { task_id: 'task-page-2' })
+
+    mocks.apiGet.mockResolvedValue([])
+    mocks.apiManualReviewGet.mockImplementation((_url: string, config: { params: { state: string; page: number } }) => {
+      if (config.params.state !== 'manual_review') {
+        return Promise.resolve({ items: [], total: 0, page: 1, page_size: 100 })
+      }
+      return Promise.resolve({
+        items: config.params.page === 1 ? [pageOneItem] : [pageTwoItem],
+        total: 2,
+        page: config.params.page,
+        page_size: 100,
+      })
+    })
+
+    await renderDialog()
+
+    expect(await screen.findByText('page-1.mkv')).toBeInTheDocument()
+    expect(screen.getByText('已加载 1 / 2 条')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '加载更多' }))
+    expect(await screen.findByText('page-2.mkv')).toBeInTheDocument()
+
+    const retryButtons = screen.getAllByRole('button', { name: '重新整理' })
+    await user.click(retryButtons[0])
+    await flushPromises()
+
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'transfer/tasks/task-page-1/manual-review',
+      { operation_id: 'manual-review-operation-1', decision: 'not_applied', reason: '' },
+      { feedback: 'silent' },
+    )
   })
 
   it('keeps retry-wait tasks visible until the durable retry reaches a terminal result', async () => {
-    const review = { ...createManualReview('/downloads/retrying.mkv'), state: 'retry_wait' as const }
+    const review = createManualReview('/downloads/retrying.mkv', { state: 'retry_wait' })
     mocks.apiGet.mockResolvedValue([])
     mocks.apiManualReviewGet.mockImplementation(
       (_url: string, config: { params: { state: 'manual_review' | 'retry_wait' } }) =>
@@ -331,8 +496,7 @@ describe('TransferQueueDialog', () => {
 
     await renderDialog()
 
-    await userEvent.setup().click(await screen.findByRole('button', { name: '展开待人工复核' }))
-    expect(screen.getByText('后台重试中')).toBeVisible()
+    expect(await screen.findByText('retrying.mkv')).toBeVisible()
     expect(screen.getByText('已确认未完成，任务已交还后台重试；可在整理历史查看最终结果。')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '查看详情' })).not.toBeInTheDocument()
     expect(mocks.apiManualReviewGet).toHaveBeenCalledWith('transfer/tasks/manual-reviews', {
@@ -345,7 +509,7 @@ describe('TransferQueueDialog', () => {
   })
 
   it('shows partial manual-review load failures while preserving the successful state page', async () => {
-    const review = { ...createManualReview('/downloads/partial-retry.mkv'), state: 'retry_wait' as const }
+    const review = createManualReview('/downloads/partial-retry.mkv', { state: 'retry_wait' })
     mocks.apiGet.mockResolvedValue([])
     mocks.apiManualReviewGet.mockImplementation(
       (_url: string, config: { params: { state: 'manual_review' | 'retry_wait' } }) =>
@@ -356,8 +520,7 @@ describe('TransferQueueDialog', () => {
 
     await renderDialog()
 
-    await userEvent.setup().click(await screen.findByRole('button', { name: '展开待人工复核' }))
-    expect(screen.getByText('后台重试中')).toBeVisible()
+    expect(await screen.findByText('partial-retry.mkv')).toBeVisible()
     expect(screen.getByRole('alert')).toHaveTextContent('待人工复核任务加载失败')
     expect(screen.getByRole('button', { name: '重新加载' })).toBeInTheDocument()
   })
@@ -404,21 +567,6 @@ describe('TransferQueueDialog', () => {
     expect(transferQueueSource).not.toContain('.media-selector__item::before')
     expect(transferQueueSource).not.toContain('.media-selector__item--active::before')
     expect(transferQueueSource).not.toContain('border-radius: var(--app-control-radius)')
-  })
-
-  it('keeps visible spacing between manual review and overall progress sections', () => {
-    const manualReviewStyles = transferQueueSource.slice(
-      transferQueueSource.indexOf('.manual-review-section {'),
-      transferQueueSource.indexOf('.manual-review-section__header {'),
-    )
-    const responsiveStyles = transferQueueSource.slice(
-      transferQueueSource.indexOf('@media (width <= 959.98px)'),
-      transferQueueSource.indexOf('@media (width <= 600px)'),
-    )
-
-    expect(manualReviewStyles).toContain('margin-block-end: 1.5rem;')
-    expect(responsiveStyles).toContain('.manual-review-section {')
-    expect(responsiveStyles).toContain('margin-block-end: 1rem;')
   })
 
   it('uses canonical built-in identities before falling back to the title', async () => {

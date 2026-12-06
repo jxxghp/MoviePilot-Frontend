@@ -2883,6 +2883,18 @@ export interface TransferQueuePage {
 // 人工复核允许管理员判定 durable 整理步骤的外部执行结果。
 export type TransferManualReviewDecision = 'not_applied' | 'applied'
 
+// 人工复核放弃接口返回的业务结果。
+export interface TransferManualReviewDiscardData {
+  // durable 整理任务标识
+  task_id: string
+  // 稳定的整理操作标识
+  operation_id: string
+  // 是否实际完成了放弃操作；为 false 时表示任务状态已变化或正在执行
+  discarded: boolean
+  // 服务端返回的结果说明
+  message: string
+}
+
 // 人工复核任务中的步骤证据与冻结意图。
 export interface TransferManualReviewStep {
   // 稳定的整理操作标识
