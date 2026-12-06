@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DialogCloseBtn from '@/@core/components/DialogCloseBtn.vue'
 import { getApiBusinessErrorMessage } from '@/api/client'
 import {
   confirmSubscriptionOwner,
@@ -48,7 +49,16 @@ async function save() {
 <template>
   <VDialog max-width="30rem" :aria-labelledby="titleId" @update:model-value="visible => !visible && emit('close')">
     <VCard>
-      <VCardTitle :id="titleId">{{ t('subscriptionOwnership.title') }}</VCardTitle>
+      <VCardItem class="py-2">
+        <template #prepend>
+          <VIcon icon="mdi-account-switch-outline" class="me-2" />
+        </template>
+        <VCardTitle :id="titleId">{{ t('subscriptionOwnership.title') }}</VCardTitle>
+        <template v-if="!saving" #append>
+          <DialogCloseBtn inner-class="position-relative" @click="emit('close')" />
+        </template>
+      </VCardItem>
+      <VDivider />
       <VCardText>
         <div class="font-weight-medium">{{ subscription.name }}</div>
         <div class="text-medium-emphasis mb-4">
@@ -68,9 +78,10 @@ async function save() {
         />
         <VAlert v-if="error" class="mt-3" type="error" variant="tonal">{{ error }}</VAlert>
       </VCardText>
-      <VCardActions>
+      <VDivider />
+      <VCardActions class="app-dialog-actions">
         <VSpacer />
-        <VBtn :disabled="saving" @click="emit('close')">{{ t('common.cancel') }}</VBtn>
+        <VBtn variant="text" :disabled="saving" @click="emit('close')">{{ t('common.cancel') }}</VBtn>
         <VBtn color="primary" variant="flat" :loading="saving" :disabled="!account" @click="save">
           {{ t('common.confirm') }}
         </VBtn>

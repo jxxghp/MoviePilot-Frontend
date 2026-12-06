@@ -128,13 +128,40 @@ function kindLabel(kind: NotificationTargetKind) {
   return t(props.capabilities?.target_labels?.[kind] ?? 'channelSettings.deliveryRules.kinds.' + kind)
 }
 
+/** 解析规则目标的人类可读标识（不含目标类型前缀）。 */
+function targetDisplay(rule: NotificationRule) {
+  return rule.kind === 'account'
+    ? (accounts.value.find(item => item.identity === rule.target)?.name ?? rule.target)
+    : rule.target
+}
+
 /** 为没有自定义名称的规则生成可识别的目标摘要。 */
 function label(rule: NotificationRule) {
-  const target =
-    rule.kind === 'account'
-      ? (accounts.value.find(item => item.identity === rule.target)?.name ?? rule.target)
-      : rule.target
+  const target = targetDisplay(rule)
   return target ? kindLabel(rule.kind) + ' · ' + target : kindLabel(rule.kind)
+}
+
+/** 组合卡片副标题中的目标标识与受众摘要。 */
+function ruleSubtitle(rule: NotificationRule) {
+  const target = targetDisplay(rule)
+  const audience = audienceLabel(rule)
+  return target ? `${target} · ${audience}` : audience
+}
+
+/** 构建卡片标签列表，展示已选消息类型。 */
+function ruleTags(rule: NotificationRule) {
+  return rule.message_types.map(type => ({
+    key: type,
+    label: props.messageOptions.find(item => item.value === type)?.title ?? type,
+  }))
+}
+
+/** 收集待复核或兼容旧用户名的卡片提示。 */
+function ruleHints(rule: NotificationRule) {
+  const hints: string[] = []
+  if (rule.kind === 'review') hints.push(text('reviewHint'))
+  if (rule.legacy_usernames.length) hints.push(`${text('legacyNames')} · ${rule.legacy_usernames.join(', ')}`)
+  return hints
 }
 
 /** 展示全天、普通或跨午夜的发送时间范围。 */
@@ -336,7 +363,10 @@ function openImport() {
     @update:model-value="open => !open && emit('close')"
   >
     <VCard>
-      <VCardItem :title="text('title')">
+      <VCardItem class="py-2" :title="text('title')">
+        <template #prepend>
+          <VIcon icon="mdi-bell-ring-outline" class="me-2" />
+        </template>
         <template #subtitle>
           <div class="d-flex align-center flex-wrap ga-2 mt-1">
             <span class="text-caption text-medium-emphasis">{{
@@ -368,41 +398,37 @@ function openImport() {
       </VCardItem>
       <VDivider />
       <VCardText>
-        <p class="text-caption text-medium-emphasis">{{ t('channelSettings.ruleDraftHint') }}</p>
-        <div v-if="!rows.length" class="text-center">{{ t('filterRule.add') }}</div>
-        <div v-else-if="!visible.length" class="text-center">{{ t('channelSettings.ruleSearchEmpty') }}</div>
-        <div v-else class="grid gap-3 grid-filterrule-card">
+        <p class="text-caption text-medium-emphasis mb-3">{{ t('channelSettings.ruleDraftHint') }}</p>
+        <div v-if="!rows.length" class="rule-dialog-empty text-medium-emphasis">
+          <VIcon icon="mdi-playlist-plus" size="40" class="mb-2" />
+          <div>{{ t('filterRule.add') }}</div>
+        </div>
+        <div v-else-if="!visible.length" class="rule-dialog-empty text-medium-emphasis">
+          <VIcon icon="mdi-filter-off-outline" size="40" class="mb-2" />
+          <div>{{ t('channelSettings.ruleSearchEmpty') }}</div>
+        </div>
+        <div v-else class="grid gap-3 grid-app-card">
           <ChannelRuleSummaryCard
             v-for="{ id, rule } in visible"
             :key="id"
             :name="rule.name || label(rule)"
             icon="mdi-bell-outline"
+            accent-rgb="99, 102, 241"
             :enabled="rule.enabled"
             :disabled="rule.kind === 'review' || !rule.message_types.length"
-            :metrics="[
-              { label: t('setting.notification.messageType'), value: rule.message_types.length },
-              { label: text('audience'), value: audienceLabel(rule) },
-            ]"
+            :badge="kindLabel(rule.kind)"
+            :subtitle="ruleSubtitle(rule)"
+            :tags="ruleTags(rule)"
+            :hints="ruleHints(rule)"
             :detail="scheduleLabel(rule)"
+            detail-icon="mdi-clock-outline"
             @toggle="value => (rule.enabled = value)"
             @edit="openRule(id)"
             @remove="rows = rows.filter(row => row.id !== id)"
-          >
-            <div class="d-flex flex-column ga-2">
-              <div>{{ label(rule) }}</div>
-              <div class="d-flex flex-wrap ga-1">
-                <VChip v-for="type in rule.message_types" :key="type" size="x-small" variant="tonal">{{
-                  messageOptions.find(item => item.value === type)?.title ?? type
-                }}</VChip>
-              </div>
-              <span v-if="rule.kind === 'review'" class="text-caption">{{ text('reviewHint') }}</span>
-              <span v-if="rule.legacy_usernames.length" class="text-caption"
-                >{{ text('legacyNames') }} · {{ rule.legacy_usernames.join(', ') }}</span
-              >
-            </div>
-          </ChannelRuleSummaryCard>
+          />
         </div>
       </VCardText>
+      <VDivider />
       <VCardActions class="app-dialog-actions">
         <VBtn
           color="primary"
@@ -484,8 +510,16 @@ function openImport() {
     scrollable
     @update:model-value="open => !open && (draft = undefined)"
   >
-    <VCard :title="text('edit')">
-      <DialogCloseBtn @click="draft = undefined" />
+    <VCard>
+      <VCardItem class="py-2">
+        <template #prepend>
+          <VIcon icon="mdi-pencil-outline" class="me-2" />
+        </template>
+        <VCardTitle>{{ text('edit') }}</VCardTitle>
+        <template #append>
+          <DialogCloseBtn inner-class="position-relative" @click="draft = undefined" />
+        </template>
+      </VCardItem>
       <VDivider />
       <VCardText>
         <div class="d-flex flex-column ga-4">
@@ -563,6 +597,7 @@ function openImport() {
                 ><VTextField
                   v-model="draft.send_time.start"
                   type="time"
+                  prepend-inner-icon="mdi-clock-start"
                   :label="t('channelSettings.timeStart')"
                   hide-details
               /></VCol>
@@ -570,6 +605,7 @@ function openImport() {
                 ><VTextField
                   v-model="draft.send_time.end"
                   type="time"
+                  prepend-inner-icon="mdi-clock-end"
                   :label="t('channelSettings.timeEnd')"
                   hide-details
               /></VCol>
@@ -606,6 +642,7 @@ function openImport() {
           />
         </div>
       </VCardText>
+      <VDivider />
       <VCardActions class="app-dialog-actions">
         <VSpacer />
         <VBtn variant="text" @click="draft = undefined">{{ t('common.cancel') }}</VBtn>
@@ -621,3 +658,14 @@ function openImport() {
     </VCard>
   </VDialog>
 </template>
+
+<style scoped>
+.rule-dialog-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-block: 3rem;
+  text-align: center;
+}
+</style>

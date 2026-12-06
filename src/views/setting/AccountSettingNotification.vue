@@ -286,6 +286,17 @@ async function saveNotificationSwitchs() {
   }
 }
 
+// 无操作用户时的回退策略选项
+const missingUserItems = computed(() => [
+  { value: 'admin', title: t('setting.notification.missingUserAdmin') },
+  { value: 'skip', title: t('setting.notification.missingUserSkip') },
+])
+
+/** 判断消息范围是否包含操作用户个人通知，用于控制回退策略可用状态。 */
+function hasPersonalScope(action: string | undefined) {
+  return (action ?? '').split(',').includes('user')
+}
+
 // 获取通知开关文本
 function getNotificationSwitchText(type: string | undefined) {
   if (!type) return ''
@@ -317,7 +328,7 @@ useSilentSettingRefresh(loadPageData, {
       <VCard>
         <VCardItem>
           <VCardTitle>{{ t('setting.notification.templateConfigTitle') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.notification.templateConfigDesc') }}</VCardSubtitle>
+          <VCardSubtitle class="text-wrap">{{ t('setting.notification.templateConfigDesc') }}</VCardSubtitle>
         </VCardItem>
         <VCardText>
           <div class="notification-template-grid">
@@ -348,50 +359,56 @@ useSilentSettingRefresh(loadPageData, {
       <VCard>
         <VCardItem>
           <VCardTitle>{{ t('setting.notification.scope') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.notification.scopeDesc') }}</VCardSubtitle>
+          <VCardSubtitle class="text-wrap">{{ t('setting.notification.scopeDesc') }}</VCardSubtitle>
         </VCardItem>
-        <VTable class="text-no-wrap">
-          <thead>
-            <tr>
-              <th scope="col">{{ t('setting.notification.messageType') }}</th>
-              <th scope="col">{{ t('setting.notification.scopeRange') }}</th>
-              <th scope="col">{{ t('setting.notification.missingUser') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(item, index) in notificationSwitchs" :key="index">
-              <td>
-                {{ getNotificationSwitchText(item.type) }}
-              </td>
-              <td>
-                <VRadioGroup v-model="item.action" inline>
-                  <VRadio value="user" :label="t('setting.notification.operationUserOnly')" />
-                  <VRadio value="admin" :label="t('setting.notification.adminOnly')" />
-                  <VRadio value="user,admin" :label="t('setting.notification.userAndAdmin')" />
-                  <VRadio value="all" :label="t('setting.notification.allUsers')" />
-                </VRadioGroup>
-              </td>
-              <td>
-                <VSelect
-                  v-model="item.missing_user"
-                  :items="[
-                    { value: 'admin', title: t('setting.notification.missingUserAdmin') },
-                    { value: 'skip', title: t('setting.notification.missingUserSkip') },
-                  ]"
-                  :disabled="!(item.action ?? '').split(',').includes('user')"
-                  :aria-label="t('setting.notification.missingUser') + ' · ' + getNotificationSwitchText(item.type)"
-                  :mobile-layout="false"
-                  density="compact"
-                  hide-details
-                  class="notification-policy-select"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </VTable>
+        <div class="notification-scope-list">
+          <div class="notification-scope-header" aria-hidden="true">
+            <span>{{ t('setting.notification.messageType') }}</span>
+            <span>{{ t('setting.notification.scopeRange') }}</span>
+            <span>{{ t('setting.notification.missingUser') }}</span>
+          </div>
+          <div v-for="(item, index) in notificationSwitchs" :key="item.type || index" class="notification-scope-row">
+            <div class="notification-scope-type">
+              {{ getNotificationSwitchText(item.type) }}
+            </div>
+            <div class="notification-scope-range">
+              <span class="notification-scope-mobile-label">{{ t('setting.notification.scopeRange') }}</span>
+              <VRadioGroup
+                v-model="item.action"
+                :mobile-layout="false"
+                :aria-label="`${t('setting.notification.scopeRange')} · ${getNotificationSwitchText(item.type)}`"
+                inline
+                density="compact"
+                hide-details
+                class="notification-scope-radios"
+              >
+                <VRadio value="user" :label="t('setting.notification.operationUserOnly')" />
+                <VRadio value="admin" :label="t('setting.notification.adminOnly')" />
+                <VRadio value="user,admin" :label="t('setting.notification.userAndAdmin')" />
+                <VRadio value="all" :label="t('setting.notification.allUsers')" />
+              </VRadioGroup>
+            </div>
+            <div
+              class="notification-scope-policy"
+              :class="{ 'notification-scope-policy--disabled': !hasPersonalScope(item.action) }"
+            >
+              <span class="notification-scope-mobile-label">{{ t('setting.notification.missingUser') }}</span>
+              <VSelect
+                v-model="item.missing_user"
+                :items="missingUserItems"
+                :disabled="!hasPersonalScope(item.action)"
+                :aria-label="t('setting.notification.missingUser') + ' · ' + getNotificationSwitchText(item.type)"
+                :mobile-layout="false"
+                density="compact"
+                hide-details
+                class="notification-policy-select"
+              />
+            </div>
+          </div>
+        </div>
         <VCardText>
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
+            <div class="d-flex flex-wrap gap-4 mt-2">
               <VBtn type="submit" @click="saveNotificationSwitchs" prepend-icon="mdi-content-save">
                 {{ t('common.save') }}
               </VBtn>
@@ -406,7 +423,7 @@ useSilentSettingRefresh(loadPageData, {
       <VCard>
         <VCardItem>
           <VCardTitle>{{ t('setting.notification.sendTime') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.notification.sendTimeDesc') }}</VCardSubtitle>
+          <VCardSubtitle class="text-wrap">{{ t('setting.notification.sendTimeDesc') }}</VCardSubtitle>
         </VCardItem>
         <VCardText>
           <VRow>
@@ -442,8 +459,157 @@ useSilentSettingRefresh(loadPageData, {
   </VRow>
 </template>
 <style scoped>
+/* 通知发送范围：宽屏保持表格式三列对齐，窄屏切换为分块堆叠，避免单选与下拉挤压溢出。 */
+.notification-scope-list {
+  border-block-start: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+}
+
+.notification-scope-header {
+  display: grid;
+  align-items: center;
+  background: rgb(var(--v-table-header-background));
+  border-block-end: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 1rem;
+  grid-template-columns: minmax(6.5rem, 8.5rem) minmax(0, 1fr) minmax(10.5rem, 12.5rem);
+  padding-block: 0.75rem;
+  padding-inline: 1.25rem;
+}
+
+.notification-scope-row {
+  display: grid;
+  align-items: center;
+  border-block-end: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  gap: 1rem;
+  grid-template-columns: minmax(6.5rem, 8.5rem) minmax(0, 1fr) minmax(10.5rem, 12.5rem);
+  padding-block: 0.6875rem;
+  padding-inline: 1.25rem;
+  transition: background-color 0.15s ease;
+}
+
+@media (hover: hover) {
+  .notification-scope-row:hover {
+    background: rgba(var(--v-theme-on-surface), 0.025);
+  }
+}
+
+.notification-scope-type {
+  color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.notification-scope-range,
+.notification-scope-policy {
+  min-inline-size: 0;
+}
+
+.notification-scope-mobile-label {
+  display: none;
+  color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.notification-scope-policy--disabled .notification-scope-mobile-label {
+  opacity: 0.6;
+}
+
+.notification-scope-radios :deep(.v-selection-control-group) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.notification-scope-radios :deep(.v-radio) {
+  flex: 0 0 auto;
+  margin-inline-end: 0 !important;
+}
+
+.notification-scope-radios :deep(.v-label) {
+  font-size: 0.875rem;
+  opacity: 1;
+  white-space: nowrap;
+}
+
 .notification-policy-select {
-  min-inline-size: 12rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+@media (width < 960px) {
+  .notification-scope-header {
+    display: none;
+  }
+
+  .notification-scope-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.625rem;
+    padding-block: 0.875rem;
+    padding-inline: 1rem;
+  }
+
+  .notification-scope-type {
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .notification-scope-mobile-label {
+    display: block;
+  }
+
+  .notification-scope-range {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+
+  .notification-scope-radios :deep(.v-selection-control-group) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .notification-scope-radios :deep(.v-radio) {
+    flex: 0 0 calc(50% - 0.25rem);
+    min-inline-size: 0;
+  }
+
+  .notification-scope-radios :deep(.v-label) {
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    white-space: normal;
+  }
+
+  .notification-scope-policy {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block-start: 0.25rem;
+  }
+
+  .notification-scope-policy .notification-scope-mobile-label {
+    flex: 0 0 auto;
+  }
+
+  .notification-policy-select {
+    flex: 0 1 11.5rem;
+    max-inline-size: 62%;
+    min-inline-size: 8.5rem;
+  }
+}
+
+@media (width <= 359px) {
+  .notification-scope-radios :deep(.v-radio) {
+    flex-basis: 100%;
+  }
 }
 
 /* 模板入口保持设置页的紧凑密度，卡片壳层复用全局 app-card-shell。 */

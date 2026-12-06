@@ -73,6 +73,23 @@ function kindLabel(kind: RuleKind) {
   return t(props.capabilities?.rule_labels?.[kind] ?? `channelSettings.ruleKind.${kind}`)
 }
 
+/** 生成规则卡片标签：准入规则展示允许操作，自动下载规则展示自动下载标识。 */
+function ruleTags(rule: AdmissionRule) {
+  if (props.purpose === 'admission') {
+    return rule.scopes.map(scope => ({
+      key: scope,
+      label: t('channelAuthorization.scopes.' + scope),
+    }))
+  }
+  return [
+    {
+      key: 'auto-download',
+      icon: 'mdi-download-outline',
+      label: t('channelSettings.autoDownloadLabel'),
+    },
+  ]
+}
+
 /** 为新增或编辑创建独立规则草稿，取消时不污染规则列表。 */
 function openEditor(id?: number) {
   const kind = props.kinds[0]
@@ -208,8 +225,12 @@ function openImport() {
   >
     <VCard>
       <VCardItem
+        class="py-2"
         :title="t(purpose === 'admission' ? 'channelSettings.editAdmissionRules' : 'channelSettings.editDownloadRules')"
       >
+        <template #prepend>
+          <VIcon :icon="purpose === 'admission' ? 'mdi-shield-account-outline' : 'mdi-download-outline'" class="me-2" />
+        </template>
         <template #subtitle>
           <div class="d-flex align-center flex-wrap ga-2 mt-1">
             <span class="text-caption text-medium-emphasis">{{
@@ -241,41 +262,36 @@ function openImport() {
       </VCardItem>
       <VDivider />
       <VCardText>
-        <p class="text-caption text-medium-emphasis">{{ t('channelSettings.ruleDraftHint') }}</p>
-        <div v-if="!rows.length" class="text-center">{{ t('filterRule.add') }}</div>
-        <div v-else-if="!visibleRows.length" class="text-center">{{ t('channelSettings.ruleSearchEmpty') }}</div>
-        <div v-else class="grid gap-3 grid-filterrule-card">
+        <p class="text-caption text-medium-emphasis mb-3">{{ t('channelSettings.ruleDraftHint') }}</p>
+        <div v-if="!rows.length" class="rule-dialog-empty text-medium-emphasis">
+          <VIcon icon="mdi-playlist-plus" size="40" class="mb-2" />
+          <div>{{ t('filterRule.add') }}</div>
+        </div>
+        <div v-else-if="!visibleRows.length" class="rule-dialog-empty text-medium-emphasis">
+          <VIcon icon="mdi-filter-off-outline" size="40" class="mb-2" />
+          <div>{{ t('channelSettings.ruleSearchEmpty') }}</div>
+        </div>
+        <div v-else class="grid gap-3 grid-app-card">
           <ChannelRuleSummaryCard
             v-for="{ id, rule } in visibleRows"
             :key="id"
             :name="rule.name || kindLabel(rule.kind)"
             :icon="purpose === 'admission' ? 'mdi-shield-account-outline' : 'mdi-download-outline'"
+            :accent-rgb="purpose === 'admission' ? '20, 184, 166' : '139, 92, 246'"
             :enabled="rule.enabled !== false"
             :disabled="!kinds.includes(rule.kind)"
-            :metrics="[
-              { label: t('channelSettings.ruleType'), value: kindLabel(rule.kind) },
-              {
-                label: t('channelSettings.allowedOperations'),
-                value: purpose === 'admission' ? rule.scopes.length : t('channelSettings.autoDownloadLabel'),
-              },
-            ]"
+            :badge="kindLabel(rule.kind)"
+            :subtitle="rule.target || undefined"
+            :tags="ruleTags(rule)"
             :detail="t('channelSettings.ruleMatchDetail')"
             detail-icon="mdi-filter-check-outline"
             @toggle="value => (rule.enabled = value)"
             @edit="openEditor(id)"
             @remove="rows = rows.filter(item => item.id !== id)"
-          >
-            <div class="d-flex flex-column ga-2">
-              <span>{{ rule.target || kindLabel(rule.kind) }}</span>
-              <div v-if="rule.scopes.length" class="d-flex flex-wrap ga-1">
-                <VChip v-for="scope in rule.scopes" :key="scope" size="x-small" variant="tonal">{{
-                  t('channelAuthorization.scopes.' + scope)
-                }}</VChip>
-              </div>
-            </div>
-          </ChannelRuleSummaryCard>
+          />
         </div>
       </VCardText>
+      <VDivider />
       <VCardActions class="app-dialog-actions">
         <VBtn
           color="primary"
@@ -367,8 +383,10 @@ function openImport() {
         <VCardTitle>{{
           t(editId === undefined ? 'channelSettings.addRule' : 'channelSettings.ruleEditorTitle')
         }}</VCardTitle>
+        <template #append>
+          <DialogCloseBtn inner-class="position-relative" @click="draft = undefined" />
+        </template>
       </VCardItem>
-      <DialogCloseBtn @click="draft = undefined" />
       <VDivider />
       <VCardText>
         <VForm class="d-flex flex-column ga-4 pt-2" @submit.prevent="saveRule">
@@ -425,8 +443,12 @@ function openImport() {
 </template>
 
 <style scoped>
-.rule-match {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
+.rule-dialog-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-block: 3rem;
+  text-align: center;
 }
 </style>

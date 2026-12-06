@@ -620,13 +620,27 @@ onBeforeUnmount(() => {
     scrollable
     @update:model-value="value => !value && !saving && (actionDialog = null)"
   >
-    <VCard
-      :title="
-        actionDialog.bulk
-          ? t('channelAuthorization.batchActions.' + actionDialog.action)
-          : t('channelAuthorization.confirmDeleteTitle')
-      "
-    >
+    <VCard>
+      <VCardItem class="py-2">
+        <template #prepend>
+          <VIcon
+            :icon="actionDialog.action === 'delete' ? 'mdi-delete-outline' : 'mdi-shield-check-outline'"
+            :color="actionDialog.action === 'delete' ? 'error' : 'primary'"
+            class="me-2"
+          />
+        </template>
+        <VCardTitle>
+          {{
+            actionDialog.bulk
+              ? t('channelAuthorization.batchActions.' + actionDialog.action)
+              : t('channelAuthorization.confirmDeleteTitle')
+          }}
+        </VCardTitle>
+        <template v-if="!saving" #append>
+          <VDialogCloseBtn inner-class="position-relative" @click="cancelAction" />
+        </template>
+      </VCardItem>
+      <VDivider />
       <VCardText class="d-flex flex-column ga-4">
         <VAlert v-if="error" type="error" variant="tonal">{{ error }}</VAlert>
         <div>
@@ -673,6 +687,7 @@ onBeforeUnmount(() => {
           <div class="text-body-2 text-medium-emphasis">{{ t('channelAuthorization.deleteHint') }}</div>
         </template>
       </VCardText>
+      <VDivider />
       <VCardActions class="app-dialog-actions">
         <VSpacer />
         <VBtn variant="text" :disabled="saving" @click="cancelAction">{{ t('common.cancel') }}</VBtn>
@@ -735,7 +750,13 @@ onBeforeUnmount(() => {
 }
 .authorization-scopes {
   display: grid;
+  gap: 0.25rem 0.5rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (width <= 380px) {
+  .authorization-scopes {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .authorization-empty {
   padding-block: 3rem;

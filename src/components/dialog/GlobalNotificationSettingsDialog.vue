@@ -17,10 +17,18 @@ const AccountSettingNotification = defineAsyncComponent(() => import('@/views/se
     scrollable
     @update:model-value="open => !open && emit('close')"
   >
-    <VCard :title="t('channelSettings.globalNotifications')">
-      <DialogCloseBtn @click="emit('close')" />
+    <VCard>
+      <VCardItem class="py-2">
+        <template #prepend>
+          <VIcon icon="mdi-bell-cog-outline" class="me-2" />
+        </template>
+        <VCardTitle>{{ t('channelSettings.globalNotifications') }}</VCardTitle>
+        <template #append>
+          <DialogCloseBtn inner-class="position-relative" @click="emit('close')" />
+        </template>
+      </VCardItem>
       <VDivider />
-      <VCardText>
+      <VCardText class="pa-3 pa-sm-5">
         <AccountSettingNotification active />
       </VCardText>
     </VCard>

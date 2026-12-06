@@ -689,6 +689,22 @@ function openPlatformLogin(item: ChannelConnection) {
   })
 }
 
+/** 判断卡片外层是否渲染对应操作，便于卡片精确预留标题右侧空间。 */
+function canRemoveCard(id: string) {
+  return (
+    props.feature === 'connection' &&
+    (!!settings.value?.can_delete_connections || newConnections.value.some(item => item.id === id))
+  )
+}
+
+function canShowCardMenu(id: string) {
+  return props.feature === 'connection' && !newConnections.value.some(item => item.id === id)
+}
+
+function outerCardActionCount(id: string) {
+  return Number(canShowCardMenu(id)) + Number(!!settings.value?.orders) + Number(canRemoveCard(id))
+}
+
 /** 与其他设置页共用添加菜单，允许新建多个同类型连接。 */
 const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
   key: `add-channel-${props.feature}`,
@@ -724,7 +740,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
               @update:model-value="stageCardOrder"
             >
               <template #item="{ element: card }">
-                <div class="position-relative">
+                <div class="channel-card-wrap position-relative">
                   <NotificationChannelCard
                     class="h-100 w-100"
                     :notification="card"
@@ -732,41 +748,13 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                     :disabled="saving"
                     :sortable="!!settings?.orders"
                     :has-outer-action="feature === 'connection'"
+                    :outer-action-count="outerCardActionCount(card.id)"
                     managed
                     @edit="editFeature(card.id)"
                   />
-                  <DialogCloseBtn
-                    v-if="
-                      feature === 'connection' &&
-                      (settings?.can_delete_connections || newConnections.some(item => item.id === card.id))
-                    "
-                    inner-class="absolute top-3 right-3 mp-setting-card__action mp-setting-card__action--danger"
-                    :aria-label="t('channelSettings.removeConnectionCard', { name: card.name })"
-                    :title="t('channelSettings.removeConnectionCard', { name: card.name })"
-                    :disabled="saving"
-                    @click="requestConnectionRemoval(card.id)"
-                  />
-                  <span
-                    v-if="settings?.orders"
-                    class="app-card-top-action absolute top-3"
-                    style="inset-inline-end: 2.625rem"
-                  >
+                  <div v-if="outerCardActionCount(card.id)" class="channel-card-actions mp-setting-card__actions">
                     <IconBtn
-                      class="mp-setting-card__action"
-                      :aria-label="t('channelSettings.dragCard')"
-                      :title="t('channelSettings.dragCard')"
-                      :disabled="saving || cards.length < 2"
-                      @click.stop
-                    >
-                      <VIcon class="channel-card-drag cursor-move" icon="mdi-drag" />
-                    </IconBtn>
-                  </span>
-                  <span
-                    v-if="feature === 'connection' && !newConnections.some(item => item.id === card.id)"
-                    class="app-card-top-action absolute top-3"
-                    style="inset-inline-end: 4.5rem"
-                  >
-                    <IconBtn
+                      v-if="canShowCardMenu(card.id)"
                       class="mp-setting-card__action"
                       :aria-label="t('channelSettings.moreActions', { name: card.name })"
                       :title="t('channelSettings.moreActions', { name: card.name })"
@@ -786,7 +774,25 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                         </VList>
                       </VMenu>
                     </IconBtn>
-                  </span>
+                    <IconBtn
+                      v-if="settings?.orders"
+                      class="mp-setting-card__action"
+                      :aria-label="t('channelSettings.dragCard')"
+                      :title="t('channelSettings.dragCard')"
+                      :disabled="saving || cards.length < 2"
+                      @click.stop
+                    >
+                      <VIcon class="channel-card-drag cursor-move" icon="mdi-drag" />
+                    </IconBtn>
+                    <DialogCloseBtn
+                      v-if="canRemoveCard(card.id)"
+                      inner-class="mp-setting-card__action mp-setting-card__action--danger"
+                      :aria-label="t('channelSettings.removeConnectionCard', { name: card.name })"
+                      :title="t('channelSettings.removeConnectionCard', { name: card.name })"
+                      :disabled="saving"
+                      @click="requestConnectionRemoval(card.id)"
+                    />
+                  </div>
                 </div>
               </template>
             </Draggable>
@@ -795,54 +801,55 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
         </VCardText>
         <VCardText v-if="state === 'ready'">
           <VForm @submit.prevent="saveCards">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn
-                v-if="feature === 'connection' || settings?.orders"
-                type="submit"
-                prepend-icon="mdi-content-save"
-                :loading="saving"
-                :disabled="saving || (!newConnections.length && !orderChanged)"
-              >
-                {{ t('common.save') }}
-              </VBtn>
-              <VBtn
-                v-if="feature === 'connection'"
-                color="success"
-                variant="tonal"
-                :aria-label="t('channelSettings.create')"
-                :disabled="saving"
-              >
-                <VIcon icon="mdi-plus" />
-                <VMenu activator="parent" close-on-content-click :native-menu="nativeAddMenu">
-                  <VList>
-                    <VListItem
-                      v-for="choice in choices"
-                      :key="choice.value"
-                      :title="choice.title"
-                      @click="addConnection(choice.value, choice.title)"
-                    />
-                  </VList>
-                </VMenu>
-              </VBtn>
-              <VSpacer v-if="feature === 'connection'" />
-              <VBtn
-                v-if="feature === 'connection'"
-                color="secondary"
-                variant="tonal"
-                prepend-icon="mdi-bell-cog-outline"
-                @click="openSharedDialog(GlobalNotificationSettingsDialog)"
-              >
-                {{ t('channelSettings.globalNotifications') }}
-              </VBtn>
-              <VBtn
-                v-if="feature === 'connection'"
-                color="info"
-                variant="tonal"
-                prepend-icon="mdi-shield-account-outline"
-                @click="openSharedDialog(AuthorizationDialog)"
-              >
-                {{ t('channelAuthorization.title') }}
-              </VBtn>
+            <div class="channel-settings-toolbar mt-2">
+              <div class="d-flex flex-wrap align-center ga-3">
+                <VBtn
+                  v-if="feature === 'connection' || settings?.orders"
+                  type="submit"
+                  prepend-icon="mdi-content-save"
+                  :loading="saving"
+                  :disabled="saving || (!newConnections.length && !orderChanged)"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+                <VBtn
+                  v-if="feature === 'connection'"
+                  color="success"
+                  variant="tonal"
+                  :aria-label="t('channelSettings.create')"
+                  :disabled="saving"
+                >
+                  <VIcon icon="mdi-plus" />
+                  <VMenu activator="parent" close-on-content-click :native-menu="nativeAddMenu">
+                    <VList>
+                      <VListItem
+                        v-for="choice in choices"
+                        :key="choice.value"
+                        :title="choice.title"
+                        @click="addConnection(choice.value, choice.title)"
+                      />
+                    </VList>
+                  </VMenu>
+                </VBtn>
+              </div>
+              <div v-if="feature === 'connection'" class="channel-settings-toolbar__secondary d-flex flex-wrap ga-3">
+                <VBtn
+                  color="secondary"
+                  variant="tonal"
+                  prepend-icon="mdi-bell-cog-outline"
+                  @click="openSharedDialog(GlobalNotificationSettingsDialog)"
+                >
+                  {{ t('channelSettings.globalNotifications') }}
+                </VBtn>
+                <VBtn
+                  color="info"
+                  variant="tonal"
+                  prepend-icon="mdi-shield-account-outline"
+                  @click="openSharedDialog(AuthorizationDialog)"
+                >
+                  {{ t('channelAuthorization.title') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
         </VCardText>
@@ -1030,25 +1037,25 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
       </VCardItem>
       <VDivider />
       <VProgressLinear v-if="loadingProvider" indeterminate />
-      <VCardText v-else>
-        <VTextField v-model="connectionName" :label="t('channelSettings.connectionName')" />
-        <VSwitch v-model="connectionEnabled" :label="t('channelSettings.connectionEnabled')" />
-        <VTextField
-          v-if="connection.can_rotate_credential"
-          v-model="credential"
-          type="password"
-          autocomplete="new-password"
-          :label="t('channelSettings.newCredential')"
-        />
-        <VBtn
-          v-if="connection.can_rotate_credential"
-          variant="tonal"
-          :disabled="saving || !credential.trim()"
-          @click="saveCredential"
-        >
-          {{ t('channelSettings.rotateCredential') }}
-        </VBtn>
+      <VCardText v-else class="d-flex flex-column ga-4">
+        <VTextField v-model="connectionName" :label="t('channelSettings.connectionName')" hide-details="auto" />
+        <VSwitch v-model="connectionEnabled" :label="t('channelSettings.connectionEnabled')" hide-details />
+        <div v-if="connection.can_rotate_credential" class="d-flex flex-column ga-3">
+          <VTextField
+            v-model="credential"
+            type="password"
+            autocomplete="new-password"
+            :label="t('channelSettings.newCredential')"
+            hide-details="auto"
+          />
+          <div>
+            <VBtn variant="tonal" :disabled="saving || !credential.trim()" @click="saveCredential">
+              {{ t('channelSettings.rotateCredential') }}
+            </VBtn>
+          </div>
+        </div>
       </VCardText>
+      <VDivider v-if="!loadingProvider" />
       <VCardActions v-if="!loadingProvider" class="app-dialog-actions">
         <VSpacer />
         <VBtn color="primary" variant="flat" prepend-icon="mdi-content-save" :loading="saving" @click="saveConnection">
@@ -1132,28 +1139,40 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
       >
         {{ t('channelSettings.loginStatus') }}
       </VBtn>
-      <div v-if="connection.can_rotate_credential" class="mt-4">
+      <div v-if="connection.can_rotate_credential" class="d-flex flex-column ga-3 mt-4">
         <VTextField
           v-model="credential"
           type="password"
           autocomplete="new-password"
           :label="t(capabilities.credential_label ?? 'channelSettings.newCredential')"
           :disabled="saving"
+          hide-details="auto"
         />
-        <VBtn variant="tonal" :disabled="saving || !credential.trim()" @click="saveCredential">
-          {{ t(capabilities.credential_action ?? 'channelSettings.rotateCredential') }}
-        </VBtn>
+        <div>
+          <VBtn variant="tonal" :disabled="saving || !credential.trim()" @click="saveCredential">
+            {{ t(capabilities.credential_action ?? 'channelSettings.rotateCredential') }}
+          </VBtn>
+        </div>
       </div>
     </template>
   </ProviderDialog>
 
   <VDialog v-if="clearRulesConfirm && featureEditor" v-model="clearRulesConfirm" max-width="30rem" scrollable>
-    <VCard :title="t('channelSettings.clearRulesTitle')">
-      <DialogCloseBtn v-model="clearRulesConfirm" />
+    <VCard>
+      <VCardItem class="py-2">
+        <template #prepend>
+          <VIcon icon="mdi-alert-outline" color="warning" class="me-2" />
+        </template>
+        <VCardTitle>{{ t('channelSettings.clearRulesTitle') }}</VCardTitle>
+        <template #append>
+          <DialogCloseBtn v-model="clearRulesConfirm" inner-class="position-relative" />
+        </template>
+      </VCardItem>
       <VDivider />
       <VCardText>
         {{ t('channelSettings.clearRulesWarning', { count: discardedRuleCount }) }}
       </VCardText>
+      <VDivider />
       <VCardActions class="app-dialog-actions">
         <VSpacer />
         <VBtn variant="text" @click="clearRulesConfirm = false">{{ t('common.cancel') }}</VBtn>
@@ -1165,8 +1184,16 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
   </VDialog>
 
   <VDialog v-if="deleteConfirm" v-model="deleteConfirm" :persistent="saving" max-width="40rem" scrollable>
-    <VCard :title="t('channelSettings.deleteTitle')">
-      <DialogCloseBtn v-if="!saving" v-model="deleteConfirm" />
+    <VCard>
+      <VCardItem class="py-2">
+        <template #prepend>
+          <VIcon icon="mdi-delete-outline" color="error" class="me-2" />
+        </template>
+        <VCardTitle>{{ t('channelSettings.deleteTitle') }}</VCardTitle>
+        <template v-if="!saving" #append>
+          <DialogCloseBtn v-model="deleteConfirm" inner-class="position-relative" />
+        </template>
+      </VCardItem>
       <VDivider />
       <VCardText>
         <p>{{ t('channelSettings.deleteDescription', { name: connection?.name }) }}</p>
@@ -1184,6 +1211,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
         </ul>
         <VProgressLinear v-if="!deleteReferences" indeterminate class="mt-3" />
       </VCardText>
+      <VDivider />
       <VCardActions class="app-dialog-actions">
         <VSpacer />
         <VBtn variant="text" :disabled="saving" @click="deleteConfirm = false">{{ t('common.cancel') }}</VBtn>
@@ -1219,8 +1247,29 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
 </template>
 
 <style scoped>
+.channel-card-actions {
+  position: absolute;
+  inset-block-start: 0.625rem;
+  inset-inline-end: 0.5625rem;
+  margin: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .channel-card-wrap:is(:hover, :focus-within) .channel-card-actions :deep(.mp-setting-card__action) {
+    opacity: 1;
+  }
+}
+
 .channel-card-drag {
   cursor: grab;
   touch-action: none;
+}
+
+.channel-settings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
 }
 </style>

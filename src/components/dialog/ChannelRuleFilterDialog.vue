@@ -42,8 +42,16 @@ function apply() {
     scrollable
     @update:model-value="open => !open && emit('close')"
   >
-    <VCard :title="t('channelSettings.filterRules')">
-      <DialogCloseBtn @click="emit('close')" />
+    <VCard>
+      <VCardItem class="py-2">
+        <template #prepend>
+          <VIcon icon="mdi-filter-variant" class="me-2" />
+        </template>
+        <VCardTitle>{{ t('channelSettings.filterRules') }}</VCardTitle>
+        <template #append>
+          <DialogCloseBtn inner-class="position-relative" @click="emit('close')" />
+        </template>
+      </VCardItem>
       <VDivider />
       <VCardText class="d-flex flex-column ga-4">
         <VTextField
@@ -106,6 +114,7 @@ function apply() {
           hide-details
         />
       </VCardText>
+      <VDivider />
       <VCardActions class="app-dialog-actions">
         <VBtn variant="text" @click="draft = emptyChannelRuleFilters()">{{ t('channelSettings.resetFilters') }}</VBtn>
         <VSpacer />

@@ -30,6 +30,11 @@ const props = defineProps({
   sortable: Boolean,
   /** 由连接卡片组提供右上角操作。 */
   hasOuterAction: Boolean,
+  /** 外层实际渲染的操作按钮数量，用于精确预留标题右侧空间。 */
+  outerActionCount: {
+    type: Number,
+    default: undefined,
+  },
   disabled: Boolean,
 })
 
@@ -111,6 +116,17 @@ function onClose() {
 }
 
 const sceneCount = computed(() => props.notification.switchs?.length || 0)
+
+/** 根据外层实际操作按钮数计算标题区右侧留白，避免按钮遮挡标题或产生多余空隙。 */
+const managedActionSpace = computed(() => {
+  if (!props.managed) return undefined
+  if (props.outerActionCount !== undefined) {
+    return props.outerActionCount > 0 ? `${props.outerActionCount * 1.875 + 0.375}rem` : undefined
+  }
+  if (props.hasOuterAction) return '6rem'
+  if (props.sortable) return '4rem'
+  return undefined
+})
 </script>
 
 <template>
@@ -127,7 +143,10 @@ const sceneCount = computed(() => props.notification.switchs?.length || 0)
       'mp-setting-card--extra-actions': managed && hasOuterAction,
       'text-start': managed,
     }"
-    :style="{ '--app-card-accent-rgb': accentRgb }"
+    :style="{
+      '--app-card-accent-rgb': accentRgb,
+      '--channel-card-action-space': managedActionSpace,
+    }"
     @click="openNotificationInfoDialog"
   >
     <div class="mp-setting-card__header">
@@ -177,10 +196,8 @@ const sceneCount = computed(() => props.notification.switchs?.length || 0)
 </template>
 
 <style scoped>
-.mp-setting-card--managed-actions .mp-setting-card__heading {
-  padding-inline-end: 4rem;
-}
+.mp-setting-card--managed-actions .mp-setting-card__heading,
 .mp-setting-card--extra-actions .mp-setting-card__heading {
-  padding-inline-end: 6rem;
+  padding-inline-end: var(--channel-card-action-space, 0px);
 }
 </style>
