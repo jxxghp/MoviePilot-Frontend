@@ -1,11 +1,20 @@
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
-import ZH_CN from 'dayjs/locale/zh-cn'
+import 'dayjs/locale/zh-cn'
+import 'dayjs/locale/zh-tw'
+import { getCurrentLocale } from '@/plugins/i18n'
+import type { SupportedLocale } from '@/types/i18n'
 
 import { isToday } from './index'
 
 dayjs.extend(relativeTime)
-dayjs.locale(ZH_CN)
+
+/** 应用语言与 Day.js 语言标识独立映射，不修改全局 Day.js 默认语言。 */
+const relativeTimeLocales: Record<SupportedLocale, string> = {
+  'zh-CN': 'zh-cn',
+  'zh-TW': 'zh-tw',
+  'en-US': 'en',
+}
 
 export function avatarText(value: string) {
   if (!value) return ''
@@ -16,11 +25,11 @@ export function avatarText(value: string) {
 
 // TODO: Try to implement this: https://twitter.com/fireship_dev/status/1565424801216311297
 export function kFormatter(num: number) {
-  const regex = /\B(?=(\d{3})+(?!\d))/g
+  if (Math.abs(num) > 9999) return `${Math.sign(num) * +(Math.abs(num) / 1000).toFixed(1)}k`
 
-  return Math.abs(num) > 9999
-    ? `${Math.sign(num) * +(Math.abs(num) / 1000).toFixed(1)}k`
-    : Math.abs(num).toFixed(0).replace(regex, ',')
+  // 此分支取整后最多五位，只需插入一个千位分隔符。
+  const digits = Math.abs(num).toFixed(0)
+  return digits.length > 3 ? `${digits.slice(0, -3)},${digits.slice(-3)}` : digits
 }
 
 // 格式化下载量显示，超过1000显示为x.xk格式
@@ -189,10 +198,10 @@ export function formatEp(nums: number[]): string {
   return formattedRanges.join('、')
 }
 
-// 将yyyy-mm-dd hh:mm:ss转换为时间差，如：1小时前，1天前
+/** 按当前应用语言显示相对时间；读取响应式语言使模板和 computed 随切换更新。 */
 export function formatDateDifference(dateString: string): string {
   if (!dateString) return ''
-  return dayjs(dateString).fromNow()
+  return dayjs(dateString).locale(relativeTimeLocales[getCurrentLocale()]).fromNow()
 }
 
 // 格式化评分，10 分及以下统一保留一位小数，超出则按千/百万缩写。
