@@ -3649,6 +3649,8 @@ export default {
       musicLyricsToSimplified: '歌词正文转简体中文',
       musicLyricsToSimplifiedHint:
         '写入 LRC/TXT 时转换正文，保留时间轴、LRC 标签和来源 Lyricsfile；已有歌词需选择“总是刮削”重新刮削',
+      musicEnable: '音乐功能',
+      musicEnableHint: '关闭后隐藏所有音乐入口与设置，并停止音乐搜索、订阅、整理及后台服务。原有配置和数据会保留。',
       musicCueEnable: '音乐 CUE 识别',
       musicLocalCoverEnable: '音乐本地封面',
       musicLocalCoverEnableHint: '整理时携带同目录封面图片，在线封面不可用时用于内嵌回退；关闭后仍可使用在线封面',

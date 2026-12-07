@@ -1,4 +1,5 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { isMusicEnabled, isMediaTypeEnabled } from '@/utils/musicFeature'
 import type { MediaDataSource, MediaSourceInfo } from '@/api/types'
 
 const MUSICBRAINZ_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -30,7 +31,15 @@ export function markMediaSourceCatalogUnavailable() {
 
 /** 返回当前已加载的来源目录，供来源选择器构造选项。 */
 export function getMediaSourceCatalog() {
-  return mediaSourceCatalog
+  return computed({
+    get: () =>
+      isMusicEnabled()
+        ? mediaSourceCatalog.value
+        : mediaSourceCatalog.value
+            .map(source => ({ ...source, media_types: (source.media_types ?? []).filter(isMediaTypeEnabled) }))
+            .filter(source => source.media_types.length > 0),
+    set: setMediaSourceCatalog,
+  })
 }
 
 /** 判断媒体来源目录是否已经收到后端成功响应。 */

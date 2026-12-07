@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import { filterMusicOptions, isMediaTypeEnabled, isMusicEnabled } from '@/utils/musicFeature'
+
 import { vNativeCardMenu, nativeCardAction, type NativeCardMenuBinding } from '@/native/card'
 import type {
   ClassificationCategory,
@@ -65,6 +67,7 @@ const visibleRuleIds = computed(
       draftRules.value
         .filter(
           rule =>
+            (rule.media_types.length === 0 || rule.media_types.some(isMediaTypeEnabled)) &&
             (!filterMediaType.value || rule.media_types.includes(filterMediaType.value)) &&
             `${rule.name} ${conditionSummary(rule.when)} ${targetSummary(rule)}`
               .toLocaleLowerCase()
@@ -392,6 +395,7 @@ const sourceItems = computed(() => {
     ...props.fields.flatMap(field => Object.keys(field.source_support)),
   ])
   return [...sourceIds]
+    .filter(source => isMusicEnabled() || knownOptions.has(source))
     .sort((left, right) => (knownOptions.get(left) ?? left).localeCompare(knownOptions.get(right) ?? right))
     .map(value => ({ title: knownOptions.get(value) ?? value, value }))
 })
@@ -693,7 +697,7 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
             <div class="classification-rule-grid">
               <VSelect
                 :model-value="rule.media_types"
-                :items="MEDIA_TYPES"
+                :items="filterMusicOptions(MEDIA_TYPES)"
                 :label="t('setting.classification.rule.mediaTypes')"
                 multiple
                 chips

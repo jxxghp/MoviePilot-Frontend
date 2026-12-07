@@ -1368,6 +1368,25 @@ describe('AccountSettingSystem', () => {
     )
   })
 
+  it.each([{ modules: [] }, { modules: [{ id: 'MusicBrainzModule', name: 'MusicBrainz', enabled: true }] }])(
+    'hides the entire media module section when no visible module remains (%j)',
+    async ({ modules }) => {
+      systemEnv.MUSIC_ENABLE = false
+      const previous = mocks.apiGet.getMockImplementation()!
+      mocks.apiGet.mockImplementation((endpoint: string) =>
+        endpoint === 'system/module-settings' ? { success: true, data: { modules } } : previous(endpoint),
+      )
+      await renderSettings()
+      const dialog = await openAdvancedTab('媒体')
+
+      expect(dialog.queryByRole('region', { name: '媒体模块' })).not.toBeInTheDocument()
+      expect(dialog.getByLabelText('音乐功能')).not.toBeChecked()
+      expect(dialog.getByRole('region', { name: '通用识别' })).toBeInTheDocument()
+      await fireEvent.click(dialog.getByLabelText('音乐功能'))
+      expect(dialog.queryByRole('region', { name: '媒体模块' }) !== null).toBe(modules.length > 0)
+    },
+  )
+
   it.each([
     [false, false],
     [false, true],
@@ -2032,4 +2051,31 @@ describe('AccountSettingSystem', () => {
     expect(findPost('system/env')).toBeDefined()
     expect(mocks.toastSuccess).not.toHaveBeenCalledWith('高级设置保存成功')
   })
+
+  it.each([undefined, true, false])(
+    'maintains the global music switch and retains hidden preferences (%s)',
+    async enabled => {
+      if (enabled !== undefined) systemEnv.MUSIC_ENABLE = enabled
+      systemEnv.AMLL_BASE_URL = 'https://saved-lyrics.example'
+      const { pinia } = await renderSettings()
+      const dialog = await openAdvancedTab('媒体')
+      const toggle = dialog.getByLabelText('音乐功能')
+      expect(toggle).toHaveProperty('checked', enabled ?? true)
+      if (enabled === false) await fireEvent.click(toggle)
+      expect(await dialog.findByLabelText('AcoustID API Key')).toHaveValue('b1auxfOzAg')
+      await fireEvent.click(toggle)
+      expect(dialog.queryByLabelText('AcoustID API Key')).not.toBeInTheDocument()
+      expect(dialog.queryByLabelText('AMLL TTML 服务地址')).not.toBeInTheDocument()
+      await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(findPost('system/env')?.[1]).toEqual(
+        expect.objectContaining({
+          MUSIC_ENABLE: false,
+          ACOUSTID_API_KEY: 'b1auxfOzAg',
+          AMLL_BASE_URL: 'https://saved-lyrics.example',
+        }),
+      )
+      expect(useGlobalSettingsStore(pinia).get('MUSIC_ENABLE')).toBe(false)
+    },
+  )
 })

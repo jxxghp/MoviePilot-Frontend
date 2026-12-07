@@ -1,5 +1,6 @@
 <!-- eslint-disable sonarjs/no-duplicate-string -->
 <script lang="ts" setup>
+import { isMusicEnabled } from '@/utils/musicFeature'
 import { getSharedConfiguration } from '@/api/configuration'
 import type { NativeStandaloneMenuBinding } from '@/native/standalone'
 import { useToast } from 'vue-toastification'
@@ -151,6 +152,7 @@ const systemSettingsDefaults = {
     MUSIC_ARTIST_CANONICAL_NAME: false,
     MUSIC_ARTIST_NAME_FALLBACK: 'zh_then_latin',
     MUSIC_LYRICS_TO_SIMPLIFIED: false,
+    MUSIC_ENABLE: true,
     MUSIC_CUE_ENABLE: true,
     MUSIC_TRACK_MATCH: 'strict',
     MUSIC_LOCAL_COVER_ENABLE: true,
@@ -319,6 +321,14 @@ interface ModuleSettingInfo {
 
 const moduleSettings = ref<ModuleSettingInfo[]>([])
 const moduleSettingsLoaded = ref(false)
+/** 关闭音乐后移除专属模块；空列表不保留标题和说明。 */
+const visibleModuleSettings = computed(() =>
+  moduleSettings.value.filter(
+    item =>
+      SystemSettings.value.Advanced.MUSIC_ENABLE ||
+      !['MusicBrainzModule', 'ListenBrainzModule', 'TheAudioDbModule', 'AmllModule', 'LrclibModule'].includes(item.id),
+  ),
+)
 const savingModuleIds = ref(new Set<string>())
 let moduleToggleRequest: Promise<void> = Promise.resolve()
 
@@ -1138,6 +1148,7 @@ async function saveAdvancedSettings() {
   if (advancedResult) {
     globalSettingsStore.setData({
       ...globalSettingsStore.getData,
+      MUSIC_ENABLE: SystemSettings.value.Advanced.MUSIC_ENABLE,
       BANGUMI_PROXY_ENABLE: SystemSettings.value.Advanced.BANGUMI_PROXY_ENABLE,
       BANGUMI_IMAGE_DOMAIN: SystemSettings.value.Advanced.BANGUMI_IMAGE_DOMAIN,
       // 头像菜单的社区勋章入口读这个开关，保存后立即生效，不必重新登录
@@ -2360,6 +2371,7 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
           >
             <template #item="{ element }">
               <MediaServerCard
+                v-if="isMusicEnabled() || element.type !== 'navidrome'"
                 :mediaserver="element"
                 :mediaservers="mediaServers"
                 :default-sync-interval="legacyMediaServerSyncInterval ?? undefined"
@@ -2555,7 +2567,21 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
           </VWindowItem>
           <VWindowItem value="media">
             <div>
-              <section class="media-settings-section" aria-labelledby="media-settings-modules">
+              <VRow class="music-feature-setting">
+                <VCol cols="12">
+                  <VSwitch
+                    v-model="SystemSettings.Advanced.MUSIC_ENABLE"
+                    :label="t('setting.system.musicEnable')"
+                    :hint="t('setting.system.musicEnableHint')"
+                    persistent-hint
+                  />
+                </VCol>
+              </VRow>
+              <section
+                v-if="!moduleSettingsLoaded || visibleModuleSettings.length"
+                class="media-settings-section"
+                aria-labelledby="media-settings-modules"
+              >
                 <div class="mb-5">
                   <h3 id="media-settings-modules" class="text-subtitle-1 font-weight-medium d-flex align-center mb-1">
                     <VIcon icon="mdi-puzzle-outline" size="20" class="me-2" aria-hidden="true" />
@@ -2569,7 +2595,7 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                   {{ t('setting.system.modulesLoadFailed') }}
                 </VAlert>
                 <VRow v-else>
-                  <VCol v-for="item in moduleSettings" :key="item.id" cols="12" md="6">
+                  <VCol v-for="item in visibleModuleSettings" :key="item.id" cols="12" md="6">
                     <VSwitch
                       v-model="item.enabled"
                       :label="item.name_i18n || item.name"
@@ -2760,7 +2786,11 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 </VRow>
               </section>
 
-              <section class="media-settings-section" aria-labelledby="media-settings-music">
+              <section
+                v-if="SystemSettings.Advanced.MUSIC_ENABLE"
+                class="media-settings-section"
+                aria-labelledby="media-settings-music"
+              >
                 <div class="mb-5">
                   <h3 id="media-settings-music" class="text-subtitle-1 font-weight-medium d-flex align-center mb-1">
                     <VIcon icon="mdi-music" size="20" class="me-2" aria-hidden="true" />
@@ -2770,7 +2800,8 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                     {{ t('setting.system.mediaGroups.music.description') }}
                   </p>
                 </div>
-                <VRow>
+
+                <VRow v-if="SystemSettings.Advanced.MUSIC_ENABLE">
                   <VCol cols="12" md="6">
                     <VTextField
                       v-model="SystemSettings.Advanced.ACOUSTID_API_KEY"
@@ -2888,7 +2919,11 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 </VRow>
               </section>
 
-              <section class="media-settings-section" aria-labelledby="media-settings-lyrics">
+              <section
+                v-if="SystemSettings.Advanced.MUSIC_ENABLE"
+                class="media-settings-section"
+                aria-labelledby="media-settings-lyrics"
+              >
                 <div class="mb-5">
                   <h3 id="media-settings-lyrics" class="text-subtitle-1 font-weight-medium d-flex align-center mb-1">
                     <VIcon icon="mdi-text-box-multiple-outline" size="20" class="me-2" aria-hidden="true" />
@@ -3013,7 +3048,12 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                             />
                           </VCol>
                         </VRow>
-                        <VRow v-for="section in scrapingConfig" :key="section.section">
+                        <VRow
+                          v-for="section in scrapingConfig.filter(
+                            section => SystemSettings.Advanced.MUSIC_ENABLE || section.section !== 'music',
+                          )"
+                          :key="section.section"
+                        >
                           <VCol cols="12">
                             <VListSubheader class="text-lg">
                               {{ t(`setting.system.${section.section}`) }}
@@ -3672,6 +3712,10 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
 </template>
 
 <style scoped>
+.music-feature-setting {
+  margin-block-end: 1.75rem;
+}
+
 .media-settings-section + .media-settings-section {
   margin-block-start: 1.75rem;
   padding-block-start: 1.5rem;

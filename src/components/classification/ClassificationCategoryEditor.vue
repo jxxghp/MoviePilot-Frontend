@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { filterMusicOptions, isMusicEnabled } from '@/utils/musicFeature'
+
 import type { ClassificationCategory, ClassificationMediaType } from '@/api/mediaClassificationTypes'
 import { classificationCategoryDisplayName, formatClassificationCategoryOptionTitle } from '@/utils/mediaClassification'
 
@@ -52,6 +54,10 @@ const mediaTypes: ReadonlyArray<{ icon: string; label: ClassificationMediaType }
 
 const { t } = useI18n()
 const activeMediaType = ref<ClassificationMediaType>('电影')
+// 关闭音乐后切回影视标签，保留用户的音乐分类与预览草稿数据。
+watch(isMusicEnabled, enabled => {
+  if (!enabled && activeMediaType.value === '音乐') activeMediaType.value = '电影'
+})
 const draft = ref<ClassificationCategoryDraft | null>(null)
 const validationMessage = ref('')
 const statusMessage = ref('')
@@ -368,7 +374,7 @@ function updateFallback(mediaType: ClassificationMediaType, categoryId: string |
       class="classification-media-segments"
       :aria-label="t('setting.classification.category.mediaTypeSegments')"
     >
-      <VBtn v-for="item in mediaTypes" :key="item.label" :value="item.label">
+      <VBtn v-for="item in filterMusicOptions(mediaTypes)" :key="item.label" :value="item.label">
         <VIcon :icon="item.icon" start />
         {{ item.label }}
       </VBtn>
@@ -465,7 +471,7 @@ function updateFallback(mediaType: ClassificationMediaType, categoryId: string |
             :label="t('setting.classification.category.mediaType')"
             :aria-label="t('setting.classification.category.mediaType')"
             :menu-props="comboboxMenuProps(t('setting.classification.category.mediaType'))"
-            :items="mediaTypes"
+            :items="filterMusicOptions(mediaTypes)"
             item-title="label"
             item-value="label"
             hide-details="auto"
@@ -615,7 +621,9 @@ function updateFallback(mediaType: ClassificationMediaType, categoryId: string |
       </div>
       <div class="classification-fallback-grid">
         <VSelect
-          v-for="item in mediaTypes.filter(item => props.advanced || item.label === activeMediaType)"
+          v-for="item in filterMusicOptions(mediaTypes).filter(
+            item => props.advanced || item.label === activeMediaType,
+          )"
           :key="item.label"
           :model-value="fallbacks[item.label] ?? null"
           :label="t('setting.classification.category.fallbackFor', { mediaType: item.label })"

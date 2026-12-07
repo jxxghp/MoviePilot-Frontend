@@ -1,4 +1,5 @@
-import { createRouter, createWebHashHistory } from 'vue-router'
+import { isMusicEnabled, isMusicRoute } from '@/utils/musicFeature'
+import { createRouter, createWebHashHistory, type RouteLocationNormalized } from 'vue-router'
 import { configureNProgress } from '@/api/nprogress'
 import { useAuthStore, usePluginSidebarNavStore, useUserStore } from '@/stores'
 import { setNavigatingState as setRequestNavigatingState } from '@/utils/requestOptimizer'
@@ -22,7 +23,7 @@ configureNProgress()
 // Router
 const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
-  scrollBehavior(to: any, from: any, savedPosition: any) {
+  scrollBehavior(to, from, savedPosition) {
     // 如果页面有缓存那么恢复其位置, 否则始终滚动到顶部
     if (to.meta.keepAlive && savedPosition) return savedPosition
     return { top: 0 }
@@ -385,11 +386,11 @@ function isMediaSourceRouteAvailable(path: string): boolean {
 }
 
 /** 解析普通页面或插件页面声明的权限约束，供导航守卫统一校验。 */
-async function getRoutePermission(to: any): Promise<PermissionProtectedItem> {
+async function getRoutePermission(to: RouteLocationNormalized): Promise<PermissionProtectedItem> {
   if (to.meta.permission) {
     return {
       permission: to.meta.permission as UserPermissionKey,
-      feature: to.meta.feature,
+      feature: to.meta.feature as string | undefined,
     }
   }
 
@@ -412,7 +413,7 @@ async function getRoutePermission(to: any): Promise<PermissionProtectedItem> {
 }
 
 // 路由导航守卫
-router.beforeEach(async (to: any, from: any, next: any) => {
+router.beforeEach(async (to, from, next) => {
   // 设置导航状态 - 同时中断API请求
   setRequestNavigatingState(true)
 
@@ -452,6 +453,11 @@ router.beforeEach(async (to: any, from: any, next: any) => {
     setRequestNavigatingState(false)
     next('/login')
   } else if (to.meta.requiresAuth) {
+    if (!isMusicEnabled() && isMusicRoute(to.path, to.query)) {
+      setRequestNavigatingState(false)
+      next('/apps')
+      return
+    }
     if (isMediaSourceRoute(to.path)) {
       await loadMediaSources()
       if (!isMediaSourceRouteAvailable(to.path)) {

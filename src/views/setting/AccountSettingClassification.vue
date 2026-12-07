@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { getApiErrorMessage } from '@/api'
+import { isMusicEnabled } from '@/utils/musicFeature'
 import { listTransferDirectories } from '@/api/storage'
 import type { TransferDirectoryConf } from '@/api/types'
 import type {
@@ -220,6 +221,7 @@ function sourceDisplayName(source: string): string {
 /** 汇总规则和字段目录中的来源，并为规则选择器提供稳定值与可读名称。 */
 const classificationSourceOptions = computed<ClassificationSourceOption[]>(() => {
   const sourceIds = new Set<string>(mediaSourceCatalog.value.map(source => source.media_source))
+  if (!isMusicEnabled()) return [...sourceIds].map(value => ({ value, title: sourceDisplayName(value) }))
   for (const field of fieldCatalog.value?.fields ?? []) {
     for (const source of Object.keys(field.source_support)) sourceIds.add(source)
   }

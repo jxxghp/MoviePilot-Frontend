@@ -1,3 +1,4 @@
+import { isMediaTypeEnabled } from '@/utils/musicFeature'
 import api from '@/api'
 import { getMediaSubscribedSeasons } from '@/api/mediaStatus'
 import type { MediaInfo } from '@/api/types'
@@ -183,7 +184,7 @@ export function usePluginNativeSubscribe(capture?: () => () => void, musicOnly =
         t(`subscribe.native.${normalized.success ? 'unsupportedType' : normalized.reason}`),
       )
     }
-    if (!canSubscribe.value) {
+    if (!canSubscribe.value || !isMediaTypeEnabled(normalized.media.type)) {
       return rejectNativeSubscribe('PERMISSION_DENIED', t('subscribe.native.permissionDenied'))
     }
 

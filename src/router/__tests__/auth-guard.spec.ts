@@ -1,3 +1,4 @@
+import { useGlobalSettingsStore } from '@/stores/global'
 import '@/router'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
@@ -228,4 +229,15 @@ describe('authentication route guard', () => {
     vi.advanceTimersByTime(100)
     expect(routerMocks.setRequestNavigatingState).toHaveBeenCalledWith(false)
   })
+
+  it.each(['/music', '/music/album', '/subscribe/music', '/browse/recommend/music_weekly'])(
+    'blocks disabled music deep links for administrators: %s',
+    async path => {
+      useAuthStore().setToken('fixture')
+      useUserStore().setSuperUser(true)
+      useGlobalSettingsStore().setData({ MUSIC_ENABLE: false })
+      await runGuard(route({ path, fullPath: path, meta: { requiresAuth: true } }))
+      expect(routerMocks.next).toHaveBeenCalledWith('/apps')
+    },
+  )
 })

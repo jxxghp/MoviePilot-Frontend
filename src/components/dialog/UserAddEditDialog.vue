@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { isMusicEnabled } from '@/utils/musicFeature'
 import { useToast } from 'vue-toastification'
 import type { User } from '@/api/types'
 import { doneNProgress, startNProgress } from '@/api/nprogress'
@@ -145,7 +146,7 @@ const userPermissions = computed({
 })
 
 const permissionFeatureOptions = computed(() =>
-  USER_PERMISSION_FEATURES.map(feature => ({
+  USER_PERMISSION_FEATURES.filter(feature => isMusicEnabled() || feature.key !== 'subscribe.music').map(feature => ({
     ...feature,
     title: t(feature.titleKey),
     description: t(feature.descriptionKey),

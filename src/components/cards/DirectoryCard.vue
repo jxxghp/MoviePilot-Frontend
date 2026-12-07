@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { filterMusicOptions } from '@/utils/musicFeature'
 import type { StorageConf, TransferDirectoryConf } from '@/api/types'
 import type { ClassificationCategory } from '@/api/mediaClassification'
 import { manageStorage } from '@/api/manage'
@@ -45,12 +46,14 @@ const props = defineProps({
 const isCollapsed = ref(true)
 
 // 类型下拉字典
-const typeItems = computed(() => [
-  { title: t('common.all'), value: '' },
-  { title: t('mediaType.movie'), value: '电影' },
-  { title: t('mediaType.tv'), value: '电视剧' },
-  { title: t('mediaType.music'), value: '音乐' },
-])
+const typeItems = computed(() =>
+  filterMusicOptions([
+    { title: t('common.all'), value: '' },
+    { title: t('mediaType.movie'), value: '电影' },
+    { title: t('mediaType.tv'), value: '电视剧' },
+    { title: t('mediaType.music'), value: '音乐' },
+  ]),
+)
 
 // 监控方式不决定存储位置，两端路径均可从已配置存储中选择。
 const storageOptions = computed(() => {

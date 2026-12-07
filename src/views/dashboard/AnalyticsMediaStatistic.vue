@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { isMusicEnabled } from '@/utils/musicFeature'
+const musicEnabled = computed(isMusicEnabled)
+
 import api from '@/api'
 import type { MediaStatistic } from '@/api/types'
 import { formatDashboardCount, useAnimatedDashboardNumber } from '@/composables/useDashboardMotion'
@@ -45,36 +48,38 @@ const animatedMusicCount = useAnimatedDashboardNumber(musicCount, {
   duration: 720,
 })
 
-const statistics = computed(() => [
-  {
-    title: t('mediaType.movie'),
-    stats: formatDashboardCount(animatedMovieCount.value),
-    icon: 'mdi-movie-roll',
-    color: 'primary',
-    addition: movieCountMonth.value,
-  },
-  {
-    title: t('mediaType.tv'),
-    stats: formatDashboardCount(animatedTvCount.value),
-    icon: 'mdi-television-box',
-    color: 'success',
-    addition: tvCountMonth.value,
-  },
-  {
-    title: t('dashboard.episodes'),
-    stats: episodeCount.value == null ? t('common.notFetched') : formatDashboardCount(animatedEpisodeCount.value),
-    icon: 'mdi-television-classic',
-    color: 'warning',
-    addition: episodeCountMonth.value,
-  },
-  {
-    title: t('mediaType.music'),
-    stats: formatDashboardCount(animatedMusicCount.value),
-    icon: 'mdi-music-box-multiple',
-    color: 'info',
-    addition: musicCountMonth.value,
-  },
-])
+const statistics = computed(() =>
+  [
+    {
+      title: t('mediaType.movie'),
+      stats: formatDashboardCount(animatedMovieCount.value),
+      icon: 'mdi-movie-roll',
+      color: 'primary',
+      addition: movieCountMonth.value,
+    },
+    {
+      title: t('mediaType.tv'),
+      stats: formatDashboardCount(animatedTvCount.value),
+      icon: 'mdi-television-box',
+      color: 'success',
+      addition: tvCountMonth.value,
+    },
+    {
+      title: t('dashboard.episodes'),
+      stats: episodeCount.value == null ? t('common.notFetched') : formatDashboardCount(animatedEpisodeCount.value),
+      icon: 'mdi-television-classic',
+      color: 'warning',
+      addition: episodeCountMonth.value,
+    },
+    {
+      title: t('mediaType.music'),
+      stats: formatDashboardCount(animatedMusicCount.value),
+      icon: 'mdi-music-box-multiple',
+      color: 'info',
+      addition: musicCountMonth.value,
+    },
+  ].filter(item => musicEnabled.value || item.title !== t('mediaType.music')),
+)
 
 // 调用API加载媒体统计数据
 async function loadMediaStatistic() {

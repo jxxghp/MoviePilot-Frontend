@@ -1,5 +1,9 @@
 <!-- eslint-disable sonarjs/no-duplicate-string -->
+
 <script lang="ts" setup>
+import { isMusicEnabled, isMediaTypeEnabled } from '@/utils/musicFeature'
+const musicEnabled = computed(isMusicEnabled)
+
 import type { NativeStandaloneMenuBinding } from '@/native/standalone'
 import { useToast } from 'vue-toastification'
 import api, { getApiErrorMessage } from '@/api'
@@ -533,6 +537,7 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
           >
             <template #item="{ element }">
               <DirectoryCard
+                v-if="isMediaTypeEnabled(element.media_type)"
                 :directory="element"
                 :categories="mediaCategories"
                 :storages="storages"
@@ -614,7 +619,7 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 </div>
               </div>
             </VCol>
-            <VCol cols="12">
+            <VCol v-if="musicEnabled" cols="12">
               <div class="rename-format-editor">
                 <div class="rename-format-editor__label">
                   <VIcon icon="mdi-music-note" size="20" class="me-2" />

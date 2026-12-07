@@ -79,17 +79,6 @@
       "count": 1
     }
   },
-  "src/components/dialog/FilterRuleGroupInfoDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "src/components/dialog/SharedDialogHost.vue": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
@@ -226,22 +215,6 @@
       "count": 5
     }
   },
-  "src/components/workflow/FetchTorrentsAction.vue": {
-    "vue/no-mutating-props": {
-      "count": 7
-    }
-  },
-  "src/components/workflow/FilterMediasAction.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "vue/no-mutating-props": {
-      "count": 3
-    }
-  },
   "src/components/workflow/FilterTorrentsAction.vue": {
     "vue/no-mutating-props": {
       "count": 7
@@ -370,11 +343,6 @@
       "count": 1
     }
   },
-  "src/router/index.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
-    }
-  },
   "src/service-worker.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -444,11 +412,6 @@
   "src/utils/loadingStateManager.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "src/utils/permission.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 9
     }
   },
   "src/utils/requestOptimizer.ts": {

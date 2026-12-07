@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { filterMusicOptions } from '@/utils/musicFeature'
 import CryptoJS from 'crypto-js'
 import { useToast } from 'vue-toastification'
 import { numberValidator } from '@/@validators'
@@ -2328,12 +2329,14 @@ onUnmounted(() => {
                     <VSelect
                       v-model="transferForm.type_name"
                       :label="t('dialog.reorganize.mediaType')"
-                      :items="[
-                        { title: t('dialog.reorganize.auto'), value: '' },
-                        { title: t('dialog.reorganize.movie'), value: '电影' },
-                        { title: t('dialog.reorganize.tv'), value: '电视剧' },
-                        { title: t('mediaType.music'), value: '音乐' },
-                      ]"
+                      :items="
+                        filterMusicOptions([
+                          { title: t('dialog.reorganize.auto'), value: '' },
+                          { title: t('dialog.reorganize.movie'), value: '电影' },
+                          { title: t('dialog.reorganize.tv'), value: '电视剧' },
+                          { title: t('mediaType.music'), value: '音乐' },
+                        ])
+                      "
                       :hint="t('dialog.reorganize.mediaTypeHint')"
                       persistent-hint
                       prepend-inner-icon="mdi-movie-open"

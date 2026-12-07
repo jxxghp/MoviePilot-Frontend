@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { isMusicEnabled, filterMusicOptions } from '@/utils/musicFeature'
+
 import type {
   ClassificationCondition,
   ClassificationConditionNode,
@@ -133,7 +135,11 @@ function supportsSelectedMediaTypes(field: ClassificationFieldDefinition): boole
   return props.mediaTypes.length === 0 || props.mediaTypes.every(mediaType => field.media_types.includes(mediaType))
 }
 
-const availableFields = computed(() => props.fields.filter(supportsSelectedMediaTypes))
+const availableFields = computed(() =>
+  props.fields
+    .filter(field => (isMusicEnabled() || !field.id.startsWith('music.')) && supportsSelectedMediaTypes(field))
+    .map(field => (field.id === 'media.type' ? { ...field, options: filterMusicOptions(field.options ?? []) } : field)),
+)
 /** 所选来源均不提供该字段时禁止新建条件，但保留已有条件以便用户迁移。 */
 function isUnavailableForSelectedSources(field: ClassificationFieldDefinition): boolean {
   if (!props.sources.length) return false

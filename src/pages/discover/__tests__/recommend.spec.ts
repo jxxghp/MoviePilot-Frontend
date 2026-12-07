@@ -1,6 +1,7 @@
 import RecommendPage from '@/pages/discover/recommend.vue'
 import type { RecommendSource } from '@/api/types'
 import { DEFAULT_PERMISSIONS } from '@/utils/permission'
+import { useGlobalSettingsStore } from '@/stores'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@tests/support/render'
@@ -14,7 +15,7 @@ import { server } from '@tests/support/msw/server'
 import { mediaSourcesHandler, moduleCatalogHandler } from '@tests/support/msw/handlers/catalog'
 import { http } from 'msw'
 import { apiJson } from '@tests/support/msw/response'
-import { defineComponent, nextTick, ref, type Ref } from 'vue'
+import { defineComponent, h, nextTick, ref, type Ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -59,10 +60,18 @@ interface SharedDialogEvents {
   'update:modelValue': (value: boolean) => void
 }
 
-async function renderRecommend(options: { superUser?: boolean; discovery?: boolean } = {}) {
-  return renderWithProviders(RecommendPage, {
+/** 在已初始化实例策略的宿主中验证推荐页，与主应用加载顺序一致。 */
+async function renderRecommend(options: { superUser?: boolean; discovery?: boolean; music?: boolean } = {}) {
+  const host = defineComponent({
+    setup() {
+      useGlobalSettingsStore()
+      return () => h(RecommendPage)
+    },
+  })
+  return renderWithProviders(host, {
     initialRoute: '/recommend',
     initialState: {
+      globalSettings: { data: { MUSIC_ENABLE: options.music ?? true } },
       user: {
         permissions: { ...DEFAULT_PERMISSIONS, discovery: options.discovery ?? true },
         superUser: options.superUser ?? false,
@@ -125,6 +134,26 @@ describe('recommend page', () => {
       id: 1,
       updateProps: vi.fn(),
     })
+  })
+
+  it('hides music tabs, built-in and plugin rails while preserving video and saved choices', async () => {
+    const saved = { 流行趋势: true, 本周热门音乐: true, 插件音乐: true, 插件影视: true }
+    localStorage.setItem('MP_RECOMMEND', JSON.stringify(saved))
+    server.use(
+      recommendSourcesHandler([
+        { api_path: 'plugin/music', name: '插件音乐', type: '音乐' },
+        { api_path: 'plugin/video', name: '插件影视', type: '电影' },
+      ]),
+    )
+    await renderRecommend({ music: false })
+
+    expect(await screen.findByText('插件影视')).toBeInTheDocument()
+    expect(screen.queryByText('插件音乐')).not.toBeInTheDocument()
+    expect(screen.queryByText('本周热门音乐')).not.toBeInTheDocument()
+    expect(screen.queryByText('豆瓣音乐推荐')).not.toBeInTheDocument()
+    const header = mocks.registerHeaderTab.mock.calls[0][0] as { items: Ref<{ title: string }[]> }
+    expect(header.items.value.map(item => item.title)).not.toContain('音乐')
+    expect(JSON.parse(localStorage.getItem('MP_RECOMMEND')!)).toMatchObject(saved)
   })
 
   it('uses local configuration and merges extra sources without duplicates', async () => {
