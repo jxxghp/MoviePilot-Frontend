@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { isMusicEnabled } from '@/utils/musicFeature'
+const musicEnabled = computed(isMusicEnabled)
+
 import { useToast } from 'vue-toastification'
 import { useDisplay } from 'vuetify'
 import { useI18n } from 'vue-i18n'
@@ -41,6 +44,18 @@ const statusFilter = ref<RecognitionStatusFilter>('all')
 const typeFilter = ref<RecognitionTypeFilter>('all')
 const selectedItems = ref<string[]>([])
 const selectedMusicItems = ref<string[]>([])
+// 即时关闭时撤销音乐选择，避免“清空全部”继续操作隐藏的音乐缓存。
+watch(
+  musicEnabled,
+  enabled => {
+    if (!enabled) {
+      typeFilter.value = 'media'
+      selectedMusicItems.value = []
+    }
+  },
+  { immediate: true },
+)
+
 const cacheData = ref<RecognitionCacheData>({
   count: 0,
   recognized: 0,
@@ -74,17 +89,21 @@ const typeOptions = computed(() => {
   if (!isMobile.value) {
     options.unshift({ title: t('setting.cache.recognitionTypeOptions.all'), value: 'all' })
   }
-  return options
+  return options.filter(option => musicEnabled.value || option.value !== 'music')
 })
 
 // 影视与音乐缓存统计汇总展示
-const totalCount = computed(() => cacheData.value.count + musicCacheData.value.count)
-const recognizedCount = computed(() => cacheData.value.recognized + musicCacheData.value.recognized)
-const unrecognizedCount = computed(() => cacheData.value.unrecognized + musicCacheData.value.unrecognized)
+const totalCount = computed(() => cacheData.value.count + (musicEnabled.value ? musicCacheData.value.count : 0))
+const recognizedCount = computed(
+  () => cacheData.value.recognized + (musicEnabled.value ? musicCacheData.value.recognized : 0),
+)
+const unrecognizedCount = computed(
+  () => cacheData.value.unrecognized + (musicEnabled.value ? musicCacheData.value.unrecognized : 0),
+)
 const totalSelectedCount = computed(() => selectedItems.value.length + selectedMusicItems.value.length)
 
-const showMediaSection = computed(() => typeFilter.value !== 'music')
-const showMusicSection = computed(() => typeFilter.value !== 'media')
+const showMediaSection = computed(() => !musicEnabled.value || typeFilter.value !== 'music')
+const showMusicSection = computed(() => musicEnabled.value && typeFilter.value !== 'media')
 
 const tableHeaders = computed(() => [
   { title: '', key: 'data-table-select', sortable: false, width: '48px' },
@@ -155,7 +174,9 @@ async function loadCacheData(showSuccess = false) {
     loading.value = true
     const [responseData, musicData] = await Promise.all([
       api.get<RecognitionCacheData>(TMDB_CACHE_ENDPOINT),
-      api.get<MusicRecognitionCacheData>(MUSIC_CACHE_ENDPOINT),
+      musicEnabled.value
+        ? api.get<MusicRecognitionCacheData>(MUSIC_CACHE_ENDPOINT)
+        : Promise.resolve({ count: 0, recognized: 0, unrecognized: 0, data: [] }),
     ])
     if (requestId !== cacheLoadRequestId) return
     cacheData.value = {
@@ -187,7 +208,7 @@ async function loadCacheData(showSuccess = false) {
 async function clearAllCache() {
   const clearTargets: string[] = []
   if (typeFilter.value !== 'music') clearTargets.push(TMDB_CACHE_ENDPOINT)
-  if (typeFilter.value !== 'media') clearTargets.push(MUSIC_CACHE_ENDPOINT)
+  if (musicEnabled.value && typeFilter.value !== 'media') clearTargets.push(MUSIC_CACHE_ENDPOINT)
   const content =
     typeFilter.value === 'all'
       ? t('setting.cache.recognitionClearAllConfirm')

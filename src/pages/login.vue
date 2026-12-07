@@ -621,7 +621,7 @@ async function switchLanguage(locale: SupportedLocale) {
 }
 
 /** 登录完成后恢复目标路由；应用级初始化由 App 统一处理。 */
-async function afterLogin(filteredMenus: ReturnType<typeof filterMenusByPermission>) {
+async function afterLogin(filteredMenus: ReturnType<typeof getNavMenus>) {
   const originalPath = authStore.originalPath
   authStore.setOriginalPath(null)
 
@@ -630,7 +630,7 @@ async function afterLogin(filteredMenus: ReturnType<typeof filterMenusByPermissi
     await router.push(originalPath)
   } else {
     // 跳转到第一个有权限的菜单
-    await router.push(filteredMenus[0].to)
+    await router.push(filteredMenus[0]?.to || '/apps')
   }
 }
 

@@ -1,3 +1,4 @@
+import { isMusicEnabled } from '@/utils/musicFeature'
 // 权限类型定义
 export type UserPermissionCategoryKey = 'discovery' | 'search' | 'subscribe' | 'manage'
 export type UserPermissionKey = UserPermissionCategoryKey | 'admin'
@@ -215,9 +216,10 @@ export const ADMIN_PERMISSIONS: UserPermissions = {
 }
 
 /** 检查用户是否拥有指定权限分类。 */
-export function hasPermission(userPermissions: any, permission: UserPermissionKey): boolean {
+export function hasPermission(userPermissions: unknown, permission: UserPermissionKey): boolean {
+  const context = isRecord(userPermissions) ? userPermissions : {}
   // 如果用户是超级用户，拥有所有权限
-  if (userPermissions?.is_superuser === true) {
+  if (context.is_superuser === true) {
     return true
   }
 
@@ -227,21 +229,23 @@ export function hasPermission(userPermissions: any, permission: UserPermissionKe
   }
 
   // 检查具体权限
-  const permissions = userPermissions || {}
+  const permissions = context
   return permissions[permission] === true
 }
 
 /** 检查用户是否拥有指定功能权限，缺省功能项默认放行以兼容历史数据。 */
 export function hasFeaturePermission(
-  userPermissions: any,
+  userPermissions: unknown,
   feature?: UserPermissionFeatureKey,
   permission?: UserPermissionKey,
 ): boolean {
+  if (feature === PERMISSION_FEATURE.SUBSCRIBE_MUSIC && !isMusicEnabled()) return false
   if (!feature) {
     return true
   }
 
-  if (userPermissions?.is_superuser === true) {
+  const context = isRecord(userPermissions) ? userPermissions : {}
+  if (context.is_superuser === true) {
     return true
   }
 
@@ -249,22 +253,22 @@ export function hasFeaturePermission(
     return false
   }
 
-  const features = isRecord(userPermissions?.features) ? userPermissions.features : {}
+  const features = isRecord(context.features) ? context.features : {}
   return features[feature] !== false
 }
 
 /** 批量检查是否拥有任一权限分类。 */
-export function hasAnyPermission(userPermissions: any, permissionList: UserPermissionKey[]): boolean {
+export function hasAnyPermission(userPermissions: unknown, permissionList: UserPermissionKey[]): boolean {
   return permissionList.some(permission => hasPermission(userPermissions, permission))
 }
 
 /** 批量检查是否拥有全部权限分类。 */
-export function hasAllPermissions(userPermissions: any, permissionList: UserPermissionKey[]): boolean {
+export function hasAllPermissions(userPermissions: unknown, permissionList: UserPermissionKey[]): boolean {
   return permissionList.every(permission => hasPermission(userPermissions, permission))
 }
 
 /** 统一检查带 permission / feature 字段的入口，避免菜单、按钮、快捷入口各自实现判断。 */
-export function hasItemPermission(item: PermissionProtectedItem, userPermissions: any): boolean {
+export function hasItemPermission(item: PermissionProtectedItem, userPermissions: unknown): boolean {
   if (item.permission && !hasPermission(userPermissions, item.permission)) {
     return false
   }
@@ -273,11 +277,11 @@ export function hasItemPermission(item: PermissionProtectedItem, userPermissions
 }
 
 /** 根据权限过滤带 permission / feature 字段的入口。 */
-export function filterItemsByPermission<T extends PermissionProtectedItem>(items: T[], userPermissions: any): T[] {
+export function filterItemsByPermission<T extends PermissionProtectedItem>(items: T[], userPermissions: unknown): T[] {
   return items.filter(item => hasItemPermission(item, userPermissions))
 }
 
 /** 根据权限过滤菜单项。 */
-export function filterMenusByPermission(menus: any[], userPermissions: any): any[] {
+export function filterMenusByPermission<T extends PermissionProtectedItem>(menus: T[], userPermissions: unknown): T[] {
   return filterItemsByPermission(menus, userPermissions)
 }

@@ -72,6 +72,8 @@ async function editSubscription(subscriptionId: number) {
 
 `sdk.subscriptions.create(media)` 接受统一 `media_source + media_id`，复用电影订阅、电视剧选季及音乐订阅流程。音乐必须传 `type: '音乐'` 和 `music_type: 'album' | 'recording'`，专辑可附带 `total_tracks`；艺术家不能直接订阅。也可使用独立能力 `sdk.subscriptions.createMusic(media)`，会额外检查音乐订阅功能权限。`success=true` 仅表示接受交互；失败返回 `INVALID_MEDIA/PERMISSION_DENIED/HOST_DISPOSED/REQUEST_FAILED`。
 
+实例关闭 `MUSIC_ENABLE` 后，音乐订阅能力同时受全局开关约束，管理员也不能绕过；插件应按宿主能力及权限结果隐藏音乐入口。旧后端缺省该字段时保持开启。
+
 `sdk.subscriptions.manage(request)` 只接受管理动作和正整数 `subscriptionId`，宿主重新读取当前用户有权访问的订阅，不信任插件传入的媒体快照或归属。
 
 | 动作               | 原生行为                                             |

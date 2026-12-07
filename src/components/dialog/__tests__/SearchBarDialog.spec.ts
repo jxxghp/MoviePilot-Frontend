@@ -47,6 +47,7 @@ const IconStub = defineComponent({
 /** 按用户权限和全局来源设置渲染真实搜索浮层。 */
 async function renderSearchBar(
   overrides: {
+    musicEnabled?: boolean
     managePermission?: boolean
     searchPermission?: boolean
     searchSource?: string
@@ -75,7 +76,7 @@ async function renderSearchBar(
       },
       // 全局设置走真实 action，便于断言“媒体搜索数据源”配置对搜索框默认勾选的影响。
       globalSettings: {
-        data: overrides.searchSource ? { SEARCH_SOURCE: overrides.searchSource } : {},
+        data: { SEARCH_SOURCE: overrides.searchSource, MUSIC_ENABLE: overrides.musicEnabled },
         initialized: true,
       },
     },
@@ -607,5 +608,15 @@ describe('SearchBarDialog media source selection', () => {
         type: 'person',
       })
     })
+  })
+
+  it('hides both music search actions and never loads music sites when globally disabled', async () => {
+    const user = userEvent.setup()
+    await renderSearchBar({ searchPermission: true, musicEnabled: false })
+    await user.type(await screen.findByPlaceholderText('搜索电影、剧集以及更多...'), 'fixture')
+    expect(screen.queryByText('在站点中搜索音乐资源')).not.toBeInTheDocument()
+    expect(screen.queryByText('歌曲或专辑')).not.toBeInTheDocument()
+    expect(getSearchItem('在站点中搜索种子资源')).toBeInTheDocument()
+    expect(mocks.apiGet).not.toHaveBeenCalledWith('site/media/music')
   })
 })

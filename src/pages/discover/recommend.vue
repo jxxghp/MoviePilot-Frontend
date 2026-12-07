@@ -20,6 +20,7 @@ import {
 import { loadMediaSources } from '@/composables/useMediaSources'
 import { getMediaSourceCatalog, isMediaSourceCatalogLoaded } from '@/utils/mediaId'
 import { getModuleCatalog, isModuleCatalogLoaded, loadModuleCatalog } from '@/composables/useModuleCatalog'
+import { isMusicEnabled } from '@/utils/musicFeature'
 
 const ContentToggleSettingsDialog = defineAsyncComponent(
   () => import('@/components/dialog/ContentToggleSettingsDialog.vue'),
@@ -264,7 +265,10 @@ onBeforeMount(async () => {
   await initializationRequest
 })
 
-watch([mediaSourceCatalog, moduleCatalog], () => {
+watch([mediaSourceCatalog, moduleCatalog, isMusicEnabled], () => {
+  if (!isMusicEnabled() && currentCategory.value === t('recommend.categoryMusic')) {
+    currentCategory.value = t('recommend.all')
+  }
   if (!isMediaSourceCatalogLoaded().value && !isModuleCatalogLoaded().value) return
   rebuildRecommendViewList()
 })

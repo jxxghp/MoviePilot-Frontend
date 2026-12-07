@@ -353,10 +353,9 @@ describe('WorkflowActionsDialog data contract', () => {
 
   it('registers workflow action components for Vue Flow nodes', async () => {
     await renderDialog()
-
-    await waitFor(() =>
-      expect(mocks.nodeTypes).toEqual(expect.objectContaining({ AddDownloadAction: expect.anything() })),
-    )
+    await vi.dynamicImportSettled()
+    await nextTick()
+    expect(mocks.nodeTypes).toEqual(expect.objectContaining({ AddDownloadAction: expect.anything() }))
   })
 
   it('restores persisted edges only after Vue Flow initializes node handles', async () => {

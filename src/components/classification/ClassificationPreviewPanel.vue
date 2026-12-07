@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { filterMusicOptions, isMusicEnabled } from '@/utils/musicFeature'
+
 import api from '@/api'
 import type { MediaDataSource, MediaInfo, MediaSourceInfo } from '@/api/types'
 import type {
@@ -54,6 +56,10 @@ const MEDIA_TYPES: ReadonlyArray<{ value: ClassificationMediaType; labelKey: str
 
 const previewMode = ref<ClassificationPreviewPolicyMode>('draft')
 const mediaType = ref<ClassificationMediaType>('电影')
+// 关闭音乐后切回影视标签，保留用户的音乐分类与预览草稿数据。
+watch(isMusicEnabled, enabled => {
+  if (!enabled && mediaType.value === '音乐') mediaType.value = '电影'
+})
 const keyword = ref('')
 const searchResults = ref<MediaInfo[]>([])
 const selectedMedia = shallowRef<MediaInfo | null>(null)
@@ -422,7 +428,7 @@ function factSourceLabel(source: ClassificationFactSource | null | undefined): s
           aria-labelledby="classification-preview-media-type-label"
           @update:model-value="changeMediaType"
         >
-          <VBtn v-for="item in MEDIA_TYPES" :key="item.value" :value="item.value">
+          <VBtn v-for="item in filterMusicOptions(MEDIA_TYPES)" :key="item.value" :value="item.value">
             <VIcon :icon="item.icon" start />
             {{ t(item.labelKey) }}
           </VBtn>

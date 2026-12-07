@@ -3738,6 +3738,9 @@ export default {
       musicLyricsToSimplified: 'Convert Lyrics to Simplified Chinese',
       musicLyricsToSimplifiedHint:
         'Convert LRC/TXT text while preserving timestamps, LRC tags, and source Lyricsfile. Re-scrape existing lyrics with Always Scrape.',
+      musicEnable: 'Music',
+      musicEnableHint:
+        'Hide music features and settings and stop music searches, subscriptions, organization and background services. Saved settings and data are kept.',
       musicCueEnable: 'Music CUE recognition',
       musicLocalCoverEnable: 'Local Music Covers',
       musicLocalCoverEnableHint:

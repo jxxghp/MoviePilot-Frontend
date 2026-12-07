@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { filterMusicOptions } from '@/utils/musicFeature'
+
 import { toDownloadDirectoryValue, type DownloadDirectoryOption } from '@/utils/downloadDirectory'
 import api, { getApiBusinessErrorMessage } from '@/api'
 import type { DownloadHistory, MediaDataSource, MusicEntityType } from '@/api/types'
@@ -173,7 +175,13 @@ async function submit(execute = false) {
 
         <VRow>
           <VCol cols="12" md="4">
-            <VSelect v-model="typeName" :items="typeItems" label="类型" :disabled="busy" clearable />
+            <VSelect
+              v-model="typeName"
+              :items="filterMusicOptions(typeItems)"
+              label="类型"
+              :disabled="busy"
+              clearable
+            />
           </VCol>
           <VCol cols="12" md="4">
             <VSelect v-model="mediaSource" :items="sourceItems" label="数据源" :disabled="busy" />

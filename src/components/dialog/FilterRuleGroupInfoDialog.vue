@@ -1,4 +1,8 @@
 <script lang="ts" setup>
+import { filterMusicOptions } from '@/utils/musicFeature'
+import { useDisplay } from 'vuetify'
+const display = useDisplay()
+
 import { copyToClipboard } from '@/@core/utils/navigator'
 import { CustomRule, FilterRuleGroup } from '@/api/types'
 import FilterRuleCard from '@/components/cards/FilterRuleCard.vue'
@@ -6,11 +10,9 @@ import { openSharedDialog } from '@/composables/useSharedDialog'
 import { useToast } from 'vue-toastification'
 import { cloneDeep } from 'lodash-es'
 import { useI18n } from 'vue-i18n'
-import { useDisplay } from 'vuetify'
 import { parseRuleCards, serializeRuleCards, type FilterCard } from '@/utils/filterRuleGroup'
 
 // 显示器宽度
-const display = useDisplay()
 
 // 获取i18n实例
 const { t } = useI18n()
@@ -37,7 +39,7 @@ const props = defineProps({
   },
   // 媒体类型字典
   categories: {
-    type: Object as PropType<{ [key: string]: any }>,
+    type: Object as PropType<Record<string, string[]>>,
     required: true,
   },
   // 自定义规则列表
@@ -77,7 +79,7 @@ const mediaTypeItems = [
 
 // 根据选中的媒体类型，获取对应的媒体类别
 const getCategories = computed(() => {
-  const default_value = [{ title: t('common.all'), value: '' }]
+  const default_value: Array<string | { title: string; value: string }> = [{ title: t('common.all'), value: '' }]
   if (!props.categories || !groupInfo.value.media_type || !props.categories[groupInfo.value.media_type]) {
     return default_value
   }
@@ -117,8 +119,7 @@ async function shareRules() {
   const value = serializeRuleCards(filterRuleCards.value)
 
   try {
-    let success
-    success = copyToClipboard(value)
+    const success = copyToClipboard(value)
     if (await success) $toast.success(t('filterRule.shareSuccess'))
     else $toast.error(t('filterRule.shareFailed'))
   } catch (error) {
@@ -143,13 +144,13 @@ async function importRules(ruleType: string) {
 }
 
 /** 保存导入的规则代码并覆盖当前规则卡片。 */
-function saveCodeString(type: string, code: any) {
+function saveCodeString(type: string, code: { value?: string }) {
   try {
-    code = code.value
+    const value = code.value
     if (type === 'priority') {
       // 解析值
-      if (!code) return
-      filterRuleCards.value = parseRuleCards(code)
+      if (!value) return
+      filterRuleCards.value = parseRuleCards(value)
     }
   } catch (error) {
     $toast.error(t('filterRule.importFailed'))
@@ -197,11 +198,6 @@ function saveGroupInfo() {
   emit('done')
 }
 
-/** 关闭规则组编辑弹窗。 */
-function onClose() {
-  emit('close')
-}
-
 onMounted(() => {
   opengroupInfoDialog()
 })
@@ -235,7 +231,7 @@ onMounted(() => {
             <VAutocomplete
               v-model="groupInfo.media_type"
               :label="t('filterRule.mediaType')"
-              :items="mediaTypeItems"
+              :items="filterMusicOptions(mediaTypeItems)"
               :hint="t('filterRule.mediaType')"
               persistent-hint
               active

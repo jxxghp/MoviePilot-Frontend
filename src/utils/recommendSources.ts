@@ -1,4 +1,5 @@
 import type { RecommendSource } from '@/api/types'
+import { isMediaTypeEnabled, isMusicEnabled } from '@/utils/musicFeature'
 import type { MediaSourceInfo } from '@/api/types'
 
 export interface RecommendViewSource {
@@ -23,7 +24,8 @@ export function hasAvailableRecommendSources(
   activeModuleIds?: ReadonlySet<string>,
 ): boolean {
   const availableSources = mediaSources ? new Set(mediaSources.map(source => source.media_source)) : null
-  return Object.values(RECOMMEND_SOURCE_REQUIREMENTS).some(requirement => {
+  return Object.entries(RECOMMEND_SOURCE_REQUIREMENTS).some(([prefix, requirement]) => {
+    if (!isMusicEnabled() && prefix.startsWith('recommend/music_')) return false
     if (requirement.mediaSource) return !availableSources || availableSources.has(requirement.mediaSource)
     return !activeModuleIds || activeModuleIds.has(requirement.moduleId as string)
   })
@@ -37,6 +39,7 @@ export function filterAvailableRecommendSources(
 ): RecommendViewSource[] {
   const availableSources = mediaSources ? new Set(mediaSources.map(source => source.media_source)) : null
   return sources.filter(source => {
+    if (!isMusicEnabled() && source.apipath.startsWith('recommend/music_')) return false
     const requirement = Object.entries(RECOMMEND_SOURCE_REQUIREMENTS).find(([prefix]) =>
       source.apipath.startsWith(prefix),
     )?.[1]
@@ -159,6 +162,8 @@ export function createBuiltInRecommendSources(t: Translate): RecommendViewSource
 /** 把后端扩展媒体来源合并到现有来源列表，并保持已有顺序。 */
 export function mergeExtraRecommendSources(target: RecommendViewSource[], sources: RecommendSource[]) {
   sources.forEach(source => {
+    if (!isMediaTypeEnabled(source.type) || (!isMusicEnabled() && source.api_path.startsWith('recommend/music_')))
+      return
     if (target.some(item => item.apipath === source.api_path)) return
 
     const querySeparator = source.api_path.includes('?') ? '&' : '?'

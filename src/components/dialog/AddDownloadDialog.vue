@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { filterMusicOptions } from '@/utils/musicFeature'
 import { useToast } from 'vue-toastification'
 import api, { isApiBusinessFailure, isApiResponse } from '@/api'
 import { doneNProgress, startNProgress } from '@/api/nprogress'
@@ -46,12 +47,14 @@ const props = defineProps({
 })
 
 // 媒体类型选择项：自动跟随媒体/种子上下文，其余类型由用户显式指定。
-const mediaTypeItems = computed(() => [
-  { title: t('dialog.reorganize.auto'), value: '' },
-  { title: t('dialog.reorganize.movie'), value: '电影' },
-  { title: t('dialog.reorganize.tv'), value: '电视剧' },
-  { title: t('mediaType.music'), value: '音乐' },
-])
+const mediaTypeItems = computed(() =>
+  filterMusicOptions([
+    { title: t('dialog.reorganize.auto'), value: '' },
+    { title: t('dialog.reorganize.movie'), value: '电影' },
+    { title: t('dialog.reorganize.tv'), value: '电视剧' },
+    { title: t('mediaType.music'), value: '音乐' },
+  ]),
+)
 
 // 数据源选择项：内置影视/音乐来源 + 插件注册来源，供高级选项手动切换。
 const { mediaSourceItems: getMediaSourceItems } = useMediaSources()

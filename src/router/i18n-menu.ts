@@ -1,6 +1,7 @@
 import type { NavMenu, NavMenuTabItem } from '@/@layouts/types'
 import type { Composer } from 'vue-i18n'
 import { PERMISSION_FEATURE } from '@/utils/permission'
+import { isMusicEnabled } from '@/utils/musicFeature'
 import { getMediaSourceCatalog, isMediaSourceCatalogLoaded, supportsMediaSourceType } from '@/utils/mediaId'
 import { getModuleCatalog, isModuleCatalogLoaded } from '@/composables/useModuleCatalog'
 import { hasAvailableRecommendSources } from '@/utils/recommendSources'
@@ -205,7 +206,7 @@ export function getNavMenus(t: Composer['t']): NavMenu[] {
       tabs: getSettingTabs(t),
     } as NavMenu,
   ]
-  return menus
+  return menus.filter(menu => isMusicEnabled() || menu.to !== '/subscribe/music')
 }
 
 /** 返回推荐页可用的分类标签。 */
@@ -215,7 +216,9 @@ export function getRecommendTabs(t: Composer['t']): NavMenuTabItem[] {
     { title: t('recommend.categoryMovie'), icon: 'mdi-movie', tab: t('recommend.categoryMovie') },
     { title: t('recommend.categoryTV'), icon: 'mdi-television-classic', tab: t('recommend.categoryTV') },
     { title: t('recommend.categoryAnime'), icon: 'mdi-animation', tab: t('recommend.categoryAnime') },
-    { title: t('recommend.categoryMusic'), icon: 'mdi-music-note', tab: t('recommend.categoryMusic') },
+    ...(isMusicEnabled()
+      ? [{ title: t('recommend.categoryMusic'), icon: 'mdi-music-note', tab: t('recommend.categoryMusic') }]
+      : []),
     { title: t('recommend.categoryRankings'), icon: 'mdi-trophy', tab: t('recommend.categoryRankings') },
   ]
 }

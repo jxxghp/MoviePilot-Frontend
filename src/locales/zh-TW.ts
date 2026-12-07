@@ -3651,6 +3651,8 @@ export default {
       musicLyricsToSimplified: '歌詞正文轉簡體中文',
       musicLyricsToSimplifiedHint:
         '寫入 LRC/TXT 時轉換正文，保留時間軸、LRC 標籤和來源 Lyricsfile；已有歌詞需選擇「總是刮削」重新刮削',
+      musicEnable: '音樂功能',
+      musicEnableHint: '關閉後隱藏所有音樂入口與設定，並停止音樂搜尋、訂閱、整理及背景服務。原有設定與資料會保留。',
       musicCueEnable: '音樂 CUE 識別',
       musicLocalCoverEnable: '音樂本地封面',
       musicLocalCoverEnableHint: '整理時攜帶同目錄封面圖片，線上封面不可用時用於內嵌回退；關閉後仍可使用線上封面',

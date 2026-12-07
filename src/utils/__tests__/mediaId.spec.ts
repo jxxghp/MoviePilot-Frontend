@@ -1,3 +1,6 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { useGlobalSettingsStore } from '@/stores/global'
+import { getMediaSourceCatalog } from '@/utils/mediaId'
 import {
   isMusicMediaSource,
   isValidMediaSourceId,
@@ -79,5 +82,19 @@ describe('media source identity utils', () => {
     expect(isValidMediaSourceId('tt0111161', 'imdb')).toBe(true)
     expect(isValidMediaSourceId('0111161', 'imdb')).toBe(false)
     expect(isValidMediaSourceId('BV1xx411c7mD', 'bilibili')).toBe(true)
+  })
+
+  it('filters cached music providers immediately and restores them without changing saved identities', () => {
+    setActivePinia(createPinia())
+    const store = useGlobalSettingsStore()
+    const mixed = { name: 'Mixed', media_source: 'mixed', media_types: ['电影', '音乐'] }
+    setMediaSourceCatalog([...defaultMediaSources, mixed])
+    const catalog = getMediaSourceCatalog()
+    store.setData({ MUSIC_ENABLE: false })
+    expect(catalog.value).toEqual([{ ...mixed, media_types: ['电影'] }])
+    expect(isMusicMediaSource('musicbrainz')).toBe(true)
+    store.setData({ MUSIC_ENABLE: true })
+    expect(catalog.value).toEqual([...defaultMediaSources, mixed])
+    setActivePinia(undefined)
   })
 })

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { isMusicEnabled } from '@/utils/musicFeature'
+const musicEnabled = computed(isMusicEnabled)
+
 import api from '@/api'
 import type { MediaDataSource, Site, Plugin, Subscribe } from '@/api/types'
 import { getNavMenus, getSettingTabs } from '@/router/i18n-menu'
@@ -254,7 +257,7 @@ const mediaSearchActions = computed(() => {
       title: t('dialog.searchBar.people'),
       description: t('dialog.searchBar.actorSearch'),
     },
-  ] satisfies MediaSearchAction[]
+  ].filter(action => musicEnabled.value || action.type !== 'music') as MediaSearchAction[]
 })
 
 // 当前尺寸下可见的搜索输入框。
@@ -703,27 +706,29 @@ function nativePanel(): NativePanelSource {
       { type: 'subtitle' as const, title: t('dialog.searchBar.relatedSubtitles'), invoke: searchSubtitle },
     ]
     actions.push(
-      ...resources.map(item => ({
-        id: `resource-${item.type}`,
-        title: item.title,
-        subtitle: `${t('common.search')} ${keyword}`,
-        icon: 'search',
-        children: [
-          {
-            id: `run-resource-${item.type}`,
-            title: t('common.search'),
-            icon: 'search',
-            primary: true,
-            invoke: item.invoke,
-          },
-          {
-            id: `sites-${item.type}`,
-            title: t('dialog.searchBar.selectSites'),
-            icon: 'mdi-web',
-            invoke: () => openSiteDialog(item.type),
-          },
-        ],
-      })),
+      ...resources
+        .filter(item => musicEnabled.value || item.type !== 'music')
+        .map(item => ({
+          id: `resource-${item.type}`,
+          title: item.title,
+          subtitle: `${t('common.search')} ${keyword}`,
+          icon: 'search',
+          children: [
+            {
+              id: `run-resource-${item.type}`,
+              title: t('common.search'),
+              icon: 'search',
+              primary: true,
+              invoke: item.invoke,
+            },
+            {
+              id: `sites-${item.type}`,
+              title: t('dialog.searchBar.selectSites'),
+              icon: 'mdi-web',
+              invoke: () => openSiteDialog(item.type),
+            },
+          ],
+        })),
     )
   }
   if (keyword && hasSubscribePermission.value)
@@ -886,57 +891,60 @@ function nativeSearchPage(): NativePanelSource {
           ['music', t('dialog.searchBar.relatedMusicResources')],
           ['subtitle', t('dialog.searchBar.relatedSubtitles')],
         ] as const
-      ).map(([type, title]) => {
-        const state = nativeResourceSelections[type]
-        return {
-          id: `resource-${type}`,
-          title,
-          icon: type === 'music' ? 'mdi-music-note-outline' : type === 'subtitle' ? 'mdi-subtitles-outline' : 'search',
-          keepOpen: true,
-          invoke: () => loadNativeResourceSites(type),
-          children: [
-            {
-              id: `run-resource-${type}`,
-              title: `${t('common.search')} ${title}`,
-              icon: 'search',
-              primary: true,
-              enabled: Boolean(keyword) && state.ready && state.selected.length > 0,
-              invoke: () => {
-                selectedSites.value = [...state.selected]
-                if (type === 'music') searchMusicTorrent()
-                else if (type === 'subtitle') searchSubtitle()
-                else searchTorrent()
+      )
+        .filter(([type]) => musicEnabled.value || type !== 'music')
+        .map(([type, title]) => {
+          const state = nativeResourceSelections[type]
+          return {
+            id: `resource-${type}`,
+            title,
+            icon:
+              type === 'music' ? 'mdi-music-note-outline' : type === 'subtitle' ? 'mdi-subtitles-outline' : 'search',
+            keepOpen: true,
+            invoke: () => loadNativeResourceSites(type),
+            children: [
+              {
+                id: `run-resource-${type}`,
+                title: `${t('common.search')} ${title}`,
+                icon: 'search',
+                primary: true,
+                enabled: Boolean(keyword) && state.ready && state.selected.length > 0,
+                invoke: () => {
+                  selectedSites.value = [...state.selected]
+                  if (type === 'music') searchMusicTorrent()
+                  else if (type === 'subtitle') searchSubtitle()
+                  else searchTorrent()
+                },
               },
-            },
-            ...(state.ready
-              ? [
-                  {
-                    id: `native-sites-select-${type}`,
-                    title:
-                      state.sites
-                        .filter(site => state.selected.includes(site.id))
-                        .map(site => site.name)
-                        .join('、') || t('common.noData'),
-                    keepOpen: true,
-                    invoke: () => openNativeSiteSelection(type),
-                  },
-                ]
-              : []),
-            ...(!state.ready
-              ? [
-                  {
-                    id: `native-sites-load-${type}`,
-                    title: state.loading ? t('common.loading') : t('common.retry'),
-                    subtitle: state.failed ? t('common.retry') : undefined,
-                    enabled: !state.loading,
-                    keepOpen: true,
-                    invoke: () => loadNativeResourceSites(type),
-                  },
-                ]
-              : []),
-          ],
-        }
-      })
+              ...(state.ready
+                ? [
+                    {
+                      id: `native-sites-select-${type}`,
+                      title:
+                        state.sites
+                          .filter(site => state.selected.includes(site.id))
+                          .map(site => site.name)
+                          .join('、') || t('common.noData'),
+                      keepOpen: true,
+                      invoke: () => openNativeSiteSelection(type),
+                    },
+                  ]
+                : []),
+              ...(!state.ready
+                ? [
+                    {
+                      id: `native-sites-load-${type}`,
+                      title: state.loading ? t('common.loading') : t('common.retry'),
+                      subtitle: state.failed ? t('common.retry') : undefined,
+                      enabled: !state.loading,
+                      keepOpen: true,
+                      invoke: () => loadNativeResourceSites(type),
+                    },
+                  ]
+                : []),
+            ],
+          }
+        })
     : []
   return {
     ...existing,
@@ -1258,7 +1266,13 @@ onMounted(() => {
               </template>
             </VListItem>
 
-            <VListItem density="comfortable" link @click="searchMusicTorrent" class="search-result-item mx-2 my-1">
+            <VListItem
+              v-if="musicEnabled"
+              density="comfortable"
+              link
+              @click="searchMusicTorrent"
+              class="search-result-item mx-2 my-1"
+            >
               <template #prepend>
                 <div class="result-icon-wrapper">
                   <VIcon icon="mdi-music-box-multiple-outline" size="small" color="medium-emphasis" />

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { filterMusicOptions } from '@/utils/musicFeature'
 import api from '@/api'
 import type { FileItem, ManualScrapeOptions, MediaDataSource, MediaInfo, MusicEntityType } from '@/api/types'
 import { useGlobalSettingsStore } from '@/stores'
@@ -236,12 +237,14 @@ watch(mediaType, type => {
             <VSelect
               v-model="mediaType"
               :label="t('dialog.reorganize.mediaType')"
-              :items="[
-                { title: t('dialog.reorganize.auto'), value: '' },
-                { title: t('dialog.reorganize.movie'), value: '电影' },
-                { title: t('dialog.reorganize.tv'), value: '电视剧' },
-                { title: t('mediaType.music'), value: '音乐' },
-              ]"
+              :items="
+                filterMusicOptions([
+                  { title: t('dialog.reorganize.auto'), value: '' },
+                  { title: t('dialog.reorganize.movie'), value: '电影' },
+                  { title: t('dialog.reorganize.tv'), value: '电视剧' },
+                  { title: t('mediaType.music'), value: '音乐' },
+                ])
+              "
               :hint="t('dialog.reorganize.mediaTypeHint')"
               persistent-hint
               prepend-inner-icon="mdi-movie-open"

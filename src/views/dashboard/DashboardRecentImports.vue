@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { isMusicEnabled } from '@/utils/musicFeature'
+const musicEnabled = computed(isMusicEnabled)
+
 import api from '@/api'
 import type { TransferHistory } from '@/api/types'
 import noImage from '@images/no-image.jpeg'
@@ -62,7 +65,11 @@ onMounted(refreshRecentImports)
     <VCardText class="recent-import-list">
       <!-- 非空列表作为自然内容尺寸源；超过卡片可用高度时由列表容器滚动。 -->
       <div v-if="recentImports.length > 0" data-layout-size-source>
-        <div v-for="item in recentImports" :key="item.id" class="recent-import-item">
+        <div
+          v-for="item in recentImports.filter(item => musicEnabled || item.type !== '音乐')"
+          :key="item.id"
+          class="recent-import-item"
+        >
           <VImg :src="getPosterUrl(item)" :alt="item.title" class="recent-import-poster" cover />
           <div class="recent-import-copy">
             <div class="recent-import-title">

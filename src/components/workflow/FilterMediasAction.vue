@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { filterMusicOptions } from '@/utils/musicFeature'
+
 import api from '@/api'
-import { Handle, Position } from '@vue-flow/core'
+import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -16,7 +18,14 @@ const props = defineProps({
   },
 })
 
-// 电影/电视剧下拉框
+const { updateNodeData } = useVueFlow()
+
+/** 通过流程节点仓库更新配置，保持父级节点数据同步。 */
+function updateField(key: string, value: unknown) {
+  updateNodeData(props.id, { [key]: value })
+}
+
+// 媒体类型下拉框
 const typeOptions = ref([
   {
     title: t('mediaType.movie'),
@@ -33,9 +42,9 @@ const typeOptions = ref([
 ])
 
 // 二级分类策略
-const mediaCategories = ref<{ [key: string]: any }>({})
+const mediaCategories = ref<Record<string, string[]>>({})
 
-// 调用API查询自动分类配置
+/** 读取后端分类快照，供流程节点共享媒体分类声明。 */
 async function loadMediaCategories() {
   try {
     mediaCategories.value = await api.get('media/category')
@@ -65,13 +74,33 @@ onMounted(() => {
       <VCardText>
         <VRow>
           <VCol cols="12">
-            <VSelect v-model="data.type" :label="t('workflow.filterMedias.type')" :items="typeOptions" outlined dense />
+            <VSelect
+              :model-value="data.type"
+              @update:model-value="updateField('type', $event)"
+              :label="t('workflow.filterMedias.type')"
+              :items="filterMusicOptions(typeOptions)"
+              outlined
+              dense
+            />
           </VCol>
           <VCol cols="6">
-            <VTextField v-model="data.year" :label="t('workflow.filterMedias.year')" outlined dense />
+            <VTextField
+              :model-value="data.year"
+              @update:model-value="updateField('year', $event)"
+              :label="t('workflow.filterMedias.year')"
+              outlined
+              dense
+            />
           </VCol>
           <VCol cols="6">
-            <VTextField v-model="data.vote" type="number" :label="t('workflow.filterMedias.vote')" outlined dense />
+            <VTextField
+              :model-value="data.vote"
+              @update:model-value="updateField('vote', $event)"
+              type="number"
+              :label="t('workflow.filterMedias.vote')"
+              outlined
+              dense
+            />
           </VCol>
         </VRow>
       </VCardText>
