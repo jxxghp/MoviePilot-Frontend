@@ -31,6 +31,30 @@ export interface LoginBackgroundLayer {
   url: string
 }
 
+/** 应用壁纸显示判定输入，区分登录页与主界面以及明暗/玻璃组合。 */
+export interface AppWallpaperVisibilityContext {
+  /** 当前是否处于已登录的主界面。 */
+  isAuthenticated: boolean
+  /** 当前是否为深色主题。 */
+  isDarkTheme: boolean
+  /** 当前是否启用玻璃材质主题。 */
+  isGlassTheme: boolean
+  /** 当前是否处于未登录的登录页路由。 */
+  isLoginRoute: boolean
+}
+
+/** 主界面壁纸仅在深色主题且启用玻璃效果时全局透出。 */
+export function shouldDisplayMainBackgroundWallpaper(
+  context: Pick<AppWallpaperVisibilityContext, 'isAuthenticated' | 'isDarkTheme' | 'isGlassTheme'>,
+): boolean {
+  return context.isAuthenticated && context.isDarkTheme && context.isGlassTheme
+}
+
+/** 登录页只要用户配置了壁纸就显示（与主题无关），主界面仅在深色玻璃下显示。 */
+export function shouldDisplayAppBackgroundWallpaper(context: AppWallpaperVisibilityContext): boolean {
+  return context.isLoginRoute || shouldDisplayMainBackgroundWallpaper(context)
+}
+
 /** 登录页保留用户质量选择，避免标准档也启动高开销的实时光学渲染。 */
 export function getLoginGlassOpticalSettings(preference: LoginGlassPreference) {
   return {

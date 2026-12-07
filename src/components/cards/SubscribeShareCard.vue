@@ -211,7 +211,7 @@ function doDelete() {
 // 深色媒体底板保证背景图未就绪或失效时浅色主题下文字依然清晰
 .subscribe-share-card__base {
   position: absolute;
-  background: linear-gradient(145deg, #182235 0%, #0f172a 100%);
+  background: linear-gradient(145deg, #17181c 0%, #0d0e11 100%);
   inset: 0;
 }
 
@@ -219,7 +219,7 @@ function doDelete() {
 .subscribe-share-card__scrim {
   position: absolute;
   background:
-    linear-gradient(180deg, rgba(11, 19, 34, 0.38) 0%, rgba(11, 19, 34, 0.16) 45%, transparent 75%),
+    linear-gradient(180deg, rgba(13, 14, 17, 0.38) 0%, rgba(13, 14, 17, 0.16) 45%, transparent 75%),
     var(--mp-media-scrim);
   inset: 0;
   pointer-events: none;
@@ -232,7 +232,7 @@ function doDelete() {
 .subscribe-share-card__poster {
   aspect-ratio: 2 / 3;
   border-radius: calc(var(--app-control-radius, 12px) * 0.75);
-  background: rgba(11, 19, 34, 0.45);
+  background: rgba(13, 14, 17, 0.45);
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.16),
     0 6px 14px rgba(0, 0, 0, 0.42);

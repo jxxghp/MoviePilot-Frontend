@@ -550,10 +550,10 @@ onBeforeUnmount(() => {
     position: absolute;
     background:
       linear-gradient(
-        rgba(var(--glass-wallpaper-shade-rgb, 6, 10, 19), 24%) 0%,
-        rgba(var(--glass-wallpaper-shade-rgb, 6, 10, 19), 48%) 100%
+        rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 24%) 0%,
+        rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 48%) 100%
       ),
-      rgba(var(--glass-material-rgb, 11, 19, 34), 8%);
+      rgba(var(--glass-material-rgb, 13, 14, 17), 8%);
     content: '';
     inset: 0;
   }

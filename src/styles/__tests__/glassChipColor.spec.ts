@@ -179,7 +179,7 @@ describe('glass chip colors', () => {
       })
     })
 
-    const darkFallbackIndex = mutedRules.findIndex(item => item.value === '#131b2b')
+    const darkFallbackIndex = mutedRules.findIndex(item => item.value === '#131418')
     const glassMutedIndex = mutedRules.findIndex(item => item.value === 'rgba(255, 255, 255, 0.055)')
     expect(darkFallbackIndex).toBeGreaterThanOrEqual(0)
     expect(glassMutedIndex).toBeGreaterThan(darkFallbackIndex)

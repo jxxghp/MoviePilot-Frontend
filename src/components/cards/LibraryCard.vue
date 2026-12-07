@@ -315,7 +315,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(11, 19, 34, 0.64);
+  background: rgba(13, 14, 17, 0.64);
   block-size: 1.75rem;
   border-block-start: 1px solid rgba(248, 250, 252, 0.14);
   border-end-end-radius: var(--app-surface-radius);

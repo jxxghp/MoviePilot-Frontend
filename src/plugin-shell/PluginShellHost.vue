@@ -12,6 +12,7 @@ import {
 } from 'vue'
 import { useDisplay, useTheme } from 'vuetify'
 import { getFederationRemote, setFederationRemote, unwrapFederationDefault } from '@/utils/federationRuntime'
+import { usePluginStyleLease } from '@/composables/usePluginStyleLease'
 import { pluginHostBridge } from './bridgeClient'
 import {
   providePluginShellSDK,
@@ -89,6 +90,8 @@ const scopedApi = createBridgeScopedApi(pluginHostBridge, () => ({
   pluginId: runtimeState.value.pluginId,
   sourcePluginId: runtimeState.value.sourcePluginId,
 }))
+
+usePluginStyleLease(() => [runtimeState.value.pluginId, runtimeState.value.sourcePluginId])
 
 installSameOriginApiFetchShim(pluginHostBridge, () => ({
   pluginId: runtimeState.value.pluginId,

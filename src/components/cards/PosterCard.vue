@@ -182,7 +182,7 @@ const nativeCardMenu = computed(() =>
 }
 
 .poster-card-chip--other {
-  background: rgba(15, 23, 42, 0.72) !important;
+  background: rgba(13, 14, 17, 0.72) !important;
 }
 
 .v-card-text.poster-card-detail {
@@ -191,9 +191,9 @@ const nativeCardMenu = computed(() =>
   padding-inline: 0.5rem;
   background: linear-gradient(
     180deg,
-    rgba(11, 19, 34, 0.36) 0%,
-    rgba(11, 19, 34, 0.74) 50%,
-    rgba(11, 19, 34, 0.94) 100%
+    rgba(13, 14, 17, 0.36) 0%,
+    rgba(13, 14, 17, 0.74) 50%,
+    rgba(13, 14, 17, 0.94) 100%
   );
   color: var(--mp-on-media);
 }

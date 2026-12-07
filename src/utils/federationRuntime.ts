@@ -1,5 +1,6 @@
 import { loadRemote, registerRemotes } from '@module-federation/enhanced/runtime'
 import type { Component } from 'vue'
+import { acquirePluginStyleLease, registerPluginStyleOrigin } from '@/utils/pluginStyleGuard'
 
 /**
  * 模块联邦运行时接受的远程入口配置。
@@ -38,6 +39,7 @@ async function ensureRuntimeRemote(id: string): Promise<void> {
   if (previousEntry === entry && !failedRemotes.has(id)) return
 
   registerRemotes([{ name: id, entry, type: 'module' }], { force: previousEntry !== undefined })
+  registerPluginStyleOrigin(id, entry)
   registeredEntries.set(id, entry)
   failedRemotes.delete(id)
 }
@@ -46,6 +48,8 @@ async function ensureRuntimeRemote(id: string): Promise<void> {
 export async function getFederationRemote(id: string, componentName: string): Promise<unknown> {
   await ensureRuntimeRemote(id)
   const expose = componentName.replace(/^\.\//, '')
+  // 加载期间保持临时样式租约，确保浏览器正常下载并触发 link onload；加载结束后交由挂载宿主接管生命周期。
+  const releaseLoadingLease = acquirePluginStyleLease([id])
   try {
     const module = await loadRemote(`${id}/${expose}`)
     if (module === null || module === undefined) {
@@ -55,6 +59,8 @@ export async function getFederationRemote(id: string, componentName: string): Pr
   } catch (error) {
     failedRemotes.add(id)
     throw error
+  } finally {
+    releaseLoadingLease()
   }
 }
 

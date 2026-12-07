@@ -4,6 +4,8 @@ import {
   getLoginGlassOpticalSettings,
   prepareLoginBackgroundLayer,
   settleLoginBackgroundLayers,
+  shouldDisplayAppBackgroundWallpaper,
+  shouldDisplayMainBackgroundWallpaper,
 } from '@/utils/loginPresentation'
 import { describe, expect, it } from 'vitest'
 
@@ -56,5 +58,37 @@ describe('login presentation', () => {
       { key: 'front', role: 'standby', url: '' },
       { key: 'back', role: 'active', url: 'two.jpg' },
     ])
+  })
+
+  it.each([
+    ['dark glass main UI', { isAuthenticated: true, isDarkTheme: true, isGlassTheme: true, isLoginRoute: false }, true],
+    [
+      'light glass main UI',
+      { isAuthenticated: true, isDarkTheme: false, isGlassTheme: true, isLoginRoute: false },
+      false,
+    ],
+    [
+      'dark plain main UI',
+      { isAuthenticated: true, isDarkTheme: true, isGlassTheme: false, isLoginRoute: false },
+      false,
+    ],
+    [
+      'light plain main UI',
+      { isAuthenticated: true, isDarkTheme: false, isGlassTheme: false, isLoginRoute: false },
+      false,
+    ],
+    ['dark glass login', { isAuthenticated: false, isDarkTheme: true, isGlassTheme: true, isLoginRoute: true }, true],
+    ['light glass login', { isAuthenticated: false, isDarkTheme: false, isGlassTheme: true, isLoginRoute: true }, true],
+    ['dark plain login', { isAuthenticated: false, isDarkTheme: true, isGlassTheme: false, isLoginRoute: true }, true],
+    [
+      'light plain login',
+      { isAuthenticated: false, isDarkTheme: false, isGlassTheme: false, isLoginRoute: true },
+      true,
+    ],
+  ] as const)('evaluates wallpaper visibility for %s', (_label, context, expected) => {
+    expect(shouldDisplayAppBackgroundWallpaper(context)).toBe(expected)
+    expect(shouldDisplayMainBackgroundWallpaper(context)).toBe(
+      context.isAuthenticated && context.isDarkTheme && context.isGlassTheme,
+    )
   })
 })

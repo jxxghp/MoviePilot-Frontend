@@ -146,7 +146,7 @@ export function applyNativeVisualTokens(theme: ThemeInstance, tokens: NativeVisu
     '--mp-font-family': tokens.fontFamily || DEFAULT_DARK_TOKENS.fontFamily || 'system-ui, sans-serif',
     // 桥接主站语义令牌（src/styles/tokens.scss & common.scss），让存量/社区联邦插件自动对齐 App 视觉系统
     '--mp-fg-rgb': hexToRgbTriplet(tokens.textPrimaryHex, isDark ? '245, 242, 255' : '24, 24, 27'),
-    '--mp-surface-rgb': hexToRgbTriplet(tokens.solidSurfaceHex, isDark ? '24, 34, 53' : '255, 255, 255'),
+    '--mp-surface-rgb': hexToRgbTriplet(tokens.solidSurfaceHex, isDark ? '23, 24, 28' : '255, 255, 255'),
     '--mp-primary-rgb': hexToRgbTriplet(tokens.accentHex, '141, 81, 249'),
     '--mp-bg': 'transparent',
     '--mp-surface': surfaceGlass,

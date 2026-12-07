@@ -46,15 +46,15 @@ describe('glass appearance preference', () => {
       const expected = preference === 'auto' ? system : preference
       expect(getThemeColorScheme()).toBe(expected)
       expect(glass.dark).toBe(expected === 'dark')
-      expect(glass.colors.background).toBe(expected === 'dark' ? '#0B1322' : '#F2F2F7')
-      expect(glass.colors.surface).toBe(expected === 'dark' ? '#182235' : '#FFFFFF')
-      expect(glass.colors['on-background']).toBe(expected === 'dark' ? '#F2F5FA' : '#18181B')
-      expect(glass.colors['on-surface']).toBe(expected === 'dark' ? '#F2F5FA' : '#18181B')
+      expect(glass.colors.background).toBe(expected === 'dark' ? '#0D0E11' : '#F2F2F7')
+      expect(glass.colors.surface).toBe(expected === 'dark' ? '#17181C' : '#FFFFFF')
+      expect(glass.colors['on-background']).toBe(expected === 'dark' ? '#F4F4F6' : '#18181B')
+      expect(glass.colors['on-surface']).toBe(expected === 'dark' ? '#F4F4F6' : '#18181B')
       expect(glass.colors['on-surface-variant']).toBe(
-        expected === 'dark' ? 'rgba(242, 245, 250, 0.72)' : 'rgba(82, 82, 91, 0.82)',
+        expected === 'dark' ? 'rgba(244, 244, 246, 0.64)' : 'rgba(82, 82, 91, 0.82)',
       )
-      expect(glass.colors.warning).toBe(expected === 'dark' ? '#E4B863' : '#D97706')
-      expect(glass.colors['on-warning']).toBe(expected === 'dark' ? '#171106' : '#FFFFFF')
+      expect(glass.colors.warning).toBe(expected === 'dark' ? '#F5B74F' : '#D97706')
+      expect(glass.colors['on-warning']).toBe(expected === 'dark' ? '#1C1304' : '#FFFFFF')
       expect(glass.colors.primary).toBe('#00BCD4')
       expect(glass.colors['on-primary']).toBe('#000000')
       expect(chrome.background).toBe(glass.colors.background)
@@ -86,7 +86,13 @@ describe('glass appearance preference', () => {
     const darkPalette = getGlassThemePalette('dark')
     const lightPalette = getGlassThemePalette('light')
 
-    expect(darkPalette.colors['on-info']).toBe('#07101C')
+    expect(darkPalette.colors.secondary).toBe('#8E95A2')
+    expect(darkPalette.colors['on-secondary']).toBe('#0E1014')
+    expect(darkPalette.colors.success).toBe('#34D399')
+    expect(darkPalette.colors['on-success']).toBe('#062016')
+    expect(darkPalette.colors.info).toBe('#4DA3FF')
+    expect(darkPalette.colors['on-info']).toBe('#081321')
+    expect(darkPalette.colors.error).toBe('#F87171')
     expect(darkPalette.colors['on-error']).toBe('#230808')
     expect(lightPalette.colors['on-info']).toBe('#FFFFFF')
     expect(lightPalette.colors['on-error']).toBe('#FFFFFF')

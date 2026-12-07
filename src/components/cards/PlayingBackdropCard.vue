@@ -304,8 +304,8 @@ const nativeCardMenu = computed(() =>
 
 .playing-card__scrim {
   background:
-    linear-gradient(90deg, rgba(11, 19, 34, 0.24) 0%, rgba(11, 19, 34, 0.04) 48%, rgba(11, 19, 34, 0.28) 100%),
-    linear-gradient(180deg, rgba(11, 19, 34, 0.08) 0%, rgba(11, 19, 34, 0) 42%);
+    linear-gradient(90deg, rgba(13, 14, 17, 0.24) 0%, rgba(13, 14, 17, 0.04) 48%, rgba(13, 14, 17, 0.28) 100%),
+    linear-gradient(180deg, rgba(13, 14, 17, 0.08) 0%, rgba(13, 14, 17, 0) 42%);
 }
 
 .playing-card__bottom-scrim {

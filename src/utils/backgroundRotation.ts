@@ -2,8 +2,8 @@ import type { AppActivityState } from '@/utils/appActivityLifecycle'
 
 /** 壁纸在窗口失焦后继续轮换的最长时间，交互 renderer 仍由应用生命周期独立暂停。 */
 export const BACKGROUND_ROTATION_GRACE_MS = 60_000
-/** 未配置或配置无效时使用的壁纸轮换间隔。 */
-export const DEFAULT_BACKGROUND_ROTATION_INTERVAL_SECONDS = 15
+/** 未配置或配置无效时使用的壁纸轮换间隔（默认 1 分钟）。 */
+export const DEFAULT_BACKGROUND_ROTATION_INTERVAL_SECONDS = 60
 
 type RandomSource = () => number
 

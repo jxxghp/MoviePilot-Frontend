@@ -3435,7 +3435,8 @@ export default {
       appDomain: 'Access Domain',
       appDomainHint: 'MoviePilot access URL used for notification links and passkey verification',
       wallpaper: 'Background Wallpaper',
-      wallpaperHint: 'Choose the source of the login page background',
+      wallpaperHint:
+        'Choose the wallpaper source (used on the login page, and on the main interface in dark glass mode)',
       recognizeSource: 'Recognition Data Source',
       recognizeSourceHint: 'Set the default media info recognition data source',
       apiToken: 'API Token',
