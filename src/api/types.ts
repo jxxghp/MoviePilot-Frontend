@@ -2882,8 +2882,18 @@ export interface TransferQueue {
 export interface TransferQueuePage {
   items: TransferQueue[]
   total: number
+  // 尚未载入内存队列但仍在数据库中等待恢复整理的持久任务数量
+  pending_total?: number
   page: number
   count: number
+}
+
+// 批量停止整理队列接口返回的执行摘要。
+export interface TransferQueueClearData {
+  // 本次已取消的等待中或待恢复任务数量
+  cancelled: number
+  // 已发送停止信号的运行中任务数量
+  stopping: number
 }
 
 // 人工复核允许管理员判定 durable 整理步骤的外部执行结果。

@@ -5044,6 +5044,20 @@ export default {
     transferQueue: {
       title: 'Organization Queue',
       queueSummary: '{media} media · {tasks} files',
+      queueSummaryMore: 'Showing first {shown} of {total} tasks',
+      pendingTasksHeadline: '{count} organization tasks are waiting to resume',
+      pendingTasksHint:
+        'Large batches and tasks persisted across restarts resume in chunks. Click Stop All if you no longer want them to run.',
+      stopAllConfirmTitle: 'Stop all organization tasks?',
+      stopAllConfirmText:
+        'This will cancel {count} queued and pending organization tasks and signal active transfers to stop. Source files, organized files, and manual review items will not be deleted.',
+      stopAllConfirmAction: 'Stop All',
+      stopAllSuccess: 'Organization queue stopped and cleared',
+      stopAllSuccessCount: 'Stopped and cleared {cancelled} queued organization tasks',
+      stopAllSuccessWithStopping: 'Cancelled {cancelled} queued tasks and signaled {stopping} running tasks to stop',
+      stopAllSuccessStoppingOnly: 'Signaled {stopping} running organization tasks to stop',
+      stopAllNothingToStop: 'No organization tasks to stop',
+      stopAllFailed: 'Failed to stop organization queue. Please try again',
       mediaList: 'Media Queue',
       mediaProgressCount: '{completed} / {total} files',
       overallCount: '{completed} / {total} files',
