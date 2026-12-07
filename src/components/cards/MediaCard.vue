@@ -856,9 +856,9 @@ onBeforeUnmount(() => {
   padding-inline: 0.5rem;
   background: linear-gradient(
     180deg,
-    rgba(11, 19, 34, 0.36) 0%,
-    rgba(11, 19, 34, 0.78) 46%,
-    rgba(11, 19, 34, 0.95) 100%
+    rgba(13, 14, 17, 0.36) 0%,
+    rgba(13, 14, 17, 0.78) 46%,
+    rgba(13, 14, 17, 0.95) 100%
   );
   color: var(--mp-on-media);
 }
@@ -925,7 +925,7 @@ onBeforeUnmount(() => {
   border-radius: 9999px !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background: rgba(11, 19, 34, 0.7) !important;
+  background: rgba(13, 14, 17, 0.72) !important;
   background-image: none !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22) !important;
   color: var(--mp-on-media) !important;
@@ -1033,7 +1033,7 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-transparency: reduce) {
   .media-card-badge {
-    background: rgb(11, 19, 34) !important;
+    background: rgb(13, 14, 17) !important;
   }
 }
 </style>

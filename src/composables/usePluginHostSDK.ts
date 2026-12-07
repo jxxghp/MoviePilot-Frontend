@@ -9,6 +9,7 @@ import { usePluginShellServices } from './usePluginShellServices'
 import { useConfirm } from '@/composables/useConfirm'
 import { usePluginNativeSubscribe } from '@/composables/usePluginNativeSubscribe'
 import { usePluginSubscriptionManager } from '@/composables/usePluginSubscriptionManager'
+import { usePluginStyleLease } from '@/composables/usePluginStyleLease'
 import { openSharedDialog } from '@/composables/useSharedDialog'
 import {
   createPluginHostSDK,
@@ -39,6 +40,7 @@ export function providePluginHostSDK(
 ): InteractivePluginHostSDK
 export function providePluginHostSDK(options: PluginHostSDKOptions): PluginHostSDK
 export function providePluginHostSDK(options: PluginHostSDKOptions): PluginHostSDK {
+  usePluginStyleLease(() => [toValue(options.pluginId), toValue(options.sourcePluginId)])
   const scope = usePluginSDKScope(options.pluginId)
   const dataServices = usePluginDataServices(scope)
   const shellServices = usePluginShellServices(scope, options.surface === 'app')

@@ -3364,7 +3364,7 @@ export default {
       appDomain: '访问域名',
       appDomainHint: 'MoviePilot 的访问地址，用于通知快捷跳转和通行密钥校验',
       wallpaper: '背景壁纸',
-      wallpaperHint: '选择登陆页面背景来源',
+      wallpaperHint: '选择背景壁纸来源（用于登录页，深色主题开启玻璃效果时也会透出到主界面）',
       recognizeSource: '识别数据源',
       recognizeSourceHint: '设置默认媒体信息识别数据源',
       apiToken: 'API令牌',

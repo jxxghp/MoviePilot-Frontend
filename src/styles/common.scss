@@ -135,7 +135,12 @@ html {
   --mp-motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
-// 平面与玻璃共用同一套五档几何尺度，切换玻璃开关不产生圆角跳变
+// 平面与玻璃共用同一套五档几何尺度，切换玻璃开关不产生圆角跳变；
+// 同步在 html[data-theme-radius] 绑定 --app-surface-radius，避免第三方插件的 :root 覆盖劫持全局圆角。
+html[data-theme-radius] {
+  --app-surface-radius: var(--app-theme-surface-radius);
+}
+
 html[data-theme-radius='default'] {
   --app-theme-surface-radius: 20px;
   --app-field-radius: 16px;
@@ -1205,7 +1210,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
     --plugin-card-accent-rgb,
     var(--glass-material-accent-rgb, var(--v-theme-primary))
   );
-  --plugin-card-banner-scrim: linear-gradient(180deg, rgba(24, 34, 53, 0.18) 0%, rgba(24, 34, 53, 0.44) 100%);
+  --plugin-card-banner-scrim: linear-gradient(180deg, rgba(23, 24, 28, 0.18) 0%, rgba(23, 24, 28, 0.44) 100%);
   --plugin-card-banner-tint: linear-gradient(
     135deg,
     rgba(var(--plugin-card-effective-accent-rgb), 0.28) 0%,
@@ -1276,7 +1281,7 @@ html[data-theme='plain'][data-glass-color-scheme='light'] .plugin-card__banner {
 // 工作流卡片与工作流分享卡片横幅染色层：平面深浅随主题切换柔和微光，玻璃主题仅在卡片根部替换透射色层变量
 .workflow-task-card,
 .workflow-share-card {
-  --workflow-banner-scrim: linear-gradient(180deg, rgba(24, 34, 53, 0.2) 0%, rgba(24, 34, 53, 0.54) 100%);
+  --workflow-banner-scrim: linear-gradient(180deg, rgba(23, 24, 28, 0.2) 0%, rgba(23, 24, 28, 0.54) 100%);
   --workflow-banner-tint: linear-gradient(
     135deg,
     rgba(var(--workflow-banner-start-rgb, 10, 132, 255), 0.24) 0%,
@@ -2017,10 +2022,10 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .app-filter-label {
 }
 
 html[data-theme='glass']:not([data-glass-color-scheme='light']) .app-filter-label {
-  color: rgba(242, 245, 250, 0.92);
+  color: rgba(244, 244, 246, 0.92);
   text-shadow:
-    0 1px 3px rgba(6, 10, 19, 0.92),
-    0 0 10px rgba(6, 10, 19, 0.72);
+    0 1px 3px rgba(7, 8, 10, 0.92),
+    0 0 10px rgba(7, 8, 10, 0.72);
 }
 
 .app-filter-chips {

@@ -602,13 +602,13 @@ describe('AccountSettingSystem', () => {
     expect(await screen.findByLabelText('访问域名')).toHaveValue('https://moviepilot.example')
     expect(screen.getByLabelText('API令牌')).toHaveValue('1234567890abcdef')
     const wallpaperSelect = screen.getByLabelText('背景壁纸')
-    expect(wallpaperSelect).toHaveValue('')
+    expect(wallpaperSelect).toHaveValue('tmdb')
     expect(
       within(wallpaperSelect)
         .getAllByRole('option')
         .map(option => option.textContent),
     ).toEqual(['TMDB电影海报', 'Bing每日壁纸', '媒体服务器', '静态图片', '自定义', '无壁纸'])
-    expect(screen.queryByLabelText('壁纸轮换时间')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('壁纸轮换时间')).toHaveValue('60')
 
     const refreshOptions = mocks.useSilentSettingRefresh.mock.calls[0]?.[1]
     expect(refreshOptions.active.value).toBe(true)
@@ -665,9 +665,9 @@ describe('AccountSettingSystem', () => {
         AUDIO_OUTPUT_MODEL: 'gpt-4o-mini-tts',
         DB_TYPE: 'sqlite',
         LLM_TEMPERATURE: null,
-        WALLPAPER: '',
+        WALLPAPER: 'tmdb',
         WALLPAPER_IMAGE_URL: null,
-        WALLPAPER_ROTATION_INTERVAL: 15,
+        WALLPAPER_ROTATION_INTERVAL: 60,
       }),
     )
     expect(globalSettings.getData).toEqual(expect.objectContaining({ APP_DOMAIN: 'https://new.example' }))
@@ -973,7 +973,7 @@ describe('AccountSettingSystem', () => {
       expect.objectContaining({
         WALLPAPER: 'static',
         WALLPAPER_IMAGE_URL: '/local/wallpaper.jpg',
-        WALLPAPER_ROTATION_INTERVAL: 15,
+        WALLPAPER_ROTATION_INTERVAL: 60,
       }),
     )
   })

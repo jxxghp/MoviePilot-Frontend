@@ -276,6 +276,10 @@ describe('SubscribeCard display and progress', () => {
     // 海报还没出现时不把来源临时挪到别处，避免加载过程中一闪而过
     expect(container.querySelector('.subscribe-card-poster')).toBeNull()
     expect(container.querySelector('.subscribe-source-mark')).toBeNull()
+    // 图片尚未加载完成前不标记为已就绪，避免光影遮罩与海报底色抢先显示
+    expect(container.querySelector('.subscribe-card')).not.toHaveClass('subscribe-card--image-loaded')
+    await fireEvent.load(container.querySelector<HTMLImageElement>('img') as HTMLImageElement)
+    await waitFor(() => expect(container.querySelector('.subscribe-card')).toHaveClass('subscribe-card--image-loaded'))
   })
 
   it('keeps the desktop poster when the list refresh passes an identical subscription', async () => {

@@ -30,11 +30,11 @@ describe('background rotation lifecycle', () => {
   })
 
   it('normalizes the backend interval while preserving zero as disabled', () => {
-    expect(DEFAULT_BACKGROUND_ROTATION_INTERVAL_SECONDS).toBe(15)
-    expect(normalizeBackgroundRotationIntervalSeconds(undefined)).toBe(15)
-    expect(normalizeBackgroundRotationIntervalSeconds('60')).toBe(60)
+    expect(DEFAULT_BACKGROUND_ROTATION_INTERVAL_SECONDS).toBe(60)
+    expect(normalizeBackgroundRotationIntervalSeconds(undefined)).toBe(60)
+    expect(normalizeBackgroundRotationIntervalSeconds('15')).toBe(15)
     expect(normalizeBackgroundRotationIntervalSeconds(0)).toBe(0)
-    expect(normalizeBackgroundRotationIntervalSeconds(-1)).toBe(15)
+    expect(normalizeBackgroundRotationIntervalSeconds(-1)).toBe(60)
   })
 })
 

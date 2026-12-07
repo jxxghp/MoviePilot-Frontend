@@ -521,7 +521,7 @@ watch(
   border-radius: 50%;
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  background: rgba(11, 19, 34, 0.76) !important;
+  background: rgba(13, 14, 17, 0.76) !important;
   block-size: 40px;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
   color: var(--mp-on-media) !important;
@@ -546,7 +546,7 @@ watch(
 
   &:hover {
     border-color: rgba(248, 250, 252, 0.42);
-    background: rgba(11, 19, 34, 0.92) !important;
+    background: rgba(13, 14, 17, 0.92) !important;
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
     color: var(--mp-on-media) !important;
     transform: translateY(-50%) scale(1.05);

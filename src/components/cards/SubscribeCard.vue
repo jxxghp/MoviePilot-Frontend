@@ -816,6 +816,7 @@ function handleCardClick() {
               :key="props.media?.id"
               class="subscribe-card flex flex-col h-full overflow-hidden"
               :class="{
+                'subscribe-card--image-loaded': imageLoaded,
                 'subscribe-card-paused': subscribeState === 'S',
                 'subscribe-card-pending-tint': subscribeState === 'P',
                 'subscribe-card-best-version-tint': display.xs.value && hasBestVersion && subscribeState === 'R',
@@ -871,11 +872,6 @@ function handleCardClick() {
                   @error="backdropErrorHandler"
                   position="center top"
                 >
-                  <template #placeholder>
-                    <div class="w-full h-full">
-                      <VSkeletonLoader class="h-full" />
-                    </div>
-                  </template>
                   <template #default>
                     <div class="subscribe-card-backdrop-shade"></div>
                   </template>
@@ -894,17 +890,14 @@ function handleCardClick() {
                   </div>
                   <VImg
                     v-else
+                    class="subscribe-card-mobile-image"
                     :src="backdropUrl || posterUrl"
                     :aspect-ratio="16 / 9"
                     cover
                     position="top"
                     @load="imageLoadHandler"
                     @error="backdropErrorHandler"
-                  >
-                    <template #placeholder>
-                      <VSkeletonLoader class="h-full w-full" />
-                    </template>
-                  </VImg>
+                  />
                   <div class="subscribe-card-mobile-image-scrim subscribe-card-background"></div>
 
                   <div v-if="props.source || lastUpdateText" class="subscribe-card-mobile-image-meta">
@@ -1192,7 +1185,21 @@ function handleCardClick() {
 
 .subscribe-card-mobile-media .v-img {
   block-size: 100%;
-  transition: filter 0.22s ease;
+  transition:
+    filter 0.22s ease,
+    opacity 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 移动端封面与顶部/底部压暗遮罩同步在图片加载完成后淡入，避免无图前先露光影层。 */
+.subscribe-card-mobile-image,
+.subscribe-card-mobile-image-scrim {
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.subscribe-card--image-loaded .subscribe-card-mobile-image,
+.subscribe-card--image-loaded .subscribe-card-mobile-image-scrim {
+  opacity: 1;
 }
 
 .subscribe-card-mobile-image-scrim {
@@ -1443,22 +1450,29 @@ button.subscribe-card-mobile-state:active {
  * 卡片文字始终为白色，所以底色在亮色主题下也保持深色。
  */
 .subscribe-card-window {
-  --subscribe-card-tone-fallback: #1d2026;
+  --subscribe-card-tone-fallback: #17181c;
 }
 
-/* 底板铺满整张卡片，位于图片层最底部；玻璃等主题会以 !important 覆盖卡片背景，所以不画在卡片本身上。 */
+/* 底板铺满整张卡片，位于图片层最底部；图片未就绪时保持中性深色，加载完成后再平滑过渡到海报主色。 */
 .subscribe-card-window-base {
   position: absolute;
-  background-color: var(--subscribe-card-tone, var(--subscribe-card-tone-fallback, #1d2026));
+  background-color: var(--subscribe-card-tone-fallback, #17181c);
   inset: 0;
+  transition: background-color 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* 画窗从卡片约 18% 处开始；透明度只负责最左一小段以消除硬边，主要过渡交给下方的同色调暗影。 */
+.subscribe-card--image-loaded .subscribe-card-window-base {
+  background-color: var(--subscribe-card-tone, var(--subscribe-card-tone-fallback, #17181c));
+}
+
+/* 画窗从卡片约 18% 处开始；未加载完成前整体隐藏，待图片就绪后与暗影遮罩同步淡入。 */
 .subscribe-card-backdrop {
   position: absolute;
   block-size: 100%;
   inset-block: 0;
   inset-inline: 18% 0;
+  opacity: 0;
+  transition: opacity 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   mask-image: linear-gradient(
     90deg,
     rgba(0, 0, 0, 0%) 0%,
@@ -1471,9 +1485,13 @@ button.subscribe-card-mobile-state:active {
   );
 }
 
+.subscribe-card--image-loaded .subscribe-card-backdrop {
+  opacity: 1;
+}
+
 /* 同色调暗影按缓动曲线从左向右退开：主体落在过渡带时只是偏暗，不会变成半透明。 */
 .subscribe-card-backdrop-shade {
-  --shade: var(--subscribe-card-tone, var(--subscribe-card-tone-fallback, #1d2026));
+  --shade: var(--subscribe-card-tone, var(--subscribe-card-tone-fallback, #17181c));
 
   position: absolute;
   background: linear-gradient(
@@ -1492,14 +1510,20 @@ button.subscribe-card-mobile-state:active {
   inset: 0;
 }
 
-/* 底部信息行与右上角菜单的压暗层，覆盖整张卡片，保证亮色画面上的文字和图标可读。 */
+/* 底部信息行与右上角菜单的压暗层，与背景图同步淡入，避免图片未加载前先露出径向光影。 */
 .subscribe-card-window-scrim {
   position: absolute;
   background:
     radial-gradient(70px 56px at 100% 0%, rgba(0, 0, 0, 50%) 0%, transparent 100%),
     linear-gradient(0deg, rgba(0, 0, 0, 60%) 0%, rgba(0, 0, 0, 35%) 40%, transparent 70%);
   inset: 0;
+  opacity: 0;
   pointer-events: none;
+  transition: opacity 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.subscribe-card--image-loaded .subscribe-card-window-scrim {
+  opacity: 1;
 }
 
 /* 来源徽标越出海报右下角约 5px，层级高于海报但低于卡片菜单。
@@ -1579,7 +1603,13 @@ button.subscribe-card-mobile-state:active {
   box-shadow: inset 0 0 48px rgba(var(--v-theme-info), 0.28);
   content: '';
   inset: 0;
+  opacity: 0;
   pointer-events: none;
+  transition: opacity 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.subscribe-card-pending-tint.subscribe-card--image-loaded::after {
+  opacity: 1;
 }
 
 /**
@@ -1645,8 +1675,8 @@ button.subscribe-card-mobile-state:active {
   }
 
   :global(html[data-glass-color-scheme='dark']) .subscribe-card {
-    --subscribe-mobile-media-base: #1b2434;
-    --subscribe-mobile-placeholder-bg: linear-gradient(145deg, #273449 0%, #151e2e 100%);
+    --subscribe-mobile-media-base: #17181c;
+    --subscribe-mobile-placeholder-bg: linear-gradient(145deg, #22242b 0%, #121317 100%);
     --subscribe-mobile-divider: rgba(255, 255, 255, 0.075);
     --subscribe-mobile-dock-bg: rgba(255, 255, 255, 0.024);
     --subscribe-mobile-track-bg: rgba(120, 120, 128, 0.28);
@@ -1670,14 +1700,14 @@ button.subscribe-card-mobile-state:active {
   /* 多段平滑缓动渐变遮罩：保护顶部角标与底部片名对比度，同时保持画面主体通透 */
   .subscribe-card-background.subscribe-card-mobile-image-scrim {
     background-image:
-      linear-gradient(180deg, rgba(8, 12, 20, 0.38) 0%, rgba(8, 12, 20, 0.12) 22%, rgba(8, 12, 20, 0) 42%),
+      linear-gradient(180deg, rgba(13, 14, 17, 0.38) 0%, rgba(13, 14, 17, 0.12) 22%, rgba(13, 14, 17, 0) 42%),
       linear-gradient(
         0deg,
-        rgba(8, 12, 20, 0.84) 0%,
-        rgba(8, 12, 20, 0.58) 24%,
-        rgba(8, 12, 20, 0.22) 48%,
-        rgba(8, 12, 20, 0.04) 66%,
-        rgba(8, 12, 20, 0) 78%
+        rgba(13, 14, 17, 0.84) 0%,
+        rgba(13, 14, 17, 0.58) 24%,
+        rgba(13, 14, 17, 0.22) 48%,
+        rgba(13, 14, 17, 0.04) 66%,
+        rgba(13, 14, 17, 0) 78%
       );
   }
 
@@ -1731,7 +1761,13 @@ button.subscribe-card-mobile-state:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .subscribe-card-shell {
+  .subscribe-card-shell,
+  .subscribe-card-window-base,
+  .subscribe-card-backdrop,
+  .subscribe-card-window-scrim,
+  .subscribe-card-pending-tint::after,
+  .subscribe-card-mobile-image,
+  .subscribe-card-mobile-image-scrim {
     transition: none;
   }
 }

@@ -31,6 +31,9 @@ import PageContentTitle from './@core/components/PageContentTitle.vue'
 
 // 6. 样式文件 - 合并为单一导入
 import '@/styles/main.scss'
+import { installPluginStyleGuard } from '@/utils/pluginStyleGuard'
+
+installPluginStyleGuard()
 
 // 7. 状态恢复插件
 import stateRestorePlugin from '@/plugins/stateRestore'

@@ -13,6 +13,7 @@ import { getCurrentLocale, setI18nLanguage } from '@/plugins/i18n'
 import { getNavMenus } from '@/router/i18n-menu'
 import { buildUserPermissionContext, filterMenusByPermission } from '@/utils/permission'
 import { loadRemoteComponentFromModule, type RemoteModule } from '@/utils/federationLoader'
+import { usePluginStyleLease } from '@/composables/usePluginStyleLease'
 import type { MfaMethod } from '@/types/auth'
 import { useGlassEffectsEnabled } from '@/composables/useThemeCustomizer'
 
@@ -190,6 +191,17 @@ const RemoteAuthView = shallowRef<Component | null>(null)
 const pluginAuthDialog = ref(false)
 const pluginAuthLoading = ref(false)
 const pluginAuthError = ref('')
+
+// 登录页插件认证弹窗仅在打开期间持有该插件样式租约，关闭后立即停用其样式表。
+usePluginStyleLease(() =>
+  pluginAuthDialog.value
+    ? [
+        selectedAuthProvider.value?.plugin_id,
+        selectedAuthProvider.value?.remote?.id,
+        selectedAuthProvider.value?.remote?.source_plugin_id,
+      ]
+    : [],
+)
 // Remote generation 只保护组件加载；login generation 统一保护不同认证方式的会话写入。
 let pluginAuthLoadGeneration = 0
 let loginAttemptGeneration = 0
