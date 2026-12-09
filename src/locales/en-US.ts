@@ -3741,6 +3741,8 @@ export default {
       musicEnable: 'Music',
       musicEnableHint:
         'Hide music features and settings and stop music searches, subscriptions, organization and background services. Saved settings and data are kept.',
+      musicSiteAccessEnable: 'Keep site access when music is off',
+      musicSiteAccessEnableHint: 'Allow music site check-ins and account updates while music features remain off.',
       musicCueEnable: 'Music CUE recognition',
       musicLocalCoverEnable: 'Local Music Covers',
       musicLocalCoverEnableHint:
