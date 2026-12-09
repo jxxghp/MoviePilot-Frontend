@@ -153,6 +153,7 @@ const systemSettingsDefaults = {
     MUSIC_ARTIST_NAME_FALLBACK: 'zh_then_latin',
     MUSIC_LYRICS_TO_SIMPLIFIED: false,
     MUSIC_ENABLE: true,
+    MUSIC_SITE_ACCESS_ENABLE: false,
     MUSIC_CUE_ENABLE: true,
     MUSIC_TRACK_MATCH: 'strict',
     MUSIC_LOCAL_COVER_ENABLE: true,
@@ -308,6 +309,8 @@ const $toast = useToast()
 const advancedDialog = ref(false)
 // 前端可独立更新；旧后端未声明此设置时不展示或提交未知字段。
 const knowledgeSettingAvailable = ref(false)
+// 前端可独立升级；旧后端未声明保留站点访问时不展示或提交该字段。
+const musicSiteAccessSettingAvailable = ref(false)
 
 interface ModuleSettingInfo {
   id: string
@@ -941,6 +944,7 @@ async function loadSystemSettings(refresh = false) {
   try {
     const result = await getSharedConfiguration<Record<string, unknown>>('system/env', refresh)
     knowledgeSettingAvailable.value = typeof result.AI_AGENT_KNOWLEDGE_ENABLE === 'boolean'
+    musicSiteAccessSettingAvailable.value = typeof result.MUSIC_SITE_ACCESS_ENABLE === 'boolean'
     const defaultSyncInterval = Number(result.MEDIASERVER_SYNC_INTERVAL ?? Number.NaN)
     legacyMediaServerSyncInterval.value = Number.isFinite(defaultSyncInterval) ? defaultSyncInterval : null
     // 将API返回的值赋值给SystemSettings
@@ -1127,7 +1131,7 @@ async function testLlmConnection() {
   }
 }
 
-// 保存高级设置
+/** 保存高级设置及刮削偏好，兼容未声明新选项的旧后端。 */
 async function saveAdvancedSettings() {
   if (!normalizeDbBackupSettings()) return
   if (rustAccelRequired.value) SystemSettings.value.Advanced.RUST_ACCEL = true
@@ -1142,6 +1146,7 @@ async function saveAdvancedSettings() {
   // 同时保存高级设置和刮削开关设置
   const advancedSettings: Record<string, unknown> = { ...SystemSettings.value.Advanced }
   if (!knowledgeSettingAvailable.value) delete advancedSettings.AI_AGENT_KNOWLEDGE_ENABLE
+  if (!musicSiteAccessSettingAvailable.value) delete advancedSettings.MUSIC_SITE_ACCESS_ENABLE
   const advancedResult = await saveSystemSetting(advancedSettings)
   const scrapingResult = await saveScrapingSwitchs()
 
@@ -2573,6 +2578,14 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                     v-model="SystemSettings.Advanced.MUSIC_ENABLE"
                     :label="t('setting.system.musicEnable')"
                     :hint="t('setting.system.musicEnableHint')"
+                    persistent-hint
+                  />
+                </VCol>
+                <VCol v-if="musicSiteAccessSettingAvailable && !SystemSettings.Advanced.MUSIC_ENABLE" cols="12">
+                  <VSwitch
+                    v-model="SystemSettings.Advanced.MUSIC_SITE_ACCESS_ENABLE"
+                    :label="t('setting.system.musicSiteAccessEnable')"
+                    :hint="t('setting.system.musicSiteAccessEnableHint')"
                     persistent-hint
                   />
                 </VCol>

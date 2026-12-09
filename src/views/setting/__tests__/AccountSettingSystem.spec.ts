@@ -2078,4 +2078,39 @@ describe('AccountSettingSystem', () => {
       expect(useGlobalSettingsStore(pinia).get('MUSIC_ENABLE')).toBe(false)
     },
   )
+
+  it.each([false, true])('preserves independent site access while music stays off (%s)', async keepAccess => {
+    systemEnv.MUSIC_ENABLE = false
+    systemEnv.MUSIC_SITE_ACCESS_ENABLE = keepAccess
+    const { pinia } = await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    const accessToggle = dialog.getByLabelText('关闭音乐后保留站点访问')
+    expect(accessToggle).toHaveProperty('checked', keepAccess)
+    await fireEvent.click(accessToggle)
+    await fireEvent.click(dialog.getByLabelText('音乐功能'))
+    expect(dialog.queryByLabelText('关闭音乐后保留站点访问')).not.toBeInTheDocument()
+    await fireEvent.click(dialog.getByLabelText('音乐功能'))
+    expect(dialog.getByLabelText('关闭音乐后保留站点访问')).toHaveProperty('checked', !keepAccess)
+    expect(dialog.queryByLabelText('AcoustID API Key')).not.toBeInTheDocument()
+
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(findPost('system/env')?.[1]).toEqual(
+      expect.objectContaining({ MUSIC_ENABLE: false, MUSIC_SITE_ACCESS_ENABLE: !keepAccess }),
+    )
+    expect(useGlobalSettingsStore(pinia).get('MUSIC_ENABLE')).toBe(false)
+  })
+
+  it('does not expose or submit site access settings to an older backend', async () => {
+    systemEnv.MUSIC_ENABLE = false
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    expect(dialog.queryByLabelText('关闭音乐后保留站点访问')).not.toBeInTheDocument()
+
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(findPost('system/env')?.[1]).not.toHaveProperty('MUSIC_SITE_ACCESS_ENABLE')
+  })
 })
