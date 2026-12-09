@@ -1127,6 +1127,15 @@ onMounted(() => {
                 prepend-inner-icon="mdi-key"
               />
             </VCol>
+            <VCol cols="12" md="6">
+              <VSwitch
+                v-model="notificationInfo.config.SYNOLOGYCHAT_DETAIL_LINK"
+                :disabled="isConnectionFieldLocked('SYNOLOGYCHAT_DETAIL_LINK')"
+                :label="t('notification.synologychat.detailLink')"
+                :hint="t('notification.synologychat.detailLinkHint')"
+                persistent-hint
+              />
+            </VCol>
           </VRow>
           <VRow v-else-if="notificationInfo.type == 'dingtalk'">
             <VCol cols="12" md="6">

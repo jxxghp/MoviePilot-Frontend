@@ -1454,6 +1454,8 @@ export default {
       webhookRequired: 'Webhook URL cannot be empty',
       token: 'Token',
       tokenHint: 'Synology Chat bot token',
+      detailLink: 'Attach detail link',
+      detailLinkHint: 'Append a "View details" link; turn off to avoid link previews in Synology Chat',
       admins: 'Admin Whitelist',
       adminsHint: 'User IDs that can use admin menu and commands, separated by commas',
       adminsPlaceholder: 'User IDs list, separated by commas',
