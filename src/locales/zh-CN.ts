@@ -1416,6 +1416,8 @@ export default {
       webhookRequired: 'Webhook URL不能为空',
       token: '令牌',
       tokenHint: 'Synology Chat机器人令牌',
+      detailLink: '附带「查看详情」链接',
+      detailLinkHint: '在通知正文中附带快捷跳转；关闭后不再附带链接，避免群晖生成链接预览',
       admins: '管理员白名单',
       adminsHint: '可使用管理菜单及命令的用户ID列表，多个ID使用,分隔',
       adminsPlaceholder: '用户ID列表，多个ID使用,分隔',
