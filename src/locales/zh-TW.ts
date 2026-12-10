@@ -4782,6 +4782,7 @@ export default {
       triggerRequired: '請選擇觸發類型！',
       timerRequired: '請填寫定時表達式！',
       eventTypeRequired: '請選擇事件類型！',
+      revisionUnavailable: '目前後端不支援工作流程版本保護，請升級後端後重試。',
       addSuccess: '建立任務成功，請編輯流程！',
       addFailed: '建立任務失敗：{message}',
       editSuccess: '修改任務成功！',

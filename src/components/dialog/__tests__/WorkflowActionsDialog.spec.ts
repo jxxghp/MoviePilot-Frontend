@@ -273,6 +273,7 @@ function createNode(id: string, type = 'SourceAction', advanced: Record<string, 
 function createWorkflow(overrides: Record<string, unknown> = {}) {
   return {
     id: 'workflow-1',
+    definition_revision: 0,
     name: '工作流契约测试',
     actions: [createNode('source'), createNode('target', 'TargetAction')],
     flows: [{ id: 'flow-1', source: 'source', target: 'target' }],
@@ -401,6 +402,7 @@ describe('WorkflowActionsDialog data contract', () => {
     expect(mocks.apiPut.mock.calls[0][1].flows).toEqual([
       expect.objectContaining({ id: 'flow-1', source: 'source', target: 'target' }),
     ])
+    expect(mocks.apiPut.mock.calls[0][1].expected_definition_revision).toBe(0)
   })
 
   it.each([{}, { sourceHandle: 'out', targetHandle: 'in' }])(
@@ -647,7 +649,7 @@ describe('WorkflowActionsDialog data contract', () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith('任务流程代码已复制到剪贴板！')
   })
 
-  it('starts with an empty editor when workflow and action lists are omitted', async () => {
+  it('keeps an empty editor read-only for saving until a workflow version is available', async () => {
     const { container } = await renderWithProviders(WorkflowActionsDialog, {
       props: { workflow: undefined },
       global: {
@@ -666,10 +668,17 @@ describe('WorkflowActionsDialog data contract', () => {
     expect(mocks.flowNodes!.value[0].data).toEqual({})
 
     await clickToolbarButton(container, 3)
-    await waitFor(() => expect(mocks.apiPut).toHaveBeenCalledTimes(1))
-    expect(mocks.apiPut.mock.calls[0][1]).toEqual(
-      expect.objectContaining({ actions: expect.any(Array), flows: expect.any(Array) }),
-    )
+    expect(mocks.apiPut).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith('当前后端不支持工作流版本保护，请升级后端后重试。')
+  })
+
+  it('refuses to save until the workflow definition version has loaded', async () => {
+    const { container } = await renderDialog(createWorkflow({ definition_revision: undefined }))
+
+    await clickToolbarButton(container, 3)
+
+    expect(mocks.apiPut).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith('当前后端不支持工作流版本保护，请升级后端后重试。')
   })
 
   it('rejects an edge without a condition or source contract after action loading fails', async () => {
@@ -846,6 +855,7 @@ describe('WorkflowActionsDialog data contract', () => {
 
   it.each([
     ['HTTP', new Error('http failure')],
+    ['revision conflict', { response: { status: 409 } }],
     ['业务', { kind: 'business', message: '保存被拒绝' }],
   ])('keeps the caller workflow unchanged after %s save failure', async (_failureKind, failure) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
@@ -867,6 +877,7 @@ describe('WorkflowActionsDialog data contract', () => {
     await waitFor(() => expect(mocks.apiPut).toHaveBeenCalledTimes(1))
 
     expect(workflow).toEqual(beforeSave)
+    expect(mocks.apiPut.mock.calls[0][1].expected_definition_revision).toBe(0)
     expect(consoleError).toHaveBeenCalled()
   })
 

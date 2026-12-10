@@ -426,6 +426,11 @@ async function updateWorkflow() {
     $toast.info(t('common.pleaseWait'))
     return
   }
+  const revision = workflowForm.value.definition_revision
+  if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 0) {
+    $toast.error(t('dialog.workflowAddEdit.revisionUnavailable'))
+    return
+  }
   // 更新节点和流程
   normalizeWorkflowNodes()
   normalizeWorkflowEdges()
@@ -433,7 +438,10 @@ async function updateWorkflow() {
   workflowForm.value.flows = edges.value
 
   try {
-    await api.put<null>(`workflow/${workflowForm.value.id}`, workflowForm.value)
+    await api.put<null>(`workflow/${workflowForm.value.id}`, {
+      ...workflowForm.value,
+      expected_definition_revision: revision,
+    })
     $toast.success(t('dialog.workflowActions.saveSuccess'))
     emit('save')
   } catch (error) {

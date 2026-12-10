@@ -152,6 +152,7 @@ const ButtonStub = defineComponent({
 function workflow(overrides: Partial<Workflow> = {}): Workflow {
   return {
     id: 'workflow-1',
+    definition_revision: 0,
     name: '测试工作流',
     trigger_type: 'timer',
     timer: '*/5 * * * *',
@@ -342,10 +343,35 @@ describe('WorkflowAddEditDialog', () => {
     await waitFor(() => expect(mocks.apiPut).toHaveBeenCalledOnce())
     expect(mocks.apiPut).toHaveBeenCalledWith(
       'workflow/workflow-1',
-      expect.objectContaining({ id: 'workflow-1', name: '新名称', trigger_type: 'timer' }),
+      expect.objectContaining({
+        id: 'workflow-1',
+        name: '新名称',
+        trigger_type: 'timer',
+        expected_definition_revision: 0,
+      }),
     )
     expect(mocks.toastSuccess).toHaveBeenCalledWith('修改任务成功！')
     expect(events.save).toHaveBeenCalledOnce()
+  })
+
+  it('does not submit an edit without a loaded definition revision', async () => {
+    await renderDialog({ workflow: workflow({ definition_revision: undefined }) })
+    await fireEvent.click(screen.getByRole('button', { name: '确认' }))
+
+    expect(mocks.apiPut).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith('当前后端不支持工作流版本保护，请升级后端后重试。')
+    expect(mocks.start).not.toHaveBeenCalled()
+  })
+
+  it('keeps the edit open when the server rejects a stale revision', async () => {
+    mocks.apiPut.mockRejectedValueOnce({ response: { status: 409 } })
+    const { events } = await renderDialog({ workflow: workflow({ definition_revision: 7 }) })
+    await fireEvent.update(screen.getByLabelText('名称'), '更新冲突')
+    await fireEvent.click(screen.getByRole('button', { name: '确认' }))
+
+    await waitFor(() => expect(mocks.apiPut).toHaveBeenCalledOnce())
+    expect(mocks.apiPut.mock.calls[0][1]).toMatchObject({ expected_definition_revision: 7, name: '更新冲突' })
+    expect(events.save).not.toHaveBeenCalled()
   })
 
   it.each([

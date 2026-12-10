@@ -2999,6 +2999,8 @@ export type WorkflowFlow = WorkflowCardFlowItem & Record<string, unknown>
 export interface Workflow {
   // 工作流ID
   id?: string
+  /** 服务端维护的可编辑定义版本；更新时必须回传为 expected_definition_revision。 */
+  definition_revision?: number
   // 工作流名称
   name?: string
   // 工作流描述
