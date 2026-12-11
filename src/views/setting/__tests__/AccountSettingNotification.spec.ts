@@ -1,3 +1,6 @@
+import type { NotificationTemplate } from '@/api/notificationTemplateTypes'
+import { ApiRequestError } from '@/api/client'
+import { AxiosError, type AxiosResponse } from 'axios'
 import vuetify from '@/plugins/vuetify'
 import AccountSettingNotification from '@/views/setting/AccountSettingNotification.vue'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
@@ -32,10 +35,29 @@ vi.mock('@/composables/useSilentSettingRefresh', () => ({
 }))
 
 const templateFixture = {
-  organizeSuccess: '{"title":"organized"}',
-  downloadAdded: '{"title":"downloaded"}',
-  subscribeAdded: '{}',
-  subscribeComplete: '{}',
+  organizeSuccess: { 'title': 'organized' },
+  downloadAdded: { 'title': 'downloaded' },
+  subscribeAdded: {},
+  subscribeComplete: {},
+}
+
+// 后端 build_setting_revision 对完整配置生成的不透明修订标识。
+const templateRevision = 'sha256:ee04ceabc73d5a46c8d7b12ebb06dfe25ea8f3e369f0b16d2d86735c0f559960'
+const missingRevision = 'sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b'
+
+function contextEnvelope(
+  configuration: unknown = { value: structuredClone(templateFixture), revision: templateRevision },
+) {
+  return {
+    success: true,
+    data: {
+      configuration,
+      defaults: { title: '{{ title_year }}' },
+      source_label: '下载历史',
+      default_record: { id: '13', label: '默认下载记录' },
+      variables: ['title_year'],
+    },
+  }
 }
 
 function mockLoadedSettings() {
@@ -46,8 +68,8 @@ function mockLoadedSettings() {
     if (endpoint === 'system/setting/NotificationSendTime') {
       return { success: true, data: { value: { start: '08:30', end: '22:00' } } }
     }
-    if (endpoint === 'system/setting/NotificationTemplates') {
-      return { success: true, data: { value: structuredClone(templateFixture) } }
+    if (/^system\/notification\/template\/[^/]+\/context$/.test(endpoint)) {
+      return contextEnvelope()
     }
     throw new Error(`Unexpected GET ${endpoint}`)
   })
@@ -71,8 +93,7 @@ function getCard(title: string) {
 function getDialogEvents() {
   return mocks.openSharedDialog.mock.calls.at(-1)?.[2] as {
     close: () => void
-    save: (value: string) => Promise<void>
-    'update:content': (value: string) => void
+    save: (value: NotificationTemplate) => Promise<void>
     'update:modelValue': (value: boolean) => void
   }
 }
@@ -91,6 +112,28 @@ describe('AccountSettingNotification', () => {
     mockLoadedSettings()
   })
 
+  it('opens with one context request carrying both the configuration revision and initial scene data', async () => {
+    const user = userEvent.setup()
+    await renderNotificationSettings()
+    await screen.findByLabelText('开始时间')
+    mocks.apiGet.mockClear()
+    await user.click(screen.getByRole('button', { name: /资源下载/ }))
+    await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1)
+    expect(mocks.apiGet).toHaveBeenCalledWith('system/notification/template/downloadAdded/context', expect.any(Object))
+    expect(mocks.openSharedDialog.mock.calls[0]?.[1]).toMatchObject({
+      content: templateFixture.downloadAdded,
+      initialContext: contextEnvelope().data,
+    })
+    getDialogEvents().close()
+    await user.click(screen.getByRole('button', { name: /资源下载/ }))
+    await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledTimes(2))
+    expect(mocks.apiGet).toHaveBeenCalledTimes(2)
+    expect(mocks.apiGet.mock.calls.some(([endpoint]) => endpoint === 'system/setting/NotificationTemplates')).toBe(
+      false,
+    )
+  })
+
   it('模板读取逆序完成时只打开最后选择的模板并保存到相同目标', async () => {
     const user = userEvent.setup()
     await renderNotificationSettings()
@@ -100,17 +143,21 @@ describe('AccountSettingNotification', () => {
     await user.click(screen.getByRole('button', { name: /资源入库/ }))
     await user.click(screen.getByRole('button', { name: /资源下载/ }))
     expect(pending).toHaveLength(2)
-    pending[1]({ success: true, data: { value: templateFixture } })
+    pending[1](contextEnvelope({ value: templateFixture, revision: templateRevision }))
     await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
-    pending[0]({ success: true, data: { value: templateFixture } })
+    pending[0](contextEnvelope({ value: templateFixture, revision: 'obsolete-revision' }))
     await flushPromises()
     await waitFor(() => expect(mocks.openSharedDialog.mock.calls.at(-1)?.[1].templateType).toBe('downloadAdded'))
     expect(mocks.openSharedDialog).toHaveBeenCalledOnce()
-    await getDialogEvents().save('edited-download')
-    expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/NotificationTemplates', {
-      ...templateFixture,
-      downloadAdded: 'edited-download',
-    })
+    await getDialogEvents().save({ title: 'edited-download' })
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        downloadAdded: { title: 'edited-download' },
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
   })
 
   it('旧模板的延迟保存回调不能覆盖当前模板或关闭新编辑器', async () => {
@@ -122,21 +169,100 @@ describe('AccountSettingNotification', () => {
     const oldEvents = getDialogEvents()
     await user.click(screen.getByRole('button', { name: /资源下载/ }))
     await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledTimes(2))
-    await oldEvents.save('stale-organize')
+    await oldEvents.save({ title: 'stale-organize' })
     expect(mocks.apiPost).not.toHaveBeenCalled()
-    await getDialogEvents().save('current-download')
-    expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/NotificationTemplates', {
-      ...templateFixture,
-      downloadAdded: 'current-download',
-    })
+    await getDialogEvents().save({ title: 'current-download' })
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        downloadAdded: { title: 'current-download' },
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
   })
 
-  it('已提交的旧模板保存完成时不会关闭后来打开的新编辑器', async () => {
+  it.each(['success', 'failure'] as const)(
+    '旧模板保存 %s 的晚到回调不能修改新编辑器的保存状态或草稿',
+    async outcome => {
+      const user = userEvent.setup()
+      await renderNotificationSettings()
+      await screen.findByLabelText('开始时间')
+      await user.click(screen.getByRole('button', { name: /资源入库/ }))
+      await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
+      let finishOldSave!: (value: unknown) => void
+      let failOldSave!: (error: Error) => void
+      let finishCurrentSave!: (value: unknown) => void
+      mocks.apiPost
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              finishOldSave = resolve
+              failOldSave = reject
+            }),
+        )
+        .mockImplementationOnce(
+          () =>
+            new Promise(resolve => {
+              finishCurrentSave = resolve
+            }),
+        )
+      const oldSaving = getDialogEvents().save({ title: 'edited-organize' })
+      await user.click(screen.getByRole('button', { name: /资源下载/ }))
+      await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledTimes(2))
+      const currentController = mocks.openSharedDialog.mock.results.at(-1)?.value
+      expect(mocks.openSharedDialog.mock.calls.at(-1)?.[1]).toEqual(
+        expect.objectContaining({ content: templateFixture.downloadAdded, saving: false, saveError: '' }),
+      )
+      const currentEvents = getDialogEvents()
+      const currentSaving = currentEvents.save({ title: 'edited-download' })
+      expect(currentController.updateProps).toHaveBeenCalledExactlyOnceWith({ saving: true, saveError: '' })
+
+      if (outcome === 'success') finishOldSave({ success: true })
+      else failOldSave(new Error('old save failed'))
+      await oldSaving
+
+      expect(currentController.close).not.toHaveBeenCalled()
+      expect(currentController.updateProps).toHaveBeenCalledTimes(1)
+      expect(mocks.toastSuccess).not.toHaveBeenCalled()
+      expect(mocks.toastError).not.toHaveBeenCalled()
+      await currentEvents.save({ title: 'duplicate-download' })
+      expect(mocks.apiPost).toHaveBeenCalledTimes(2)
+      expect(mocks.apiPost).toHaveBeenNthCalledWith(
+        1,
+        'system/setting/NotificationTemplates',
+        {
+          ...templateFixture,
+          organizeSuccess: { title: 'edited-organize' },
+        },
+        { timeout: 15_000, params: { expected_revision: templateRevision } },
+      )
+      expect(mocks.apiPost).toHaveBeenNthCalledWith(
+        2,
+        'system/setting/NotificationTemplates',
+        {
+          ...templateFixture,
+          downloadAdded: { title: 'edited-download' },
+        },
+        { timeout: 15_000, params: { expected_revision: templateRevision } },
+      )
+
+      finishCurrentSave({ success: true })
+      await currentSaving
+      expect(currentController.close).toHaveBeenCalledOnce()
+      expect(mocks.toastSuccess).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('publishes saving state and submits a merged template only once while saving', async () => {
     const user = userEvent.setup()
+    const controller = createDialogController()
+    mocks.openSharedDialog.mockReturnValue(controller)
     await renderNotificationSettings()
     await screen.findByLabelText('开始时间')
     await user.click(screen.getByRole('button', { name: /资源入库/ }))
     await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
+    expect(mocks.openSharedDialog.mock.calls[0]?.[1]).toEqual(expect.objectContaining({ saving: false, saveError: '' }))
     let finishSave!: (value: unknown) => void
     mocks.apiPost.mockImplementationOnce(
       () =>
@@ -144,17 +270,95 @@ describe('AccountSettingNotification', () => {
           finishSave = resolve
         }),
     )
-    const saving = getDialogEvents().save('edited-organize')
-    await user.click(screen.getByRole('button', { name: /资源下载/ }))
-    await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledTimes(2))
-    const currentController = mocks.openSharedDialog.mock.results.at(-1)?.value
+    const content: NotificationTemplate = {
+      title: '{{ source.name }}',
+      rich_message: '<b>{{ source.name }}</b>',
+    }
+    const events = getDialogEvents()
+    const saving = events.save(content)
+    expect(controller.updateProps).toHaveBeenCalledExactlyOnceWith({ saving: true, saveError: '' })
+    await events.save({ title: 'duplicate draft' })
+    expect(mocks.apiPost).toHaveBeenCalledExactlyOnceWith(
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        organizeSuccess: content,
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
+    expect(controller.close).not.toHaveBeenCalled()
+
     finishSave({ success: true })
     await saving
-    expect(currentController.close).not.toHaveBeenCalled()
-    expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/NotificationTemplates', {
-      ...templateFixture,
-      organizeSuccess: 'edited-organize',
-    })
+    expect(controller.close).toHaveBeenCalledOnce()
+    expect(mocks.useSilentSettingRefresh.mock.calls[0]?.[1].active.value).toBe(true)
+  })
+
+  it('preserves the missing configuration revision and stores an empty scene object when restoring defaults', async () => {
+    const user = userEvent.setup()
+    await renderNotificationSettings()
+    await screen.findByLabelText('开始时间')
+    mocks.apiGet.mockResolvedValueOnce(contextEnvelope({ value: null, revision: missingRevision }))
+    await user.click(screen.getByRole('button', { name: /资源下载/ }))
+    await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
+    expect(mocks.openSharedDialog.mock.calls[0]?.[1].content).toEqual({})
+    await getDialogEvents().save({})
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'system/setting/NotificationTemplates',
+      { downloadAdded: {} },
+      { timeout: 15_000, params: { expected_revision: missingRevision } },
+    )
+  })
+
+  it.each([
+    {},
+    null,
+    { value: undefined, revision: templateRevision },
+    { value: {} },
+    { value: {}, revision: null },
+    { value: {}, revision: '' },
+  ])('refuses a malformed settings response instead of treating it as a missing record: %j', async response => {
+    const user = userEvent.setup()
+    await renderNotificationSettings()
+    await screen.findByLabelText('开始时间')
+    mocks.apiGet.mockResolvedValueOnce(contextEnvelope(response))
+    await user.click(screen.getByRole('button', { name: /资源下载/ }))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('模板加载失败！'))
+    expect(mocks.openSharedDialog).not.toHaveBeenCalled()
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+  })
+
+  it('refuses to open or overwrite a scene containing an unknown property', async () => {
+    const value = { downloadAdded: { title: '保存的原标题', unknown: 'extra' } }
+    const user = userEvent.setup()
+    await renderNotificationSettings()
+    await screen.findByLabelText('开始时间')
+    mocks.apiGet.mockResolvedValueOnce(contextEnvelope({ value, revision: templateRevision }))
+    await user.click(screen.getByRole('button', { name: /资源下载/ }))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('模板加载失败！'))
+    expect(mocks.openSharedDialog).not.toHaveBeenCalled()
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+  })
+
+  it('keeps the draft and revision condition on a concurrent administrator conflict, prompting a reload', async () => {
+    const user = userEvent.setup()
+    const controller = createDialogController()
+    mocks.openSharedDialog.mockReturnValue(controller)
+    await renderNotificationSettings()
+    await screen.findByLabelText('开始时间')
+    await user.click(screen.getByRole('button', { name: /资源下载/ }))
+    await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
+    mocks.apiPost.mockRejectedValueOnce(new ApiRequestError('Conflict', { response: { status: 409 } as AxiosResponse }))
+    const draft = { title: 'My unsaved title', text: '', rich_message: '' }
+    await getDialogEvents().save(draft)
+    expect(controller.close).not.toHaveBeenCalled()
+    expect(controller.updateProps).toHaveBeenCalledWith({ saveError: expect.stringContaining('重新打开') })
+    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'system/setting/NotificationTemplates',
+      { ...templateFixture, downloadAdded: draft },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
   })
 
   it('loads owned settings, adds missing switch defaults, and follows active refresh state', async () => {
@@ -192,15 +396,18 @@ describe('AccountSettingNotification', () => {
       )
       expect(mocks.useSilentSettingRefresh.mock.calls[0]?.[1].active.value).toBe(false)
 
-      getDialogEvents()['update:content']('{"title":"updated"}')
       vuetify.theme.global.name.value = 'dark'
       await waitFor(() => expect(controller.updateProps).toHaveBeenCalledWith({ editorTheme: 'github_dark' }))
-      await getDialogEvents().save('{"title":"updated"}')
+      await getDialogEvents().save({ 'title': 'updated' })
 
-      expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/NotificationTemplates', {
-        ...templateFixture,
-        organizeSuccess: '{"title":"updated"}',
-      })
+      expect(mocks.apiPost).toHaveBeenCalledWith(
+        'system/setting/NotificationTemplates',
+        {
+          ...templateFixture,
+          organizeSuccess: { 'title': 'updated' },
+        },
+        { timeout: 15_000, params: { expected_revision: templateRevision } },
+      )
       expect(mocks.toastSuccess).toHaveBeenCalledWith('模板保存成功')
       expect(controller.close).toHaveBeenCalledOnce()
     } finally {
@@ -208,7 +415,7 @@ describe('AccountSettingNotification', () => {
     }
   })
 
-  it('keeps the template editor open when saving fails and reports load failures', async () => {
+  it('unlocks the draft after a save timeout, retries with its revision, and reports load failures', async () => {
     const user = userEvent.setup()
     const controller = createDialogController()
     mocks.openSharedDialog.mockReturnValue(controller)
@@ -218,13 +425,53 @@ describe('AccountSettingNotification', () => {
     await user.click(templateButton)
     await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
 
-    mocks.apiPost.mockRejectedValueOnce(new Error('offline'))
-    await getDialogEvents().save('{"title":"failed"}')
+    const content = { 'title': '{{ source.name }}', 'rich_message': 'retained draft' }
+    mocks.apiPost.mockRejectedValueOnce(new AxiosError('timeout of 15000ms exceeded', 'ECONNABORTED'))
+    await getDialogEvents().save(content)
     expect(mocks.toastError).toHaveBeenCalledWith('模板保存失败！')
     expect(controller.close).not.toHaveBeenCalled()
+    expect(controller.updateProps.mock.calls).toEqual([
+      [{ saving: true, saveError: '' }],
+      [{ saveError: expect.stringMatching(/\S/) }],
+      [{ saving: false }],
+    ])
+    expect(mocks.useSilentSettingRefresh.mock.calls[0]?.[1].active.value).toBe(false)
+
+    const retryContent = { 'title': 'retry', 'rich_message': 'retained draft' }
+    let finishRetry!: (value: unknown) => void
+    mocks.apiPost.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishRetry = resolve
+        }),
+    )
+    const retry = getDialogEvents().save(retryContent)
+    expect(controller.updateProps).toHaveBeenLastCalledWith({ saving: true, saveError: '' })
+    expect(mocks.apiPost).toHaveBeenCalledTimes(2)
+    expect(mocks.apiPost).toHaveBeenNthCalledWith(
+      1,
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        downloadAdded: content,
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
+    expect(mocks.apiPost).toHaveBeenNthCalledWith(
+      2,
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        downloadAdded: retryContent,
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
+    finishRetry({ success: true })
+    await retry
+    expect(controller.close).toHaveBeenCalledOnce()
 
     mocks.apiGet.mockImplementation((endpoint: string) => {
-      if (endpoint === 'system/setting/NotificationTemplates') throw new Error('offline')
+      if (/^system\/notification\/template\/[^/]+\/context$/.test(endpoint)) throw new Error('offline')
       return mockLoadedSettings()
     })
     mocks.openSharedDialog.mockClear()
