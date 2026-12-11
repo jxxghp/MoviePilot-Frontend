@@ -6,7 +6,7 @@ import MediaEpisodePickerDialog from '@/components/dialog/MediaEpisodePickerDial
 import noImage from '@images/no-image.jpeg'
 import { useGlobalSettingsStore } from '@/stores'
 import { useNativePageHeader } from '@/native/page'
-import { getProxyImageUrl } from '@/utils/imageUtils'
+import { getProxyImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 import { getNativePlaybackArtworkURL, playMediaServerLibraryItem } from '@/utils/mediaPlayback'
 import { useI18n } from 'vue-i18n'
 
@@ -96,7 +96,7 @@ function changeEpisodeSeason(season: number) {
 
 /** 与详情页采用相同的集海报尺寸和配置域名。 */
 function episodeImage(path: string) {
-  return `https://${settings.globalSettings.TMDB_IMAGE_DOMAIN}/t/p/w500${path}`
+  return getTmdbImageUrl(path, 'w500', settings.globalSettings.TMDB_IMAGE_DOMAIN)
 }
 
 /** 请求媒体服务器搜索当前关键词的电视剧和音乐单曲。 */
