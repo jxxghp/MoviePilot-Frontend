@@ -125,15 +125,30 @@ describe('PersonDetailView', () => {
       'https://image.tmdb.org/t/p/w600_and_h900_bestv2/lFcMy25y1XwNqjzUrFF4jhCBAYp.jpg',
     )
 
-    useGlobalSettingsStore().setData({
+    let resolveSettings!: (settings: Record<string, unknown>) => void
+    mocks.apiGet.mockReturnValueOnce(new Promise(resolve => (resolveSettings = resolve)))
+    const initializing = useGlobalSettingsStore().initialize()
+    resolveSettings({
       TMDB_IMAGE_DOMAIN: 'tmdb.example.com',
       GLOBAL_IMAGE_CACHE: false,
     })
+    await initializing
 
     await waitFor(() => {
       expect(container.querySelector('img')).toHaveAttribute(
         'src',
         'https://tmdb.example.com/t/p/w600_and_h900_bestv2/lFcMy25y1XwNqjzUrFF4jhCBAYp.jpg',
+      )
+    })
+
+    mocks.apiGet.mockResolvedValueOnce({ GLOBAL_IMAGE_CACHE: true })
+    await useGlobalSettingsStore().loadUserSettings()
+
+    await waitFor(() => {
+      expect(container.querySelector('img')).toHaveAttribute(
+        'src',
+        '/api/v1/system/cache/image?url=' +
+          encodeURIComponent('https://tmdb.example.com/t/p/w600_and_h900_bestv2/lFcMy25y1XwNqjzUrFF4jhCBAYp.jpg'),
       )
     })
   })

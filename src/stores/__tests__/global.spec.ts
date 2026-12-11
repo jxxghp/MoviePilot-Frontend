@@ -27,6 +27,7 @@ describe('useGlobalSettingsStore', () => {
   it('preserves the reactive globalSettings reference across initialize, loadUserSettings, setData, and reset', async () => {
     const store = useGlobalSettingsStore()
     const cachedRef = store.globalSettings
+    expect(store.getData).toBe(cachedRef)
 
     mocks.fetchGlobalSettings.mockResolvedValue({
       TMDB_IMAGE_DOMAIN: 'image.tmdb.org',
@@ -42,14 +43,23 @@ describe('useGlobalSettingsStore', () => {
     await store.loadUserSettings()
     expect(store.globalSettings).toBe(cachedRef)
     expect(cachedRef.USER_SETTING).toBe('enabled')
+    expect(cachedRef.TMDB_IMAGE_DOMAIN).toBe('image.tmdb.org')
+    expect(cachedRef.GLOBAL_IMAGE_CACHE).toBe(true)
 
     store.setData({ TMDB_IMAGE_DOMAIN: 'tmdb.example.com' })
     expect(store.globalSettings).toBe(cachedRef)
     expect(cachedRef.TMDB_IMAGE_DOMAIN).toBe('tmdb.example.com')
     expect(cachedRef.GLOBAL_IMAGE_CACHE).toBeUndefined()
+    expect(cachedRef.USER_SETTING).toBeUndefined()
 
     store.reset()
     expect(store.globalSettings).toBe(cachedRef)
     expect(Object.keys(cachedRef)).toHaveLength(0)
+    expect(store.isInitialized).toBe(false)
+
+    await store.initialize()
+    expect(store.globalSettings).toBe(cachedRef)
+    expect(cachedRef.TMDB_IMAGE_DOMAIN).toBe('image.tmdb.org')
+    expect(cachedRef.GLOBAL_IMAGE_CACHE).toBe(true)
   })
 })

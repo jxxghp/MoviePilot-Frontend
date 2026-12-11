@@ -357,11 +357,6 @@
       "count": 2
     }
   },
-  "src/stores/global.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "src/stores/types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
