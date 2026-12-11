@@ -11,7 +11,7 @@ import {
   type SeasonSubscribeModes,
   type SubscribeMode,
 } from '@/composables/useMediaSubscribe'
-import { getDisplayImageUrl } from '@/utils/imageUtils'
+import { getDisplayImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 import { formatSeasonEpisode } from '@/@core/utils/formatters'
 import { useDisplay } from 'vuetify'
 
@@ -334,7 +334,7 @@ function getSeasonPoster(posterPath?: string) {
   if (!resolvedPosterPath) return noImage
 
   const posterUrl = resolvedPosterPath.startsWith('/')
-    ? `https://${globalSettings.TMDB_IMAGE_DOMAIN}/t/p/w500${resolvedPosterPath}`
+    ? getTmdbImageUrl(resolvedPosterPath, 'w500', globalSettings.TMDB_IMAGE_DOMAIN)
     : resolvedPosterPath.replace('/t/p/original/', '/t/p/w500/')
 
   return getDisplayImageUrl(posterUrl, globalSettings.GLOBAL_IMAGE_CACHE)

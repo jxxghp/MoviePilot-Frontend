@@ -6,7 +6,7 @@ import type { Person } from '@/api/types'
 import NoDataFound from '@/components/states/NoDataFound.vue'
 import { useI18n } from 'vue-i18n'
 import { useGlobalSettingsStore } from '@/stores'
-import { getDisplayImageUrl } from '@/utils/imageUtils'
+import { getDisplayImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 import MarkdownIt from 'markdown-it'
 import mdLinkAttributes from 'markdown-it-link-attributes'
 import { useNativePageHeader } from '@/native/page'
@@ -77,7 +77,7 @@ function getPersonImage() {
   let url: string | undefined
   if (personProps.source === 'themoviedb') {
     if (!personDetail.value?.profile_path) return personIcon
-    url = `https://${globalSettings.TMDB_IMAGE_DOMAIN}/t/p/w600_and_h900_bestv2${personDetail.value?.profile_path}`
+    url = getTmdbImageUrl(personDetail.value?.profile_path, 'w600_and_h900_bestv2', globalSettings.TMDB_IMAGE_DOMAIN)
   } else if (personProps.source === 'douban') {
     if (!personDetail.value?.avatar) return personIcon
     if (typeof personDetail.value?.avatar === 'object') {

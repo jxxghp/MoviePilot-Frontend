@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGlobalSettingsStore } from '@/stores'
-import { getDisplayImageUrl, getLogoUrl, getProxyImageUrl, hasLogo } from '@/utils/imageUtils'
+import { getDisplayImageUrl, getLogoUrl, getProxyImageUrl, getTmdbImageUrl, hasLogo } from '@/utils/imageUtils'
 
 describe('image URL helpers', () => {
   beforeEach(() => {
@@ -68,5 +68,16 @@ describe('image URL helpers', () => {
   it('exposes the official DingTalk logo for notification channels', () => {
     expect(hasLogo('dingtalk')).toBe(true)
     expect(getLogoUrl('dingtalk')).toContain('dingtalk')
+  })
+
+  it('falls back to image.tmdb.org when TMDB_IMAGE_DOMAIN is unset or blank', () => {
+    expect(getTmdbImageUrl('/abc.jpg', 'w500', undefined)).toBe('https://image.tmdb.org/t/p/w500/abc.jpg')
+    expect(getTmdbImageUrl('abc.jpg', 'w600_and_h900_bestv2', '   ')).toBe(
+      'https://image.tmdb.org/t/p/w600_and_h900_bestv2/abc.jpg',
+    )
+    expect(getTmdbImageUrl('/abc.jpg', 'w500', 'image.tmdb.example.com')).toBe(
+      'https://image.tmdb.example.com/t/p/w500/abc.jpg',
+    )
+    expect(getTmdbImageUrl('', 'w500', 'image.tmdb.org')).toBe('')
   })
 })

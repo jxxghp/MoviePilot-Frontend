@@ -1,4 +1,5 @@
 import PersonDetailView from '@/views/discover/PersonDetailView.vue'
+import { useGlobalSettingsStore } from '@/stores'
 import { screen, waitFor } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
 import { defineComponent, h } from 'vue'
@@ -91,5 +92,49 @@ describe('PersonDetailView', () => {
     expect(screen.getByRole('link', { name: '官方网站' })).toHaveAttribute('href', 'https://example.com')
     expect(screen.getByRole('link', { name: '官方网站' })).toHaveAttribute('rel', 'noopener noreferrer')
     expect(container.querySelector('.person-biography script')).not.toBeInTheDocument()
+  })
+
+  it('falls back to image.tmdb.org before global settings load and reacts when TMDB_IMAGE_DOMAIN arrives', async () => {
+    mocks.apiGet.mockResolvedValue({
+      id: 3806582,
+      source: 'themoviedb',
+      name: '汐口武史',
+      profile_path: '/lFcMy25y1XwNqjzUrFF4jhCBAYp.jpg',
+    })
+
+    const { container } = await renderWithProviders(PersonDetailView, {
+      stubActions: false,
+      props: {
+        personid: '3806582',
+        source: 'themoviedb',
+      },
+      global: {
+        stubs: {
+          MediaCardListView: MediaCardListViewStub,
+          VImg: defineComponent({
+            props: { src: String },
+            setup: props => () => h('img', { src: props.src }),
+          }),
+        },
+      },
+    })
+
+    expect(await screen.findByRole('heading', { name: '汐口武史' })).toBeInTheDocument()
+    expect(container.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://image.tmdb.org/t/p/w600_and_h900_bestv2/lFcMy25y1XwNqjzUrFF4jhCBAYp.jpg',
+    )
+
+    useGlobalSettingsStore().setData({
+      TMDB_IMAGE_DOMAIN: 'tmdb.example.com',
+      GLOBAL_IMAGE_CACHE: false,
+    })
+
+    await waitFor(() => {
+      expect(container.querySelector('img')).toHaveAttribute(
+        'src',
+        'https://tmdb.example.com/t/p/w600_and_h900_bestv2/lFcMy25y1XwNqjzUrFF4jhCBAYp.jpg',
+      )
+    })
   })
 })

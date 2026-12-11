@@ -3,7 +3,7 @@ import personIcon from '@images/misc/person-icon.png'
 import type { Person } from '@/api/types'
 import router from '@/router'
 import { useGlobalSettingsStore } from '@/stores'
-import { getDisplayImageUrl } from '@/utils/imageUtils'
+import { getDisplayImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -30,7 +30,7 @@ function getPersonImage() {
   let url: string | undefined
   if (personProps.person?.source === 'themoviedb') {
     if (!personInfo.value?.profile_path) return personIcon
-    url = `https://${globalSettings.TMDB_IMAGE_DOMAIN}/t/p/w600_and_h900_bestv2${personInfo.value?.profile_path}`
+    url = getTmdbImageUrl(personInfo.value?.profile_path, 'w600_and_h900_bestv2', globalSettings.TMDB_IMAGE_DOMAIN)
   } else if (personProps.person?.source === 'douban') {
     if (!personInfo.value?.avatar) return personIcon
     url = typeof personInfo.value?.avatar === 'object' ? personInfo.value?.avatar?.normal : personInfo.value?.avatar
