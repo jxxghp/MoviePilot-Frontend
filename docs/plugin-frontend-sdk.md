@@ -70,6 +70,12 @@ async function editSubscription(subscriptionId: number) {
 
 原生 `sdk.native.device.share(options)` 返回 `completed/cancelled` 兼容字段及可选 `outcome`。新宿主会用 `completed` 表示系统确认分享完成、`cancelled` 表示用户取消、`opened` 表示只打开 Android 分享选择器、`copied` 表示只复制到 Harmony 剪贴板；旧宿主可能没有 `outcome`，插件仍可使用兼容布尔字段。
 
+`sdk.native.device.getCapabilities()` 保留旧宿主的 `capabilities` 数组，新宿主可附带按方法索引的 `features`。每项包含 `support`、`parameters`、`limitations`，还可提供独立的 `permission` 和 `resultObservation`；插件可读取 `features?.['device.notify']` 检查参数与平台限制，缺少报告时不能推断参数已支持。
+
+`sdk.native.device.notify(options)` 的 `scheduled` 表示调度或系统提交已接纳，不保证显示。新宿主返回 `mechanism/persistent`：iOS 与 Harmony 使用 `system/true`，Android 使用 `process/false`，App 进程退出后尚未发送的延迟通知不会继续执行。Android 的正延迟向上量化为整数毫秒，避免短延迟被截断为立即发送。Harmony 的正延迟使用系统提醒代理，只接纳安全整数秒；小数秒返回 `UNSUPPORTED_PARAMETER`，系统提醒额度不足返回 `NOTIFY_LIMIT_REACHED`，不会把缺失权限或提交失败报成成功。设备缺少提醒代理时，能力报告以 `delaySec: unsupported` 和 `SYSTEM_REMINDER_UNAVAILABLE` 明示限制；正延迟拒绝，立即通知仍可用。
+
+Harmony 用立即通知替换同 ID 的定时提醒时，先提交新通知，再撤销旧提醒；两步不是原子操作。撤销失败会返回失败，此时新通知可能已发送，旧定时提醒仍可能保留。Android 已接纳的延迟任务若稍后提交系统失败，会发出 `device.notify.error`（`requestId/id/code/message`），运行中的插件可通过 `sdk.native.onEvent` 处理；离页或卸载后不保证补收该事件。旧宿主没有机制字段时应视为未知。
+
 ## 订阅交互
 
 `sdk.subscriptions.create(media)` 接受统一 `media_source + media_id`，复用电影订阅、电视剧选季及音乐订阅流程。音乐必须传 `type: '音乐'` 和 `music_type: 'album' | 'recording'`，专辑可附带 `total_tracks`；艺术家不能直接订阅。也可使用独立能力 `sdk.subscriptions.createMusic(media)`，会额外检查音乐订阅功能权限。`success=true` 仅表示接受交互；失败返回 `INVALID_MEDIA/PERMISSION_DENIED/HOST_DISPOSED/REQUEST_FAILED`。

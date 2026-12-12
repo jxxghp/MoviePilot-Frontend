@@ -33,6 +33,7 @@ import {
   type PluginNativeMediaPlayResult,
   type PluginNativeMediaServices,
   type PluginNativeNotifyOptions,
+  type PluginNativeNotifyResult,
   type PluginNativeNowPlayingOptions,
   type PluginNativePermissionName,
   type PluginNativePermissionStatus,
@@ -392,11 +393,7 @@ export function providePluginShellSDK(options: {
       bridge.invoke<PluginNativeShareResult>('device.share', opts as unknown as Record<string, unknown>, 300_000),
     keepAwake: (enabled: boolean) => bridge.invoke<{ enabled: boolean }>('device.keepAwake', { enabled }, 10_000),
     notify: (opts: PluginNativeNotifyOptions) =>
-      bridge.invoke<{ scheduled: boolean; id: string }>(
-        'device.notify',
-        opts as unknown as Record<string, unknown>,
-        30_000,
-      ),
+      bridge.invoke<PluginNativeNotifyResult>('device.notify', opts as unknown as Record<string, unknown>, 30_000),
     pickMedia: (opts?: PluginNativePickMediaOptions) =>
       bridge.invoke<PluginNativePickResult>('device.pickMedia', (opts ?? {}) as Record<string, unknown>, 300_000),
     pickFile: (opts?: PluginNativePickFileOptions) =>

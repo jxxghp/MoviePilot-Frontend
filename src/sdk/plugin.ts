@@ -628,12 +628,19 @@ export interface PluginNativeSaveMediaOptions {
   fileName?: string
 }
 
+/** 本地通知请求；delaySec 为非负秒数，平台不支持延时时会明确拒绝。 */
 export interface PluginNativeNotifyOptions {
   title: string
   body?: string
   id?: string
   delaySec?: number
 }
+
+/** 已接纳通知的调度机制；scheduled 不承诺系统实际展示，旧宿主可能省略机制字段。 */
+export type PluginNativeNotifyResult =
+  | { scheduled: true; id: string; mechanism: 'system'; persistent: true }
+  | { scheduled: true; id: string; mechanism: 'process'; persistent: false }
+  | { scheduled: boolean; id: string; mechanism?: undefined; persistent?: undefined }
 
 export interface PluginNativeScanCodeResult {
   cancelled: boolean
@@ -646,6 +653,16 @@ export interface PluginNativeAuthResult {
   biometryType?: string
 }
 
+/** 按方法描述平台支持、参数限制与权限；对应共享设备合同的 FeatureReport。 */
+export interface PluginNativeFeatureCapability {
+  support: 'supported' | 'partial' | 'unsupported' | 'unavailable'
+  parameters: Record<string, 'supported' | 'unsupported' | 'unavailable'>
+  permission?: PluginNativePermissionStatus
+  resultObservation?: 'completed' | 'opened' | 'copied' | 'scheduled' | 'direct' | 'none'
+  limitations: string[]
+}
+
+/** 兼容旧宿主能力数组；详细报告按方法读取，缺失时不能推断参数已获支持。 */
 export interface PluginNativeCapabilitiesSnapshot {
   platform: 'ios' | 'android' | 'harmony'
   osVersion: string
@@ -654,6 +671,7 @@ export interface PluginNativeCapabilitiesSnapshot {
   networkType: string
   isDark: boolean
   capabilities: string[]
+  features?: Record<string, PluginNativeFeatureCapability>
 }
 
 export interface PluginNativeDeviceInfo {
@@ -671,6 +689,7 @@ export interface PluginNativeDeviceInfo {
 
 export interface PluginNativeDeviceEvent {
   event:
+    | 'device.notify.error'
     | 'audio.record.state'
     | 'audio.record.level'
     | 'audio.play.state'
@@ -835,7 +854,8 @@ export interface PluginNativeDeviceServices {
   /** completed 表示系统确认完成；opened/copied 分别只表示打开 chooser 或写入剪贴板。 */
   share(options: PluginNativeShareOptions): Promise<PluginNativeShareResult>
   keepAwake(enabled: boolean): Promise<{ enabled: boolean }>
-  notify(options: PluginNativeNotifyOptions): Promise<{ scheduled: boolean; id: string }>
+  /** process 调度在进程结束后失效；稍后的系统提交失败经 device.notify.error 回报。 */
+  notify(options: PluginNativeNotifyOptions): Promise<PluginNativeNotifyResult>
   pickMedia(options?: PluginNativePickMediaOptions): Promise<PluginNativePickResult>
   pickFile(options?: PluginNativePickFileOptions): Promise<PluginNativePickResult>
   saveMedia(options: PluginNativeSaveMediaOptions): Promise<{ saved: boolean }>
