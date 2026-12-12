@@ -94,8 +94,23 @@ const logoMap: Record<string, string> = {
   qq: qqLogo,
 }
 
+const DEFAULT_TMDB_IMAGE_DOMAIN = 'image.tmdb.org'
 const BANGUMI_IMAGE_HOSTS = new Set(['bgm.tv', 'bangumi.tv', 'bangumi.lol'])
 const BANGUMI_IMAGE_HOST_SUFFIXES = ['.bgm.tv', '.bangumi.tv', '.bangumi.lol']
+
+/**
+ * 拼接 TMDB 图片地址，在全局设置尚未加载或域名为空时回退默认域名，避免生成 `https://undefined/...`。
+ * @param path TMDB 图片相对路径（如 `/abc.jpg`）
+ * @param size TMDB 图片尺寸段（如 `w500`、`w600_and_h900_bestv2`）
+ * @param domain 配置的 TMDB 图片域名
+ * @returns 完整的 TMDB 图片 URL
+ */
+export function getTmdbImageUrl(path: string, size: string, domain?: string | null): string {
+  if (!path) return ''
+  const normalizedDomain = String(domain || '').trim() || DEFAULT_TMDB_IMAGE_DOMAIN
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  return `https://${normalizedDomain}/t/p/${size}${normalizedPath}`
+}
 
 type BangumiImageProxyMode = 'query' | 'host' | 'path'
 

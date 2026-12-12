@@ -10,6 +10,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const requests = vi.hoisted(() => ({
   load: vi.fn(),
   createConnection: vi.fn(),
+  getConnectionForm: vi.fn(),
+  editConnection: vi.fn(),
   getReferences: vi.fn(),
   deleteConnection: vi.fn(),
   editNotification: vi.fn(),
@@ -23,7 +25,8 @@ vi.mock('@/api/channelSettings', () => ({
   getChannelSettings: requests.load,
   updateNotificationRoute: requests.editNotification,
   updateInteractionPolicy: requests.editInteraction,
-  updateChannelConnection: vi.fn(),
+  updateChannelConnection: requests.editConnection,
+  getChannelConnectionForm: requests.getConnectionForm,
   createChannelConnection: requests.createConnection,
   getChannelConnectionReferences: requests.getReferences,
   deleteChannelConnection: requests.deleteConnection,
@@ -294,6 +297,57 @@ describe('共享连接设置', () => {
     )
     await switchManagement('连接配置')
     expect(await screen.findByLabelText('新的机器人令牌')).toHaveValue('')
+  })
+
+  it.each([
+    { provider: 'telegram', label: 'Bot Token', config: {}, action: '核验并轮换令牌' },
+    { provider: 'slack', label: 'Slack Bot User OAuth Token', config: {}, action: '核验并轮换令牌' },
+    {
+      provider: 'wechat',
+      label: '应用 Secret',
+      config: { WECHAT_MODE: 'app' },
+      action: '核验并轮换密钥',
+    },
+    { provider: 'extension-test', label: '新的机器人令牌', config: {}, action: '核验并轮换令牌' },
+  ])('已保存的 $provider 在原凭据位置接受手输和粘贴，并通过核验接口更新', async scenario => {
+    const user = userEvent.setup()
+    const data = settings()
+    data.can_edit_provider_config = true
+    data.connections[0].provider = scenario.provider
+    data.connections[0].can_rotate_credential = true
+    data.capabilities = {
+      bot: scenario.provider === 'wechat' ? { credential_action: 'channelSettings.rotateAppSecret' } : {},
+    }
+    requests.load.mockResolvedValue(data)
+    requests.getConnectionForm.mockResolvedValue({ revision: 2, values: scenario.config, editable_fields: [] })
+    await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'connection', active: true } })
+    await openCard()
+
+    const formHint = await screen.findByText('灰色字段受连接身份保护，如需更换请新建连接。')
+    const field = within(formHint.closest('.v-card')!).getByLabelText(scenario.label)
+    expect(field).not.toHaveAttribute('readonly')
+    expect(field).toHaveAttribute('type', 'password')
+    expect(field).toHaveValue('')
+    if (scenario.provider !== 'extension-test') {
+      expect(within(field.closest('.v-card')!).queryByLabelText('新的机器人令牌')).not.toBeInTheDocument()
+    }
+    await user.type(field, '12345')
+    await user.paste(':candidate-token')
+    expect(field).toHaveValue('12345:candidate-token')
+    expect(requests.rotateCredential).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: scenario.action }))
+    await waitFor(() =>
+      expect(requests.rotateCredential).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: 'bot', revision: 2 }),
+        '12345:candidate-token',
+      ),
+    )
+    expect(requests.editConnection).not.toHaveBeenCalled()
+    await waitFor(() => expect(requests.success).toHaveBeenCalledWith('保存成功'))
+    await openCard()
+    const reopenedHint = await screen.findByText('灰色字段受连接身份保护，如需更换请新建连接。')
+    expect(within(reopenedHint.closest('.v-card')!).getByLabelText(scenario.label)).toHaveValue('')
   })
 
   it('同页连接变更先保留打开的草稿，关闭后读取最新连接版本', async () => {

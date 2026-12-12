@@ -1,6 +1,7 @@
 import NotificationChannelInfoDialog from '@/components/dialog/NotificationChannelInfoDialog.vue'
 import { WEB_PUSH_PERMISSION_REQUEST_KEY, type WebPushPermissionRequester } from '@/composables/useWebPushNotifications'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@tests/support/render'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,7 +33,9 @@ describe('NotificationChannelInfoDialog', () => {
     mocks.toastError.mockReset()
     mocks.toastSuccess.mockReset()
     mocks.rotateAppPush.mockReset().mockResolvedValue({ rotated: true })
-    vi.stubGlobal('PushManager', class PushManagerStub {})
+    /** 提供不触发真实推送注册的浏览器能力标记。 */
+    class PushManagerStub {}
+    vi.stubGlobal('PushManager', PushManagerStub)
     vi.stubGlobal('navigator', { serviceWorker: {} })
     vi.stubGlobal('Notification', {
       permission: 'default' as NotificationPermission,
@@ -185,5 +188,106 @@ describe('NotificationChannelInfoDialog', () => {
         'telegram-channel',
       ],
     ])
+  })
+
+  it('新建 Telegram 连接仍可在 Bot Token 中手输、粘贴并保存草稿', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const notification = { id: 'draft', name: 'Telegram 1', type: 'telegram', enabled: false, config: {} }
+    await renderWithProviders(NotificationChannelInfoDialog, {
+      props: { modelValue: true, connectionOnly: true, notification, notifications: [], onChange },
+    })
+    const token = await screen.findByLabelText('Bot Token')
+    expect(token).not.toHaveAttribute('readonly')
+    await user.type(token, '12345')
+    await user.paste(':draft-token')
+    await user.click(screen.getByRole('button', { name: '确认' }))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ config: { TELEGRAM_TOKEN: '12345:draft-token' } }),
+      'draft',
+    )
+  })
+
+  it.each([
+    {
+      provider: 'wechat',
+      config: { WECHAT_MODE: 'app' },
+      fields: ['WECHAT_TOKEN'],
+      locked: ['应用 Secret'],
+      editable: ['Token'],
+    },
+    {
+      provider: 'wechat',
+      config: { WECHAT_MODE: 'bot' },
+      fields: ['WECHAT_BOT_SECRET'],
+      locked: ['机器人 BotID'],
+      editable: ['机器人 Secret'],
+    },
+    {
+      provider: 'wechatclawbot',
+      config: {},
+      fields: ['WECHATCLAWBOT_POLL_TIMEOUT'],
+      locked: ['iLink 地址'],
+      editable: ['轮询超时（秒）'],
+    },
+    { provider: 'feishu', config: {}, fields: ['FEISHU_APP_SECRET'], locked: ['App ID'], editable: ['App Secret'] },
+    { provider: 'telegram', config: {}, fields: [], locked: ['Bot Token', '代理API地址'], editable: [] },
+    {
+      provider: 'slack',
+      config: {},
+      fields: [],
+      locked: ['Slack Bot User OAuth Token', 'Slack App-Level Token'],
+      editable: [],
+    },
+    { provider: 'discord', config: {}, fields: [], locked: ['Bot Token'], editable: [] },
+    {
+      provider: 'synologychat',
+      config: {},
+      fields: ['SYNOLOGYCHAT_WEBHOOK'],
+      locked: ['令牌'],
+      editable: ['机器人传入URL'],
+    },
+    {
+      provider: 'dingtalk',
+      config: {},
+      fields: ['DINGTALK_WEBHOOK', 'DINGTALK_SECRET'],
+      locked: [],
+      editable: ['自定义机器人 Webhook', '加签密钥'],
+    },
+    { provider: 'vocechat', config: {}, fields: [], locked: ['地址', '机器人密钥'], editable: [] },
+    { provider: 'qqbot', config: {}, fields: ['QQ_APP_SECRET'], locked: ['AppID'], editable: ['AppSecret'] },
+    {
+      provider: 'apppush',
+      config: {},
+      fields: ['PUSH_SERVER_URL', 'PUSH_RELAY_KEY'],
+      locked: [],
+      editable: ['消息中心地址（可选）'],
+    },
+    { provider: 'webpush', config: {}, fields: [], locked: [], editable: [] },
+  ])('$provider 的身份字段明确禁用，可编辑字段仍能填写，保存期间禁止修改', async scenario => {
+    const notification = { id: 'saved', name: '渠道', type: scenario.provider, enabled: false, config: scenario.config }
+    const view = await renderWithProviders(NotificationChannelInfoDialog, {
+      props: {
+        modelValue: true,
+        connectionOnly: true,
+        notification,
+        notifications: [notification],
+        editableConnectionFields: scenario.fields,
+      },
+    })
+    for (const label of scenario.locked) {
+      expect(await screen.findByLabelText(label)).toBeDisabled()
+    }
+    for (const label of scenario.editable) {
+      const field = await screen.findByLabelText(label)
+      expect(field).not.toBeDisabled()
+      const value = field.getAttribute('type') === 'number' ? 30 : 'replacement'
+      await fireEvent.update(field, String(value))
+      expect(field).toHaveValue(value)
+    }
+    await view.rerender({ saving: true })
+    for (const label of scenario.editable) {
+      expect(screen.getByLabelText(label)).toBeDisabled()
+    }
   })
 })

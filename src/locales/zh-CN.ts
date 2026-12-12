@@ -1104,6 +1104,8 @@ export default {
     deleteReferences: '此连接关联 {members} 条成员记录和 {tasks} 个定时任务。',
     credentialPaused: '平台身份待核验，连接已暂停收发。请在连接设置中重新核验凭据。',
     newCredential: '新的机器人令牌',
+    credentialHint: '留空保留现有凭据；修改后请点击下方核验按钮生效。',
+    lockedConnectionFields: '灰色字段受连接身份保护，如需更换请新建连接。',
     rotateCredential: '核验并轮换令牌',
     newAppSecret: '新的应用密钥',
     rotateAppSecret: '核验并轮换密钥',

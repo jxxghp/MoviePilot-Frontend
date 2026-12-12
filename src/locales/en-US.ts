@@ -1137,6 +1137,9 @@ export default {
     credentialPaused:
       'This connection is paused until its identity is verified. Verify the token in connection settings.',
     newCredential: 'New bot token',
+    credentialHint: 'Leave blank to keep the current credential. Use the verification button below to apply changes.',
+    lockedConnectionFields:
+      'Greyed-out fields protect the connection identity. Create a new connection to change them.',
     rotateCredential: 'Verify and rotate token',
     newAppSecret: 'New app secret',
     rotateAppSecret: 'Verify and rotate app secret',

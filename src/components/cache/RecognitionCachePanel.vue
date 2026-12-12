@@ -16,7 +16,7 @@ import { useConfirm } from '@/composables/useConfirm'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import MusicRecognitionCachePanel from '@/components/cache/MusicRecognitionCachePanel.vue'
 import { useGlobalSettingsStore } from '@/stores'
-import { getDisplayImageUrl } from '@/utils/imageUtils'
+import { getDisplayImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 
 type RecognitionStatusFilter = 'all' | 'recognized' | 'unrecognized'
 type RecognitionTypeFilter = 'all' | 'media' | 'music'
@@ -307,7 +307,7 @@ async function deleteMusicItem(key: string) {
 function getPosterUrl(item: RecognitionCacheItem): string {
   if (!item.poster_path) return ''
   const sourceUrl = item.poster_path.startsWith('/')
-    ? `https://${globalSettingsStore.globalSettings.TMDB_IMAGE_DOMAIN}/t/p/w300${item.poster_path}`
+    ? getTmdbImageUrl(item.poster_path, 'w300', globalSettingsStore.globalSettings.TMDB_IMAGE_DOMAIN)
     : item.poster_path
   return getDisplayImageUrl(sourceUrl, globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE)
 }

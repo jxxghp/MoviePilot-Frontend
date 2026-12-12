@@ -4,6 +4,20 @@ import { fetchGlobalSettings } from '@/utils/globalSetting'
 import { useVersionChecker } from '@/composables/useVersionChecker'
 import api from '@/api'
 
+/**
+ * 原地替换全局设置对象的键值，保持 `state.data` 引用不变，
+ * 避免组件在 setup 阶段缓存 `globalSettingsStore.globalSettings` 后因异步初始化而读到旧空对象。
+ */
+function replaceSettingsData(target: Record<string, unknown>, next: Record<string, unknown>) {
+  for (const key of Object.keys(target)) {
+    if (!(key in next)) {
+      delete target[key]
+    }
+  }
+  Object.assign(target, next)
+}
+
+/** 全局与用户设置共享同一响应式对象，供已挂载组件持续读取最新配置。 */
 export const useGlobalSettingsStore = defineStore('globalSettings', {
   state: (): globalSettingsState => ({
     data: {},
@@ -12,13 +26,14 @@ export const useGlobalSettingsStore = defineStore('globalSettings', {
   }),
 
   actions: {
+    /** 首次加载全局配置，保留组件已缓存的设置引用。 */
     async initialize() {
       if (this.initialized || this.loading) return
 
       this.loading = true
       try {
         const result = await fetchGlobalSettings()
-        this.data = result || {}
+        replaceSettingsData(this.data, result || {})
         this.initialized = true
 
         // 检查版本更新
@@ -41,27 +56,32 @@ export const useGlobalSettingsStore = defineStore('globalSettings', {
       }
     },
 
-    // 登录后加载用户相关设置
+    /** 登录后合并用户配置，保留已加载的全局设置。 */
     async loadUserSettings() {
       try {
-        const result: { [key: string]: any } = await api.get('system/global/user')
-        this.data = { ...this.data, ...result }
+        const result = await api.get<Record<string, unknown>>('system/global/user')
+        if (result) {
+          Object.assign(this.data, result)
+        }
       } catch (error) {
         console.error('Failed to load user settings', error)
       }
     },
 
-    setData(data: { [key: string]: any }) {
-      this.data = data
+    /** 替换全部设置并移除旧键，保持响应式对象引用不变。 */
+    setData(data: Record<string, unknown>) {
+      replaceSettingsData(this.data, data || {})
       this.initialized = true
     },
 
+    /** 读取指定配置项。 */
     get(key: string) {
       return this.data[key]
     },
 
+    /** 清空配置和加载状态，让已挂载组件同步回到未初始化状态。 */
     reset() {
-      this.data = {}
+      replaceSettingsData(this.data, {})
       this.initialized = false
       this.loading = false
     },
