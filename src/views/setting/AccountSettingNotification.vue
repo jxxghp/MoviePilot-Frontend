@@ -2,6 +2,13 @@
 import { useToast } from 'vue-toastification'
 import api from '@/api'
 import type { NotificationSwitchConf } from '@/api/types'
+import type {
+  NotificationTemplate,
+  NotificationTemplates,
+  TemplateContextDescriptor,
+} from '@/api/notificationTemplateTypes'
+import { getTemplateContext, saveNotificationTemplates } from '@/api/notificationTemplates'
+import { ApiRequestError } from '@/api/client'
 import { useI18n } from 'vue-i18n'
 import { notificationSwitchDict } from '@/api/constants'
 import { useTheme } from 'vuetify'
@@ -47,14 +54,6 @@ const templateTypeDefaults = [
 
 type NotificationTemplateType = (typeof templateTypeDefaults)[number]['type']
 
-// 初始化模板配置字典
-const templateConfigs = ref<Record<string, string>>(
-  templateTypeDefaults.reduce<Record<string, string>>((configs, item) => {
-    configs[item.type] = '{}'
-    return configs
-  }, {}),
-)
-
 // 模板类型配置
 const templateTypes = computed(() =>
   templateTypeDefaults.map(item => ({
@@ -75,7 +74,6 @@ const editorTheme = computed(() => (globalTheme.current.value.dark ? 'github_dar
 const $toast = useToast()
 
 const editorDialogOpen = ref(false)
-const editorContent = ref('')
 
 // 消息类型开关
 const notificationSwitchs = ref<NotificationSwitchConf[]>([
@@ -135,19 +133,27 @@ const notificationTime = ref({
 let editorDialogController: ReturnType<typeof openSharedDialog> | null = null
 let templateRequestId = 0
 let editorGeneration = 0
+// 保存占用只属于发起请求的编辑会话，旧请求不得清理新弹窗的状态。
+let templateSavingGeneration: number | null = null
 let disposed = false
 
 // 关闭通知模板共享弹窗，并同步本页的弹窗占用状态。
 function closeTemplateEditorDialog() {
   templateRequestId++
   editorGeneration++
+  templateSavingGeneration = null
   editorDialogOpen.value = false
   editorDialogController?.close()
   editorDialogController = null
 }
 
-// 打开通知模板共享弹窗，保持内容通过事件回写到设置页。
-function openTemplateEditorDialog(type: NotificationTemplateType) {
+// 从已保存快照初始化弹窗，编辑器只在提交时交回草稿。
+function openTemplateEditorDialog(
+  type: NotificationTemplateType,
+  snapshot: NotificationTemplates | null,
+  revision: string,
+  initialContext: TemplateContextDescriptor,
+) {
   closeTemplateEditorDialog()
   const generation = editorGeneration
   const active = () => !disposed && generation === editorGeneration && editorDialogOpen.value
@@ -155,20 +161,20 @@ function openTemplateEditorDialog(type: NotificationTemplateType) {
   editorDialogController = openSharedDialog(
     NotificationTemplateEditorDialog,
     {
-      content: editorContent.value,
+      content: { ...(snapshot?.[type] ?? {}) },
+      initialContext,
       editorTheme: editorTheme.value,
       subtitle: templateTypes.value.find(item => item.type === type)?.label ?? '',
       templateType: type,
+      saving: false,
+      saveError: '',
     },
     {
       close: () => {
         if (active()) closeTemplateEditorDialog()
       },
-      save: (value: string) => {
-        if (active()) return saveTemplate(value, type, generation)
-      },
-      'update:content': (value: string) => {
-        if (active()) editorContent.value = value
+      save: (value: NotificationTemplate) => {
+        if (active()) return saveTemplate(value, type, generation, snapshot, revision)
       },
       'update:modelValue': (value: boolean) => {
         if (!value && active()) closeTemplateEditorDialog()
@@ -188,13 +194,12 @@ watch(editorTheme, theme => {
 async function openEditor(type: NotificationTemplateType) {
   const requestId = ++templateRequestId
   try {
-    const result = await api.get<{ value?: Record<string, string> }>('system/setting/NotificationTemplates', {
-      feedback: 'silent',
-    })
+    const context = await getTemplateContext(type)
     if (disposed || requestId !== templateRequestId) return
-    templateConfigs.value = result.value || {}
-    editorContent.value = templateConfigs.value[type] || '{}'
-    openTemplateEditorDialog(type)
+    // 配置与场景描述来自同一次读取，保存必须携带这份完整快照的 revision。
+    const { value, revision } = context.configuration
+    const snapshot: NotificationTemplates | null = JSON.parse(JSON.stringify(value))
+    openTemplateEditorDialog(type, snapshot, revision, context)
   } catch (error) {
     if (disposed || requestId !== templateRequestId) return
     console.error(error)
@@ -202,32 +207,42 @@ async function openEditor(type: NotificationTemplateType) {
   }
 }
 
-async function saveTemplate(value: string, type: NotificationTemplateType, generation: number) {
+async function saveTemplate(
+  value: NotificationTemplate,
+  type: NotificationTemplateType,
+  generation: number,
+  snapshot: NotificationTemplates | null,
+  revision: string,
+) {
+  if (
+    disposed ||
+    generation !== editorGeneration ||
+    !editorDialogOpen.value ||
+    templateSavingGeneration === generation
+  ) {
+    return
+  }
+
+  templateSavingGeneration = generation
+  editorDialogController?.updateProps({ saving: true, saveError: '' })
   try {
-    await api.post(
-      'system/setting/NotificationTemplates',
-      { ...templateConfigs.value, [type]: value },
-      { feedback: 'silent' },
-    )
+    await saveNotificationTemplates({ ...snapshot, [type]: value }, revision)
     if (disposed || generation !== editorGeneration) return
     $toast.success(t('setting.notification.templateSaveSuccess'))
     closeTemplateEditorDialog()
   } catch (error) {
     if (disposed || generation !== editorGeneration) return
     console.error(error)
-    $toast.error(t('setting.notification.templateSaveFailed'))
-  }
-}
-
-async function loadTemplateConfigs() {
-  try {
-    const result = await api.get<{ value?: Record<string, string> }>('system/setting/NotificationTemplates', {
-      feedback: 'silent',
+    const conflict = error instanceof ApiRequestError && error.response?.status === 409
+    editorDialogController?.updateProps({
+      saveError: t(`setting.notification.templateEditor.${conflict ? 'saveConflict' : 'saveError'}`),
     })
-    templateConfigs.value = result.value || {}
-  } catch (error) {
-    console.error(error)
-    $toast.error(t('setting.notification.templateLoadFailed'))
+    $toast.error(t('setting.notification.templateSaveFailed'))
+  } finally {
+    if (!disposed && generation === editorGeneration) {
+      templateSavingGeneration = null
+      editorDialogController?.updateProps({ saving: false })
+    }
   }
 }
 
@@ -304,7 +319,8 @@ function getNotificationSwitchText(type: string | undefined) {
 }
 
 async function loadPageData() {
-  await Promise.all([loadNotificationSwitchs(), loadNotificationTime(), loadTemplateConfigs()])
+  // 模板配置在打开编辑器时随场景上下文读取，页面只刷新全局通知设置。
+  await Promise.all([loadNotificationSwitchs(), loadNotificationTime()])
 }
 
 onBeforeUnmount(() => {
@@ -345,7 +361,7 @@ useSilentSettingRefresh(loadPageData, {
               </span>
               <span class="template-card-copy">
                 <span class="template-card-title">{{ item.label }}</span>
-                <span class="template-card-subtitle">Jinja2 JSON</span>
+                <span class="template-card-subtitle">Jinja2</span>
               </span>
               <VIcon class="template-card-arrow" icon="mdi-chevron-right" size="22" />
             </button>

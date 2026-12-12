@@ -21,7 +21,6 @@ interface JinjaMode {
 
 const WordListMode = ace.require('ace/mode/word_list').Mode as new (options?: { syntax?: boolean }) => WordListMode
 const Jinja2Mode = ace.require('ace/mode/jinja2').Mode as new () => JinjaMode
-const Jinja2JsonMode = ace.require('ace/mode/jinja2_json').Mode as new () => JinjaMode
 const syntaxTokenizer = new WordListMode({ syntax: true }).getTokenizer()
 const plainTokenizer = new WordListMode().getTokenizer()
 
@@ -45,13 +44,6 @@ describe('Jinja context variables', () => {
     expect(findToken(Jinja2Mode, '{{ tmdbid }}', 'tmdbid')?.type).toBe('variable.language.jinja2')
     expect(findToken(Jinja2Mode, '{{ media_source }}', 'media_source')?.type).toBe('identifier')
     expect(findToken(Jinja2Mode, '{{ media_id }}', 'media_id')?.type).toBe('identifier')
-  })
-
-  it('keeps unified identity available in notification JSON templates', () => {
-    const template = '{"source": "{{ media_source }}", "id": "{{ media_id }}"}'
-
-    expect(findToken(Jinja2JsonMode, template, 'media_source')?.type).toBe('variable.language.jinja2')
-    expect(findToken(Jinja2JsonMode, template, 'media_id')?.type).toBe('variable.language.jinja2')
   })
 })
 
