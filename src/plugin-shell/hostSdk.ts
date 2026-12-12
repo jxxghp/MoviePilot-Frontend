@@ -42,6 +42,7 @@ import {
   type PluginNativeSaveMediaOptions,
   type PluginNativeScanCodeResult,
   type PluginNativeShareOptions,
+  type PluginNativeShareResult,
   type PluginNativeSystemVolumeSetOptions,
   type PluginNativeSystemVolumeSnapshot,
   type PluginNativeWidgetServices,
@@ -388,11 +389,7 @@ export function providePluginShellSDK(options: {
     copyText: (text: string) => bridge.invoke<{ copied: boolean }>('device.clipboard', { text }, 10_000),
     readClipboard: () => bridge.invoke<{ text: string }>('device.clipboard.read', {}, 10_000),
     share: (opts: PluginNativeShareOptions) =>
-      bridge.invoke<{ completed: boolean; cancelled?: boolean }>(
-        'device.share',
-        opts as unknown as Record<string, unknown>,
-        300_000,
-      ),
+      bridge.invoke<PluginNativeShareResult>('device.share', opts as unknown as Record<string, unknown>, 300_000),
     keepAwake: (enabled: boolean) => bridge.invoke<{ enabled: boolean }>('device.keepAwake', { enabled }, 10_000),
     notify: (opts: PluginNativeNotifyOptions) =>
       bridge.invoke<{ scheduled: boolean; id: string }>(

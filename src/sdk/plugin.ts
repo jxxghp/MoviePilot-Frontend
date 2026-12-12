@@ -613,6 +613,13 @@ export interface PluginNativeShareOptions {
   fileName?: string
 }
 
+/** 原生分享结果；旧宿主没有 outcome 时仍可按布尔字段兼容读取。 */
+export type PluginNativeShareResult =
+  | { outcome: 'completed'; completed: true; cancelled: false }
+  | { outcome: 'opened' | 'copied'; completed: false; cancelled: false }
+  | { outcome: 'cancelled'; completed: false; cancelled: true }
+  | { outcome?: undefined; completed: boolean; cancelled?: boolean }
+
 export interface PluginNativeSaveMediaOptions {
   base64?: string
   apiPath?: string
@@ -825,7 +832,8 @@ export interface PluginNativeDeviceServices {
   haptic(style?: PluginNativeHapticStyle): void
   copyText(text: string): Promise<{ copied: boolean }>
   readClipboard(): Promise<{ text: string }>
-  share(options: PluginNativeShareOptions): Promise<{ completed: boolean; cancelled?: boolean }>
+  /** completed 表示系统确认完成；opened/copied 分别只表示打开 chooser 或写入剪贴板。 */
+  share(options: PluginNativeShareOptions): Promise<PluginNativeShareResult>
   keepAwake(enabled: boolean): Promise<{ enabled: boolean }>
   notify(options: PluginNativeNotifyOptions): Promise<{ scheduled: boolean; id: string }>
   pickMedia(options?: PluginNativePickMediaOptions): Promise<PluginNativePickResult>

@@ -11,6 +11,7 @@ import PluginShellHost from '../PluginShellHost.vue'
 import { createBridgeScopedApi, normalizeScopedApiPath } from '../scopedApi'
 import { registerPluginShellGlobalComponents } from '../shellComponents'
 import { PLUGIN_HOST_PROTOCOL, PLUGIN_HOST_PROTOCOL_MAJOR, type WebToHostEnvelope } from '../types'
+import type { PluginNativeShareResult } from '@/sdk/plugin'
 import { cleanOpaquePluginRoots, getDefaultVisualTokens } from '../visualTheme'
 
 const remoteMocks = vi.hoisted(() => ({
@@ -279,6 +280,7 @@ describe('plugin-shell local runtime', () => {
           getCapabilities: () => Promise<{ platform: string; capabilities: string[] }>
           readClipboard: () => Promise<{ text: string }>
           keepAwake: (enabled: boolean) => Promise<{ enabled: boolean }>
+          share: (options: { text: string }) => Promise<PluginNativeShareResult>
         }
         widget?: {
           update: (opts: Record<string, unknown>) => Promise<{ updated: boolean; widgetKey: string }>
@@ -352,6 +354,8 @@ describe('plugin-shell local runtime', () => {
           reply({ text: 'hello-native' })
         } else if (msg.type === 'device.keepAwake') {
           reply({ enabled: Boolean(msg.payload.enabled) })
+        } else if (msg.type === 'device.share') {
+          reply({ outcome: 'opened', completed: false, cancelled: false })
         } else if (msg.type === 'widget.update') {
           reply({ updated: true, widgetKey: String(msg.payload.widgetKey ?? 'default') })
         } else if (msg.type === 'widget.remove') {
@@ -488,6 +492,9 @@ describe('plugin-shell local runtime', () => {
     expect((await capturedHostSdk!.native!.media.playNative({ storage: 'local', path: '/a.mp3' })).launched).toBe(true)
     expect((await capturedHostSdk!.native!.device.readClipboard()).text).toBe('hello-native')
     expect((await capturedHostSdk!.native!.device.keepAwake(true)).enabled).toBe(true)
+    const share = await capturedHostSdk!.native!.device.share({ text: '合成分享' })
+    expect(share).toEqual({ outcome: 'opened', completed: false, cancelled: false })
+    expect(sentMessages.find(message => message.type === 'device.share')?.payload.text).toBe('合成分享')
     expect(
       await capturedHostSdk!.native!.widget!.update({
         widgetKey: 'status',

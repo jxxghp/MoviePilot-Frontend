@@ -68,6 +68,8 @@ async function editSubscription(subscriptionId: number) {
 
 `sdk.ui.toast` 提供 `success/info/warning/error`。`sdk.ui.dialog(component, props, events, options)` 返回仅控制该弹窗的 `id/close/updateProps`，主题与公共层由主程序管理。`sdk.ui.confirm(options)` 返回布尔值，取消、遮罩关闭及 Esc 均为 `false`。
 
+原生 `sdk.native.device.share(options)` 返回 `completed/cancelled` 兼容字段及可选 `outcome`。新宿主会用 `completed` 表示系统确认分享完成、`cancelled` 表示用户取消、`opened` 表示只打开 Android 分享选择器、`copied` 表示只复制到 Harmony 剪贴板；旧宿主可能没有 `outcome`，插件仍可使用兼容布尔字段。
+
 ## 订阅交互
 
 `sdk.subscriptions.create(media)` 接受统一 `media_source + media_id`，复用电影订阅、电视剧选季及音乐订阅流程。音乐必须传 `type: '音乐'` 和 `music_type: 'album' | 'recording'`，专辑可附带 `total_tracks`；艺术家不能直接订阅。也可使用独立能力 `sdk.subscriptions.createMusic(media)`，会额外检查音乐订阅功能权限。`success=true` 仅表示接受交互；失败返回 `INVALID_MEDIA/PERMISSION_DENIED/HOST_DISPOSED/REQUEST_FAILED`。
