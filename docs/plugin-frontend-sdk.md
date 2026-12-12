@@ -80,6 +80,8 @@ Harmony 用立即通知替换同 ID 的定时提醒时，先提交新通知，�
 
 新选择器宿主只有明确用户取消时返回 `{ cancelled: true, files: [] }`；成功文件列表非空。读取失败、类型不匹配、超限或系统启动失败会拒绝 Promise，不返回空成功或部分文件。`includeBase64` 默认 `true`，单文件原始字节限 15 MiB；成功的 `truncated` 只能为 `false`，零字节文件可有 `base64: ''`。`includeBase64: false` 只取元数据，不返回 Base64，也不承诺可持续访问该资源；iOS 系统提供者可能仍需下载或生成临时表示。并发调用会收到 `PICKER_BUSY`，宿主释放后旧回调失效。旧宿主可能仍返回截断或空成功，插件需显式防御；不得仅由旧能力数组推断这些新语义已经具备。各端系统取消原因的可观察性及设备验证进度以 App 能力报告和整改文档为准。
 
+`sdk.native.device.scanCode({ prompt })` 的新宿主合同采用应用内单次扫码：提示可省略，显式值为 1…200 Unicode 码点且非全空白，原样显示；成功返回 `{ cancelled: false, value, format }`，内容保留前导零和原始文本，不自动打开链接。明确取消返回 `{ cancelled: true }`；相机失败、权限拒绝、后台中断、并发占用分别以错误拒绝。`features?.['device.scanCode'].formats` 描述八种稳定格式（`QR_CODE/EAN_8/EAN_13/CODE_128/CODE_39/PDF_417/AZTEC/DATA_MATRIX`），其中 `conditional` 表示仍受设备条件或尚未探测的相机格式交集影响。详细能力缺失时须按旧宿主处理；旧 iOS / Harmony 宿主的格式名可能不同，不能仅凭旧能力数组认定新合同已生效。三端实现与设备验收进度见 App 整改路线图，SDK 类型不代表已发布或实际相机验收通过。
+
 ## 订阅交互
 
 `sdk.subscriptions.create(media)` 接受统一 `media_source + media_id`，复用电影订阅、电视剧选季及音乐订阅流程。音乐必须传 `type: '音乐'` 和 `music_type: 'album' | 'recording'`，专辑可附带 `total_tracks`；艺术家不能直接订阅。也可使用独立能力 `sdk.subscriptions.createMusic(media)`，会额外检查音乐订阅功能权限。`success=true` 仅表示接受交互；失败返回 `INVALID_MEDIA/PERMISSION_DENIED/HOST_DISPOSED/REQUEST_FAILED`。

@@ -18,6 +18,8 @@ import type {
   PluginNativePickFileOptions,
   PluginNativePickMediaOptions,
   PluginNativePickResult,
+  PluginNativeScanCodeOptions,
+  PluginNativeScanCodeResult,
   PluginNativeShareResult,
 } from '@/sdk/plugin'
 import { cleanOpaquePluginRoots, getDefaultVisualTokens } from '../visualTheme'
@@ -296,6 +298,7 @@ describe('plugin-shell local runtime', () => {
           notify: (options: { title: string; delaySec?: number }) => Promise<PluginNativeNotifyResult>
           pickMedia: (options?: PluginNativePickMediaOptions) => Promise<PluginNativePickResult>
           pickFile: (options?: PluginNativePickFileOptions) => Promise<PluginNativePickResult>
+          scanCode: (options?: PluginNativeScanCodeOptions) => Promise<PluginNativeScanCodeResult>
         }
         widget?: {
           update: (opts: Record<string, unknown>) => Promise<{ updated: boolean; widgetKey: string }>
@@ -324,6 +327,24 @@ describe('plugin-shell local runtime', () => {
     }
     let includeFeatureReport = false
     let pickerOutcome: 'selected' | 'cancelled' | 'failed' = 'selected'
+    let scanOutcome: 'decoded' | 'cancelled' | 'failed' = 'decoded'
+    const scannerFeature: PluginNativeFeatureCapability = {
+      support: 'partial',
+      parameters: { prompt: 'supported' },
+      permission: 'undetermined',
+      formats: {
+        QR_CODE: 'conditional',
+        EAN_8: 'conditional',
+        EAN_13: 'conditional',
+        CODE_128: 'conditional',
+        CODE_39: 'conditional',
+        PDF_417: 'conditional',
+        AZTEC: 'conditional',
+        DATA_MATRIX: 'conditional',
+      },
+      resultObservation: 'direct',
+      limitations: ['FORMATS_NOT_PROBED'],
+    }
     const pickerFeature: PluginNativeFeatureCapability = {
       support: 'partial',
       parameters: { 'source.camera': 'unavailable', 'source.library': 'supported', maxCount: 'supported' },
@@ -349,9 +370,30 @@ describe('plugin-shell local runtime', () => {
           reply({
             ...legacyCapabilities,
             ...(includeFeatureReport
-              ? { features: { 'device.notify': notificationFeature, 'device.pickMedia': pickerFeature } }
+              ? {
+                  features: {
+                    'device.notify': notificationFeature,
+                    'device.pickMedia': pickerFeature,
+                    'device.scanCode': scannerFeature,
+                  },
+                }
               : {}),
           })
+        } else if (msg.type === 'device.scanCode') {
+          if (scanOutcome === 'failed') {
+            window.__mpPluginHostReceive?.({
+              protocol: PLUGIN_HOST_PROTOCOL,
+              major: PLUGIN_HOST_PROTOCOL_MAJOR,
+              type: 'bridge.response',
+              payload: { requestId, ok: false, error: { code: 'SCAN_FAILED', status: 500, message: '合成相机失败' } },
+            })
+          } else {
+            reply(
+              scanOutcome === 'cancelled'
+                ? { cancelled: true }
+                : { cancelled: false, value: '001234567890', format: 'CODE_128' },
+            )
+          }
         } else if (msg.type === 'device.pickMedia' || msg.type === 'device.pickFile') {
           if (pickerOutcome === 'failed') {
             window.__mpPluginHostReceive?.({
@@ -491,6 +533,17 @@ describe('plugin-shell local runtime', () => {
     const detailedCaps = await capturedHostSdk!.native!.device.getCapabilities()
     expect(detailedCaps.features?.['device.notify']).toEqual(notificationFeature)
     expect(detailedCaps.features?.['device.pickMedia']).toEqual(pickerFeature)
+    expect(detailedCaps.features?.['device.scanCode']).toEqual(scannerFeature)
+
+    // 扫码内容保留前导零；提示不裁剪，取消与相机失败在正式 SDK 桥中保持区分。
+    const scanPrompt = '  合成扫码 😀  '
+    const scanned = await capturedHostSdk!.native!.device.scanCode({ prompt: scanPrompt })
+    expect(scanned).toEqual({ cancelled: false, value: '001234567890', format: 'CODE_128' })
+    expect(sentMessages.find(message => message.type === 'device.scanCode')?.payload.prompt).toBe(scanPrompt)
+    scanOutcome = 'cancelled'
+    expect(await capturedHostSdk!.native!.device.scanCode()).toEqual({ cancelled: true })
+    scanOutcome = 'failed'
+    await expect(capturedHostSdk!.native!.device.scanCode()).rejects.toMatchObject({ code: 'SCAN_FAILED', status: 500 })
 
     // 系统选择参数原样传递，零字节合法结果、用户取消和读取失败保持不同结局。
     const picked = await capturedHostSdk!.native!.device.pickMedia({

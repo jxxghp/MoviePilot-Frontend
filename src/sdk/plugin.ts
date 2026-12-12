@@ -647,11 +647,19 @@ export type PluginNativeNotifyResult =
   | { scheduled: true; id: string; mechanism: 'process'; persistent: false }
   | { scheduled: boolean; id: string; mechanism?: undefined; persistent?: undefined }
 
-export interface PluginNativeScanCodeResult {
-  cancelled: boolean
-  value?: string
-  format?: string
+/** 三端单次扫码的稳定格式名；软件格式能力与当前设备条件分别报告。 */
+export type PluginNativeScanCodeFormat =
+  'QR_CODE' | 'EAN_8' | 'EAN_13' | 'CODE_128' | 'CODE_39' | 'PDF_417' | 'AZTEC' | 'DATA_MATRIX'
+
+/** 提示原样显示；显式值为 1…200 Unicode 码点且非全空白，不自动打开扫码内容。 */
+export interface PluginNativeScanCodeOptions {
+  prompt?: string
 }
+
+/** 只有明确用户取消才 cancelled=true；相机或解码失败以桥错误拒绝。 */
+export type PluginNativeScanCodeResult =
+  | { cancelled: true; value?: never; format?: never }
+  | { cancelled: false; value: string; format: PluginNativeScanCodeFormat }
 
 export interface PluginNativeAuthResult {
   authenticated: boolean
@@ -663,6 +671,8 @@ export interface PluginNativeFeatureCapability {
   support: 'supported' | 'partial' | 'unsupported' | 'unavailable'
   parameters: Record<string, 'supported' | 'unsupported' | 'unavailable'>
   permission?: PluginNativePermissionStatus
+  /** 扫码格式的实现 / 设备状态；conditional 表示实际相机格式尚待探测或受设备条件影响。 */
+  formats?: Record<PluginNativeScanCodeFormat, 'supported' | 'conditional' | 'unsupported' | 'unavailable'>
   resultObservation?: 'completed' | 'opened' | 'copied' | 'scheduled' | 'direct' | 'none'
   limitations: string[]
 }
@@ -864,7 +874,7 @@ export interface PluginNativeDeviceServices {
   pickMedia(options?: PluginNativePickMediaOptions): Promise<PluginNativePickResult>
   pickFile(options?: PluginNativePickFileOptions): Promise<PluginNativePickResult>
   saveMedia(options: PluginNativeSaveMediaOptions): Promise<{ saved: boolean }>
-  scanCode(options?: { prompt?: string }): Promise<PluginNativeScanCodeResult>
+  scanCode(options?: PluginNativeScanCodeOptions): Promise<PluginNativeScanCodeResult>
   authenticate(options?: { reason?: string }): Promise<PluginNativeAuthResult>
   openExternal(url: string): void
 }
