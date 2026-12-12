@@ -42,6 +42,21 @@ describe('useVisualViewportHeight', () => {
     wrapper.unmount()
   })
 
+  it('tracks offsetTop when the keyboard pushes the visual viewport up', () => {
+    const viewport = Object.assign(new EventTarget(), { height: 700, offsetTop: 0, scale: 1 })
+    vi.stubGlobal('visualViewport', viewport)
+    const wrapper = mountHeight()
+    expect(wrapper.vm.offsetTop).toBe(0)
+
+    viewport.height = 380
+    viewport.offsetTop = 320
+    viewport.dispatchEvent(new Event('scroll'))
+
+    expect(wrapper.vm.height).toBe(380)
+    expect(wrapper.vm.offsetTop).toBe(320)
+    wrapper.unmount()
+  })
+
   it('releases viewport listeners when the component unmounts', () => {
     const viewport = Object.assign(new EventTarget(), { height: 700, scale: 1 })
     const removeEventListener = vi.spyOn(viewport, 'removeEventListener')
@@ -57,6 +72,7 @@ describe('useVisualViewportHeight', () => {
     vi.stubGlobal('visualViewport', undefined)
     const wrapper = mountHeight()
     expect(wrapper.vm.height).toBe(640)
+    expect(wrapper.vm.offsetTop).toBe(0)
     wrapper.unmount()
   })
 })
