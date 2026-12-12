@@ -81,6 +81,7 @@ const messageOptions = computed(() =>
   Object.entries(typeKeys).map(([value, key]) => ({ value, title: t(`notificationSwitch.${key}`) })),
 )
 
+/** 同一连接在弹窗中可以切换的管理页面。 */
 type ManagementSection = 'connection' | 'notification' | 'interaction'
 const managementSection = ref<ManagementSection>(props.feature)
 const orderFeature = computed(() => (props.feature === 'connection' ? 'notification' : props.feature))
@@ -697,10 +698,12 @@ function canRemoveCard(id: string) {
   )
 }
 
+/** 草稿尚无独立用途配置，只为已保存连接展示管理菜单。 */
 function canShowCardMenu(id: string) {
   return props.feature === 'connection' && !newConnections.value.some(item => item.id === id)
 }
 
+/** 根据实际可用操作为卡片标题预留空间。 */
 function outerCardActionCount(id: string) {
   return Number(canShowCardMenu(id)) + Number(!!settings.value?.orders) + Number(canRemoveCard(id))
 }
@@ -1111,7 +1114,24 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
         persistent-hint
       />
     </template>
-    <template #connection-actions>
+    <template v-if="connection.can_rotate_credential" #credential-field="{ label }">
+      <VTextField
+        v-model="credential"
+        type="password"
+        autocomplete="new-password"
+        :label="label"
+        :hint="t('channelSettings.credentialHint')"
+        :disabled="saving"
+        persistent-hint
+        prepend-inner-icon="mdi-key"
+      />
+      <div class="mt-3">
+        <VBtn variant="tonal" :disabled="saving || !credential.trim()" @click="saveCredential">
+          {{ t(capabilities.credential_action ?? 'channelSettings.rotateCredential') }}
+        </VBtn>
+      </div>
+    </template>
+    <template #connection-actions="{ inlineCredential }">
       <VTextField
         v-if="capabilities.inbound_token"
         v-model="inboundToken"
@@ -1139,14 +1159,15 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
       >
         {{ t('channelSettings.loginStatus') }}
       </VBtn>
-      <div v-if="connection.can_rotate_credential" class="d-flex flex-column ga-3 mt-4">
+      <div v-if="connection.can_rotate_credential && !inlineCredential" class="d-flex flex-column ga-3 mt-4">
         <VTextField
           v-model="credential"
           type="password"
           autocomplete="new-password"
           :label="t(capabilities.credential_label ?? 'channelSettings.newCredential')"
+          :hint="t('channelSettings.credentialHint')"
           :disabled="saving"
-          hide-details="auto"
+          persistent-hint
         />
         <div>
           <VBtn variant="tonal" :disabled="saving || !credential.trim()" @click="saveCredential">

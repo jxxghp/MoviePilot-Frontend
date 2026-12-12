@@ -1104,6 +1104,8 @@ export default {
     deleteReferences: '此連線關聯 {members} 筆成員記錄及 {tasks} 個排程工作。',
     credentialPaused: '平台身分待驗證，連線已暫停收發。請在連線設定中重新驗證憑證。',
     newCredential: '新的機器人權杖',
+    credentialHint: '留空保留現有憑據；修改後請點擊下方驗證按鈕生效。',
+    lockedConnectionFields: '灰色欄位受連線身分保護，如需更換請新增連線。',
     rotateCredential: '驗證並輪換權杖',
     newAppSecret: '新的應用程式密鑰',
     rotateAppSecret: '驗證並輪換密鑰',

@@ -345,9 +345,17 @@ async function enableWebPushNotifications() {
   }
 }
 
+/** 已保存连接的受保护字段只允许通过专用入口修改。 */
 function isConnectionFieldLocked(field: string) {
   return props.editableConnectionFields !== undefined && !props.editableConnectionFields.includes(field)
 }
+
+/** 仅在已有平台表单提供凭据插槽时合并输入，扩展渠道继续使用独立轮换入口。 */
+const inlineCredential = computed(
+  () =>
+    ['telegram', 'slack'].includes(notificationInfo.value.type) ||
+    (notificationInfo.value.type === 'wechat' && !isWechatBotMode.value),
+)
 
 /** 保存通知渠道编辑结果并通知父级刷新。 */
 function saveNotificationInfo() {
@@ -604,6 +612,9 @@ onMounted(() => {
       <VDivider />
       <VCardText>
         <slot name="connection-fields" />
+        <p v-if="editableConnectionFields !== undefined" class="text-caption text-medium-emphasis mb-5">
+          {{ t('channelSettings.lockedConnectionFields') }}
+        </p>
         <VForm :disabled="saving">
           <VRow v-if="!props.connectionOnly && !(props.clawBotLoginOnly || props.loginManagement)">
             <VCol cols="12" md="6">
@@ -637,7 +648,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VSwitch
                 v-model="isWechatBotMode"
-                :disabled="isConnectionFieldLocked('WECHAT_MODE')"
+                :disabled="saving || isConnectionFieldLocked('WECHAT_MODE')"
                 :label="t('notification.wechat.useBotMode')"
                 :hint="t('notification.wechat.useBotModeHint')"
                 persistent-hint
@@ -648,7 +659,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_BOT_ID"
-                  :readonly="isConnectionFieldLocked('WECHAT_BOT_ID')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_BOT_ID')"
                   :label="t('notification.wechat.botId')"
                   :hint="t('notification.wechat.botIdHint')"
                   persistent-hint
@@ -658,7 +669,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_BOT_SECRET"
-                  :readonly="isConnectionFieldLocked('WECHAT_BOT_SECRET')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_BOT_SECRET')"
                   :label="t('notification.wechat.botSecret')"
                   :hint="t('notification.wechat.botSecretHint')"
                   persistent-hint
@@ -668,7 +679,7 @@ onMounted(() => {
               <VCol v-if="!connectionOnly" cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_BOT_CHAT_ID"
-                  :readonly="isConnectionFieldLocked('WECHAT_BOT_CHAT_ID')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_BOT_CHAT_ID')"
                   :label="t('notification.wechat.botChatId')"
                   :placeholder="t('notification.wechat.botChatIdPlaceholder')"
                   :hint="t('notification.wechat.botChatIdHint')"
@@ -679,7 +690,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_BOT_WS_URL"
-                  :readonly="isConnectionFieldLocked('WECHAT_BOT_WS_URL')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_BOT_WS_URL')"
                   :label="t('notification.wechat.botWsUrl')"
                   :hint="t('notification.wechat.botWsUrlHint')"
                   persistent-hint
@@ -691,7 +702,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_CORPID"
-                  :readonly="isConnectionFieldLocked('WECHAT_CORPID')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_CORPID')"
                   :label="t('notification.wechat.corpId')"
                   :hint="t('notification.wechat.corpIdHint')"
                   persistent-hint
@@ -701,7 +712,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_APP_ID"
-                  :readonly="isConnectionFieldLocked('WECHAT_APP_ID')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_APP_ID')"
                   :label="t('notification.wechat.appId')"
                   :hint="t('notification.wechat.appIdHint')"
                   persistent-hint
@@ -709,19 +720,21 @@ onMounted(() => {
                 />
               </VCol>
               <VCol cols="12" md="6">
-                <VTextField
-                  v-model="notificationInfo.config.WECHAT_APP_SECRET"
-                  :readonly="isConnectionFieldLocked('WECHAT_APP_SECRET')"
-                  :label="t('notification.wechat.appSecret')"
-                  :hint="t('notification.wechat.appSecretHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-key"
-                />
+                <slot name="credential-field" :label="t('notification.wechat.appSecret')">
+                  <VTextField
+                    v-model="notificationInfo.config.WECHAT_APP_SECRET"
+                    :disabled="saving || isConnectionFieldLocked('WECHAT_APP_SECRET')"
+                    :label="t('notification.wechat.appSecret')"
+                    :hint="t('notification.wechat.appSecretHint')"
+                    persistent-hint
+                    prepend-inner-icon="mdi-key"
+                  />
+                </slot>
               </VCol>
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_PROXY"
-                  :readonly="isConnectionFieldLocked('WECHAT_PROXY')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_PROXY')"
                   :label="t('notification.wechat.proxy')"
                   :hint="t('notification.wechat.proxyHint')"
                   persistent-hint
@@ -731,7 +744,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_TOKEN"
-                  :readonly="isConnectionFieldLocked('WECHAT_TOKEN')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_TOKEN')"
                   :label="t('notification.wechat.token')"
                   :hint="t('notification.wechat.tokenHint')"
                   persistent-hint
@@ -741,7 +754,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_ENCODING_AESKEY"
-                  :readonly="isConnectionFieldLocked('WECHAT_ENCODING_AESKEY')"
+                  :disabled="saving || isConnectionFieldLocked('WECHAT_ENCODING_AESKEY')"
                   :label="t('notification.wechat.encodingAesKey')"
                   :hint="t('notification.wechat.encodingAesKeyHint')"
                   persistent-hint
@@ -765,7 +778,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHATCLAWBOT_BASE_URL"
-                  :readonly="isConnectionFieldLocked('WECHATCLAWBOT_BASE_URL')"
+                  :disabled="saving || isConnectionFieldLocked('WECHATCLAWBOT_BASE_URL')"
                   :label="t('notification.wechatclawbot.baseUrl')"
                   :hint="t('notification.wechatclawbot.baseUrlHint')"
                   persistent-hint
@@ -775,7 +788,7 @@ onMounted(() => {
               <VCol v-if="!connectionOnly" cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHATCLAWBOT_DEFAULT_TARGET"
-                  :readonly="isConnectionFieldLocked('WECHATCLAWBOT_DEFAULT_TARGET')"
+                  :disabled="saving || isConnectionFieldLocked('WECHATCLAWBOT_DEFAULT_TARGET')"
                   :label="t('notification.wechatclawbot.defaultTarget')"
                   :placeholder="t('notification.wechatclawbot.defaultTargetPlaceholder')"
                   :hint="t('notification.wechatclawbot.defaultTargetHint')"
@@ -786,7 +799,7 @@ onMounted(() => {
               <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHATCLAWBOT_POLL_TIMEOUT"
-                  :readonly="isConnectionFieldLocked('WECHATCLAWBOT_POLL_TIMEOUT')"
+                  :disabled="saving || isConnectionFieldLocked('WECHATCLAWBOT_POLL_TIMEOUT')"
                   :label="t('notification.wechatclawbot.pollTimeout')"
                   :hint="t('notification.wechatclawbot.pollTimeoutHint')"
                   persistent-hint
@@ -894,7 +907,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.FEISHU_APP_ID"
-                :readonly="isConnectionFieldLocked('FEISHU_APP_ID')"
+                :disabled="saving || isConnectionFieldLocked('FEISHU_APP_ID')"
                 :label="t('notification.feishu.appId')"
                 :hint="t('notification.feishu.appIdHint')"
                 persistent-hint
@@ -904,7 +917,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.FEISHU_APP_SECRET"
-                :readonly="isConnectionFieldLocked('FEISHU_APP_SECRET')"
+                :disabled="saving || isConnectionFieldLocked('FEISHU_APP_SECRET')"
                 :label="t('notification.feishu.appSecret')"
                 :hint="t('notification.feishu.appSecretHint')"
                 persistent-hint
@@ -914,7 +927,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.FEISHU_OPEN_ID"
-                :readonly="isConnectionFieldLocked('FEISHU_OPEN_ID')"
+                :disabled="saving || isConnectionFieldLocked('FEISHU_OPEN_ID')"
                 :label="t('notification.feishu.openId')"
                 :placeholder="t('notification.feishu.openIdPlaceholder')"
                 :hint="t('notification.feishu.openIdHint')"
@@ -925,7 +938,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.FEISHU_CHAT_ID"
-                :readonly="isConnectionFieldLocked('FEISHU_CHAT_ID')"
+                :disabled="saving || isConnectionFieldLocked('FEISHU_CHAT_ID')"
                 :label="t('notification.feishu.chatId')"
                 :placeholder="t('notification.feishu.chatIdPlaceholder')"
                 :hint="t('notification.feishu.chatIdHint')"
@@ -936,7 +949,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.FEISHU_VERIFICATION_TOKEN"
-                :readonly="isConnectionFieldLocked('FEISHU_VERIFICATION_TOKEN')"
+                :disabled="saving || isConnectionFieldLocked('FEISHU_VERIFICATION_TOKEN')"
                 :label="t('notification.feishu.verificationToken')"
                 :hint="t('notification.feishu.verificationTokenHint')"
                 persistent-hint
@@ -946,7 +959,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.FEISHU_ENCRYPT_KEY"
-                :readonly="isConnectionFieldLocked('FEISHU_ENCRYPT_KEY')"
+                :disabled="saving || isConnectionFieldLocked('FEISHU_ENCRYPT_KEY')"
                 :label="t('notification.feishu.encryptKey')"
                 :hint="t('notification.feishu.encryptKeyHint')"
                 persistent-hint
@@ -966,19 +979,21 @@ onMounted(() => {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <VTextField
-                v-model="notificationInfo.config.TELEGRAM_TOKEN"
-                :readonly="isConnectionFieldLocked('TELEGRAM_TOKEN')"
-                :label="t('notification.telegram.token')"
-                :hint="t('notification.telegram.tokenHint')"
-                persistent-hint
-                prepend-inner-icon="mdi-key"
-              />
+              <slot name="credential-field" :label="t('notification.telegram.token')">
+                <VTextField
+                  v-model="notificationInfo.config.TELEGRAM_TOKEN"
+                  :disabled="saving || isConnectionFieldLocked('TELEGRAM_TOKEN')"
+                  :label="t('notification.telegram.token')"
+                  :hint="t('notification.telegram.tokenHint')"
+                  persistent-hint
+                  prepend-inner-icon="mdi-key"
+                />
+              </slot>
             </VCol>
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.TELEGRAM_CHAT_ID"
-                :readonly="isConnectionFieldLocked('TELEGRAM_CHAT_ID')"
+                :disabled="saving || isConnectionFieldLocked('TELEGRAM_CHAT_ID')"
                 :label="t('notification.telegram.chatId')"
                 :hint="t('notification.telegram.chatIdHint')"
                 persistent-hint
@@ -988,7 +1003,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.TELEGRAM_TOPIC_ID"
-                :readonly="isConnectionFieldLocked('TELEGRAM_TOPIC_ID')"
+                :disabled="saving || isConnectionFieldLocked('TELEGRAM_TOPIC_ID')"
                 :label="t('notification.telegram.topicId')"
                 :hint="t('notification.telegram.topicIdHint')"
                 persistent-hint
@@ -998,7 +1013,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.API_URL"
-                :readonly="isConnectionFieldLocked('API_URL')"
+                :disabled="saving || isConnectionFieldLocked('API_URL')"
                 :label="t('notification.telegram.apiUrl')"
                 :placeholder="t('notification.telegram.apiUrlPlaceholder')"
                 :hint="t('notification.telegram.apiUrlHint')"
@@ -1019,20 +1034,22 @@ onMounted(() => {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <VTextField
-                v-model="notificationInfo.config.SLACK_OAUTH_TOKEN"
-                :readonly="isConnectionFieldLocked('SLACK_OAUTH_TOKEN')"
-                :label="t('notification.slack.oauthToken')"
-                :placeholder="t('notification.slack.oauthTokenPlaceholder')"
-                :hint="t('notification.slack.oauthTokenHint')"
-                persistent-hint
-                prepend-inner-icon="mdi-key"
-              />
+              <slot name="credential-field" :label="t('notification.slack.oauthToken')">
+                <VTextField
+                  v-model="notificationInfo.config.SLACK_OAUTH_TOKEN"
+                  :disabled="saving || isConnectionFieldLocked('SLACK_OAUTH_TOKEN')"
+                  :label="t('notification.slack.oauthToken')"
+                  :placeholder="t('notification.slack.oauthTokenPlaceholder')"
+                  :hint="t('notification.slack.oauthTokenHint')"
+                  persistent-hint
+                  prepend-inner-icon="mdi-key"
+                />
+              </slot>
             </VCol>
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.SLACK_APP_TOKEN"
-                :readonly="isConnectionFieldLocked('SLACK_APP_TOKEN')"
+                :disabled="saving || isConnectionFieldLocked('SLACK_APP_TOKEN')"
                 :label="t('notification.slack.appToken')"
                 :placeholder="t('notification.slack.appTokenPlaceholder')"
                 :hint="t('notification.slack.appTokenHint')"
@@ -1043,7 +1060,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.SLACK_CHANNEL"
-                :readonly="isConnectionFieldLocked('SLACK_CHANNEL')"
+                :disabled="saving || isConnectionFieldLocked('SLACK_CHANNEL')"
                 :label="t('notification.slack.channel')"
                 :placeholder="t('notification.slack.channelPlaceholder')"
                 :hint="t('notification.slack.channelHint')"
@@ -1066,7 +1083,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.DISCORD_BOT_TOKEN"
-                :readonly="isConnectionFieldLocked('DISCORD_BOT_TOKEN')"
+                :disabled="saving || isConnectionFieldLocked('DISCORD_BOT_TOKEN')"
                 :label="t('notification.discord.botToken')"
                 :hint="t('notification.discord.botTokenHint')"
                 persistent-hint
@@ -1076,7 +1093,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.DISCORD_GUILD_ID"
-                :readonly="isConnectionFieldLocked('DISCORD_GUILD_ID')"
+                :disabled="saving || isConnectionFieldLocked('DISCORD_GUILD_ID')"
                 :label="t('notification.discord.guildId')"
                 :placeholder="t('notification.discord.guildIdPlaceholder')"
                 :hint="t('notification.discord.guildIdHint')"
@@ -1087,7 +1104,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.DISCORD_CHANNEL_ID"
-                :readonly="isConnectionFieldLocked('DISCORD_CHANNEL_ID')"
+                :disabled="saving || isConnectionFieldLocked('DISCORD_CHANNEL_ID')"
                 :label="t('notification.discord.channelId')"
                 :placeholder="t('notification.discord.channelIdPlaceholder')"
                 :hint="t('notification.discord.channelIdHint')"
@@ -1110,7 +1127,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.SYNOLOGYCHAT_WEBHOOK"
-                :readonly="isConnectionFieldLocked('SYNOLOGYCHAT_WEBHOOK')"
+                :disabled="saving || isConnectionFieldLocked('SYNOLOGYCHAT_WEBHOOK')"
                 :label="t('notification.synologychat.webhook')"
                 :hint="t('notification.synologychat.webhookHint')"
                 persistent-hint
@@ -1120,7 +1137,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.SYNOLOGYCHAT_TOKEN"
-                :readonly="isConnectionFieldLocked('SYNOLOGYCHAT_TOKEN')"
+                :disabled="saving || isConnectionFieldLocked('SYNOLOGYCHAT_TOKEN')"
                 :label="t('notification.synologychat.token')"
                 :hint="t('notification.synologychat.tokenHint')"
                 persistent-hint
@@ -1130,7 +1147,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VSwitch
                 v-model="notificationInfo.config.SYNOLOGYCHAT_DETAIL_LINK"
-                :disabled="isConnectionFieldLocked('SYNOLOGYCHAT_DETAIL_LINK')"
+                :disabled="saving || isConnectionFieldLocked('SYNOLOGYCHAT_DETAIL_LINK')"
                 :label="t('notification.synologychat.detailLink')"
                 :hint="t('notification.synologychat.detailLinkHint')"
                 persistent-hint
@@ -1151,7 +1168,7 @@ onMounted(() => {
             <VCol cols="12">
               <VTextField
                 v-model="notificationInfo.config.DINGTALK_WEBHOOK"
-                :readonly="isConnectionFieldLocked('DINGTALK_WEBHOOK')"
+                :disabled="saving || isConnectionFieldLocked('DINGTALK_WEBHOOK')"
                 :label="t('notification.dingtalk.webhook')"
                 :hint="t('notification.dingtalk.webhookHint')"
                 persistent-hint
@@ -1161,7 +1178,7 @@ onMounted(() => {
             <VCol cols="12">
               <VTextField
                 v-model="notificationInfo.config.DINGTALK_SECRET"
-                :readonly="isConnectionFieldLocked('DINGTALK_SECRET')"
+                :disabled="saving || isConnectionFieldLocked('DINGTALK_SECRET')"
                 :label="t('notification.dingtalk.secret')"
                 :hint="t('notification.dingtalk.secretHint')"
                 persistent-hint
@@ -1184,7 +1201,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.VOCECHAT_HOST"
-                :readonly="isConnectionFieldLocked('VOCECHAT_HOST')"
+                :disabled="saving || isConnectionFieldLocked('VOCECHAT_HOST')"
                 :label="t('notification.vocechat.host')"
                 :hint="t('notification.vocechat.hostHint')"
                 persistent-hint
@@ -1194,7 +1211,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.VOCECHAT_API_KEY"
-                :readonly="isConnectionFieldLocked('VOCECHAT_API_KEY')"
+                :disabled="saving || isConnectionFieldLocked('VOCECHAT_API_KEY')"
                 :label="t('notification.vocechat.apiKey')"
                 :hint="t('notification.vocechat.apiKeyHint')"
                 persistent-hint
@@ -1204,7 +1221,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.VOCECHAT_CHANNEL_ID"
-                :readonly="isConnectionFieldLocked('VOCECHAT_CHANNEL_ID')"
+                :disabled="saving || isConnectionFieldLocked('VOCECHAT_CHANNEL_ID')"
                 :label="t('notification.vocechat.channelId')"
                 :placeholder="t('notification.vocechat.channelIdPlaceholder')"
                 :hint="t('notification.vocechat.channelIdHint')"
@@ -1227,7 +1244,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.QQ_APP_ID"
-                :readonly="isConnectionFieldLocked('QQ_APP_ID')"
+                :disabled="saving || isConnectionFieldLocked('QQ_APP_ID')"
                 :label="t('notification.qqbot.appId')"
                 :hint="t('notification.qqbot.appIdHint')"
                 persistent-hint
@@ -1237,7 +1254,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.QQ_APP_SECRET"
-                :readonly="isConnectionFieldLocked('QQ_APP_SECRET')"
+                :disabled="saving || isConnectionFieldLocked('QQ_APP_SECRET')"
                 :label="t('notification.qqbot.appSecret')"
                 :hint="t('notification.qqbot.appSecretHint')"
                 persistent-hint
@@ -1247,7 +1264,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.QQ_OPENID"
-                :readonly="isConnectionFieldLocked('QQ_OPENID')"
+                :disabled="saving || isConnectionFieldLocked('QQ_OPENID')"
                 :label="t('notification.qqbot.openId')"
                 :placeholder="t('notification.qqbot.openIdPlaceholder')"
                 :hint="t('notification.qqbot.openIdHint')"
@@ -1258,7 +1275,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.QQ_GROUP_OPENID"
-                :readonly="isConnectionFieldLocked('QQ_GROUP_OPENID')"
+                :disabled="saving || isConnectionFieldLocked('QQ_GROUP_OPENID')"
                 :label="t('notification.qqbot.groupOpenId')"
                 :placeholder="t('notification.qqbot.groupOpenIdPlaceholder')"
                 :hint="t('notification.qqbot.groupOpenIdHint')"
@@ -1274,7 +1291,7 @@ onMounted(() => {
             <VCol cols="12">
               <VTextField
                 v-model="notificationInfo.config.PUSH_SERVER_URL"
-                :readonly="isConnectionFieldLocked('PUSH_SERVER_URL')"
+                :disabled="saving || isConnectionFieldLocked('PUSH_SERVER_URL')"
                 :label="t('notification.apppush.server')"
                 placeholder="https://push.example.com"
                 :hint="t('notification.apppush.serverHint')"
@@ -1287,7 +1304,7 @@ onMounted(() => {
                   <VExpansionPanelText>
                     <VTextField
                       v-model="notificationInfo.config.PUSH_RELAY_KEY"
-                      :readonly="isConnectionFieldLocked('PUSH_RELAY_KEY')"
+                      :disabled="saving || isConnectionFieldLocked('PUSH_RELAY_KEY')"
                       type="password"
                       autocomplete="new-password"
                       :label="t('notification.apppush.key')"
@@ -1321,7 +1338,7 @@ onMounted(() => {
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.WEBPUSH_USERNAME"
-                :readonly="isConnectionFieldLocked('WEBPUSH_USERNAME')"
+                :disabled="saving || isConnectionFieldLocked('WEBPUSH_USERNAME')"
                 :label="t('notification.webpush.username')"
                 :hint="t('notification.webpush.usernameHint')"
                 persistent-hint
@@ -1369,7 +1386,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.type"
-                :readonly="props.editableConnectionFields !== undefined"
+                :disabled="saving || props.editableConnectionFields !== undefined"
                 :label="t('notification.type')"
                 :hint="t('notification.customTypeHint')"
                 persistent-hint
@@ -1388,7 +1405,7 @@ onMounted(() => {
             </VCol>
           </VRow>
         </VForm>
-        <slot name="connection-actions" />
+        <slot name="connection-actions" :inline-credential="inlineCredential" />
       </VCardText>
       <VCardActions v-if="!(props.clawBotLoginOnly || props.loginManagement)" class="app-dialog-actions">
         <VSpacer />
