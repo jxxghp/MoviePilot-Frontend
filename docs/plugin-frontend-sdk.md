@@ -68,6 +68,18 @@ async function editSubscription(subscriptionId: number) {
 
 `sdk.ui.toast` 提供 `success/info/warning/error`。`sdk.ui.dialog(component, props, events, options)` 返回仅控制该弹窗的 `id/close/updateProps`，主题与公共层由主程序管理。`sdk.ui.confirm(options)` 返回布尔值，取消、遮罩关闭及 Esc 均为 `false`。
 
+原生 `sdk.native.device.share(options)` 返回 `completed/cancelled` 兼容字段及可选 `outcome`。新宿主会用 `completed` 表示系统确认分享完成、`cancelled` 表示用户取消、`opened` 表示只打开 Android 分享选择器、`copied` 表示只复制到 Harmony 剪贴板；旧宿主可能没有 `outcome`，插件仍可使用兼容布尔字段。
+
+`sdk.native.device.getCapabilities()` 保留旧宿主的 `capabilities` 数组，新宿主可附带按方法索引的 `features`。每项包含 `support`、`parameters`、`limitations`，还可提供独立的 `permission` 和 `resultObservation`；插件可读取 `features?.['device.notify']` 检查参数与平台限制，缺少报告时不能推断参数已支持。
+
+`sdk.native.device.notify(options)` 的 `scheduled` 表示调度或系统提交已接纳，不保证显示。新宿主返回 `mechanism/persistent`：iOS 与 Harmony 使用 `system/true`，Android 使用 `process/false`，App 进程退出后尚未发送的延迟通知不会继续执行。Android 的正延迟向上量化为整数毫秒，避免短延迟被截断为立即发送。Harmony 的正延迟使用系统提醒代理，只接纳安全整数秒；小数秒返回 `UNSUPPORTED_PARAMETER`，系统提醒额度不足返回 `NOTIFY_LIMIT_REACHED`，不会把缺失权限或提交失败报成成功。设备缺少提醒代理时，能力报告以 `delaySec: unsupported` 和 `SYSTEM_REMINDER_UNAVAILABLE` 明示限制；正延迟拒绝，立即通知仍可用。
+
+Harmony 用立即通知替换同 ID 的定时提醒时，先提交新通知，再撤销旧提醒；两步不是原子操作。撤销失败会返回失败，此时新通知可能已发送，旧定时提醒仍可能保留。Android 已接纳的延迟任务若稍后提交系统失败，会发出 `device.notify.error`（`requestId/id/code/message`），运行中的插件可通过 `sdk.native.onEvent` 处理；离页或卸载后不保证补收该事件。旧宿主没有机制字段时应视为未知。
+
+`sdk.native.device.pickMedia(options)` 的 `source` 为 `library/camera`，`mediaType` 为 `image/video/any`；相机一次最多返回一份，`any` 允许拍照或录像，不能回退为相册或仅照片。媒体 `maxCount` 是 1…20 的整数上限，多选缺省 9、单选最多 1，按系统选择顺序截取后再读取。文件 `pickFile(options)` 没有 `maxCount` 参数；`accept` 接受精确 MIME、`type/*`、`*/*`、扩展名（如 `.pdf`），忽略首尾空白和大小写，多项 OR、空数组不限。无法在系统界面预过滤的条件仍须在实际结果验证，限制由 `features?.['device.pickFile']` 报告；非法输入或不能可靠支持的条件会明确拒绝。
+
+新选择器宿主只有明确用户取消时返回 `{ cancelled: true, files: [] }`；成功文件列表非空。读取失败、类型不匹配、超限或系统启动失败会拒绝 Promise，不返回空成功或部分文件。`includeBase64` 默认 `true`，单文件原始字节限 15 MiB；成功的 `truncated` 只能为 `false`，零字节文件可有 `base64: ''`。`includeBase64: false` 只取元数据，不返回 Base64，也不承诺可持续访问该资源；iOS 系统提供者可能仍需下载或生成临时表示。并发调用会收到 `PICKER_BUSY`，宿主释放后旧回调失效。旧宿主可能仍返回截断或空成功，插件需显式防御；不得仅由旧能力数组推断这些新语义已经具备。各端系统取消原因的可观察性及设备验证进度以 App 能力报告和整改文档为准。
+
 ## 订阅交互
 
 `sdk.subscriptions.create(media)` 接受统一 `media_source + media_id`，复用电影订阅、电视剧选季及音乐订阅流程。音乐必须传 `type: '音乐'` 和 `music_type: 'album' | 'recording'`，专辑可附带 `total_tracks`；艺术家不能直接订阅。也可使用独立能力 `sdk.subscriptions.createMusic(media)`，会额外检查音乐订阅功能权限。`success=true` 仅表示接受交互；失败返回 `INVALID_MEDIA/PERMISSION_DENIED/HOST_DISPOSED/REQUEST_FAILED`。

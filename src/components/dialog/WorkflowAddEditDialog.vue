@@ -199,10 +199,19 @@ async function editWorkflow() {
     return
   }
 
+  const revision = workflowForm.value.definition_revision
+  if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 0) {
+    $toast.error(t('dialog.workflowAddEdit.revisionUnavailable'))
+    return
+  }
+
   normalizeWorkflowExecutionConfig()
   startNProgress()
   try {
-    await api.put<null>(`workflow/${workflowForm.value.id}`, workflowForm.value)
+    await api.put<null>(`workflow/${workflowForm.value.id}`, {
+      ...workflowForm.value,
+      expected_definition_revision: revision,
+    })
     $toast.success(t('dialog.workflowAddEdit.editSuccess'))
     emit('save')
   } catch (error) {

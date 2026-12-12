@@ -5017,6 +5017,8 @@ export default {
       triggerRequired: 'Please select trigger type!',
       timerRequired: 'Please fill in timer expression!',
       eventTypeRequired: 'Please select event type!',
+      revisionUnavailable:
+        'This backend does not support workflow revision protection. Upgrade the backend and try again.',
       addSuccess: 'Task created successfully, please edit the workflow!',
       addFailed: 'Failed to create task: {message}',
       editSuccess: 'Task modified successfully!',

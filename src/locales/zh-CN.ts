@@ -4872,6 +4872,7 @@ export default {
       triggerRequired: '请选择触发类型！',
       timerRequired: '请填写定时表达式！',
       eventTypeRequired: '请选择事件类型！',
+      revisionUnavailable: '当前后端不支持工作流版本保护，请升级后端后重试。',
       addSuccess: '创建任务成功，请编辑流程！',
       addFailed: '创建任务失败：{message}',
       editSuccess: '修改任务成功！',
