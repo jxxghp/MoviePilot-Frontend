@@ -38,17 +38,8 @@
     }
   },
   "src/ace-config.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 24
-    },
-    "no-useless-escape": {
-      "count": 4
-    },
-    "sonarjs/empty-string-repetition": {
-      "count": 1
-    },
     "sonarjs/super-linear-regex": {
-      "count": 9
+      "count": 5
     }
   },
   "src/components/agent/AgentAssistantEntry.vue": {
