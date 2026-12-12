@@ -15,6 +15,9 @@ import type {
   PluginNativeCapabilitiesSnapshot,
   PluginNativeFeatureCapability,
   PluginNativeNotifyResult,
+  PluginNativePickFileOptions,
+  PluginNativePickMediaOptions,
+  PluginNativePickResult,
   PluginNativeShareResult,
 } from '@/sdk/plugin'
 import { cleanOpaquePluginRoots, getDefaultVisualTokens } from '../visualTheme'
@@ -291,6 +294,8 @@ describe('plugin-shell local runtime', () => {
           keepAwake: (enabled: boolean) => Promise<{ enabled: boolean }>
           share: (options: { text: string }) => Promise<PluginNativeShareResult>
           notify: (options: { title: string; delaySec?: number }) => Promise<PluginNativeNotifyResult>
+          pickMedia: (options?: PluginNativePickMediaOptions) => Promise<PluginNativePickResult>
+          pickFile: (options?: PluginNativePickFileOptions) => Promise<PluginNativePickResult>
         }
         widget?: {
           update: (opts: Record<string, unknown>) => Promise<{ updated: boolean; widgetKey: string }>
@@ -318,6 +323,13 @@ describe('plugin-shell local runtime', () => {
       limitations: ['POSITIVE_DELAY_REQUIRES_SAFE_INTEGER_SECONDS', 'SYSTEM_REMINDER_QUOTA'],
     }
     let includeFeatureReport = false
+    let pickerOutcome: 'selected' | 'cancelled' | 'failed' = 'selected'
+    const pickerFeature: PluginNativeFeatureCapability = {
+      support: 'partial',
+      parameters: { 'source.camera': 'unavailable', 'source.library': 'supported', maxCount: 'supported' },
+      resultObservation: 'direct',
+      limitations: ['CAMERA_UNAVAILABLE', 'MAX_MEDIA_COUNT_20'],
+    }
 
     window.__mpAndroidPluginHostV2 = {
       postMessage: raw => {
@@ -336,8 +348,29 @@ describe('plugin-shell local runtime', () => {
         if (msg.type === 'device.capabilities') {
           reply({
             ...legacyCapabilities,
-            ...(includeFeatureReport ? { features: { 'device.notify': notificationFeature } } : {}),
+            ...(includeFeatureReport
+              ? { features: { 'device.notify': notificationFeature, 'device.pickMedia': pickerFeature } }
+              : {}),
           })
+        } else if (msg.type === 'device.pickMedia' || msg.type === 'device.pickFile') {
+          if (pickerOutcome === 'failed') {
+            window.__mpPluginHostReceive?.({
+              protocol: PLUGIN_HOST_PROTOCOL,
+              major: PLUGIN_HOST_PROTOCOL_MAJOR,
+              type: 'bridge.response',
+              payload: { requestId, ok: false, error: { code: 'READ_FAILED', status: 500, message: '合成读取失败' } },
+            })
+          } else if (pickerOutcome === 'cancelled') {
+            reply({ cancelled: true, files: [] })
+          } else {
+            reply({
+              cancelled: false,
+              files:
+                msg.type === 'device.pickMedia'
+                  ? [{ name: 'actual.png', mimeType: 'image/png', sizeBytes: 24, truncated: false }]
+                  : [{ name: 'empty.pdf', mimeType: 'application/pdf', sizeBytes: 0, base64: '', truncated: false }],
+            })
+          }
         } else if (msg.type === 'audio.record.start') {
           reply({ recordingId: 'rec_1', mimeType: 'audio/mp4', format: 'm4a', startedAt: 1000 })
         } else if (msg.type === 'audio.record.stop') {
@@ -457,6 +490,46 @@ describe('plugin-shell local runtime', () => {
     includeFeatureReport = true
     const detailedCaps = await capturedHostSdk!.native!.device.getCapabilities()
     expect(detailedCaps.features?.['device.notify']).toEqual(notificationFeature)
+    expect(detailedCaps.features?.['device.pickMedia']).toEqual(pickerFeature)
+
+    // 系统选择参数原样传递，零字节合法结果、用户取消和读取失败保持不同结局。
+    const picked = await capturedHostSdk!.native!.device.pickMedia({
+      source: 'camera',
+      mediaType: 'any',
+      multiple: true,
+      maxCount: 2,
+      includeBase64: false,
+    })
+    expect(picked.files[0]).toEqual({
+      name: 'actual.png',
+      mimeType: 'image/png',
+      sizeBytes: 24,
+      truncated: false,
+    })
+    expect(sentMessages.find(message => message.type === 'device.pickMedia')?.payload).toMatchObject({
+      source: 'camera',
+      mediaType: 'any',
+      multiple: true,
+      maxCount: 2,
+      includeBase64: false,
+    })
+    expect((await capturedHostSdk!.native!.device.pickFile()).files[0]).toEqual({
+      name: 'empty.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 0,
+      base64: '',
+      truncated: false,
+    })
+    pickerOutcome = 'cancelled'
+    expect(await capturedHostSdk!.native!.device.pickFile({ accept: [' .PdF ', 'image/png'], multiple: true })).toEqual(
+      { cancelled: true, files: [] },
+    )
+    expect(sentMessages.filter(message => message.type === 'device.pickFile').at(-1)?.payload.accept).toEqual([
+      ' .PdF ',
+      'image/png',
+    ])
+    pickerOutcome = 'failed'
+    await expect(capturedHostSdk!.native!.device.pickFile()).rejects.toMatchObject({ code: 'READ_FAILED', status: 500 })
 
     const recStart = await capturedHostSdk!.native!.audio.startRecord({ format: 'm4a', metering: true })
     expect(recStart.recordingId).toBe('rec_1')

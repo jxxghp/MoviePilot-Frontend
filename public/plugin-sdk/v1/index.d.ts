@@ -536,28 +536,33 @@ export interface PluginNativeMediaPlayOptions {
 export interface PluginNativeMediaPlayResult {
     launched: boolean;
 }
+/** 选择器实际表示；返回字节时完整且不超过 15 MiB，元数据模式可报告更大的文件。 */
 export interface PluginNativePickedFile {
     name: string;
     mimeType: string;
     sizeBytes: number;
     base64?: string;
-    truncated?: boolean;
+    truncated?: false;
     width?: number;
     height?: number;
     durationMs?: number;
 }
+/** 媒体选择；相机单次最多一份，any 允许图片或视频，来源不可静默替换。 */
 export interface PluginNativePickMediaOptions {
     source?: 'library' | 'camera';
     mediaType?: 'image' | 'video' | 'any';
     multiple?: boolean;
+    /** 结果上限为 1…20 整数；多选默认 9，单选最多 1，读取前按选择顺序截取。 */
     maxCount?: number;
     includeBase64?: boolean;
 }
+/** 文件选择；accept 各项 OR 匹配，支持精确或通配 MIME、扩展名，忽略大小写及首尾空白。 */
 export interface PluginNativePickFileOptions {
     accept?: string[];
     multiple?: boolean;
     includeBase64?: boolean;
 }
+/** 只有明确用户取消才 cancelled=true；成功 files 非空，读取或类型失败以错误拒绝。 */
 export interface PluginNativePickResult {
     cancelled: boolean;
     files: PluginNativePickedFile[];
