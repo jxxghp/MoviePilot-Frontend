@@ -39,12 +39,14 @@ vi.mock('@/composables/useConfirm', () => ({
   useConfirm: () => mocks.confirm,
 }))
 
+/** 区分单条订阅和按类型维护的默认规则。 */
 interface DialogProps {
   default?: boolean
   subid?: number
   type?: SubscribeMediaType
 }
 
+/** 使用指定权限挂载编辑弹窗并记录提交事件。 */
 async function renderDialog(props: DialogProps, superUser = true) {
   const events = {
     close: vi.fn(),
@@ -74,6 +76,7 @@ async function renderDialog(props: DialogProps, superUser = true) {
   return { ...result, events }
 }
 
+/** 提供当前订阅可选的站点等数据。 */
 function useDialogOptions(options: SubscribeDialogOptions = {}) {
   server.use(...subscribeDialogOptionHandlers(options))
 }
@@ -319,7 +322,15 @@ describe('SubscribeEditDialog', () => {
     const updated = vi.fn()
     server.use(subscribeDetailsHandler(811, record), updateSubscribeHandler({ success: true }, 200, updated))
     useDialogOptions()
+    const scopes = vi.fn()
+    server.use(
+      http.get(subscribeApiUrls.sites, ({ request }) => {
+        scopes(new URL(request.url).searchParams.get('media_type'))
+        return HttpResponse.json({ success: true, message: '', data: [] })
+      }),
+    )
     await renderDialog({ subid: 811 })
+    await waitFor(() => expect(scopes.mock.calls).toEqual([['music']]))
 
     expect(await screen.findByText('音乐音质测试专辑')).toBeInTheDocument()
     expect(screen.getByLabelText('音质等级')).toBeInTheDocument()
@@ -674,8 +685,9 @@ describe('SubscribeEditDialog', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: '取消订阅' }))
 
-    await waitFor(() => expect(deleted).toHaveBeenCalledOnce())
-    expect(events.remove).toHaveBeenCalledOnce()
+    // 请求到达模拟服务时还没有处理响应，等父组件收到删除事件再核对请求次数。
+    await waitFor(() => expect(events.remove).toHaveBeenCalledOnce())
+    expect(deleted).toHaveBeenCalledOnce()
     expect(mocks.toastSuccess).toHaveBeenCalledWith('删除订阅 已取消订阅！')
   })
 

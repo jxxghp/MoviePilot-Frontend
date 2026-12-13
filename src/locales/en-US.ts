@@ -4557,6 +4557,8 @@ export default {
       basicSettings: 'Basic Settings',
       basicSettingsDesc: 'Set subscription mode, cycle and other basic settings',
       subscribeSites: 'Subscribe Sites',
+      musicSite: 'Music subscription sites',
+      musicSiteDesc: 'Leave empty to use all active sites that support music.',
       subscribeSitesDesc: 'Only selected sites will be used in subscriptions.',
       mode: 'Subscription Mode',
       modeHint:

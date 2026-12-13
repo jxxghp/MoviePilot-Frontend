@@ -63,14 +63,11 @@ const emit = defineEmits(['remove', 'save', 'close'])
 
 const activeTab = ref('basic')
 
-// 站点数据列表
-const siteList = ref<Site[]>([])
-
 // 下载目录列表
 const downloadDirectories = ref<DownloadDirectory[]>([])
 
 // 站点选择下载框
-const selectSitesOptions = ref<{ [key: number]: string }[]>([])
+const selectSitesOptions = ref<{ title: string; value: number }[]>([])
 
 // 所有规则组列表
 const filterRuleGroups = ref<FilterRuleGroup[]>([])
@@ -147,6 +144,7 @@ const seasonItems = ref(
   })),
 )
 
+/** 编辑标题保留季号，音乐与电影按名称显示。 */
 function getSubscribeDisplayName() {
   const name = subscribeForm.value.name || ''
   const season = subscribeForm.value.season
@@ -154,6 +152,7 @@ function getSubscribeDisplayName() {
   return `${name} ${formatSeason(season.toString())}`
 }
 
+/** 返回当前默认规则所属媒体类型的本地化名称。 */
 function getDefaultSubscribeTypeName() {
   if (props.type === '电影') return t('mediaType.movie')
   if (props.type === '电视剧') return t('mediaType.tv')
@@ -183,6 +182,7 @@ async function getEpisodeGroups() {
   }
 }
 
+/** 加载下载器选项，允许订阅继续跟随系统默认。 */
 async function loadDownloaderSetting() {
   try {
     const downloaders: DownloaderConf[] = await api.get('download/clients')
@@ -277,31 +277,14 @@ async function queryDefaultSubscribeConfig() {
   }
 }
 
-// 获取站点列表数据
+/** 单条订阅的可选站点由后端按媒体类型和全局范围过滤。 */
 async function loadSites() {
   try {
-    const data: Site[] = await api.get('site/rss')
-
-    // 过滤站点，只有启用的站点才显示
-    siteList.value = data.filter(item => item.is_active)
+    const data: Site[] = await api.get(isMusicSubscribe.value ? 'site/rss?media_type=music' : 'site/rss')
+    selectSitesOptions.value = data.filter(item => item.is_active).map(item => ({ title: item.name, value: item.id }))
   } catch (error) {
     console.error(error)
   }
-}
-
-// 获取站点列表选择框数据
-async function getSiteList() {
-  // 加载订阅站点列表
-  if (!siteList.value.length) await loadSites()
-
-  const maps = siteList.value.map(item => {
-    return {
-      title: item.name,
-      value: item.id,
-    }
-  })
-
-  selectSitesOptions.value = maps.flat()
 }
 
 // 获取订阅信息
@@ -374,13 +357,14 @@ watch(
   },
 )
 
-onMounted(() => {
+onMounted(async () => {
   queryFilterRuleGroups()
   loadDownloadDirectories()
-  getSiteList()
   loadDownloaderSetting()
-  if (props.subid) getSubscribeInfo()
+  // 仅凭订阅 ID 打开时，先确认媒体类型，避免常规站点覆盖音乐范围。
+  if (props.subid) await getSubscribeInfo()
   if (props.default) queryDefaultSubscribeConfig()
+  await loadSites()
 })
 </script>
 

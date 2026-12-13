@@ -4421,6 +4421,8 @@ export default {
       basicSettings: '基础设置',
       basicSettingsDesc: '设定订阅模式、周期等基础设置',
       subscribeSites: '订阅站点',
+      musicSite: '音乐订阅站点',
+      musicSiteDesc: '不选时使用所有支持音乐的启用站点。',
       subscribeSitesDesc: '只有选中的站点才会在订阅中使用。',
       mode: '订阅模式',
       modeHint: '设置订阅日常获取最新资源的方式。自动：自动爬取站点首页，站点RSS：通过站点RSS链接订阅',
