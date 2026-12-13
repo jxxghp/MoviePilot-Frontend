@@ -1125,7 +1125,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
         persistent-hint
         prepend-inner-icon="mdi-key"
       />
-      <div class="mt-3">
+      <div class="mt-3 pb-3 pb-md-0">
         <VBtn variant="tonal" :disabled="saving || !credential.trim()" @click="saveCredential">
           {{ t(capabilities.credential_action ?? 'channelSettings.rotateCredential') }}
         </VBtn>

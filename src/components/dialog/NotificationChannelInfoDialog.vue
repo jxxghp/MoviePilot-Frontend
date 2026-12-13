@@ -720,18 +720,6 @@ onMounted(() => {
                 />
               </VCol>
               <VCol cols="12" md="6">
-                <slot name="credential-field" :label="t('notification.wechat.appSecret')">
-                  <VTextField
-                    v-model="notificationInfo.config.WECHAT_APP_SECRET"
-                    :disabled="saving || isConnectionFieldLocked('WECHAT_APP_SECRET')"
-                    :label="t('notification.wechat.appSecret')"
-                    :hint="t('notification.wechat.appSecretHint')"
-                    persistent-hint
-                    prepend-inner-icon="mdi-key"
-                  />
-                </slot>
-              </VCol>
-              <VCol cols="12" md="6">
                 <VTextField
                   v-model="notificationInfo.config.WECHAT_PROXY"
                   :disabled="saving || isConnectionFieldLocked('WECHAT_PROXY')"
@@ -760,6 +748,18 @@ onMounted(() => {
                   persistent-hint
                   prepend-inner-icon="mdi-lock"
                 />
+              </VCol>
+              <VCol cols="12" md="6">
+                <slot name="credential-field" :label="t('notification.wechat.appSecret')">
+                  <VTextField
+                    v-model="notificationInfo.config.WECHAT_APP_SECRET"
+                    :disabled="saving || isConnectionFieldLocked('WECHAT_APP_SECRET')"
+                    :label="t('notification.wechat.appSecret')"
+                    :hint="t('notification.wechat.appSecretHint')"
+                    persistent-hint
+                    prepend-inner-icon="mdi-key"
+                  />
+                </slot>
               </VCol>
             </template>
           </VRow>
@@ -979,16 +979,15 @@ onMounted(() => {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <slot name="credential-field" :label="t('notification.telegram.token')">
-                <VTextField
-                  v-model="notificationInfo.config.TELEGRAM_TOKEN"
-                  :disabled="saving || isConnectionFieldLocked('TELEGRAM_TOKEN')"
-                  :label="t('notification.telegram.token')"
-                  :hint="t('notification.telegram.tokenHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-key"
-                />
-              </slot>
+              <VTextField
+                v-model="notificationInfo.config.API_URL"
+                :disabled="saving || isConnectionFieldLocked('API_URL')"
+                :label="t('notification.telegram.apiUrl')"
+                :placeholder="t('notification.telegram.apiUrlPlaceholder')"
+                :hint="t('notification.telegram.apiUrlHint')"
+                persistent-hint
+                prepend-inner-icon="mdi-web"
+              />
             </VCol>
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
@@ -1011,15 +1010,16 @@ onMounted(() => {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <VTextField
-                v-model="notificationInfo.config.API_URL"
-                :disabled="saving || isConnectionFieldLocked('API_URL')"
-                :label="t('notification.telegram.apiUrl')"
-                :placeholder="t('notification.telegram.apiUrlPlaceholder')"
-                :hint="t('notification.telegram.apiUrlHint')"
-                persistent-hint
-                prepend-inner-icon="mdi-web"
-              />
+              <slot name="credential-field" :label="t('notification.telegram.token')">
+                <VTextField
+                  v-model="notificationInfo.config.TELEGRAM_TOKEN"
+                  :disabled="saving || isConnectionFieldLocked('TELEGRAM_TOKEN')"
+                  :label="t('notification.telegram.token')"
+                  :hint="t('notification.telegram.tokenHint')"
+                  persistent-hint
+                  prepend-inner-icon="mdi-key"
+                />
+              </slot>
             </VCol>
           </VRow>
           <VRow v-else-if="notificationInfo.type == 'slack'">
@@ -1032,19 +1032,6 @@ onMounted(() => {
                 persistent-hint
                 prepend-inner-icon="mdi-label"
               />
-            </VCol>
-            <VCol cols="12" md="6">
-              <slot name="credential-field" :label="t('notification.slack.oauthToken')">
-                <VTextField
-                  v-model="notificationInfo.config.SLACK_OAUTH_TOKEN"
-                  :disabled="saving || isConnectionFieldLocked('SLACK_OAUTH_TOKEN')"
-                  :label="t('notification.slack.oauthToken')"
-                  :placeholder="t('notification.slack.oauthTokenPlaceholder')"
-                  :hint="t('notification.slack.oauthTokenHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-key"
-                />
-              </slot>
             </VCol>
             <VCol cols="12" md="6">
               <VTextField
@@ -1067,6 +1054,19 @@ onMounted(() => {
                 persistent-hint
                 prepend-inner-icon="mdi-pound"
               />
+            </VCol>
+            <VCol cols="12" md="6">
+              <slot name="credential-field" :label="t('notification.slack.oauthToken')">
+                <VTextField
+                  v-model="notificationInfo.config.SLACK_OAUTH_TOKEN"
+                  :disabled="saving || isConnectionFieldLocked('SLACK_OAUTH_TOKEN')"
+                  :label="t('notification.slack.oauthToken')"
+                  :placeholder="t('notification.slack.oauthTokenPlaceholder')"
+                  :hint="t('notification.slack.oauthTokenHint')"
+                  persistent-hint
+                  prepend-inner-icon="mdi-key"
+                />
+              </slot>
             </VCol>
           </VRow>
           <VRow v-else-if="notificationInfo.type == 'discord'">
