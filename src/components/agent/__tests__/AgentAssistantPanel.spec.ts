@@ -4296,8 +4296,12 @@ describe('AgentAssistantPanel versioned choices', () => {
   })
 
   /** 回调由测试独立释放，便于覆盖重复点击与切换时序。 */
-  async function setup(inputId?: string) {
+  async function setup(inputId?: string, interrupted = false) {
     const callback = createDeferred<Response>()
+    const recheck = createDeferred<Response>()
+    const reads: string[][] = []
+    const restored = { ...choice, ...selected, status: 'selected' as string | undefined, buttons: [...choice.buttons] }
+    const recovery = { state: 'unknown', processing: false as boolean | undefined, revision: '2' }
     const writes: Array<{ path: string; headers: Headers; body: Record<string, string> }> = []
     const fetcher = vi.fn(async (path: RequestInfo | URL, init?: RequestInit) => {
       const url = String(path)
@@ -4305,7 +4309,8 @@ describe('AgentAssistantPanel versioned choices', () => {
       if (init?.method === 'POST') {
         const body = JSON.parse(String(init.body))
         writes.push({ path: url.split('/').at(-1)!, headers: new Headers(init.headers), body })
-        if (url.endsWith('/callback')) return callback.promise
+        if (url.endsWith('/callback')) return writes.length === 1 ? callback.promise : recheck.promise
+        if (interrupted && url.endsWith('/stream') && writes.length === 2) throw new TypeError('Failed to fetch')
         if (url.endsWith('/stream'))
           return createAgentStreamResponse(
             [
@@ -4333,6 +4338,27 @@ describe('AgentAssistantPanel versioned choices', () => {
       }
       if (url.includes('/sessions/web-choices')) {
         const query = new URL(url, 'http://localhost').searchParams.getAll('client_turn_id')
+        reads.push(query)
+        if (interrupted && query.length) {
+          return response({
+            ...snapshot,
+            is_processing: recovery.processing,
+            messages: [{ ...message, choices: [restored] }],
+            history_meta: {
+              ...meta,
+              display_revision: recovery.revision,
+              turn_receipts: query.map(client_turn_id => ({
+                client_turn_id,
+                display_state: recovery.state,
+                ...(recovery.state === 'committed'
+                  ? { server_turn_id: nextServer, message_ids: ['m'], commit_revision: recovery.revision }
+                  : recovery.state === 'accepted'
+                    ? { server_turn_id: nextServer, message_ids: [], commit_revision: null }
+                    : {}),
+              })),
+            },
+          })
+        }
         return response({
           ...snapshot,
           history_meta: {
@@ -4361,8 +4387,129 @@ describe('AgentAssistantPanel versioned choices', () => {
     expect(id).toMatch(/^[a-f0-9-]{36}$/)
     expect(writes[0].headers.get('X-MoviePilot-Agent-History')).toBe('2')
     expect(JSON.parse(localStorage.getItem(key)!).pendingTurns[0]).toMatchObject({ choiceId: 'card', id })
-    return { panel, callback, writes, id, fetcher }
+    return { panel, callback, writes, id, fetcher, reads, recheck, restored, recovery }
   }
+
+  it.each([
+    'resume',
+    'claimed',
+    'differentBody',
+    'differentSelection',
+    'switch',
+    'cleared',
+    'traditional',
+    'accepted',
+    'committed',
+    'accountChanged',
+    'noProcessingHint',
+    'processing',
+    'changed',
+    'stale',
+    'missingStatus',
+    'reload',
+  ])('复查断线选择 %s', async scenario => {
+    const { panel, callback, writes, id, reads, recheck, restored, recovery } = await setup(undefined, true)
+    const traditional = scenario === 'traditional'
+    callback.resolve(response(traditional ? { traditional: true, message: 'CALLBACK:continue' } : feedback(id)))
+    await flushPromises()
+    expect(writes.map(w => w.path)).toEqual(['callback', 'stream'])
+    const original = writes[1].body
+    if (scenario === 'cleared' || scenario === 'missingStatus') restored.buttons = []
+    if (scenario === 'missingStatus') restored.status = undefined
+    if (scenario === 'changed') restored.selected_label = '其他选项'
+    if (scenario === 'accepted') recovery.state = 'accepted'
+    if (scenario === 'committed') recovery.state = 'committed'
+    if (scenario === 'noProcessingHint') recovery.processing = undefined
+    if (scenario === 'processing') recovery.processing = true
+    if (scenario === 'stale') recovery.revision = '1'
+    let active = panel
+    if (scenario === 'reload') {
+      panel.unmount()
+      active = mountPanel()
+      await flushPromises()
+    }
+    try {
+      const retry = active.get('.agent-assistant-choice__recover')
+      const before = reads.length
+      await Promise.all([retry.trigger('click'), retry.trigger('click')])
+      await flushPromises()
+      expect(reads.slice(before)).toEqual([[original.client_turn_id]])
+      if (
+        ['changed', 'missingStatus', 'processing', 'noProcessingHint', 'accepted', 'committed', 'stale'].includes(
+          scenario,
+        )
+      ) {
+        expect(writes).toHaveLength(2)
+        if (scenario === 'committed') {
+          expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ pendingTurns: [], streamRecovery: null })
+          expect(active.find('.agent-assistant-choice__recover').exists()).toBe(false)
+        }
+        if (scenario === 'accepted') {
+          expect(JSON.parse(localStorage.getItem(key)!).pendingTurns).toMatchObject([{ serverTurnId: nextServer }])
+          expect(active.find('.agent-assistant-choice__recover').exists()).toBe(false)
+        }
+        return
+      }
+      if (!traditional) {
+        expect(writes.map(w => w.path)).toEqual(['callback', 'stream', 'callback'])
+        const freshId = writes[2].body.client_turn_id
+        expect([id, original.client_turn_id]).not.toContain(freshId)
+        expect(writes[2].body).toEqual({ ...writes[0].body, client_turn_id: freshId })
+        const result = feedback(freshId)
+        if (scenario === 'claimed') result.already_selected = true
+        if (scenario === 'differentBody') result.original_chat_id = 1
+        if (scenario === 'differentSelection') {
+          result.selection_message_id = 'replacement'
+          result.history_meta.turn_receipts[0].message_ids = ['replacement']
+        }
+        if (scenario === 'switch')
+          await active.get('[data-native-sheet-action="mdi-message-plus-outline"]').trigger('click')
+        if (scenario === 'accountChanged') identityState.auth.token = null
+        recheck.resolve(response(result))
+        await flushPromises()
+        if (['claimed', 'differentBody', 'differentSelection', 'switch', 'accountChanged'].includes(scenario)) {
+          expect(writes).toHaveLength(3)
+          if (scenario === 'claimed') expect(active.find('.agent-assistant-choice__recover').exists()).toBe(false)
+          if (!['switch', 'accountChanged'].includes(scenario))
+            expect(JSON.parse(localStorage.getItem(key)!).pendingTurns.map((t: { id: string }) => t.id)).toEqual([
+              original.client_turn_id,
+            ])
+          return
+        }
+      }
+      expect(writes.filter(w => w.path === 'stream').map(w => w.body)).toEqual([original, original])
+      expect(active.text()).toContain('续流正文')
+      expect(JSON.parse(localStorage.getItem(key)!).pendingTurns).toHaveLength(1)
+    } finally {
+      active.unmount()
+    }
+  })
+
+  it.each(['lostId', 'lostCommand', 'changedCommand', 'badDisplayText'])(
+    '缓存缺失或不匹配时只可读历史 %s',
+    async scenario => {
+      const { panel, callback, writes, id } = await setup(undefined, true)
+      callback.resolve(
+        response(scenario === 'lostId' ? feedback(id) : { traditional: true, message: 'CALLBACK:continue' }),
+      )
+      await flushPromises()
+      panel.unmount()
+      const stored = JSON.parse(localStorage.getItem(key)!)
+      const delivery = stored.pendingTurns[0].delivery
+      if (scenario === 'lostId') delete delivery.selectionId
+      if (scenario === 'lostCommand') delete delivery.text
+      if (scenario === 'changedCommand') delivery.text = 'CALLBACK:different'
+      if (scenario === 'badDisplayText') delivery.displayText = {}
+      localStorage.setItem(key, JSON.stringify(stored))
+      const restored = mountPanel()
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(restored.find('.agent-assistant-choice__recover').exists()).toBe(false)
+      expect(writes.map(w => w.path)).toEqual(['callback', 'stream'])
+      expect(JSON.parse(localStorage.getItem(key)!).pendingTurns).toHaveLength(1)
+      restored.unmount()
+    },
+  )
 
   it.each(['selection', 'foreign', undefined])('binds only the confirmed selection, received %s', async input => {
     const { panel, callback, writes, id } = await setup(input)

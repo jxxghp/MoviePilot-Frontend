@@ -1628,6 +1628,7 @@ export default {
     recordUnsupported: 'Voice recording is not supported by this browser',
     recordPermissionDenied: 'Cannot access the microphone. Please check browser permissions.',
     recordFailed: 'Voice recording failed. Please try again.',
+    choiceRecover: 'Check and resume selection',
     choiceSelected: 'Selected: {option}',
     choiceExpired: 'This choice expired. Please ask again.',
     error: 'Assistant response failed',

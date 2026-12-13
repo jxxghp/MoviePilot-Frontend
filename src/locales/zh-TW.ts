@@ -1585,6 +1585,7 @@ export default {
     recordUnsupported: '目前瀏覽器不支援錄音',
     recordPermissionDenied: '無法存取麥克風，請檢查瀏覽器權限',
     recordFailed: '錄音失敗，請重試',
+    choiceRecover: '核對並繼續',
     choiceSelected: '已選擇：{option}',
     choiceExpired: '該選擇已失效，請重新發起選擇',
     error: '智能助手響應失敗',
