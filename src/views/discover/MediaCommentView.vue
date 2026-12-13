@@ -105,6 +105,13 @@ function handleTabChange(value: unknown) {
   }
 }
 
+// VWindow 支持左右滑动切换，滑动不会经过 VTabs 的 update 事件，
+// 必须单独监听窗口切换，否则滑到影评时既不加载数据也不移动标签光标。
+function handleWindowChange(value: unknown) {
+  if (value === activeTab.value) return
+  handleTabChange(value)
+}
+
 // 当前标签页是否还有更多数据
 const hasMore = computed(() => {
   if (activeTab.value === 'interests') {
@@ -152,7 +159,7 @@ const { stop } = useIntersectionObserver(
         </VTab>
       </VTabs>
     </div>
-    <VWindow :model-value="activeTab" class="comment-window">
+    <VWindow :model-value="activeTab" class="comment-window" @update:model-value="handleWindowChange">
       <VWindowItem value="interests">
         <VList v-if="interests.length > 0" density="compact" class="comment-list">
           <VListItem v-for="item in interests" :key="item.id" class="comment-item">
