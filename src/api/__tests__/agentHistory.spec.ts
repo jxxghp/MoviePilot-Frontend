@@ -237,3 +237,69 @@ describe('Agent history transport', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 })
+
+describe('严格版本协商与回执归属', () => {
+  it.each(['2.0', '2e0', 'true', '3', '2,2'])('拒绝能力版本 %s', async raw => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"success":true,"data":{"history_versions":[' + raw + ']},"message":""}')),
+    )
+    await expect(getAgentHistoryCapability(transport)).rejects.toThrow()
+  })
+
+  it('旧版服务返回 HTML 404 时走旧版协议', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('Not found', { status: 404 })),
+    )
+    expect(await getAgentHistoryCapability(transport)).toBe(false)
+  })
+
+  it('只检查协议版本字段的原始数字，不误判消息正文', async () => {
+    const detail = {
+      ...snapshot(),
+      messages: [{ id: 'v', role: 'assistant', content: '"version": 2.0', createdAt: 0 }],
+    }
+    const body = JSON.stringify({ success: true, message: '', data: detail })
+    let raw = body
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(raw, { headers: { 'X-MoviePilot-Agent-History': '2' } })),
+    )
+    expect(await readAgentHistory(transport, 's', true)).toEqual(detail)
+    raw = body.replace('"version":2,', '"version":2.0,')
+    await expect(readAgentHistory(transport, 's', true)).rejects.toThrow()
+  })
+
+  it('按顺序重复发送查询参数，拒绝调序和同一提交内的重复归属', async () => {
+    const other = '44444444-4444-4444-8444-444444444444'
+    const clients = [clientId, other]
+    const receipts = clients.map((client_turn_id, index) => ({
+      client_turn_id,
+      server_turn_id: index ? epoch : serverId,
+      display_state: 'committed',
+      message_ids: [String(index)],
+      commit_revision: '12',
+    }))
+    const fetcher = vi.fn<(path: RequestInfo | URL) => Promise<Response>>(async () =>
+      response({ ...snapshot(), history_meta: { ...snapshot().history_meta, turn_receipts: receipts } }),
+    )
+    vi.stubGlobal('fetch', fetcher)
+    await readAgentHistory(transport, 's', true, clients)
+    expect(String(fetcher.mock.calls[0][0])).toContain('client_turn_id=' + clientId + '&client_turn_id=' + other)
+    receipts.reverse()
+    await expect(readAgentHistory(transport, 's', true, clients)).rejects.toThrow()
+    receipts.reverse()
+    receipts[1].message_ids = ['0']
+    await expect(readAgentHistory(transport, 's', true, clients)).rejects.toThrow()
+    receipts[0].message_ids = ['choice-selection-q']
+    receipts[0].commit_revision = '4'
+    receipts[1].message_ids = ['choice-selection-q', 'answer']
+    receipts[1].commit_revision = '6'
+    await expect(readAgentHistory(transport, 's', true, clients)).resolves.toMatchObject({
+      history_meta: { turn_receipts: receipts },
+    })
+    receipts[1].message_ids.push('answer')
+    await expect(readAgentHistory(transport, 's', true, clients)).rejects.toThrow()
+  })
+})

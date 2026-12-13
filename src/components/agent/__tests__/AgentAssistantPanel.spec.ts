@@ -96,6 +96,7 @@ const agentMarkdownContentStub = {
 function createAgentResponse(data: unknown) {
   return {
     json: vi.fn().mockResolvedValue({ success: true, message: '', data }),
+    text: async () => JSON.stringify({ success: true, message: '', data }),
     ok: true,
   } as unknown as Response
 }
@@ -108,14 +109,26 @@ function createAgentEnvelopeResponse(payload: Record<string, unknown>, ok = true
   } as unknown as Response
 }
 
+/** 既有场景走旧服务，能力探测显式返回 HTTP 404，其余请求保留原有处理和断言。 */
+function stubLegacyAgentFetch(handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).endsWith('/history-capabilities')
+      ? Promise.resolve(new Response(null, { status: 404 }))
+      : handler(input, init),
+  )
+}
+
+/** 构造普通 SSE 帧。 */
 function legacySseFrame(data: Record<string, unknown>): SyntheticSseFrame {
   return { data }
 }
 
+/** 独立传输受保护内容。 */
 function protectedSseFrame(data: Record<string, unknown>): SyntheticSseFrame {
   return { eventName: 'interaction-protected', data }
 }
 
+/** 提供带真实响应头和流内容的 SSE 回应。 */
 function createAgentStreamResponse(frames: SyntheticSseFrame[], headers: Record<string, string> = {}) {
   const body = frames
     .map(frame => `${frame.eventName ? `event: ${frame.eventName}\n` : ''}data: ${JSON.stringify(frame.data)}\n\n`)
@@ -127,6 +140,7 @@ function createAgentStreamResponse(frames: SyntheticSseFrame[], headers: Record<
   })
 }
 
+/** 按指定原始文本构造事件流。 */
 function createRawAgentStreamResponse(body: string) {
   return new Response(body, {
     status: 200,
@@ -134,6 +148,7 @@ function createRawAgentStreamResponse(body: string) {
   })
 }
 
+/** 按测试步骤推进流的发送、完成和异常。 */
 function createControllableAgentStream(headers: Record<string, string> = {}) {
   const encoder = new TextEncoder()
   let streamController: ReadableStreamDefaultController<Uint8Array>
@@ -161,6 +176,7 @@ function createControllableAgentStream(headers: Record<string, string> = {}) {
   }
 }
 
+/** 将异步响应的交付时机交给测试控制，支持成功和失败。 */
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void
   const promise = new Promise<T>(resolvePromise => {
@@ -187,6 +203,7 @@ const virtualScrollStub = defineComponent({
   },
 })
 
+/** 用实际面板驱动交互，只替换布局容器和系统依赖。 */
 function mountPanel(props: Record<string, unknown> = {}) {
   return shallowMount(AgentAssistantPanel, {
     props: { modelValue: true, ...props },
@@ -225,10 +242,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('never adopts legacy unscoped state or another account history', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const privateState = JSON.stringify({
       sessionId: 'account-a-session',
       messages: [
@@ -245,10 +259,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('restores only the current account namespace and clears visible state synchronously on logout', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     localStorage.setItem(
       'moviepilot-agent-assistant-state:user:42',
       JSON.stringify({
@@ -282,7 +293,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       if (String(input).includes('/message/agent/sessions?') && ++historyRequests === 1) return history.promise
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     await wrapper.get('textarea').setValue('private A request')
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
@@ -322,7 +333,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') return stream.response
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     await wrapper.get('textarea').setValue('old authenticated request')
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
@@ -346,7 +357,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       if (String(input).endsWith('/message/agent/upload') && init?.method === 'POST') return upload.promise
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     const fileInput = wrapper.get('input[type="file"]')
     Object.defineProperty(fileInput.element, 'files', {
@@ -367,10 +378,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('exposes unique semantic controls for file attachments and messages', () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const wrapper = mountPanel()
     const fileInput = wrapper.get('input[type="file"]')
     const messageInput = wrapper.get('textarea')
@@ -387,10 +395,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('releases a late microphone grant after the panel closes without recording or uploading', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const permission = createDeferred<MediaStream>()
     const stop = vi.fn()
     const getUserMedia = vi.fn(() => permission.promise)
@@ -453,7 +458,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     try {
       await wrapper.get('.agent-assistant-record').trigger('click')
@@ -477,10 +482,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('cancels an active microphone stream when the panel is closed', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const stop = vi.fn()
     const recorderStop = vi.fn()
     const originalDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
@@ -516,10 +518,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('renders thinking as an ordered standalone row after existing assistant content', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     localStorage.setItem(
       'moviepilot-agent-assistant-state:user:42',
       JSON.stringify({
@@ -566,7 +565,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('停止思考计时')
@@ -638,7 +637,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('开始检查下载任务')
@@ -712,7 +711,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('检查媒体状态')
@@ -793,7 +792,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('开始检查媒体')
@@ -869,7 +868,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('连续执行两个工具')
@@ -969,7 +968,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('执行工具链')
@@ -1071,7 +1070,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('执行连续工具')
@@ -1229,7 +1228,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('开始长任务')
@@ -1296,7 +1295,7 @@ describe('AgentAssistantPanel stream recovery', () => {
         headers: { 'Content-Type': 'text/event-stream', 'X-MoviePilot-Agent-Control': 'steering' },
       })
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('开始检查下载任务')
@@ -1347,7 +1346,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetcher)
+    stubLegacyAgentFetch(fetcher)
     const wrapper = mountPanel()
     await wrapper.get('textarea').setValue('开始任务')
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
@@ -1395,7 +1394,7 @@ describe('AgentAssistantPanel stream recovery', () => {
         headers: { 'Content-Type': 'text/event-stream', 'X-MoviePilot-Agent-Control': 'steering' },
       })
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('开始长任务')
@@ -1471,7 +1470,7 @@ describe('AgentAssistantPanel stream recovery', () => {
         { 'X-MoviePilot-Agent-Control': 'steering' },
       )
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('开始检查下载任务')
@@ -1505,10 +1504,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
   it('toggles the desktop assistant between the side panel and fullscreen modes', async () => {
     displayState.mdAndDown.value = false
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
 
     const wrapper = shallowMount(AgentAssistantPanel, {
       props: { modelValue: true },
@@ -1547,10 +1543,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('keeps the narrow assistant fullscreen without a redundant toggle', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
 
     const wrapper = shallowMount(AgentAssistantPanel, {
       props: { modelValue: true },
@@ -1626,7 +1619,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     localStorage.setItem(
       'moviepilot-agent-assistant-state:user:42',
       JSON.stringify({
@@ -1727,7 +1720,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = shallowMount(AgentAssistantPanel, {
       props: { modelValue: true },
@@ -1772,7 +1765,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
   it('does not send when Enter confirms an IME composition', async () => {
     const fetchMock = vi.fn(async () => createAgentResponse([]))
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = shallowMount(AgentAssistantPanel, {
       props: { modelValue: true },
@@ -1805,10 +1798,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('adds a pasted clipboard image to the pending attachments', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const createObjectURL = vi.fn(() => 'blob:pasted-image')
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
@@ -1867,7 +1857,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('读取受保护结果')
@@ -1899,8 +1889,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('ignores empty data heartbeats without interrupting ordinary stream events', async () => {
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') {
           return createRawAgentStreamResponse(
@@ -1964,7 +1953,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('测试未知具名协议')
@@ -1985,8 +1974,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('ignores null and non-object JSON frames without interrupting ordinary stream events', async () => {
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') {
           return createRawAgentStreamResponse(
@@ -2023,8 +2011,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   })
 
   it('keeps consuming ordinary JSON frames with explicit SSE event names', async () => {
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') {
           return createAgentStreamResponse([
@@ -2054,8 +2041,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   it('accepts only string content from the named protected event', async () => {
     const acceptedMarker = 'MP-ACCEPTED-PROTECTED-MARKER'
     const rejectedMarker = 'MP-REJECTED-PROTECTED-MARKER'
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') {
           return createAgentStreamResponse([
@@ -2089,8 +2075,7 @@ describe('AgentAssistantPanel stream recovery', () => {
   it('clears protected delivery on close and rejects a late frame from the old stream after reopen', async () => {
     const protectedMarker = 'MP-LATE-PROTECTED-MARKER'
     const stream = createControllableAgentStream()
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') return stream.response
         return createAgentResponse([])
@@ -2128,7 +2113,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') return stream.response
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('读取后模拟断流')
@@ -2162,7 +2147,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') return stream.response
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('读取后模拟网络断开')
@@ -2201,7 +2186,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('读取会话结果')
@@ -2257,7 +2242,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       if (url.includes('/message/agent/sessions?')) return createAgentResponse([serverSession])
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await flushPromises()
@@ -2291,7 +2276,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue(controlText)
@@ -2332,7 +2317,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return Promise.resolve(createAgentResponse([]))
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue(controlText)
@@ -2415,7 +2400,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue(userText)
@@ -2455,7 +2440,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return Promise.resolve(createAgentResponse([]))
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue(userText)
@@ -2490,7 +2475,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue(controlText)
@@ -2516,7 +2501,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue(controlLikeText)
@@ -2549,7 +2534,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     const fileInput = wrapper.get('input[type="file"]')
@@ -2591,7 +2576,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     const fileInput = wrapper.get('input[type="file"]')
@@ -2619,7 +2604,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = mountPanel()
     await wrapper.find('textarea').setValue('读取后按 Escape')
@@ -2663,7 +2648,7 @@ describe('AgentAssistantPanel stream recovery', () => {
 
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = shallowMount(AgentAssistantPanel, {
       props: { modelValue: true },
@@ -2715,8 +2700,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       { type: 'done' },
     ]
     const streamBody = streamEvents.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') {
           return new Response(streamBody, {
@@ -2765,8 +2749,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       { type: 'done' },
     ]
     const streamBody = streamEvents.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') {
           return new Response(streamBody, {
@@ -2812,7 +2795,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     const wrapper = shallowMount(AgentAssistantPanel, {
       props: { modelValue: true },
@@ -2868,8 +2851,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       { type: 'done' },
     ]
     const streamBody = streamEvents.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') {
           return new Response(streamBody, {
@@ -2924,7 +2906,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
     const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () =>
       createAgentResponse([]),
     )
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     await flushPromises()
     fetchMock.mockClear()
@@ -2941,10 +2923,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
   })
 
   it('shows the active pet avatar and name in the header, empty state and assistant messages', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     localStorage.setItem(
       'moviepilot-agent-assistant-state:user:42',
       JSON.stringify({
@@ -3002,10 +2981,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
   })
 
   it('shows the pet avatar in the empty state instead of the sparkles mark', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const wrapper = mountPanel({
       pet: {
         plugin_id: 'PetPlugin',
@@ -3027,10 +3003,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
   })
 
   it('opens the avatar picker inside the panel and returns to the conversation', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const wrapper = mountPanel()
     await flushPromises()
     const toggle = wrapper.get('.agent-assistant-pet-toggle')
@@ -3061,10 +3034,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
   })
 
   it('appends a draft after existing input instead of overwriting it', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const wrapper = mountPanel()
     await flushPromises()
     await wrapper.get('textarea').setValue('我正在写的问题  ')
@@ -3077,10 +3047,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
   })
 
   it('does not stack the same draft again when the input already ends with it', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => createAgentResponse([])),
-    )
+    stubLegacyAgentFetch(vi.fn(async () => createAgentResponse([])))
     const wrapper = mountPanel()
     await flushPromises()
     const setDraft = (wrapper.vm as unknown as { setDraft: (draft: string) => void }).setDraft
@@ -3100,8 +3067,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
 
   it('reports tool, choice and terminal stream phases for the host', async () => {
     const primaryStream = createControllableAgentStream()
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') return primaryStream.response
         return createAgentResponse([])
@@ -3174,7 +3140,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
         })
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     await flushPromises()
     expect(wrapper.text()).toContain('服务端的新回复')
@@ -3211,8 +3177,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
         ],
       }),
     )
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL) => {
         if (String(input).endsWith('/sessions/web-pending'))
           return createAgentResponse({
@@ -3248,8 +3213,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
         messages: [{ id: 'cached', role: 'assistant', content: '旧记录', status: 'done', createdAt: now - 1000 }],
       }),
     )
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL) => {
         if (String(input).endsWith('/sessions/web-sync-race')) return detail.promise
         if (String(input).endsWith('/message/agent/stream')) return primaryStream.response
@@ -3322,7 +3286,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
         })
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     await flushPromises()
     await wrapper.find('.agent-assistant-choice__button').trigger('click')
@@ -3358,8 +3322,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
       'moviepilot-agent-assistant-state:user:42',
       JSON.stringify({ sessionId: 'web-choice-device', messages: [message] }),
     )
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL) => {
         if (String(input).endsWith('/sessions/web-choice-device'))
           return createAgentResponse({
@@ -3385,8 +3348,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
 
   it('finishes a tool in its original segment even when its terminal event names the continuation', async () => {
     const stream = createControllableAgentStream()
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL) =>
         String(input).endsWith('/message/agent/stream') ? stream.response : createAgentResponse([]),
       ),
@@ -3462,8 +3424,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
       }),
     )
     let snapshots = 0
-    vi.stubGlobal(
-      'fetch',
+    stubLegacyAgentFetch(
       vi.fn(async (input: RequestInfo | URL) => {
         if (!String(input).endsWith('/sessions/web-merge')) return createAgentResponse([])
         snapshots += 1
@@ -3501,8 +3462,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
     'closes tools in every steering segment on %s without reporting success',
     async terminal => {
       const stream = createControllableAgentStream()
-      vi.stubGlobal(
-        'fetch',
+      stubLegacyAgentFetch(
         vi.fn(async (input: RequestInfo | URL) =>
           String(input).endsWith('/message/agent/stream') ? stream.response : createAgentResponse([]),
         ),
@@ -3559,7 +3519,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     await wrapper.get('textarea').setValue('尚未发送的草稿')
 
@@ -3583,7 +3543,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
       if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') return stream.response
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
     const wrapper = mountPanel()
     await wrapper.get('textarea').setValue('正在分析的问题')
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
@@ -3611,7 +3571,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
       }
       return createAgentResponse([])
     })
-    vi.stubGlobal('fetch', fetchMock)
+    stubLegacyAgentFetch(fetchMock)
 
     identityState.user.superUser = false
     const wrapper = mountPanel()
@@ -3700,7 +3660,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
             })
           : createAgentResponse({ history_versions: [] }),
       )
-      vi.stubGlobal('fetch', fetcher)
+      stubLegacyAgentFetch(fetcher)
       const wrapper = mountPanel()
       await vi.advanceTimersByTimeAsync(0)
       await flushPromises()
@@ -3774,7 +3734,8 @@ describe('AgentAssistantPanel agent host bridge', () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input)
       if (path.endsWith('history-capabilities')) return response({ history_versions: [2] })
-      if (path.endsWith('/sessions/prepare')) return response(makeDetail(true))
+      if (path.endsWith('/sessions/prepare'))
+        return response({ ...makeDetail(true), client_session_id: JSON.parse(String(init?.body)).session_id })
       if (path.endsWith('/stream')) {
         const body = JSON.parse(String(init?.body))
         sentTurn = body.client_turn_id
@@ -3793,6 +3754,8 @@ describe('AgentAssistantPanel agent host bridge', () => {
                 display_revision: '8',
                 display_state: 'accepted',
                 replayed: false,
+                message_ids: [],
+                commit_revision: null,
                 input_message_id: 'wire-user',
               },
             }),
@@ -4168,6 +4131,8 @@ describe('AgentAssistantPanel agent host bridge', () => {
       display_revision: '1',
       display_state: 'accepted',
       replayed: false,
+      message_ids: [],
+      commit_revision: null,
     })
     vi.stubGlobal(
       'fetch',
@@ -4180,6 +4145,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
               message: '',
               data: {
                 session_id: 'web-steering-v2',
+                client_session_id: JSON.parse(String(init?.body)).session_id,
                 messages: [],
                 history_meta: { version: 2, display_epoch: epoch, display_revision: '0', turn_receipts: [] },
               },
@@ -4262,5 +4228,283 @@ describe('AgentAssistantPanel agent host bridge', () => {
     main.close()
     await flushPromises()
     wrapper.unmount()
+  })
+})
+
+/** 通过真实面板点击检验版本 2 回调与独立续流，不调用组件内部方法。 */
+describe('AgentAssistantPanel versioned choices', () => {
+  const key = 'moviepilot-agent-assistant-state:user:42'
+  const session = 'web-choices'
+  const epoch = '00000000-0000-4000-8000-000000000001'
+  const headers = { 'X-MoviePilot-Agent-History': '2' }
+  const server = '00000000-0000-4000-8000-000000000003'
+  const nextServer = '00000000-0000-4000-8000-000000000004'
+  const choice = {
+    id: 'card',
+    prompt: '继续？',
+    status: 'pending',
+    buttons: [{ label: '继续', callback_data: 'continue' }],
+  }
+  const message = { id: 'm', role: 'assistant', choices: [choice], createdAt: 123, status: 'done', content: '请选择' }
+  const selected = { selected_label: '继续', selected_value: 'continue' }
+  const meta = { version: 2, display_epoch: epoch, display_revision: '1', turn_receipts: [] }
+  const snapshot = { session_id: session, original_chat_id: 'source', messages: [message], history_meta: meta }
+
+  /** 用真实响应体和确认头覆盖版本数字的词法校验。 */
+  function response(data: unknown) {
+    return new Response(JSON.stringify({ success: true, message: '', data }), { headers })
+  }
+
+  /** 生成持久化选择反馈的独立轮次，允许覆盖字段来检验错误归属。 */
+  function feedback(id: string) {
+    return {
+      traditional: false,
+      already_selected: false,
+      session_id: session,
+      selection_message_id: 'selection',
+      message: 'continue',
+      display_message: '继续',
+      original_chat_id: 0,
+      original_message_id: 'm',
+      feedback: { request_id: choice.id, ...selected },
+      choice_selection: { choice_id: choice.id, ...selected },
+      history_meta: {
+        ...meta,
+        display_revision: '2',
+        turn_receipts: [
+          {
+            client_turn_id: id,
+            server_turn_id: server,
+            display_state: 'committed',
+            commit_revision: '2',
+            message_ids: ['selection'],
+          },
+        ],
+      },
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    identityState.auth.token = 'account-a-token'
+    identityState.user.getUserID = 42
+    localStorage.clear()
+    localStorage.setItem(key, JSON.stringify({ sessionId: session, messages: [message] }))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** 回调由测试独立释放，便于覆盖重复点击与切换时序。 */
+  async function setup(inputId?: string) {
+    const callback = createDeferred<Response>()
+    const writes: Array<{ path: string; headers: Headers; body: Record<string, string> }> = []
+    const fetcher = vi.fn(async (path: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(path)
+      if (url.endsWith('/history-capabilities')) return response({ history_versions: [2] })
+      if (init?.method === 'POST') {
+        const body = JSON.parse(String(init.body))
+        writes.push({ path: url.split('/').at(-1)!, headers: new Headers(init.headers), body })
+        if (url.endsWith('/callback')) return callback.promise
+        if (url.endsWith('/stream'))
+          return createAgentStreamResponse(
+            [
+              legacySseFrame({
+                type: 'start',
+                session_id: session,
+                assistant_message_id: 'answer',
+                turn: {
+                  client_turn_id: body.client_turn_id,
+                  server_turn_id: nextServer,
+                  display_state: 'accepted',
+                  replayed: false,
+                  display_epoch: epoch,
+                  display_revision: '2',
+                  input_message_id: inputId,
+                  message_ids: [],
+                  commit_revision: null,
+                },
+              }),
+              legacySseFrame({ type: 'delta', content: '续流正文' }),
+              legacySseFrame({ type: 'done' }),
+            ],
+            headers,
+          )
+      }
+      if (url.includes('/sessions/web-choices')) {
+        const query = new URL(url, 'http://localhost').searchParams.getAll('client_turn_id')
+        return response({
+          ...snapshot,
+          history_meta: {
+            ...meta,
+            turn_receipts: query.map(client_turn_id => ({ client_turn_id, display_state: 'unknown' })),
+          },
+        })
+      }
+      return createAgentResponse([])
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const panel = mountPanel()
+    await flushPromises()
+    const button = panel.get('.agent-assistant-choice__button')
+    await Promise.all([button.trigger('click'), button.trigger('click')])
+    await flushPromises()
+    expect(writes.map(item => item.path)).toEqual(['callback'])
+    const id = writes[0].body.client_turn_id
+    expect(writes[0].body).toMatchObject({
+      session_id: session,
+      original_chat_id: 'source',
+      original_message_id: 'm',
+      expected_display_epoch: epoch,
+      callback_data: 'continue',
+    })
+    expect(id).toMatch(/^[a-f0-9-]{36}$/)
+    expect(writes[0].headers.get('X-MoviePilot-Agent-History')).toBe('2')
+    expect(JSON.parse(localStorage.getItem(key)!).pendingTurns[0]).toMatchObject({ choiceId: 'card', id })
+    return { panel, callback, writes, id, fetcher }
+  }
+
+  it.each(['selection', 'foreign', undefined])('binds only the confirmed selection, received %s', async input => {
+    const { panel, callback, writes, id } = await setup(input)
+    callback.resolve(response(feedback(id)))
+    await flushPromises()
+    expect(writes.map(item => item.path)).toEqual(['callback', 'stream'])
+    expect(writes[1].headers.get('X-MoviePilot-Agent-History')).toBe('2')
+    expect(writes[1].body).toMatchObject({
+      session_id: session,
+      expected_display_epoch: epoch,
+      original_chat_id: 0,
+      text: 'continue',
+      echo_user: false,
+      choice_selection: { choice_id: choice.id, ...selected },
+    })
+    expect(writes[1].body.client_turn_id).not.toBe(id)
+    expect(panel.text().includes('续流正文')).toBe(input !== 'foreign')
+    expect(panel.find('.agent-assistant-choice__button').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(panel.find('.agent-assistant-choice__button').exists()).toBe(false)
+    expect(writes).toHaveLength(2)
+    panel.unmount()
+  })
+
+  it.each([
+    'already',
+    'session',
+    'epoch',
+    'revision',
+    'selection',
+    'client',
+    'mapping',
+    'feedback',
+    'offline',
+    'header',
+  ])('prevents a second execution on %s', async scenario => {
+    const { panel, callback, writes, id, fetcher } = await setup()
+    const result = feedback(id)
+    if (scenario === 'already') result.already_selected = true
+    if (scenario === 'session') result.session_id = 'other'
+    if (scenario === 'epoch') result.history_meta.display_epoch = server
+    if (scenario === 'revision') result.history_meta.display_revision = '0'
+    if (scenario === 'selection') result.selection_message_id = 'wrong'
+    if (scenario === 'client') result.history_meta.turn_receipts[0].client_turn_id = nextServer
+    if (scenario === 'mapping') result.history_meta.turn_receipts[0].message_ids = ['foreign']
+    if (scenario === 'feedback') result.feedback.selected_value = 'foreign'
+    if (scenario === 'offline') callback.resolve(Promise.reject(new TypeError('Failed to fetch')))
+    else if (scenario === 'header')
+      callback.resolve(new Response(JSON.stringify({ success: true, message: '', data: result })))
+    else callback.resolve(response(result))
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(writes).toHaveLength(1)
+    if (scenario !== 'already') {
+      expect(panel.get('.agent-assistant-choice__button').attributes('disabled')).toBeDefined()
+      expect(fetcher.mock.calls.some(([path]) => String(path).includes('client_turn_id=' + id))).toBe(true)
+      expect(JSON.parse(localStorage.getItem(key)!).pendingTurns[0].id).toBe(id)
+    } else expect(panel.find('.agent-assistant-choice__button').exists()).toBe(false)
+    panel.unmount()
+  })
+
+  it('converts a traditional callback without inventing a selection receipt', async () => {
+    const { panel, callback, writes, id } = await setup()
+    callback.resolve(response({ traditional: true, message: 'CALLBACK:continue' }))
+    await flushPromises()
+    expect(writes.map(item => item.path)).toEqual(['callback', 'stream'])
+    expect(writes[1].body).toMatchObject({ text: 'CALLBACK:continue', echo_user: false, original_chat_id: 'source' })
+    expect(writes[1].body.client_turn_id).not.toBe(id)
+    expect(panel.text()).toContain('续流正文')
+    panel.unmount()
+  })
+
+  it('revokes the callback on a session switch, parking the old pending identity', async () => {
+    const { panel, callback, writes, id } = await setup()
+    await panel.get('[data-native-sheet-action="mdi-message-plus-outline"]').trigger('click')
+    callback.resolve(response(feedback(id)))
+    await flushPromises()
+    expect(writes).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem(key)!).pendingTurns).toEqual([])
+    expect(JSON.parse(localStorage.getItem('moviepilot-agent-assistant-history:user:42')!)[0].pendingTurns[0].id).toBe(
+      id,
+    )
+    panel.unmount()
+  })
+})
+
+describe('AgentAssistantPanel 历史协商与旧会话', () => {
+  beforeEach(() => {
+    identityState.auth.token = 'account-a-token'
+    identityState.user.getUserID = 42
+    localStorage.clear()
+  })
+
+  it('协商异常保留草稿且不降级发送，用户再次提交才重新协商', async () => {
+    let probes = 0
+    const fetcher = vi.fn(async (path: RequestInfo | URL, init?: RequestInit) => {
+      if (String(path).endsWith('history-capabilities')) {
+        probes++
+        if (probes === 1) throw new TypeError('Failed to fetch')
+        return createAgentResponse({ history_versions: [] })
+      }
+      if (init?.method === 'POST') return createAgentStreamResponse([legacySseFrame({ type: 'done' })])
+      return createAgentResponse([])
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const panel = mountPanel()
+    const input = panel.get('textarea')
+    await input.setValue('保留草稿')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(input.element.value).toBe('保留草稿')
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(probes).toBe(2)
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+    panel.unmount()
+  })
+
+  it('已删除会话打开与再次发送都只读，不准备新实例', async () => {
+    localStorage.setItem(
+      'moviepilot-agent-assistant-state:user:42',
+      JSON.stringify({
+        sessionId: 'deleted',
+        messages: [{ id: 'u', role: 'user', content: '本地历史', createdAt: 1, status: 'done' }],
+      }),
+    )
+    const fetcher = vi.fn<(path: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async path => {
+      if (String(path).endsWith('history-capabilities')) return createAgentResponse({ history_versions: [2] })
+      if (String(path).endsWith('/sessions/deleted')) return new Response('Not Found', { status: 404 })
+      return createAgentResponse([])
+    })
+    vi.stubGlobal('fetch', fetcher)
+    const panel = mountPanel()
+    await flushPromises()
+    await panel.get('textarea').setValue('新问题')
+    await panel.get('textarea').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(fetcher.mock.calls.filter(([path]) => String(path).endsWith('/sessions/deleted'))).toHaveLength(2)
+    expect(fetcher.mock.calls.some(([, init]) => init?.method && init.method !== 'GET')).toBe(false)
+    expect(panel.text()).toContain('本地历史')
+    expect(panel.get('textarea').element.value).toBe('新问题')
+    panel.unmount()
   })
 })
