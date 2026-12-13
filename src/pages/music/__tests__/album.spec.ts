@@ -103,7 +103,7 @@ function mockAlbumRequests(subscribed = false) {
   mocks.apiGet.mockImplementation((path: string) => {
     if (path === `music/album/${albumId}`) return Promise.resolve(album)
     if (path === 'site/media/music') return Promise.resolve([musicSite])
-    if (path === 'system/setting/public/IndexerSites') {
+    if (path === 'system/setting/public/MusicIndexerSites') {
       return Promise.resolve({ data: { value: [13] }, success: true })
     }
     if (path.startsWith('subscribe/media/')) {
@@ -265,7 +265,7 @@ describe('music album page', () => {
         })
       }
       if (path === 'site/media/music') return Promise.resolve([musicSite])
-      if (path === 'system/setting/public/IndexerSites') {
+      if (path === 'system/setting/public/MusicIndexerSites') {
         return Promise.resolve({ data: { value: [13] }, success: true })
       }
       if (path.startsWith('subscribe/media/')) return Promise.reject({ response: { status: 404 } })

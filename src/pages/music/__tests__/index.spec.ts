@@ -97,7 +97,7 @@ function mockSearchAndSubscribeState(subscribed: boolean, result: Record<string,
   mocks.apiGet.mockImplementation((path: string) => {
     if (path === 'media/search') return Promise.resolve([result])
     if (path === 'site/media/music') return Promise.resolve([musicSite])
-    if (path === 'system/setting/public/IndexerSites') {
+    if (path === 'system/setting/public/MusicIndexerSites') {
       return Promise.resolve({ data: { value: [11, 99] }, success: true })
     }
     if (path.startsWith('subscribe/media/')) {
@@ -325,7 +325,8 @@ describe('music page', () => {
       { search: (sites: number[]) => void },
     ]
     expect(dialogProps.sites).toEqual([musicSite])
-    expect(dialogProps.selected).toEqual([11, 99])
+    expect(mocks.apiGet).toHaveBeenCalledWith('system/setting/public/MusicIndexerSites')
+    expect(dialogProps.selected).toEqual([11])
     dialogEvents.search([11])
 
     await waitFor(() => expect(router.currentRoute.value.path).toBe('/resource'))

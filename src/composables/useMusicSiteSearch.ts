@@ -1,4 +1,4 @@
-import { getSharedConfiguration } from '@/api/configuration'
+import { getMusicIndexerSites, getSharedConfiguration, selectMusicSites } from '@/api/configuration'
 import { invalidateSharedData } from '@/utils/sharedDataCache'
 import type { Site } from '@/api/types'
 import { openSharedDialog } from '@/composables/useSharedDialog'
@@ -30,12 +30,15 @@ export function useMusicSiteSearch(buildRoute: MusicResourceRouteBuilder) {
     }
   }
 
-  /** 查询用户默认选择的索引站点。 */
+  /** 默认范围只应用于可选站点，读取失败时允许手动选站。 */
   async function querySelectedSites() {
     selectedSites.value = []
     try {
-      const result = await getSharedConfiguration<{ value?: number[] }>('system/setting/public/IndexerSites')
-      selectedSites.value = result.value ?? []
+      const [, selected] = await Promise.all([queryMusicSites(), getMusicIndexerSites()])
+      selectedSites.value = selectMusicSites(
+        musicSites.value.map(site => site.id),
+        selected ?? [],
+      )
     } catch (error) {
       console.error(error)
     }
@@ -77,7 +80,7 @@ export function useMusicSiteSearch(buildRoute: MusicResourceRouteBuilder) {
 
   /** 加载音乐站点和默认选择后打开站点选择对话框。 */
   async function openMusicSiteSearch() {
-    await Promise.all([queryMusicSites(), querySelectedSites()])
+    await querySelectedSites()
     openMusicSiteDialog()
   }
 
