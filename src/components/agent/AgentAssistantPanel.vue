@@ -448,7 +448,7 @@ const drawerWidth = computed(() => (display.mdAndDown.value || fullscreen.value 
 const nativeSheetActions = computed(() => nativeChromeActive.value && window.MoviePilotNative?.sheetsVersion === 1)
 // 网页窄屏由 Vuetify 管理模态层；原生 Sheet 和桌面侧栏继续沿用原内容节点。
 const mobileModal = computed(() => display.mdAndDown.value && !nativeSheetActions.value)
-const { height: visualViewportHeight } = useVisualViewportHeight()
+const { height: visualViewportHeight, offsetTop: visualViewportOffsetTop } = useVisualViewportHeight()
 // 仅网页桌面宽屏展示全屏开关，App 高度由系统 Sheet 控制。
 const canToggleFullscreen = computed(() => !nativeSheetActions.value && !display.mdAndDown.value)
 const hasConversationContent = computed(() => messages.value.length > 0 || protectedDeliveries.value.length > 0)
@@ -461,6 +461,7 @@ const isOpen = computed({
 const drawerStyle = computed(() => ({
   '--agent-assistant-panel-width': drawerWidth.value,
   '--agent-assistant-content-height': mobileModal.value ? `${visualViewportHeight.value}px` : undefined,
+  '--agent-assistant-content-offset-top': mobileModal.value ? `${visualViewportOffsetTop.value}px` : undefined,
   zIndex: AGENT_ASSISTANT_LAYER_Z_INDEX.panel,
 }))
 const inputGroupId = useId()
@@ -4141,6 +4142,8 @@ onScopeDispose(() => {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   min-block-size: 0;
+  /* iOS Safari 弹键盘时 visual viewport 会上推，按 offsetTop 下移内容层，避免高度被重复扣除后整体移出屏幕。 */
+  transform: translateY(var(--agent-assistant-content-offset-top, 0px));
 
   --agent-assistant-assistant-bg: rgba(var(--v-theme-surface), 0.92);
   --agent-assistant-assistant-border: rgba(var(--v-theme-on-surface), 0.08);
