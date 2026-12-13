@@ -379,7 +379,7 @@ describe('NotificationTemplateEditorDialog', () => {
     })
   })
 
-  it('仅富文本而普通字段显式清空时依据后端诊断禁止提交，恢复标题继承后重新校验', async () => {
+  it('仅富文本而普通字段显式清空时阻止试发，保存仍交由后端校验', async () => {
     const { useNotificationTemplatePreview } = await vi.importActual<
       typeof import('@/composables/useNotificationTemplatePreview')
     >('@/composables/useNotificationTemplatePreview')
@@ -397,7 +397,7 @@ describe('NotificationTemplateEditorDialog', () => {
         }),
       ),
     )
-    await renderEditor(
+    const view = await renderEditor(
       { title: '', text: '', rich_message: '<b>Only rich</b>' },
       {
         configuration: { value: null, revision: 'ordinary-required' },
@@ -407,8 +407,10 @@ describe('NotificationTemplateEditorDialog', () => {
       },
     )
     await screen.findByText(key('invalidShort'))
-    expect(save()).toBeDisabled()
+    expect(save()).toBeEnabled()
     expect(screen.getByRole('button', { name: key('testAll') })).toBeDisabled()
+    await fireEvent.click(save())
+    expect(view.emitted().save).toEqual([[{ title: '', text: '', rich_message: '<b>Only rich</b>' }]])
     await openStatus()
     expect(await screen.findByRole('button', { name: /普通渠道需要可发送的标题或正文/ })).toBeVisible()
     await fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
@@ -1204,7 +1206,7 @@ describe('NotificationTemplateEditorDialog', () => {
     expect(view.emitted()['update:modelValue']).toEqual([[false]])
   })
 
-  it.each(['save', 'test'] as const)('隐藏预览后修改草稿，显式 %s 校验最新内容且不恢复自动请求', async action => {
+  it.each(['save', 'test'] as const)('隐藏预览后修改草稿，显式 %s 使用当前内容且不恢复自动请求', async action => {
     const { useNotificationTemplatePreview } = await vi.importActual<
       typeof import('@/composables/useNotificationTemplatePreview')
     >('@/composables/useNotificationTemplatePreview')
@@ -1240,23 +1242,40 @@ describe('NotificationTemplateEditorDialog', () => {
       if (action === 'save') expect(view.emitted().save).toHaveLength(1)
       else expect(tests).toHaveLength(1)
     })
-    expect(previews).toHaveLength(2)
-    expect(previews[1]).toMatchObject({
-      template: { ...source, title: 'Latest hidden draft' },
-      context: { record_id: '42', overrides: {} },
-    })
-    if (action === 'save') expect(view.emitted().save[0]).toEqual([{ ...source, title: 'Latest hidden draft' }])
-    else expect(tests[0]).toMatchObject({ target: 'all', template: { title: 'Latest hidden draft' } })
+    expect(previews).toHaveLength(action === 'save' ? 1 : 2)
+    if (action === 'test') {
+      expect(previews[1]).toMatchObject({
+        template: { ...source, title: 'Latest hidden draft' },
+        context: { record_id: '42', overrides: {} },
+      })
+      expect(tests[0]).toMatchObject({ target: 'all', template: { title: 'Latest hidden draft' } })
+    } else {
+      expect(view.emitted().save[0]).toEqual([{ ...source, title: 'Latest hidden draft' }])
+    }
     expect(toValue(mocks.usePreview.mock.calls[0][0].autoPreview)).toBe(false)
   })
 
-  it.each(['save', 'test'] as const)('%s 校验期间锁定操作，校验失败不保存或试发', async action => {
+  it('没有预览上下文时仍可保存草稿，但不能试发', async () => {
+    preview.needsContext.value = true
+    preview.status.value = 'idle'
+    preview.result.value = null
+    preview.canSubmit.value = false
+    const view = await renderEditor()
+    expect(save()).toBeEnabled()
+    expect(screen.getByRole('button', { name: key('testAll') })).toBeDisabled()
+    await fireEvent.click(save())
+    expect(view.emitted().save).toEqual([[source]])
+    expect(preview.validateForSubmit).not.toHaveBeenCalled()
+    expect(preview.sendTest).not.toHaveBeenCalled()
+  })
+
+  it('试发校验期间锁定操作，校验失败不试发', async () => {
     preview.status.value = 'idle'
     preview.canSubmit.value = false
     let finish!: (valid: boolean) => void
     preview.validateForSubmit.mockReturnValueOnce(new Promise(resolve => (finish = resolve)))
     const view = await renderEditor()
-    const button = action === 'save' ? save() : screen.getByRole('button', { name: key('testAll') })
+    const button = screen.getByRole('button', { name: key('testAll') })
     await fireEvent.click(button)
     expect(editor()).toHaveProperty('readOnly', true)
     expect(save()).toBeDisabled()
@@ -1270,10 +1289,10 @@ describe('NotificationTemplateEditorDialog', () => {
     expect(preview.sendTest).not.toHaveBeenCalled()
   })
 
-  it('只提交当前后端校验允许的草稿，保存或测试期间锁定编辑与操作并显示保存错误', async () => {
+  it('试发要求当前预览校验通过，保存或测试期间锁定编辑与操作并显示保存错误', async () => {
     preview.canSubmit.value = false
     const view = await renderEditor()
-    expect(save()).toBeDisabled()
+    expect(save()).toBeEnabled()
     expect(screen.getByRole('button', { name: key('testAll') })).toBeDisabled()
     preview.canSubmit.value = true
     await flushPromises()
@@ -1296,7 +1315,7 @@ describe('NotificationTemplateEditorDialog', () => {
     expect(save()).toBeDisabled()
   })
 
-  it('覆盖值只接受标量与标量列表且不修改模板，非法结构同步阻止保存', async () => {
+  it('覆盖值只接受标量与标量列表且不修改模板，非法覆盖值不阻止保存', async () => {
     const view = await renderEditor()
     await openContext()
     const overrides = await screen.findByRole('textbox', { name: key('overrides') })
@@ -1305,16 +1324,16 @@ describe('NotificationTemplateEditorDialog', () => {
     expect(preview.overrides.value).toEqual(context)
     expect(screen.queryByText(key('unsaved'))).not.toBeInTheDocument()
     await fireEvent.update(overrides, '{"broken":')
-    expect(save()).toBeDisabled()
+    expect(save()).toBeEnabled()
+    expect(screen.getByRole('button', { name: key('testAll') })).toBeDisabled()
     expect(toValue(mocks.usePreview.mock.calls[0][0].template)).toBeNull()
     expect(preview.overrides.value).toEqual(context)
     for (const invalid of ['[1,2]', '{"large":1e999}', '{"title_year":{"nested":"value"}}', '{"labels":[[1]]}']) {
       await fireEvent.update(overrides, invalid)
-      expect(save()).toBeDisabled()
+      expect(save()).toBeEnabled()
+      expect(screen.getByRole('button', { name: key('testAll') })).toBeDisabled()
       expect(preview.overrides.value).toEqual(context)
     }
-    await fireEvent.update(overrides, '{}')
-    expect(save()).toBeEnabled()
     await fireEvent.click(save())
     expect((view.emitted().save[0] as [NotificationTemplate])[0]).not.toHaveProperty('overrides')
   })
