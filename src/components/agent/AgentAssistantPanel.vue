@@ -159,7 +159,22 @@ interface AgentChatMessage {
   thinkingElapsedMs?: number
 }
 
-/** 未确认输入身份不包含第二份正文，按既有消息数组恢复。 */
+/** 选择续流只保留重建首次请求所需的来源和选项，禁止复用普通输入或附件请求。 */
+interface AgentChoiceDelivery {
+  traditional: boolean
+  messageId: string
+  callbackData: string
+  callbackChatId?: string | number
+  text: string
+  displayText: string
+  originalMessageId?: string | number
+  originalChatId?: string | number
+  selection: AgentChoiceSelection
+  selectionId?: string
+  claimed?: boolean
+}
+
+/** 普通输入不另存正文，选择续流随原轮次一起确认或放弃。 */
 interface AgentPendingTurn {
   id: string
   sessionId: string
@@ -167,6 +182,7 @@ interface AgentPendingTurn {
   serverTurnId?: string
   anchorId?: string
   choiceId?: string
+  delivery?: AgentChoiceDelivery
   inputMessageId?: string
 }
 
@@ -268,6 +284,8 @@ interface AgentStreamMessageOptions {
   originalMessageId?: string | number
   originalChatId?: string | number
   confirmedSelectionId?: string
+  delivery?: AgentChoiceDelivery
+  resumeTurn?: AgentPendingTurn
   steering?: boolean
 }
 
@@ -1038,7 +1056,7 @@ function normalizeServerSession(item: AgentServerSession, withMessages = false):
     preview: item.preview,
     channel: item.channel,
     source: item.source,
-    isProcessing: Boolean(item.is_processing),
+    isProcessing: item.is_processing,
     createdAt,
     updatedAt,
     messages: withMessages ? messages : [],
@@ -1265,7 +1283,7 @@ function historySignature(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
-/** 恢复索引只接受规范身份；正文仍来自消息数组。 */
+/** 恢复索引只接受规范身份，缓存的选择需另行核对后才能手动继续。 */
 function normalizePendingTurns(value: unknown): AgentPendingTurn[] {
   if (!Array.isArray(value)) return []
   return value.filter(
@@ -1278,7 +1296,7 @@ function normalizePendingTurns(value: unknown): AgentPendingTurn[] {
 }
 
 /** 加载独立原子快照；超过一百个未确认输入时只查询本批，不拼接不同版本正文。 */
-async function loadServerHistorySession(targetSessionId: string, currentSession = true) {
+async function loadServerHistorySession(targetSessionId: string, currentSession = true, focusTurnId?: string) {
   assertAccountActive()
   const versioned = (currentSession && Boolean(acceptedHistory.value)) || (await supportsVersionedHistory())
   const candidates =
@@ -1286,8 +1304,10 @@ async function loadServerHistorySession(targetSessionId: string, currentSession 
       ? pendingTurns.value.filter(turn => turn.sessionId === targetSessionId && turn.epoch)
       : []
   const cursor = candidates.length ? historyReceiptCursor % candidates.length : 0
-  const requested = [...candidates.slice(cursor), ...candidates.slice(0, cursor)].slice(0, 100).map(turn => turn.id)
-  historyReceiptCursor = candidates.length ? (cursor + requested.length) % candidates.length : 0
+  const requested = focusTurnId
+    ? [focusTurnId]
+    : [...candidates.slice(cursor), ...candidates.slice(0, cursor)].slice(0, 100).map(turn => turn.id)
+  if (!focusTurnId) historyReceiptCursor = candidates.length ? (cursor + requested.length) % candidates.length : 0
   const data = await readAgentHistory(historyTransport, targetSessionId, versioned, requested)
   assertAccountActive()
   const session = normalizeServerSession(data as unknown as AgentServerSession, true)
@@ -3136,7 +3156,7 @@ async function streamAgentMessage(
   let shouldFollowBottomAfterStream = true
   let steeringResponse = false
   let assistantMessage: AgentChatMessage | null = null
-  const turnId = createClientTurnId()
+  const turnId = streamOptions.resumeTurn?.id ?? createClientTurnId()
   let versioned = false
   let pendingTurn: AgentPendingTurn | null = null
 
@@ -3158,13 +3178,15 @@ async function streamAgentMessage(
     }
     if (requestAbortController.signal.aborted) return
     newConversation = false
-    pendingTurn = {
+    pendingTurn = streamOptions.resumeTurn ?? {
       id: turnId,
       sessionId: sessionId.value,
       epoch: acceptedHistory.value?.meta.display_epoch,
       anchorId: messages.value.at(-1)?.id,
+      choiceId: streamOptions.delivery?.selection.choice_id,
+      delivery: streamOptions.delivery,
     }
-    pendingTurns.value.push(pendingTurn)
+    if (!streamOptions.resumeTurn) pendingTurns.value.push(pendingTurn)
     persistState({ syncHistory: false })
     const response = await fetch(resolveApiUrl('message/agent/stream'), {
       method: 'POST',
@@ -3236,7 +3258,7 @@ async function streamAgentMessage(
     shouldFollowBottomAfterStream = isMessageScrollerNearBottom()
     if (!streamResult.receivedTerminalEvent) {
       invalidateProtectedDeliveries()
-      beginStreamRecovery(sessionId.value, streamStartedAt)
+      beginStreamRecovery(sessionId.value, streamStartedAt, Boolean(pendingTurn.delivery))
       refreshMessageList()
       if (document.visibilityState === 'visible') scheduleStreamRecovery(0)
       return
@@ -3295,7 +3317,7 @@ async function streamAgentMessage(
         return
       }
       invalidateProtectedDeliveries()
-      beginStreamRecovery(sessionId.value, streamStartedAt)
+      beginStreamRecovery(sessionId.value, streamStartedAt, Boolean(pendingTurn.delivery))
       if (assistantMessage) {
         assistantMessage.status = 'streaming'
         refreshMessageList()
@@ -3541,8 +3563,174 @@ function choicePending(choiceId: string) {
   return pendingTurns.value.some(turn => turn.choiceId === choiceId)
 }
 
+/** 缓存可缺损。传统命令必须与原按钮一致，现代选择丢失回执身份时只能读取历史。 */
+function matchesChoiceDelivery(delivery: AgentChoiceDelivery, choiceId: string) {
+  if (
+    typeof delivery.traditional !== 'boolean' ||
+    typeof delivery.callbackData !== 'string' ||
+    !delivery.callbackData ||
+    typeof delivery.text !== 'string' ||
+    !delivery.text.trim() ||
+    typeof delivery.displayText !== 'string' ||
+    delivery.selection?.choice_id !== choiceId ||
+    typeof delivery.selection.selected_label !== 'string' ||
+    typeof delivery.selection.selected_value !== 'string' ||
+    ![delivery.originalChatId, delivery.originalMessageId, delivery.callbackChatId].every(
+      origin => origin === undefined || typeof origin === 'string' || Number.isSafeInteger(origin),
+    )
+  )
+    return false
+  return delivery.traditional
+    ? delivery.selectionId === undefined &&
+        delivery.text === 'CALLBACK:' + delivery.callbackData &&
+        delivery.selection.selected_value === delivery.callbackData
+    : typeof delivery.selectionId === 'string' && delivery.selectionId.length > 0
+}
+
+/** 只展示当前会话中唯一且未绑定服务端身份的原选择。 */
+function recoverableChoice(messageId: string, choiceId: string) {
+  const history = acceptedHistory.value
+  if (!history) return
+  const turns = pendingTurns.value.filter(item => item.choiceId === choiceId)
+  const turn = turns[0]
+  const delivery = turn?.delivery
+  if (
+    turns.length !== 1 ||
+    !delivery ||
+    delivery.claimed ||
+    turn.serverTurnId ||
+    turn.inputMessageId ||
+    turn.epoch !== history.meta.display_epoch ||
+    turn.sessionId !== sessionId.value ||
+    delivery.messageId !== messageId ||
+    !matchesChoiceDelivery(delivery, choiceId) ||
+    pendingTurns.value.some(other => other !== turn && other.id === turn.id)
+  )
+    return
+  const cards = messages.value
+    .find(row => row.role === 'assistant' && row.id === messageId)
+    ?.choices.filter(item => item.id === choiceId)
+  if (cards?.length !== 1) return
+  const card = cards[0]
+  const buttons = [...card.buttons, ...(card.button_rows || []).flat()]
+  const hasButton = buttons.some(button => button.callback_data === delivery.callbackData)
+  if (card.status !== 'pending' && card.status !== 'selected') return
+  if (!delivery.traditional) {
+    if (
+      (card.selected_value != null && card.selected_value !== delivery.selection.selected_value) ||
+      (card.selected_label != null && card.selected_label !== delivery.selection.selected_label)
+    )
+      return
+    if (!hasButton && (buttons.length || card.status !== 'selected' || !card.selected_value || !card.selected_label))
+      return
+  } else if (!hasButton) return
+  return turn
+}
+
+/** 选择首次发送和手动复查共用请求构造，复查只复用该选择的原轮次。 */
+async function streamChoiceDelivery(delivery: AgentChoiceDelivery, resumeTurn?: AgentPendingTurn) {
+  await streamAgentMessage(delivery.text, [], [], [], [], {
+    echoUser: false,
+    displayText: delivery.displayText,
+    choiceSelection: delivery.selection,
+    originalMessageId: delivery.originalMessageId,
+    originalChatId: delivery.originalChatId,
+    confirmedSelectionId: delivery.selectionId,
+    delivery,
+    resumeTurn,
+  })
+}
+
+/** 手动复查先查原续流，已接收或已提交只刷新历史。现代选择还需用新回调核对领取状态。 */
+async function recheckChoice(messageId: string, choiceId: string) {
+  if (!isAccountActive() || runnerActive.value || sending.value || historyReading.value) return
+  const turn = recoverableChoice(messageId, choiceId)
+  const delivery = turn?.delivery
+  if (!turn || !delivery || !turn.epoch) return
+  const requestId = ++sendingRequestId
+  const target = sessionId.value
+  const request = ++currentSessionSyncRequest
+  /** 切换会话、停止和退出账号都使进行中的复查失效。 */
+  const current = () =>
+    isAccountActive() &&
+    requestId === sendingRequestId &&
+    request === currentSessionSyncRequest &&
+    sessionId.value === target
+  sending.value = true
+  clearStreamRecoveryTimer()
+  streamError.value = ''
+  try {
+    const snapshot = await loadServerHistorySession(target, true, turn.id)
+    if (!current()) return
+    if (snapshot.sessionId !== target || !acceptServerHistory(snapshot))
+      throw new AgentHistoryError('Stale choice snapshot', 409)
+    const history = acceptedHistory.value
+    const receipt = history?.meta.turn_receipts.find(item => item.client_turn_id === turn.id)
+    if (receipt?.display_state === 'committed' && !snapshot.isProcessing && !pendingTurns.value.length) {
+      pendingStreamRecovery.value = null
+      clearStreamRecoveryTimer()
+      return
+    }
+    if (!history || snapshot.isProcessing !== false || receipt?.display_state !== 'unknown') return
+    if (recoverableChoice(messageId, choiceId) !== turn) throw new AgentHistoryError('Choice changed', 409)
+    if (!delivery.traditional) {
+      const result = await submitAgentChoice(
+        historyTransport,
+        {
+          session_id: target,
+          callback_data: delivery.callbackData,
+          client_turn_id: createClientTurnId(),
+          expected_display_epoch: turn.epoch,
+          original_message_id: messageId,
+          original_chat_id: delivery.callbackChatId,
+        },
+        choiceId,
+        history.minimumRevision ?? history.meta.display_revision,
+      )
+      if (!current() || history !== acceptedHistory.value) return
+      if (
+        result.traditional ||
+        recoverableChoice(messageId, choiceId) !== turn ||
+        result.selectionId !== delivery.selectionId ||
+        result.selection.selected_value !== delivery.selection.selected_value ||
+        result.selection.selected_label !== delivery.selection.selected_label ||
+        pendingTurns.value.some(other => other.serverTurnId === result.receipt.server_turn_id)
+      )
+        throw new AgentHistoryError('Choice receipt changed', 409)
+      observeHistoryRevision(result.meta.display_revision)
+      if (result.alreadySelected) {
+        delivery.claimed = true
+        beginStreamRecovery(target, Date.now(), true)
+        return
+      }
+      if (
+        result.message !== delivery.text ||
+        result.displayMessage !== delivery.displayText ||
+        result.originalMessageId !== delivery.originalMessageId ||
+        result.originalChatId !== delivery.originalChatId ||
+        historySignature(normalizeVersionedChoiceContent(result.selection)) !== historySignature(delivery.selection)
+      )
+        throw new AgentHistoryError('Choice request changed', 409)
+    }
+    pendingStreamRecovery.value = null
+    await streamChoiceDelivery(delivery, turn)
+  } catch (error) {
+    if (!current()) return
+    if (error instanceof AgentChoiceDeclined) streamError.value = error.message
+    else historyRecoveryIssue.value = 'conflict'
+  } finally {
+    if (isAccountActive() && requestId === sendingRequestId) {
+      sending.value = false
+      persistState()
+      if (!runnerActive.value && pendingStreamRecovery.value && streamRecoveryTimer === null)
+        scheduleStreamRecovery(1200)
+    }
+  }
+}
+
 /** 版本 2 回调和续流使用独立轮次。断线时只复查提交结果，不自动重发。 */
 async function submitVersionedChoice(messageId: string, choiceId: string, callbackData: string, requestId: number) {
+  /** 会话切换、账户失效或新请求都应撤销旧选择。 */
   const current = () => isAccountActive() && sendingRequestId === requestId
   if (!acceptedHistory.value) {
     const history = await loadServerHistorySession(sessionId.value)
@@ -3594,13 +3782,17 @@ async function submitVersionedChoice(messageId: string, choiceId: string, callba
     const selection = result.traditional
       ? buildChoiceSelection(choice, button)
       : (normalizeVersionedChoiceContent(result.selection) as unknown as AgentChoiceSelection)
-    await streamAgentMessage(result.message, [], [], [], [], {
-      echoUser: false,
-      displayText: result.displayMessage ?? selection.selected_label,
-      choiceSelection: selection,
+    await streamChoiceDelivery({
+      traditional: result.traditional,
+      messageId,
+      callbackData,
+      callbackChatId: originalChatId,
+      text: result.message,
+      displayText: result.displayMessage ?? selection.selected_label ?? result.message,
+      selection,
       originalMessageId: result.originalMessageId,
       originalChatId: result.originalChatId,
-      confirmedSelectionId: result.traditional ? undefined : result.selectionId,
+      selectionId: result.traditional ? undefined : result.selectionId,
     })
   } catch (error) {
     if (!current()) return
@@ -4014,6 +4206,9 @@ function disposeAccountSession() {
   invalidateProtectedDeliveries()
   messages.value = []
   historySessions.value = []
+  pendingTurns.value = []
+  acceptedHistory.value = null
+  historyRecoveryIssue.value = null
   pendingSteeringDrafts.clear()
   pendingSteeringMessages.clear()
   acknowledgedSteeringMessages.clear()
@@ -4440,7 +4635,16 @@ onScopeDispose(() => {
                       <span>{{ t('agentAssistant.choiceExpired') }}</span>
                     </div>
                   </div>
-                  <div v-if="choice.status === 'pending'" class="agent-assistant-choice__buttons">
+                  <VBtn
+                    v-if="recoverableChoice(message.id, choice.id)"
+                    class="agent-assistant-choice__recover"
+                    size="small"
+                    variant="text"
+                    :disabled="sending || historyReading || runnerActive"
+                    @click="recheckChoice(message.id, choice.id)"
+                    >{{ t('agentAssistant.choiceRecover') }}</VBtn
+                  >
+                  <div v-else-if="choice.status === 'pending'" class="agent-assistant-choice__buttons">
                     <VBtn
                       v-for="button in choice.buttons"
                       :key="button.callback_data"

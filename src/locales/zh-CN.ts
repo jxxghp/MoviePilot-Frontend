@@ -1585,6 +1585,7 @@ export default {
     recordUnsupported: '当前浏览器不支持录音',
     recordPermissionDenied: '无法访问麦克风，请检查浏览器权限',
     recordFailed: '录音失败，请重试',
+    choiceRecover: '核对并继续',
     choiceSelected: '已选择：{option}',
     choiceExpired: '该选择已失效，请重新发起选择',
     error: '智能助手响应失败',
