@@ -30,8 +30,17 @@ vi.mock('@/composables/useSilentSettingRefresh', () => ({
 }))
 
 /** 提供独立的站点、搜索配置与环境设置响应。 */
-function mockLoadedSettings() {
+function mockLoadedSettings(musicSelection: number[] | null = [3, 4]) {
   mocks.apiGet.mockImplementation((endpoint: string) => {
+    if (endpoint === 'site/media/music')
+      return [
+        { id: 3, name: 'Music', is_active: true },
+        { id: 4, name: 'Off', is_active: false },
+      ]
+    if (endpoint === 'system/setting/public/MusicIndexerSites') {
+      if (!musicSelection) return Promise.reject({ response: { status: 404 } })
+      return { success: true, data: { value: musicSelection } }
+    }
     if (endpoint === 'site/') {
       return [
         { id: 1, name: 'Alpha', is_active: true },
@@ -156,6 +165,31 @@ describe('AccountSettingSearch', () => {
     await fireEvent.click(getCard('基础设置').getByRole('button', { name: '保存' }))
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('搜索基础设置保存失败！'))
     expect(mocks.toastSuccess).not.toHaveBeenCalled()
+  })
+
+  it('旧后端没有音乐配置时只允许保存常规范围', async () => {
+    mockLoadedSettings(null)
+    await renderSettings()
+    await screen.findByText('Alpha')
+    expect(screen.queryByText('音乐搜索站点')).not.toBeInTheDocument()
+    expect(mocks.apiGet).not.toHaveBeenCalledWith('site/media/music')
+    await fireEvent.click(getCard('搜索站点').getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/IndexerSites', [1]))
+    expect(mocks.apiPost).toHaveBeenCalledTimes(1)
+  })
+
+  it('音乐只展示支持的启用站点，清空并保存不修改影视范围', async () => {
+    await renderSettings()
+    const chip = (await screen.findByText('Music')).closest('.v-chip') as HTMLElement
+    const card = getCard('音乐搜索站点')
+    expect(card.queryByText('Alpha')).not.toBeInTheDocument()
+    expect(card.queryByText('Off')).not.toBeInTheDocument()
+    await waitFor(() => expect(chip).toHaveClass('v-chip--selected'))
+    await fireEvent.click(chip)
+    await fireEvent.click(card.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/MusicIndexerSites', []))
+    expect(mocks.apiPost).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Alpha').closest('.v-chip')).toHaveClass('v-chip--selected')
   })
 
   it('saves selected search sites and exposes business and HTTP failures', async () => {

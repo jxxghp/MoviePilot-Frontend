@@ -105,6 +105,7 @@ describe('SearchBarDialog media source selection', () => {
     mocks.apiGet.mockImplementation((path: string) => {
       if (path === 'plugin/') return Promise.resolve([])
       if (path === 'system/setting/public/IndexerSites') return Promise.resolve({ value: [11, 99] })
+      if (path === 'system/setting/public/MusicIndexerSites') return Promise.resolve({ value: [11] })
       if (path === 'site/') {
         return Promise.resolve([
           { id: 11, is_active: true, name: '音乐站' },
@@ -554,11 +555,28 @@ describe('SearchBarDialog media source selection', () => {
         area: 'title',
         keyword: '周杰伦',
         result_type: 'torrent',
-        sites: '11,99',
         type: '音乐',
       })
     })
     expect(mocks.apiGet).not.toHaveBeenCalledWith('site/media/music')
+  })
+
+  it.each([
+    { selected: [], enabled: true },
+    { selected: [22], enabled: false },
+  ])('音乐偏好 $selected 区分默认全选和已选站点全部停用', async ({ selected, enabled }) => {
+    const defaultGet = mocks.apiGet.getMockImplementation()!
+    mocks.apiGet.mockImplementation((path: string) =>
+      path === 'system/setting/public/MusicIndexerSites' ? Promise.resolve({ value: selected }) : defaultGet(path),
+    )
+    const user = userEvent.setup()
+    await renderSearchBar({ managePermission: true, searchPermission: true })
+    await user.type(await screen.findByPlaceholderText('搜索电影、剧集以及更多...'), '周杰伦')
+    await user.click(within(getSearchItem('在站点中搜索音乐资源')).getByRole('button', { name: '选择站点' }))
+    await screen.findByText('音乐站')
+    const submit = screen.getByRole('button', { name: '搜索' })
+    if (enabled) expect(submit).toBeEnabled()
+    else expect(submit).toBeDisabled()
   })
 
   it('selects music-capable sites before searching by keyword', async () => {
@@ -571,6 +589,7 @@ describe('SearchBarDialog media source selection', () => {
     await user.click(within(musicSiteItem).getByRole('button', { name: '选择站点' }))
 
     await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledWith('site/media/music'))
+    expect(mocks.apiGet).toHaveBeenCalledWith('system/setting/public/MusicIndexerSites')
     expect(await screen.findByText('音乐站')).toBeInTheDocument()
     expect(screen.queryByText('停用音乐站')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '搜索' }))

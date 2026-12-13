@@ -62,7 +62,7 @@ describe('music artist page', () => {
     mocks.apiGet.mockImplementation((path: string) => {
       if (path === 'music/artist/artist-1') return Promise.resolve(artist)
       if (path === 'site/media/music') return Promise.resolve([musicSite])
-      if (path === 'system/setting/public/IndexerSites') {
+      if (path === 'system/setting/public/MusicIndexerSites') {
         return Promise.resolve({ data: { value: [14] }, success: true })
       }
       return Promise.resolve([])
