@@ -89,6 +89,7 @@ export function validateAgentHistoryMetadata(value: unknown, requested: string[]
   }
   const clients = new Set<string>()
   const servers = new Set<string>()
+  const assigned = new Set<string>()
   for (const raw of meta.turn_receipts) {
     const receipt = record(
       raw,
@@ -98,14 +99,14 @@ export function validateAgentHistoryMetadata(value: unknown, requested: string[]
     )
     if (
       !isAgentHistoryUUID(receipt.client_turn_id) ||
-      !requested.includes(receipt.client_turn_id) ||
+      requested[clients.size] !== receipt.client_turn_id ||
       clients.has(receipt.client_turn_id)
     )
       throw new AgentHistoryError('Invalid agent turn receipt')
     clients.add(receipt.client_turn_id)
     if (receipt.display_state === 'unknown') continue
     if (
-      !['accepted', 'committed'].includes(String(receipt.display_state)) ||
+      (receipt.display_state !== 'accepted' && receipt.display_state !== 'committed') ||
       !isAgentHistoryUUID(receipt.server_turn_id) ||
       servers.has(receipt.server_turn_id) ||
       !Array.isArray(receipt.message_ids) ||
@@ -122,6 +123,12 @@ export function validateAgentHistoryMetadata(value: unknown, requested: string[]
           compareAgentHistoryRevision(receipt.commit_revision, meta.display_revision) > 0
     )
       throw new AgentHistoryError('Invalid agent commit revision')
+    // 反馈与续流、传统消息替换可在不同版本引用同一行。同一次提交不能重复归属。
+    for (const id of receipt.message_ids) {
+      const key = String(receipt.commit_revision) + ':' + id
+      if (assigned.has(key)) throw new AgentHistoryError('Conflicting agent message assignment')
+      assigned.add(key)
+    }
   }
   return meta as unknown as AgentHistoryMetadata
 }
@@ -309,8 +316,12 @@ async function requestHistory(
   })
   if (versioned && response.headers?.get('X-MoviePilot-Agent-History') !== '2')
     throw new AgentHistoryError('Missing agent history acknowledgement', response.status)
-  const envelope: unknown = await response.json()
+  if (path === 'history-capabilities' && response.status === 404)
+    throw new AgentHistoryError('Legacy agent service', 404)
+  const envelope: unknown = await readHistoryEnvelope(response, versioned || path === 'history-capabilities')
   if (!isApiResponse(envelope)) throw new AgentHistoryError('Invalid agent history envelope', response.status)
+  if (path === 'callback' && response.ok && !envelope.success && envelope.data === null && envelope.message.trim())
+    throw new AgentChoiceDeclined(envelope.message)
   if (!response.ok || !envelope.success)
     throw new AgentHistoryError(envelope.message || 'Agent history request failed', response.status)
   return envelope.data
@@ -475,4 +486,139 @@ export async function replaceAgentHistory(
     true,
     [],
   )
+}
+
+/** 在解析前保留数字的原始表示，避免小数和指数形式被折叠成整数版本。 */
+async function readHistoryEnvelope(response: Response, checkVersion: boolean): Promise<unknown> {
+  if (!checkVersion) return response.json()
+  const text = await response.text()
+  const value: unknown = JSON.parse(text)
+  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"/g)) {
+    const end = token.index + token[0].length
+    if (token[0].length > 98 || !/^\s*:/.test(text.slice(end))) continue
+    const key: unknown = JSON.parse(token[0])
+    if (
+      (key === 'version' && !/^\s*:\s*2\s*[,}]/.test(text.slice(end))) ||
+      (key === 'history_versions' && !/^\s*:\s*\[\s*(2\s*)?\]/.test(text.slice(end)))
+    )
+      throw new AgentHistoryError('Invalid agent history version')
+  }
+  return value
+}
+
+/** 只有明确业务拒绝才能取消待确认的回调身份。 */
+export class AgentChoiceDeclined extends AgentHistoryError {}
+
+/** 选择合同的身份来源为本次点击和已验证会话。 */
+export interface AgentChoiceRequest {
+  session_id: string
+  callback_data: string
+  client_turn_id: string
+  expected_display_epoch: string
+  original_message_id: string
+  original_chat_id?: string | number
+}
+
+/** 保留原始聊天与消息标识的类型，包括数字零和显式空值。 */
+function choiceOrigin(value: unknown, fallback?: string | number) {
+  if (value === undefined) return fallback
+  if (value === null) return undefined
+  if (typeof value === 'string' || (typeof value === 'number' && Number.isSafeInteger(value))) return value
+  throw new AgentHistoryError('Invalid choice origin')
+}
+
+/** 传统按钮仅转换文本，现代按钮需要校验反馈与提交映射。 */
+export async function submitAgentChoice(
+  transport: AgentHistoryTransport,
+  request: AgentChoiceRequest,
+  choiceId: string,
+  minimumRevision: string,
+) {
+  const payload = await requestHistory(
+    transport,
+    'callback',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    },
+    true,
+  )
+  const common = ['message', 'display_message', 'traditional', 'original_message_id', 'original_chat_id']
+  const data = record(payload, [
+    ...common,
+    'already_selected',
+    'session_id',
+    'feedback',
+    'choice_selection',
+    'history_meta',
+    'selection_message_id',
+  ])
+  const { message, display_message: displayMessage } = data
+  if (
+    typeof message !== 'string' ||
+    (!message.trim() && data.already_selected !== true) ||
+    (displayMessage != null && typeof displayMessage !== 'string')
+  )
+    throw new AgentHistoryError('Invalid choice message')
+  const origins = {
+    originalMessageId: choiceOrigin(data.original_message_id, request.original_message_id),
+    originalChatId: choiceOrigin(data.original_chat_id, request.original_chat_id),
+  }
+  if (data.traditional === true) {
+    record(data, common)
+    return { ...origins, traditional: true as const, message, displayMessage }
+  }
+  if (
+    data.traditional !== false ||
+    typeof data.already_selected !== 'boolean' ||
+    typeof displayMessage !== 'string' ||
+    data.session_id !== request.session_id ||
+    typeof data.selection_message_id !== 'string'
+  )
+    throw new AgentHistoryError('Invalid choice response')
+  const meta = validateAgentHistoryMetadata(data.history_meta, [request.client_turn_id])
+  const receipt = meta.turn_receipts[0]
+  if (
+    meta.display_epoch !== request.expected_display_epoch ||
+    compareAgentHistoryRevision(meta.display_revision, minimumRevision) < 0 ||
+    receipt?.display_state !== 'committed' ||
+    !receipt.message_ids.includes(data.selection_message_id)
+  )
+    throw new AgentHistoryError('Invalid choice commit', 409)
+  validateVersionedChoice(data.choice_selection, true)
+  const selection = data.choice_selection as Record<string, unknown>
+  const { request_id: feedbackId, ...feedback } = record(data.feedback, [
+    'request_id',
+    'title',
+    'prompt',
+    'buttons',
+    'button_rows',
+    'selected_label',
+    'selected_value',
+    'selected_description',
+  ])
+  validateVersionedChoice({ ...feedback, choice_id: feedbackId }, true)
+  if (
+    feedbackId !== choiceId ||
+    selection.choice_id !== choiceId ||
+    !feedback.selected_label ||
+    typeof feedback.selected_value !== 'string' ||
+    ['selected_label', 'selected_value', 'selected_description'].some(
+      key => (selection[key] ?? null) !== (feedback[key] ?? null),
+    )
+  )
+    throw new AgentHistoryError('Mismatched choice feedback')
+  return {
+    ...origins,
+    traditional: false as const,
+    message,
+    displayMessage,
+    selection,
+    feedback,
+    alreadySelected: data.already_selected,
+    selectionId: data.selection_message_id,
+    meta,
+    receipt,
+  }
 }
