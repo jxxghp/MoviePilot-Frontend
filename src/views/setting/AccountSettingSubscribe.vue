@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { isMusicEnabled } from '@/utils/musicFeature'
 import { getSharedConfiguration } from '@/api/configuration'
 import { useToast } from 'vue-toastification'
 import api from '@/api'
@@ -25,6 +26,10 @@ const allSites = ref<Site[]>([])
 
 // 选中订阅站点
 const selectedRssSites = ref<number[]>([])
+const musicEnabled = computed(isMusicEnabled)
+const musicSites = ref<Site[]>([])
+const selectedMusicSites = ref<number[]>([])
+const musicSitesLoaded = ref(false)
 type SubscribeSearchStrategy = 'smart' | 'full' | 'single_page'
 const subscribeSearchStrategy = ref<SubscribeSearchStrategy>('smart')
 const subscribeSearchStrategyItems = computed(() => [
@@ -127,10 +132,29 @@ async function querySelectedRssSites() {
   }
 }
 
-// 保存用户选中的订阅站点
-async function saveSelectedRssSites() {
+/** 只在音乐站点与独立配置均可用时开放编辑，兼容旧服务端。 */
+async function queryMusicRssSites(refresh: boolean) {
+  musicSitesLoaded.value = false
+  if (!musicEnabled.value) return
   try {
-    await api.post('system/setting/RssSites', selectedRssSites.value, { feedback: 'silent' })
+    const result = await api.get<{ value?: number[] | null }>('system/setting/MusicRssSites', { feedback: 'silent' })
+    if (!('value' in result) || (result.value != null && !Array.isArray(result.value))) return
+    const sites = await getSharedConfiguration<Site[]>('site/media/music', refresh)
+    musicSites.value = sites.filter(site => site.is_active)
+    selectedMusicSites.value = [...(result.value ?? [])]
+    musicSitesLoaded.value = true
+  } catch (error) {
+    if ((error as { response?: { status?: number } }).response?.status !== 404) console.error(error)
+  }
+}
+
+/** 只保存当前卡片，避免覆盖另一类订阅的草稿。 */
+async function saveSelectedRssSites(music = false) {
+  if (music && (!musicEnabled.value || !musicSitesLoaded.value)) return
+  const key = music ? 'MusicRssSites' : 'RssSites'
+  const selected = music ? selectedMusicSites : selectedRssSites
+  try {
+    await api.post('system/setting/' + key, selected.value, { feedback: 'silent' })
     $toast.success(t('setting.subscribe.saveSuccess'))
   } catch (error) {
     console.log(error)
@@ -210,10 +234,15 @@ async function loadPageData(refresh = false) {
     querySites(),
     queryFilterRuleGroups(),
     querySelectedRssSites(),
+    queryMusicRssSites(refresh),
     querySubscribeRules(),
     loadSystemSettings(refresh),
   ])
 }
+
+watch(musicEnabled, enabled => {
+  if (enabled) void queryMusicRssSites(true)
+})
 
 onMounted(() => {
   loadPageData()
@@ -358,7 +387,7 @@ useSilentSettingRefresh(() => loadPageData(true), {
         <VCardText>
           <VForm @submit.prevent="() => {}">
             <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveSelectedRssSites" prepend-icon="mdi-content-save">
+              <VBtn type="submit" @click="saveSelectedRssSites(false)" prepend-icon="mdi-content-save">
                 {{ t('common.save') }}
               </VBtn>
             </div>
@@ -367,5 +396,38 @@ useSilentSettingRefresh(() => loadPageData(true), {
       </VCard>
     </VCol>
   </VRow>
-  <!-- 进度框 -->
+  <VRow v-if="musicEnabled && musicSitesLoaded">
+    <VCol cols="12">
+      <VCard>
+        <VCardItem>
+          <VCardTitle>{{ t('setting.subscribe.musicSite') }}</VCardTitle>
+          <VCardSubtitle>{{ t('setting.subscribe.musicSiteDesc') }}</VCardSubtitle>
+        </VCardItem>
+        <VCardText>
+          <span v-if="!musicSites.length" class="text-medium-emphasis">{{ t('site.noSites') }}</span>
+          <VChipGroup v-else v-model="selectedMusicSites" column multiple>
+            <VChip
+              v-for="site in musicSites"
+              :key="site.id"
+              :color="selectedMusicSites.includes(site.id) ? 'primary' : ''"
+              filter
+              variant="outlined"
+              :value="site.id"
+            >
+              {{ site.name }}
+            </VChip>
+          </VChipGroup>
+        </VCardText>
+        <VCardText>
+          <VForm @submit.prevent="() => {}">
+            <div class="d-flex flex-wrap gap-4 mt-4">
+              <VBtn type="submit" @click="saveSelectedRssSites(true)" prepend-icon="mdi-content-save">
+                {{ t('common.save') }}
+              </VBtn>
+            </div>
+          </VForm>
+        </VCardText>
+      </VCard>
+    </VCol>
+  </VRow>
 </template>

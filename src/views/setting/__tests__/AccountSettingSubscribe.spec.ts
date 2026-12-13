@@ -1,4 +1,6 @@
+import type { AxiosResponse } from 'axios'
 import AccountSettingSubscribe from '@/views/setting/AccountSettingSubscribe.vue'
+import { ApiRequestError } from '@/api/client'
 import userEvent from '@testing-library/user-event'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
@@ -24,8 +26,19 @@ vi.mock('@/composables/useSilentSettingRefresh', () => ({
   useSilentSettingRefresh: mocks.useSilentSettingRefresh,
 }))
 
-function mockLoadedSettings() {
+/** 旧版本缺少音乐订阅键，当前版本提供独立的选站值与能力目录。 */
+function mockLoadedSettings(available = true) {
   mocks.apiGet.mockImplementation((endpoint: string) => {
+    if (endpoint === 'system/setting/MusicRssSites') {
+      if (!available)
+        return Promise.reject(new ApiRequestError('旧服务端', { response: { status: 404 } as AxiosResponse }))
+      return { success: true, data: { value: [5] } }
+    }
+    if (endpoint === 'site/media/music')
+      return [
+        { id: 5, name: 'Music RSS', is_active: true },
+        { id: 6, name: 'Off', is_active: false },
+      ]
     if (endpoint === 'site/') {
       return [
         { id: 3, name: 'RSS Alpha', is_active: true },
@@ -59,10 +72,12 @@ function mockLoadedSettings() {
   })
 }
 
+/** 挂载真实订阅设置面板。 */
 async function renderSettings() {
   return renderWithProviders(AccountSettingSubscribe)
 }
 
+/** 限定卡片范围，避免同名保存按钮干扰测试。 */
 function getCard(title: string) {
   const card = screen.getByText(title).closest('.v-card')
   expect(card).not.toBeNull()
@@ -79,6 +94,28 @@ describe('AccountSettingSubscribe', () => {
     mocks.useSilentSettingRefresh.mockReset()
     mockLoadedSettings()
     mocks.apiPost.mockResolvedValue({ success: true })
+  })
+
+  it('只保存音乐订阅范围，清空后保留常规订阅选择', async () => {
+    await renderSettings()
+    const chip = (await screen.findByText('Music RSS')).closest('.v-chip') as HTMLElement
+    const card = getCard('音乐订阅站点')
+    expect(card.queryByText('RSS Alpha')).not.toBeInTheDocument()
+    expect(card.queryByText('Off')).not.toBeInTheDocument()
+    await waitFor(() => expect(chip).toHaveClass('v-chip--selected'))
+    await fireEvent.click(chip)
+    await fireEvent.click(card.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/MusicRssSites', []))
+    expect(mocks.apiPost).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('RSS Alpha').closest('.v-chip')).toHaveClass('v-chip--selected')
+  })
+
+  it('旧后端不显示音乐卡片，也不读取管理站点目录', async () => {
+    mockLoadedSettings(false)
+    await renderSettings()
+    await screen.findByText('RSS Alpha')
+    expect(screen.queryByText('音乐订阅站点')).not.toBeInTheDocument()
+    expect(mocks.apiGet).not.toHaveBeenCalledWith('site/media/music')
   })
 
   it('loads owned settings, filters inactive sites, and follows active refresh state', async () => {

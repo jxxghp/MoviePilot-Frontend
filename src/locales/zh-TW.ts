@@ -4423,6 +4423,8 @@ export default {
       basicSettings: '基礎設置',
       basicSettingsDesc: '設定訂閱模式、週期等基礎設置',
       subscribeSites: '訂閱站點',
+      musicSite: '音樂訂閱站點',
+      musicSiteDesc: '未選取時使用所有支援音樂的啟用站點。',
       subscribeSitesDesc: '只有選中的站點才會在訂閱中使用。',
       mode: '訂閱模式',
       modeHint: '設定訂閱日常取得最新資源的方式。自動：自動爬取站點首頁，站點RSS：通過站點RSS鏈接訂閱',

@@ -1827,27 +1827,27 @@ describe('TransferHistoryView', () => {
     expect(router.currentRoute.value.path).toBe('/downloading')
   })
 
-  it('shows the shared 404 empty state after an empty desktop response and hides zero-count pagination', async () => {
+  it('shows the shared empty state after an empty desktop response and hides zero-count pagination', async () => {
     const pending = createDeferred<ReturnType<typeof historyResponse>>()
     mocks.apiGet.mockImplementation((path: string) =>
       path === 'history/transfer' ? pending.promise : Promise.resolve(storageResponse()),
     )
     await renderHistory()
-    expect(screen.queryByRole('img', { name: '404' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: i18n.global.t('transferHistory.noData') })).not.toBeInTheDocument()
     pending.resolve(historyResponse([]))
-    await screen.findByRole('img', { name: '404' })
+    await screen.findByRole('status', { name: i18n.global.t('transferHistory.noData') })
     expect(screen.getByText(i18n.global.t('transferHistory.noData'))).toBeInTheDocument()
     expect(screen.queryByLabelText('整理历史桌面列表')).not.toBeInTheDocument()
     expect(document.querySelector('.transfer-history-desktop-pagination')).toBeNull()
   })
 
-  it('does not show the 404 empty state when the initial desktop request fails', async () => {
+  it('does not show the empty state when the initial desktop request fails', async () => {
     mocks.apiGet.mockImplementation((path: string) =>
       path === 'history/transfer' ? Promise.reject(new Error('unavailable')) : Promise.resolve(storageResponse()),
     )
     await renderHistory()
     await flushPromises()
-    expect(screen.queryByRole('img', { name: '404' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: i18n.global.t('transferHistory.noData') })).not.toBeInTheDocument()
   })
 
   it('shows the mobile empty state inside the list only after a successful empty response', async () => {
@@ -1859,7 +1859,7 @@ describe('TransferHistoryView', () => {
 
     const emptyState = await screen.findByText(i18n.global.t('transferHistory.noData'))
     expect(screen.getByLabelText('整理历史无限列表')).toContainElement(emptyState)
-    expect(screen.getByRole('img', { name: '404' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: i18n.global.t('transferHistory.noData') })).toBeInTheDocument()
   })
 
   it('keeps the file extension as a fixed tail in collapsed mobile paths', async () => {
