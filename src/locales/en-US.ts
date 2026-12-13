@@ -1564,6 +1564,12 @@ export default {
     },
   },
   agentAssistant: {
+    historyUnconfirmed: 'This turn is awaiting confirmation',
+    historyUnconfirmedLegacy: 'The server cannot confirm this turn',
+    historyUnconfirmedConflict: 'History conflict. Local content kept',
+    historyReadAgain: 'Read again',
+    historyServerOnly: 'Discard unconfirmed content and show server history',
+
     pet: {
       title: 'Assistant Avatar',
       subtitle: 'Avatars come from enabled plugins and apply immediately.',

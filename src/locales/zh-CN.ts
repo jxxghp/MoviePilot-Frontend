@@ -1522,6 +1522,12 @@ export default {
     },
   },
   agentAssistant: {
+    historyUnconfirmed: '本轮记录待确认',
+    historyUnconfirmedLegacy: '服务端未提供本轮确认',
+    historyUnconfirmedConflict: '记录有冲突，本地内容已保留',
+    historyReadAgain: '重新读取',
+    historyServerOnly: '放弃未确认内容，查看服务器记录',
+
     pet: {
       title: '助手形象',
       subtitle: '形象由已启用的插件提供，选择后立即生效',
