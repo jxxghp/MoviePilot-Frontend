@@ -5613,7 +5613,7 @@ export default {
     },
   },
   file: {
-    partialListing: '筛选和排序仅作用于已加载内容',
+    partialListing: '排序仅作用于已加载内容',
     details: '文件详情',
     folderDetails: '文件夹详情',
     fileActions: '文件操作',

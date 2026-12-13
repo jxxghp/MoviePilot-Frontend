@@ -113,7 +113,7 @@ const progressValue = ref(0)
 // 内容列表
 const items = ref<FileItem[]>([])
 const DIRECTORY_PAGE_SIZE = 200
-const directoryPage = ref(1)
+const directoryPage = ref(0)
 const hasMoreFiles = ref(false)
 const loadingMoreFiles = ref(false)
 
@@ -122,6 +122,22 @@ const filter = ref('')
 
 // 是否忽略大小写
 const ignoreCase = ref(true)
+
+// 完整目录直接本地筛选。分页目录单独保存匹配页，避免覆盖目录树和清空搜索后的续载位置。
+const remoteFilter = computed(() => !!filter.value && (!directoryPage.value || hasMoreFiles.value))
+const matches = ref<FileItem[]>([])
+const matchPage = ref(0)
+const hasMoreMatches = ref(false)
+const canLoadMore = computed(() => (remoteFilter.value ? hasMoreMatches.value : hasMoreFiles.value))
+const searchFailed = ref(false)
+let filterTimer: ReturnType<typeof setTimeout> | undefined
+let listController: AbortController | undefined
+
+/** 服务端按完整名称匹配，只有 * 和 ? 是输入框支持的通配符。 */
+function directoryKeyword(value: string) {
+  const escaped = value.replaceAll('[', '[[]')
+  return /[*?]/.test(value) ? escaped : '*' + escaped + '*'
+}
 
 // 新名称
 const newName = ref('')
@@ -241,24 +257,27 @@ function globToRegex(pattern: string, flags: string = ''): RegExp {
 
 // 通用过滤
 const filteredItems = computed(() => {
+  // 旧版服务端忽略 case_sensitive，区分大小写时还需在匹配页内复核。
+  if (remoteFilter.value && ignoreCase.value) return matches.value
+  const source = remoteFilter.value ? matches.value : items.value
   const filterValue = filter.value
   if (!filterValue) {
-    return items.value
+    return source
   }
 
   // 通配符模式
   if (filterValue.includes('*') || filterValue.includes('?')) {
     const flags = ignoreCase.value ? 'i' : ''
     const regex = globToRegex(filterValue, flags)
-    return items.value.filter(item => regex.test(item.name ?? ''))
+    return source.filter(item => regex.test(item.name ?? ''))
   }
 
   // 子字符串模式
   if (ignoreCase.value) {
     const lowerCaseFilter = filterValue.toLowerCase()
-    return items.value.filter(item => (item.name ?? '').toLowerCase().includes(lowerCaseFilter))
+    return source.filter(item => (item.name ?? '').toLowerCase().includes(lowerCaseFilter))
   } else {
-    return items.value.filter(item => (item.name ?? '').includes(filterValue))
+    return source.filter(item => (item.name ?? '').includes(filterValue))
   }
 })
 
@@ -344,10 +363,20 @@ function exitSelectMode() {
 }
 
 /** 调API加载文件夹内的内容。 */
-async function list_files(context: KeepAliveRefreshContext = {}, append = false) {
+async function list_files(context: KeepAliveRefreshContext = {}, append = false, filterChanged = false) {
+  clearTimeout(filterTimer)
   const requestSeed = ++listRequestSeed
-  const silentRefresh = Boolean(context.silent && items.value.length > 0)
-  const page = append ? directoryPage.value + 1 : 1
+  listController?.abort()
+  listController = new AbortController()
+  const searching = remoteFilter.value
+  const rows = searching ? matches : items
+  const pageNumber = searching ? matchPage : directoryPage
+  const more = searching ? hasMoreMatches : hasMoreFiles
+  const silentRefresh = Boolean(context.silent && rows.value.length > 0)
+  const page = append ? pageNumber.value + 1 : 1
+  searchFailed.value = false
+  // 主动刷新或文件变更会使原目录快照失效，清空搜索时需重新读取。
+  if (searching && !append && !filterChanged) directoryPage.value = 0
   if (append) loadingMoreFiles.value = true
 
   if (!silentRefresh) {
@@ -364,25 +393,41 @@ async function list_files(context: KeepAliveRefreshContext = {}, append = false)
       url,
       method: inProps.endpoints?.list.method || 'get',
       data: inProps.item,
-      params: { page, count: DIRECTORY_PAGE_SIZE },
+      signal: listController.signal,
+      params: {
+        page,
+        count: DIRECTORY_PAGE_SIZE,
+        ...(searching ? { keyword: directoryKeyword(filter.value), case_sensitive: !ignoreCase.value } : {}),
+      },
     }
 
     // 加载数据
     const data = (await inProps.axios.request<FileItem[], FileItem[]>(config)) ?? []
     if (requestSeed !== listRequestSeed) return
 
-    items.value = append ? dedupeFileItems([...items.value, ...data]) : data
-    directoryPage.value = page
-    hasMoreFiles.value = !isFile.value && data.length === DIRECTORY_PAGE_SIZE
-    syncSelectedItems(items.value)
+    rows.value = append ? dedupeFileItems([...rows.value, ...data]) : data
+    pageNumber.value = page
+    more.value = !isFile.value && data.length === DIRECTORY_PAGE_SIZE
+    if (!searching) syncSelectedItems(items.value)
+    else if (selected.value.length) {
+      // 搜索只替换命中的选中项，保留跨关键词选择。
+      const current = new Map(rows.value.map(item => [getFileItemKey(item), item]))
+      selected.value = selected.value.map(item => current.get(getFileItemKey(item)) ?? item)
+    }
     if (inspectedItem.value) {
-      const updated = items.value.find(item => getFileItemKey(item) === getFileItemKey(inspectedItem.value))
+      const updated = rows.value.find(item => getFileItemKey(item) === getFileItemKey(inspectedItem.value))
       inspectedItem.value = updated ? { ...inspectedItem.value, ...updated } : undefined
     }
 
     // 通知父组件文件列表更新
-    emit('items-updated', items.value)
+    if (!searching) {
+      emit('items-updated', items.value)
+      // 刷新后目录可能从完整列表变为分页列表，已输入的筛选条件也要覆盖新增条目。
+      if (remoteFilter.value) await list_files({}, false, true)
+    }
   } catch (error) {
+    if (requestSeed !== listRequestSeed) return
+    searchFailed.value = searching && !append
     console.error(error)
   } finally {
     if (!silentRefresh) {
@@ -395,7 +440,7 @@ async function list_files(context: KeepAliveRefreshContext = {}, append = false)
 
 /** 用户主动续载当前目录，保持现有虚拟滚动与选择状态。 */
 function loadMoreFiles() {
-  if (!loadingMoreFiles.value && !loading.value) void list_files({ silent: true }, true)
+  if (canLoadMore.value && !loadingMoreFiles.value && !loading.value) void list_files({ silent: true }, true)
 }
 
 /** 请求删除文件项，由单项或批量操作分别决定反馈和刷新策略。 */
@@ -822,6 +867,34 @@ function switchFileTree(state: boolean) {
   emit('switch-tree', state)
 }
 
+// 输入发生变化立即废弃旧请求，防止在防抖期间提交上一关键词或目录的分页。
+let changingDirectory = false
+watch(
+  [filter, ignoreCase],
+  ([value], [previous]) => {
+    if (!value && !previous) return
+    clearTimeout(filterTimer)
+    if (directoryPage.value && !hasMoreFiles.value) return
+
+    listLoadingRequestSeed = ++listRequestSeed
+    listController?.abort()
+    closeInspector()
+    matches.value = []
+    matchPage.value = 0
+    hasMoreMatches.value = false
+    loadingMoreFiles.value = false
+    searchFailed.value = false
+    loading.value = remoteFilter.value
+    if (changingDirectory) return
+    if (remoteFilter.value) {
+      filterTimer = setTimeout(() => void list_files({}, false, true), 250)
+    } else if (!directoryPage.value) {
+      void list_files()
+    }
+  },
+  { flush: 'sync' },
+)
+
 // 监听refreshPending变化
 watch(
   () => inProps.refreshpending,
@@ -840,6 +913,11 @@ watch(
     // 切换目录使旧详情请求失效，防止将旧文件显示在新目录。
     closeInspector()
     // 清空列表
+    changingDirectory = true
+    filter.value = ''
+    changingDirectory = false
+    directoryPage.value = 0
+    hasMoreFiles.value = false
     items.value = []
     selected.value = []
     // 关闭弹窗
@@ -1056,6 +1134,8 @@ onUnmounted(() => {
   inspectorRequestSeed += 1
   imageRequestSeed += 1
   listLoadingRequestSeed = ++listRequestSeed
+  clearTimeout(filterTimer)
+  listController?.abort()
   revokeCurrentImgLink()
   stopLoadingProgress()
   closeProgressDialog()
@@ -1205,6 +1285,9 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
           <span />
         </div>
         <LoadingBanner v-if="loading" />
+        <div v-else-if="searchFailed" class="file-list__empty">
+          <VBtn variant="text" @click="list_files()">{{ t('common.retry') }}</VBtn>
+        </div>
         <VVirtualScroll
           v-else-if="displayItems.length"
           :items="displayItems"
@@ -1313,9 +1396,10 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
           <VIcon icon="mdi-folder-open-outline" size="40" />
           <p>{{ t(filter ? 'file.noFiles' : 'file.emptyDirectory') }}</p>
         </div>
-        <div v-if="hasMoreFiles" class="d-flex align-center justify-space-between pa-2 gap-2">
+        <div v-if="canLoadMore && !loading" class="d-flex align-center justify-space-between pa-2 gap-2">
           <span class="text-caption num"
-            >{{ t('common.loadedCount', { count: items.length }) }} · {{ t('file.partialListing') }}</span
+            >{{ t('common.loadedCount', { count: remoteFilter ? matches.length : items.length }) }} ·
+            {{ t('file.partialListing') }}</span
           >
           <VBtn variant="text" :loading="loadingMoreFiles" @click="loadMoreFiles">{{ t('common.loadMore') }}</VBtn>
         </div>

@@ -242,6 +242,79 @@ describe('FileList list state', () => {
     expect(screen.queryByRole('button', { name: '加载更多' })).not.toBeInTheDocument()
   })
 
+  it('searches the whole directory, pages matches separately and restores the original page on clear', async () => {
+    const batch = Array.from({ length: 200 }, (_, i) => createItem({ name: 'part-' + i, path: '/media/' + i }))
+    const hits = Array.from({ length: 200 }, (_, i) => createItem({ name: '[剧] ' + i, path: '/media/hit-' + i }))
+    const last = createItem({ name: '[剧] 201.MKV', path: '/media/last', fileid: 'tail' })
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(batch)
+      .mockResolvedValueOnce(hits)
+      .mockResolvedValueOnce([last])
+      .mockResolvedValueOnce([last])
+    const { axios, emitted } = await renderList(request)
+    await screen.findByText('part-0')
+    const input = screen.getByRole('searchbox')
+    await fireEvent.update(input, '[剧]')
+    await screen.findByText('[剧] 0')
+    expect(getRequestConfig(axios, 1).params).toEqual({
+      page: 1,
+      count: 200,
+      keyword: '*[[]剧]*',
+      case_sensitive: false,
+    })
+    await fireEvent.click(screen.getByRole('button', { name: '加载更多' }))
+    await screen.findByText(last.name!)
+    expect(getRequestConfig(axios, 2).params).toEqual({
+      page: 2,
+      count: 200,
+      keyword: '*[[]剧]*',
+      case_sensitive: false,
+    })
+    expect(emitted()['items-updated']).toHaveLength(1)
+    await fireEvent.update(input, '')
+    expect(screen.getByText('part-0')).toBeInTheDocument()
+    expect(screen.queryByText(last.name!)).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: '加载更多' }))
+    await screen.findByText(last.name!)
+    expect(getRequestConfig(axios, 3).params).toEqual({ page: 2, count: 200 })
+  })
+
+  it('discards stale wildcard results during debounce, after clearing and when navigating', async () => {
+    const batch = Array.from({ length: 200 }, (_, i) => createItem({ name: 'part-' + i, path: '/media/' + i }))
+    const stale = deferred<FileItem[]>()
+    const late = deferred<FileItem[]>()
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(batch)
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce([createItem({ name: 'child.mkv' })])
+    const { axios, rerender } = await renderList(request)
+    await screen.findByText('part-0')
+    const input = screen.getByRole('searchbox')
+    await fireEvent.update(input, 'film')
+    await fireEvent.update(input, 'film?.MKV')
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    expect(getRequestConfig(axios, 1).params).toMatchObject({ keyword: 'film?.MKV', case_sensitive: false })
+    await fireEvent.click(getIconButton('mdi-format-letter-case'))
+    stale.resolve([createItem({ name: 'film1.mkv' })])
+    await nextTick()
+    expect(screen.queryByText('film1.mkv')).toBeNull()
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(3))
+    expect(getRequestConfig(axios, 2).params).toMatchObject({ page: 1, keyword: 'film?.MKV', case_sensitive: true })
+    await fireEvent.update(input, '')
+    late.resolve([createItem({ name: 'film2.MKV' })])
+    await nextTick()
+    expect(screen.queryByText('film2.MKV')).toBeNull()
+    expect(screen.getByText('part-0')).toBeInTheDocument()
+    await fireEvent.update(input, 'other')
+    await rerender({ item: createItem({ name: 'next', path: '/next/', type: 'dir' }) })
+    await screen.findByText('child.mkv')
+    expect(input).toHaveValue('')
+    expect(getRequestConfig(axios, 3).params).toEqual({ page: 1, count: 200 })
+  })
+
   it('projects file operations with original callbacks and keeps the mobile details entry separate', async () => {
     mocks.narrowScreen = true
     const file = createItem({ name: 'native-card.mkv', path: '/media/native-card.mkv' })

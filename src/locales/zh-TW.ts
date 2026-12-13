@@ -5616,7 +5616,7 @@ export default {
     },
   },
   file: {
-    partialListing: '篩選和排序僅作用於已載入內容',
+    partialListing: '排序僅作用於已載入內容',
     details: '文件詳情',
     folderDetails: '資料夾詳情',
     fileActions: '文件操作',

@@ -5788,7 +5788,7 @@ export default {
     },
   },
   file: {
-    partialListing: 'Filtering and sorting apply to loaded items',
+    partialListing: 'Sorting applies to loaded items only',
     details: 'File Details',
     folderDetails: 'Folder Details',
     fileActions: 'File Actions',
