@@ -392,7 +392,8 @@ function selectRecord(record: TemplateContextOption | null) {
 /** 显式操作校验期间也锁定编辑，防止校验完成后提交另一个草稿。 */
 const pendingAction = ref<'save' | 'test' | null>(null)
 const busy = computed(() => props.saving || testing.value || pendingAction.value !== null)
-const submitEnabled = computed(
+const saveEnabled = computed(() => contextStatus.value === 'ready')
+const testEnabled = computed(
   () =>
     parsedOverrides.value !== null &&
     contextStatus.value === 'ready' &&
@@ -448,7 +449,7 @@ const statusKey = computed(() => {
   if (contextStatus.value === 'loading' || status.value === 'loading') return 'loadingShort'
   if (needsContext.value) return 'selectContextShort'
   if (previewStale.value) return 'pendingValidation'
-  if (status.value === 'success' && submitEnabled.value) return 'validated'
+  if (status.value === 'success' && testEnabled.value) return 'validated'
   return 'idle'
 })
 const statusColor = computed(() => {
@@ -693,9 +694,15 @@ function showTestDetails() {
 }
 
 async function submitTemplate(action: 'save' | 'test') {
-  if (busy.value || !submitEnabled.value) return
+  const enabled = action === 'save' ? saveEnabled.value : testEnabled.value
+  if (busy.value || !enabled) return
   pendingAction.value = action
   try {
+    if (!props.modelValue) return
+    if (action === 'save') {
+      emit('save', merged.value)
+      return
+    }
     const validated = await validateForSubmit()
     if (!props.modelValue) return
     if (!validated) {
@@ -704,8 +711,7 @@ async function submitTemplate(action: 'save' | 'test') {
     }
     // await 期间外部草稿或场景仍可能变化，提交前再次确认当前资格。
     if (!canSubmit.value || parsedOverrides.value === null) return
-    if (action === 'save') emit('save', merged.value)
-    else await sendTest()
+    await sendTest()
   } finally {
     pendingAction.value = null
   }
@@ -1081,7 +1087,7 @@ async function submitTemplate(action: 'save' | 'test') {
         <VBtn :disabled="busy" variant="text" @click="requestClose">{{ t('common.cancel') }}</VBtn>
         <VBtn
           class="template-test-button"
-          :disabled="busy || !submitEnabled"
+          :disabled="busy || !testEnabled"
           :loading="testing || pendingAction === 'test'"
           variant="tonal"
           :aria-label="t(`setting.notification.templateEditor.${testing ? 'testing' : 'testAll'}`)"
@@ -1093,7 +1099,7 @@ async function submitTemplate(action: 'save' | 'test') {
           <span v-else>{{ t('setting.notification.templateEditor.testShort') }}</span>
         </VBtn>
         <VBtn
-          :disabled="busy || !submitEnabled"
+          :disabled="busy || !saveEnabled"
           :loading="props.saving || pendingAction === 'save'"
           color="primary"
           variant="flat"
