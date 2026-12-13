@@ -69,16 +69,18 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .service-status-page {
-  --service-status-surface: rgba(var(--v-theme-surface), 0.94);
-  --service-status-border: rgba(var(--v-theme-on-surface), 0.1);
   position: relative;
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
   min-block-size: 100dvh;
+  padding: clamp(1rem, 4vw, 2.5rem);
   overflow: hidden;
-  background: rgb(var(--v-theme-background));
-  color: rgb(var(--v-theme-on-background));
+  background: var(--mp-svc-page-bg, var(--mp-bg));
+  color: var(--mp-fg);
   isolation: isolate;
-  place-items: center;
 }
 
 .service-status-page__ambient {
@@ -93,7 +95,7 @@ onBeforeUnmount(() => {
   inset-inline-start: -14rem;
   inline-size: 38rem;
   block-size: 38rem;
-  background: radial-gradient(circle, rgba(var(--v-theme-primary), 0.2), transparent 68%);
+  background: radial-gradient(circle, rgba(var(--v-theme-primary, var(--mp-primary-rgb)), 0.16), transparent 68%);
 }
 
 .service-status-page__ambient--two {
@@ -101,80 +103,94 @@ onBeforeUnmount(() => {
   inset-block-end: -24rem;
   inline-size: 42rem;
   block-size: 42rem;
-  background: radial-gradient(circle, rgba(var(--v-theme-info), 0.16), transparent 66%);
+  background: radial-gradient(circle, rgba(var(--v-theme-info, var(--mp-info-rgb)), 0.13), transparent 66%);
 }
 
 .service-status-shell {
-  inline-size: min(92vw, 31rem);
+  min-inline-size: 0;
+  inline-size: 100%;
+  max-inline-size: 31rem;
   text-align: center;
 }
 
 .service-status-card {
   position: relative;
   overflow: hidden;
-  padding: clamp(2rem, 7vw, 3.5rem);
-  border: 1px solid var(--service-status-border);
-  border-radius: 1.5rem;
-  background: var(--service-status-surface);
-  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.12);
-  backdrop-filter: blur(20px);
+  padding: clamp(2rem, 7vw, 3.25rem);
+  border: var(--mp-svc-card-border, var(--app-surface-border));
+  border-radius: var(--app-surface-radius, 20px);
+  background: var(--mp-svc-card-bg, var(--mp-card));
+  box-shadow: var(--mp-svc-card-shadow, var(--app-surface-shadow));
+  backdrop-filter: var(--mp-svc-card-filter, none);
+  -webkit-backdrop-filter: var(--mp-svc-card-filter, none);
 }
 
 .service-status-card__topline {
   position: absolute;
   inset-block-start: 0;
-  inset-inline: 15%;
+  inset-inline: 18%;
   block-size: 2px;
-  background: linear-gradient(90deg, transparent, rgb(var(--v-theme-primary)), transparent);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(var(--v-theme-primary, var(--mp-primary-rgb)), 0.72),
+    transparent
+  );
+  opacity: 0.75;
 }
 
 .service-status-brand-mark {
   display: inline-grid;
-  inline-size: 5rem;
-  block-size: 5rem;
+  inline-size: 4.75rem;
+  block-size: 4.75rem;
   margin-block-end: 1.5rem;
-  border: 1px solid rgba(var(--v-theme-primary), 0.18);
-  border-radius: 1.4rem;
-  background: rgba(var(--v-theme-primary), 0.08);
+  border: 1px solid var(--mp-primary-border);
+  border-radius: var(--app-control-radius, 14px);
+  background: var(--mp-primary-soft);
   place-items: center;
 }
 
 .service-status-brand-logo {
-  font-size: 1.15rem;
+  font-size: 1.1rem;
 }
 
 .service-status-kicker {
   color: var(--mp-primary-fg);
   font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-weight: 600;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 .service-status-title {
-  margin-block: 0.65rem 0.8rem;
-  font-size: clamp(1.65rem, 5vw, 2.15rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
+  margin-block: 0.6rem 0.75rem;
+  color: var(--mp-fg);
+  font-size: clamp(1.5rem, 4.5vw, 1.9rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .service-status-subtitle {
   max-inline-size: 24rem;
   margin: 0 auto;
-  color: rgba(var(--v-theme-on-surface), 0.68);
-  font-size: 0.95rem;
-  line-height: 1.7;
+  color: var(--mp-muted-fg);
+  font-size: 0.9375rem;
+  line-height: 1.65;
 }
 
 .service-status-progress {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.7rem;
-  margin-block-start: 2rem;
-  color: rgba(var(--v-theme-on-surface), 0.86);
-  font-size: 0.9rem;
-  font-weight: 600;
+  gap: 0.65rem;
+  margin-block-start: 1.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--mp-border);
+  border-radius: 999px;
+  background: var(--mp-muted);
+  color: var(--mp-fg);
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 
 .service-status-hint {
@@ -183,23 +199,98 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 0.4rem;
   margin-block-start: 1.25rem;
-  color: rgba(var(--v-theme-on-surface), 0.52);
+  color: var(--mp-faint);
   font-size: 0.78rem;
 }
 
 .service-status-copyright {
   margin-block-start: 1.25rem;
-  color: rgba(var(--v-theme-on-background), 0.4);
+  color: var(--mp-faint);
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 480px) {
+@media (width <= 480px) {
   .service-status-card {
     padding-inline: 1.5rem;
   }
 
   .service-status-hint {
     align-items: flex-start;
+  }
+}
+</style>
+
+<style>
+html[data-theme='plain'][data-glass-color-scheme='dark'] {
+  --mp-svc-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html[data-theme='glass'] {
+  --mp-svc-page-bg: transparent;
+  --mp-svc-card-border: 1px solid var(--mp-reading-border);
+  --mp-svc-card-bg:
+    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.08)), transparent 42%),
+    var(--mp-reading-surface);
+  --mp-svc-card-shadow:
+    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.14)),
+    var(--glass-v3-shadow, 0 14px 36px rgba(0, 0, 0, 0.28));
+  --mp-svc-card-filter: var(--glass-native-surface-backdrop-filter);
+}
+
+html[data-theme='glass'][data-glass-appearance='tinted'] {
+  --mp-svc-card-bg:
+    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.08)), transparent 42%),
+    linear-gradient(
+      135deg,
+      rgba(
+        var(--glass-material-accent-rgb, var(--v-theme-primary)),
+        clamp(0.08, var(--glass-v3-card-tint, 0.11), 0.18)
+      ),
+      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.04)
+    ),
+    var(--mp-reading-surface);
+}
+
+html[data-theme='glass'][data-glass-appearance='frosted'] {
+  --mp-svc-card-bg:
+    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.12)), transparent 44%),
+    rgba(var(--glass-popup-rgb, 33, 35, 41), 0.56);
+  --mp-svc-card-filter: blur(var(--glass-popup-blur, 24px)) saturate(135%);
+}
+
+html[data-theme='glass'][data-glass-color-scheme='light'] {
+  --mp-svc-card-border: 1px solid var(--mp-reading-border);
+  --mp-svc-card-bg: linear-gradient(128deg, rgba(255, 255, 255, 0.56), transparent 44%), var(--mp-reading-surface);
+  --mp-svc-card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.88), var(--glass-v3-shadow, 0 12px 28px -10px rgba(15, 23, 42, 0.14));
+  --mp-svc-card-filter: var(--glass-native-surface-backdrop-filter);
+}
+
+html[data-theme='glass'][data-glass-color-scheme='light'][data-glass-appearance='tinted'] {
+  --mp-svc-card-border: 1px solid
+    color-mix(in srgb, rgba(15, 23, 42, 0.1) 72%, rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.28));
+  --mp-svc-card-bg:
+    linear-gradient(128deg, rgba(255, 255, 255, 0.58), transparent 44%),
+    linear-gradient(
+      135deg,
+      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.13),
+      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.06)
+    ),
+    var(--mp-reading-surface);
+}
+
+html[data-theme='glass'][data-glass-color-scheme='light'][data-glass-appearance='frosted'] {
+  --mp-svc-card-bg: linear-gradient(128deg, rgba(255, 255, 255, 0.62), transparent 46%), rgba(255, 255, 255, 0.74);
+  --mp-svc-card-filter: blur(20px) saturate(150%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme='glass'] {
+    --mp-svc-card-border: 1px solid var(--mp-border);
+    --mp-svc-card-bg: rgb(var(--mp-surface-rgb));
+    --mp-svc-card-shadow: none;
+    --mp-svc-card-filter: none;
   }
 }
 </style>

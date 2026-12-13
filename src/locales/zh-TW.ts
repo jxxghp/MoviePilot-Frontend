@@ -2291,9 +2291,11 @@ export default {
     noResults: '找不到符合的應用入口',
   },
   notFound: {
-    title: '⚠️ 頁面不存在',
+    title: '頁面不存在',
     description: '您想要訪問的頁面不存在，請檢查地址是否正確。',
     backButton: '返回',
+    homeButton: '返回首頁',
+    previousPage: '返回上一頁',
   },
   torrent: {
     musicMatch: {

@@ -51,9 +51,6 @@ const toast = useToast()
 const { loadModuleCatalog, moduleOptions } = useModuleCatalog()
 const providerOptions = moduleOptions('notification')
 const AuthorizationDialog = defineAsyncComponent(() => import('@/components/dialog/ChannelAuthorizationDialog.vue'))
-const GlobalNotificationSettingsDialog = defineAsyncComponent(
-  () => import('@/components/dialog/GlobalNotificationSettingsDialog.vue'),
-)
 const Draggable = defineAsyncComponent(() => import('vuedraggable').then(module => module.default))
 const ProviderDialog = defineAsyncComponent(() => import('@/components/dialog/NotificationChannelInfoDialog.vue'))
 const choices = computed(() => {
@@ -836,14 +833,6 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 </VBtn>
               </div>
               <div v-if="feature === 'connection'" class="channel-settings-toolbar__secondary d-flex flex-wrap ga-3">
-                <VBtn
-                  color="secondary"
-                  variant="tonal"
-                  prepend-icon="mdi-bell-cog-outline"
-                  @click="openSharedDialog(GlobalNotificationSettingsDialog)"
-                >
-                  {{ t('channelSettings.globalNotifications') }}
-                </VBtn>
                 <VBtn
                   color="info"
                   variant="tonal"

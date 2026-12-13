@@ -2291,9 +2291,11 @@ export default {
     noResults: '没有找到匹配的应用入口',
   },
   notFound: {
-    title: '⚠️ 页面不存在',
+    title: '页面不存在',
     description: '您想要访问的页面不存在，请检查地址是否正确。',
     backButton: '返回',
+    homeButton: '返回首页',
+    previousPage: '返回上一页',
   },
   torrent: {
     musicMatch: {
