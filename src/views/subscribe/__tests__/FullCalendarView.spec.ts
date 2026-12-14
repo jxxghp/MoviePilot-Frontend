@@ -1197,4 +1197,95 @@ describe('FullCalendarView', () => {
     })
     expect(filesRequest).toHaveBeenCalledOnce()
   })
+
+  it.each([
+    { label: 'desktop', width: 1280 },
+    { label: 'mobile', width: 390 },
+  ])('navigates to the media detail page when clicking a $label calendar card', async ({ width }) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-23T12:00:00+08:00'))
+    setViewport(width)
+    const subscribe = tvSubscribe(3961, '点击跳转剧集', {
+      media_source: 'themoviedb',
+      media_id: '88001',
+      year: '2026',
+    })
+    const episodes = [createTmdbEpisode({ air_date: '2026-07-23', episode_number: 1, name: '首集' })]
+    const detailFallback = vi.fn()
+    server.use(
+      http.get('http://localhost/api/v1/subscribe/calendar', () =>
+        apiJson({ items: [{ subscribe, date: '2026-07-23', episodes }], total: 1 }),
+      ),
+      http.get('http://localhost/api/v1/subscribe/3961', () => {
+        detailFallback()
+        return apiJson(subscribe)
+      }),
+    )
+
+    const { router } = await renderCalendar()
+
+    const card =
+      width < 960
+        ? await waitFor(() => {
+            const found = queryMobileCalendarEventCard('点击跳转剧集')
+            expect(found).toBeInTheDocument()
+            return found as HTMLElement
+          })
+        : ((await screen.findByText('点击跳转剧集')).closest('.calendar-event-card') as HTMLElement)
+    await fireEvent.click(card)
+
+    await waitFor(() =>
+      expect(router.currentRoute.value).toMatchObject({
+        path: '/media',
+        query: {
+          media_source: 'themoviedb',
+          media_id: '88001',
+          title: '点击跳转剧集',
+          year: '2026',
+          type: '电视剧',
+        },
+      }),
+    )
+    expect(detailFallback).not.toHaveBeenCalled()
+  })
+
+  it('resolves subscription media identity on click when an older backend calendar payload omits it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-23T12:00:00+08:00'))
+    const subscribe = movieSubscribe(3962, '旧版日历电影', {
+      media_source: 'douban',
+      media_id: 'db-9901',
+      year: '2025',
+    })
+    const legacyCalendarSubscribe = { ...subscribe, media_source: undefined, media_id: undefined }
+    const detailRequest = vi.fn()
+    server.use(
+      http.get('http://localhost/api/v1/subscribe/calendar', () =>
+        apiJson({ items: [{ subscribe: legacyCalendarSubscribe, date: '2026-07-23', episodes: [] }], total: 1 }),
+      ),
+      http.get('http://localhost/api/v1/subscribe/3962', () => {
+        detailRequest()
+        return apiJson(subscribe)
+      }),
+    )
+
+    const { router } = await renderCalendar()
+
+    const card = (await screen.findByText('旧版日历电影')).closest('.calendar-event-card') as HTMLElement
+    await fireEvent.keyDown(card, { key: 'Enter' })
+
+    await waitFor(() =>
+      expect(router.currentRoute.value).toMatchObject({
+        path: '/media',
+        query: {
+          media_source: 'douban',
+          media_id: 'db-9901',
+          title: '旧版日历电影',
+          year: '2025',
+          type: '电影',
+        },
+      }),
+    )
+    expect(detailRequest).toHaveBeenCalledOnce()
+  })
 })

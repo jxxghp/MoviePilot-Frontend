@@ -224,4 +224,17 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
       /@media\s*\(prefers-reduced-transparency:\s*reduce\)\s*\{[\s\S]*?&\[data-glass-color-scheme='light'\]\s+body\s+\.footer-nav-card[\s\S]*?background:\s*rgb\(var\(--v-theme-surface\)\)\s*!important;/u,
     )
   })
+
+  it('弹出卡片内部嵌套的 VList 清除外层弹层边框与大圆角，避免叠加双层线框', () => {
+    const commonScss = readFileSync(resolve(root, 'src/styles/common.scss'), 'utf8')
+    expect(commonScss).toMatch(
+      /\.v-overlay__content\s+\.v-card:not\(\.bg-primary\)\s*\{[\s\S]*?\.v-list:not\(\[class\*='border'\]\),[\s\S]*?border:\s*0;[\s\S]*?border-radius:\s*0\s*!important;/u,
+    )
+
+    const glassScss = readFileSync(resolve(root, 'src/styles/themes/glass.scss'), 'utf8')
+    const plainStart = glassScss.indexOf("html[data-theme='plain']")
+    const glassStart = glassScss.indexOf("html[data-theme='glass']")
+    const plainBlock = glassScss.slice(plainStart, glassStart)
+    expect(plainBlock).toContain('--app-overlay-border: 0 solid transparent;')
+  })
 })

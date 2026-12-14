@@ -61,6 +61,7 @@ html[data-theme='plain'] {
     ) {
     --app-surface-border: 0 solid transparent;
     --app-card-light-border: 0 solid transparent;
+    --app-overlay-border: 0 solid transparent;
   }
 
   .v-overlay__content :is(.v-card, .v-list):not(.bg-primary) {

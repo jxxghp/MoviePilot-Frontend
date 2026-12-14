@@ -30,6 +30,9 @@ const MOBILE_HISTORY_DAY_LIMIT = 30
 // 国际化
 const { t } = useI18n()
 
+// 路由
+const router = useRouter()
+
 // 跟随 Vuetify 断点，MD 以下使用移动端时间线模式。
 const display = useDisplay()
 
@@ -58,6 +61,8 @@ type CalendarLibraryState = 'none' | 'partial' | 'complete'
 interface CalendarEventInfo {
   id?: string
   subscribeId?: number
+  mediaSource?: string
+  mediaId?: string
   title: string
   episodeTitle?: string
   episodeTitles?: string[]
@@ -148,6 +153,8 @@ const activeTooltipEvent = ref<CalendarEventInfo | null>(null)
 const activeTooltipActivator = shallowRef<HTMLElement | undefined>(undefined)
 const tooltipVisible = ref(false)
 let tooltipOpenTimer: ReturnType<typeof setTimeout> | undefined
+// 递增序号避免连续点击不同卡片时，旧的兜底订阅查询结果覆盖后续跳转。
+let detailNavigationId = 0
 
 /** 清理待触发的悬停计时并关闭桌面事件详情气泡。 */
 function hideDesktopEventTooltip() {
@@ -156,6 +163,42 @@ function hideDesktopEventTooltip() {
     tooltipOpenTimer = undefined
   }
   tooltipVisible.value = false
+}
+
+/** 点击或按回车/空格激活日历卡片时跳转到对应媒体详情页；旧后端未返回媒体身份时按订阅 ID 兜底补查。 */
+async function openCalendarMediaDetail(event: CalendarEventInfo) {
+  hideDesktopEventTooltip()
+  const navigationId = ++detailNavigationId
+  let mediaSource = event.mediaSource
+  let mediaId = event.mediaId
+
+  if ((!mediaSource || !mediaId) && event.subscribeId) {
+    try {
+      const subscribe = await api.get<Subscribe>(`subscribe/${event.subscribeId}`, { feedback: 'silent' })
+      if (navigationId !== detailNavigationId) return
+      mediaSource = subscribe?.media_source
+      mediaId = subscribe?.media_id ? String(subscribe.media_id) : undefined
+      if (mediaSource && mediaId) {
+        event.mediaSource = mediaSource
+        event.mediaId = mediaId
+      }
+    } catch {
+      return
+    }
+  }
+
+  if (navigationId !== detailNavigationId || !mediaSource || !mediaId) return
+
+  await router.push({
+    path: '/media',
+    query: {
+      media_source: mediaSource,
+      media_id: mediaId,
+      title: event.title,
+      year: event.year,
+      type: event.mediaType,
+    },
+  })
 }
 
 /** 悬停或键盘聚焦桌面日历卡片时展示完整的剧集标题、入库进度与更新时间。 */
@@ -585,6 +628,8 @@ function buildCalendarEventInfo(
   return {
     title: subscribe.name || '',
     subscribeId: subscribe.id,
+    mediaSource: subscribe.media_source,
+    mediaId: subscribe.media_id ? String(subscribe.media_id) : undefined,
     allDay: false,
     posterPath: subscribe.poster,
     mediaType: subscribe.type || '',
@@ -1052,6 +1097,7 @@ function loadMoreMobileDates() {
 /** 离开页面后停止旧窗口派发、关闭悬停详情并中止在途请求。 */
 function cancelCalendarLoad() {
   hideDesktopEventTooltip()
+  detailNavigationId++
   activeTooltipEvent.value = null
   activeTooltipActivator.value = undefined
   calendarLoadGeneration++
@@ -1125,8 +1171,12 @@ onActivated(() => {
             :key="`${calendarEvent.title}-${calendarEvent.subtitle}-${calendarEvent.calendarSortIndex}`"
             class="calendar-event-card"
             :class="`calendar-event-card--${calendarEvent.libraryState}`"
+            role="button"
             tabindex="0"
             :aria-label="getCalendarEventInfoTooltip(calendarEvent)"
+            @click.stop="openCalendarMediaDetail(calendarEvent)"
+            @keydown.enter.prevent="openCalendarMediaDetail(calendarEvent)"
+            @keydown.space.prevent="openCalendarMediaDetail(calendarEvent)"
             @mouseenter="showDesktopEventTooltip(calendarEvent, $event.currentTarget)"
             @mouseleave="hideDesktopEventTooltip"
             @focus="showDesktopEventTooltip(calendarEvent, $event.currentTarget, true)"
@@ -1323,7 +1373,12 @@ onActivated(() => {
                 :key="`${group.dateKey}-${calendarEvent.title}-${calendarEvent.subtitle}-${calendarEvent.calendarSortIndex}`"
                 class="mobile-calendar-event-card"
                 :class="`mobile-calendar-event-card--${calendarEvent.libraryState}`"
+                role="button"
+                tabindex="0"
                 :title="getCalendarEventInfoTooltip(calendarEvent)"
+                @click="openCalendarMediaDetail(calendarEvent)"
+                @keydown.enter.prevent="openCalendarMediaDetail(calendarEvent)"
+                @keydown.space.prevent="openCalendarMediaDetail(calendarEvent)"
               >
                 <div class="mobile-calendar-event-poster-wrap">
                   <VImg
@@ -1772,6 +1827,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   border: 1px solid var(--mp-border-subtle);
   border-radius: 8px;
   background: var(--mp-list-group-bg);
+  cursor: pointer;
   gap: 0.5rem;
   transition:
     background-color 140ms ease,
@@ -2294,9 +2350,15 @@ html[data-theme='glass'] .mobile-calendar-day-head {
   background: rgba(var(--v-theme-surface), var(--mobile-calendar-event-bg-opacity));
   box-shadow: var(--app-surface-shadow);
   column-gap: 1rem;
+  cursor: pointer;
   min-block-size: 9.1rem;
   padding-block: 0.85rem;
   padding-inline: 0.85rem 1rem;
+}
+
+.mobile-calendar-event-card:focus-visible {
+  outline: 2px solid var(--mp-ring);
+  outline-offset: 2px;
 }
 
 .mobile-calendar-event-poster-wrap {

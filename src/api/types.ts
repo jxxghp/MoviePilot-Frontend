@@ -267,6 +267,8 @@ export type CalendarSubscription = Pick<
   | 'name'
   | 'type'
   | 'year'
+  | 'media_source'
+  | 'media_id'
   | 'season'
   | 'poster'
   | 'start_episode'

@@ -1722,8 +1722,10 @@ html .app-table-flush-top > .v-card > .v-table {
   background-color: rgb(var(--v-theme-surface), 0.95);
   box-shadow: none;
 
-  .v-list,
-  .v-table {
+  .v-list:not([class*='border']),
+  .v-table:not([class*='border']) {
+    border: 0;
+    border-radius: 0 !important;
     backdrop-filter: none;
     background-color: transparent;
     box-shadow: none;
