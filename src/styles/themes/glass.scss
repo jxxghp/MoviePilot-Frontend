@@ -1380,8 +1380,7 @@ html[data-theme='glass'] {
     }
   }
 
-  // 日历自定义容器接入统一玻璃表面材质。
-  .calendar-event-card,
+  // 移动端日历顶层卡片接入统一玻璃表面材质（桌面端事件卡片位于 .app-surface 内部，不重复叠层模糊）。
   .mobile-calendar-filter-card,
   .mobile-calendar-event-card {
     border: 1px solid var(--glass-border);

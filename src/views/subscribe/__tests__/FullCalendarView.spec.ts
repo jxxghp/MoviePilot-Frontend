@@ -477,8 +477,12 @@ describe('FullCalendarView', () => {
     expect(await screen.findByText('Zulu剧集')).toBeInTheDocument()
     expect(screen.getByText('Alpha电影')).toBeInTheDocument()
     expect(screen.getByText('第1-2集')).toBeInTheDocument()
+    expect(screen.queryByText('部分入库 (2/4)')).not.toBeInTheDocument()
+    const tvCard = screen.getByText('Zulu剧集').closest('.calendar-event-card') as HTMLElement
+    expect(tvCard).toHaveAttribute('aria-label', expect.stringContaining('第一集 / 第二集'))
+    await fireEvent.focus(tvCard)
+    expect(await screen.findByText('第一集 / 第二集')).toBeInTheDocument()
     expect(screen.getByText('部分入库 (2/4)')).toBeInTheDocument()
-    expect(document.querySelector('.calendar-event-card[title*="第一集 / 第二集"]')).toBeInTheDocument()
     expect(
       Array.from(document.querySelectorAll('.calendar-event-title')).map(element => element.textContent?.trim()),
     ).toEqual(['较早电影', 'Alpha电影', 'Zulu剧集'])
@@ -570,7 +574,7 @@ describe('FullCalendarView', () => {
             ? queryMobileCalendarEventCard(subscribe.name)
             : screen.getByText(subscribe.name).closest('.calendar-event-card')
         expect(card).toHaveClass(width < 960 ? 'mobile-calendar-event-card--complete' : 'calendar-event-card--complete')
-        expect(card).toHaveAttribute('title', expect.stringContaining('已入库 6/8'))
+        expect(card).toHaveAttribute(width < 960 ? 'title' : 'aria-label', expect.stringContaining('已入库 6/8'))
       })
       await waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeInTheDocument())
       expect(filesRequest).not.toHaveBeenCalled()
@@ -635,11 +639,14 @@ describe('FullCalendarView', () => {
 
     await renderCalendar()
 
-    await screen.findByText(subscribe.name)
-    expect(screen.getByText('未入库 (2/4)')).toBeInTheDocument()
+    const card = (await screen.findByText(subscribe.name)).closest('.calendar-event-card') as HTMLElement
+    expect(card).toHaveClass('calendar-event-card--none')
+    await fireEvent.focus(card)
+    expect(await screen.findByText('未入库 (2/4)')).toBeInTheDocument()
     await waitFor(() => expect(filesRequest).toHaveBeenCalledOnce())
     await waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeInTheDocument())
     resolveFiles?.()
+    await waitFor(() => expect(card).toHaveClass('calendar-event-card--partial'))
     await waitFor(() => expect(screen.getByText('部分入库 (2/4)')).toBeInTheDocument())
   })
 
@@ -666,10 +673,12 @@ describe('FullCalendarView', () => {
 
     await renderCalendar()
 
-    await screen.findByText(subscribe.name)
+    const card = (await screen.findByText(subscribe.name)).closest('.calendar-event-card') as HTMLElement
     await waitFor(() => expect(filesRequest).toHaveBeenCalledOnce())
     await waitFor(() => expect(document.querySelector('[role="status"]')).not.toBeInTheDocument())
-    expect(screen.getByText('已入库 (6/8)')).toBeInTheDocument()
+    expect(card).toHaveClass('calendar-event-card--complete')
+    await fireEvent.focus(card)
+    expect(await screen.findByText('已入库 (6/8)')).toBeInTheDocument()
   })
 
   it('uses media-library episode details when subscription facts lag behind aggregate progress', async () => {
@@ -704,13 +713,14 @@ describe('FullCalendarView', () => {
 
     await renderCalendar()
 
-    await screen.findByText('手动入库剧集')
+    const card = (await screen.findByText('手动入库剧集')).closest('.calendar-event-card') as HTMLElement
     await waitFor(() => expect(filesRequest).toHaveBeenCalledOnce())
-    expect(screen.getByText('未入库 (96/129)')).toBeInTheDocument()
+    expect(card).toHaveClass('calendar-event-card--none')
+    await fireEvent.focus(card)
+    expect(await screen.findByText('未入库 (96/129)')).toBeInTheDocument()
     resolveFiles?.()
+    await waitFor(() => expect(card).toHaveClass('calendar-event-card--complete'))
     await waitFor(() => expect(screen.getByText('已入库 (96/129)')).toBeInTheDocument())
-    const card = screen.getByText('手动入库剧集').closest('.calendar-event-card')
-    expect(card).toHaveClass('calendar-event-card--complete')
   })
 
   it('limits background media-library detail requests', async () => {
@@ -1128,13 +1138,13 @@ describe('FullCalendarView', () => {
         expect(unstartedCards).toHaveLength(2)
         unstartedCards.forEach(card => {
           expect(card).toHaveClass('calendar-event-card--none')
-          expect(card).toHaveAttribute('title', expect.stringContaining('已入库 0/22'))
+          expect(card).toHaveAttribute('aria-label', expect.stringContaining('已入库 0/22'))
         })
 
         const recordedCards = screen.getAllByText('起始集部分入库剧').map(node => node.closest('.calendar-event-card'))
         expect(recordedCards).toHaveLength(2)
         expect(recordedCards[0]).toHaveClass('calendar-event-card--complete')
-        expect(recordedCards[0]).toHaveAttribute('title', expect.stringContaining('已入库 12/211'))
+        expect(recordedCards[0]).toHaveAttribute('aria-label', expect.stringContaining('已入库 12/211'))
         expect(recordedCards[1]).toHaveClass('calendar-event-card--none')
       })
       expect(filesRequest).not.toHaveBeenCalled()
@@ -1183,7 +1193,7 @@ describe('FullCalendarView', () => {
       expect(cards).toHaveLength(2)
       expect(cards[0]).toHaveClass('calendar-event-card--none')
       expect(cards[1]).toHaveClass('calendar-event-card--complete')
-      expect(cards[1]).toHaveAttribute('title', expect.stringContaining('已入库 1/22'))
+      expect(cards[1]).toHaveAttribute('aria-label', expect.stringContaining('已入库 1/22'))
     })
     expect(filesRequest).toHaveBeenCalledOnce()
   })

@@ -128,6 +128,7 @@ const calendarOptions: Ref<CalendarOptions> = ref({
   },
   events: [],
   datesSet: ({ start, end, view }) => {
+    hideDesktopEventTooltip()
     calendarTitle.value = view?.title || ''
     const changed =
       visibleRange.value?.start.getTime() !== start.getTime() || visibleRange.value?.end.getTime() !== end.getTime()
@@ -141,6 +142,40 @@ const calendarOptions: Ref<CalendarOptions> = ref({
 const rawCalendarEvents = ref<CalendarEventInfo[]>([])
 const expandedDateKeys = ref(new Set<string>())
 const calendarRef = ref<InstanceType<typeof FullCalendar> | null>(null)
+
+// 桌面端事件详情气泡复用单一浮层实例，避免单月卡片较多时重复挂载大量 VTooltip。
+const activeTooltipEvent = ref<CalendarEventInfo | null>(null)
+const activeTooltipActivator = shallowRef<HTMLElement | undefined>(undefined)
+const tooltipVisible = ref(false)
+let tooltipOpenTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 清理待触发的悬停计时并关闭桌面事件详情气泡。 */
+function hideDesktopEventTooltip() {
+  if (tooltipOpenTimer) {
+    clearTimeout(tooltipOpenTimer)
+    tooltipOpenTimer = undefined
+  }
+  tooltipVisible.value = false
+}
+
+/** 悬停或键盘聚焦桌面日历卡片时展示完整的剧集标题、入库进度与更新时间。 */
+function showDesktopEventTooltip(event: CalendarEventInfo, target: EventTarget | null, immediate = false) {
+  if (!(target instanceof HTMLElement)) return
+  if (tooltipOpenTimer) {
+    clearTimeout(tooltipOpenTimer)
+    tooltipOpenTimer = undefined
+  }
+  activeTooltipEvent.value = event
+  activeTooltipActivator.value = target
+  if (immediate || tooltipVisible.value) {
+    tooltipVisible.value = true
+    return
+  }
+  tooltipOpenTimer = setTimeout(() => {
+    tooltipVisible.value = true
+    tooltipOpenTimer = undefined
+  }, 140)
+}
 
 /** 委托 FullCalendar 翻月，由 datesSet 统一同步标题、可见窗口和数据加载。 */
 function changeCalendarMonth(direction: 'prev' | 'next') {
@@ -271,6 +306,7 @@ const mobileCalendarDayGroups = computed<MobileCalendarDayGroup[]>(() => {
 watch(mediaTypeFilter, () => {
   // 切换筛选前先收起所有已展开日期，避免 expandCalendarDay 直接写入 FullCalendar
   // 内部事件的 visibleEvents 残留旧筛选条件下的展开内容。
+  hideDesktopEventTooltip()
   expandedDateKeys.value = new Set()
   renderVisibleCalendarEvents()
 })
@@ -618,10 +654,11 @@ function getDesktopLibraryStateText(state: CalendarLibraryState) {
   return t('calendar.libraryStateNone')
 }
 
-// 获取入库状态图标。
-function getLibraryStateIcon(state: CalendarLibraryState) {
-  if (state === 'none') return 'mdi-minus-circle-outline'
-  return 'mdi-check-circle-outline'
+// 获取桌面端卡片副行紧凑文案：剧集仅展示集数，电影展示简短类型标签。
+function getDesktopEventMetaText(event: CalendarEventInfo) {
+  if (event.subtitle) return t('calendar.episode', { number: event.subtitle })
+  if (event.mediaType === '电影') return t('calendar.movie')
+  return ''
 }
 
 // 获取当天零点时间。
@@ -1012,8 +1049,11 @@ function loadMoreMobileDates() {
   void getSubscribes({ start, end }, true)
 }
 
-/** 离开页面后停止旧窗口派发和在途的窗口请求。 */
+/** 离开页面后停止旧窗口派发、关闭悬停详情并中止在途请求。 */
 function cancelCalendarLoad() {
+  hideDesktopEventTooltip()
+  activeTooltipEvent.value = null
+  activeTooltipActivator.value = undefined
   calendarLoadGeneration++
   calendarRequestController?.abort()
   loading.value = false
@@ -1085,73 +1125,50 @@ onActivated(() => {
             :key="`${calendarEvent.title}-${calendarEvent.subtitle}-${calendarEvent.calendarSortIndex}`"
             class="calendar-event-card"
             :class="`calendar-event-card--${calendarEvent.libraryState}`"
-            :title="getCalendarEventInfoTooltip(calendarEvent)"
+            tabindex="0"
+            :aria-label="getCalendarEventInfoTooltip(calendarEvent)"
+            @mouseenter="showDesktopEventTooltip(calendarEvent, $event.currentTarget)"
+            @mouseleave="hideDesktopEventTooltip"
+            @focus="showDesktopEventTooltip(calendarEvent, $event.currentTarget, true)"
+            @blur="hideDesktopEventTooltip"
+            @keydown.escape="hideDesktopEventTooltip"
           >
-            <div v-if="display.mdAndUp.value" class="calendar-event-poster">
+            <div class="calendar-event-poster">
               <VImg
-                height="74"
-                width="50"
+                height="54"
+                width="36"
                 :src="calendarEvent.posterPath"
                 aspect-ratio="2/3"
                 class="calendar-event-image object-cover"
                 cover
               >
                 <template #placeholder>
-                  <div class="w-full h-full">
+                  <div class="calendar-event-poster-fallback">
                     <VSkeletonLoader class="object-cover aspect-w-2 aspect-h-3" />
                   </div>
                 </template>
+                <template #error>
+                  <div class="calendar-event-poster-fallback">
+                    <VIcon icon="mdi-filmstrip" size="16" />
+                  </div>
+                </template>
               </VImg>
-              <span v-if="calendarEvent.libraryState === 'complete'" class="calendar-library-check">
-                <VIcon icon="mdi-check" size="12" />
+              <span
+                v-if="calendarEvent.libraryState !== 'none'"
+                class="calendar-library-check"
+                :class="`calendar-library-check--${calendarEvent.libraryState}`"
+                aria-hidden="true"
+              >
+                <VIcon :icon="calendarEvent.libraryState === 'complete' ? 'mdi-check' : 'mdi-minus'" size="10" />
               </span>
             </div>
 
-            <VImg
-              v-else
-              :src="calendarEvent.posterPath"
-              aspect-ratio="2/3"
-              class="calendar-mobile-image object-cover ring-gray-500"
-              cover
-              :title="getCalendarEventInfoTooltip(calendarEvent)"
-            >
-              <template #placeholder>
-                <div class="w-full h-full">
-                  <VSkeletonLoader class="object-cover aspect-w-2 aspect-h-3" />
-                </div>
-              </template>
-              <span
-                v-if="calendarEvent.libraryState === 'complete'"
-                class="calendar-library-check calendar-library-check--mobile"
-              >
-                <VIcon icon="mdi-check" size="11" />
-              </span>
-              <span v-if="calendarEvent.subtitle" class="calendar-mobile-episode">
-                {{ calendarEvent.subtitle }}
-              </span>
-            </VImg>
-
-            <div v-if="display.mdAndUp.value" class="calendar-event-content">
+            <div class="calendar-event-content">
               <div class="calendar-event-title">
                 {{ calendarEvent.title }}
               </div>
-              <div v-if="calendarEvent.subtitle" class="calendar-event-episode">
-                <VIcon icon="mdi-calendar-blank-outline" size="13" />
-                <span class="calendar-event-meta-text">{{
-                  t('calendar.episode', { number: calendarEvent.subtitle })
-                }}</span>
-              </div>
-              <div v-if="calendarEvent.totalEpisode" class="calendar-event-library-row">
-                <span class="calendar-event-status" :class="`calendar-event-status--${calendarEvent.libraryState}`">
-                  <VIcon :icon="getLibraryStateIcon(calendarEvent.libraryState)" size="13" />
-                  <span class="calendar-event-meta-text">{{ getCompactLibraryProgressText(calendarEvent) }}</span>
-                </span>
-              </div>
-              <div v-if="calendarEvent.libraryUpdateText" class="calendar-event-time">
-                <VIcon icon="mdi-clock-outline" size="13" />
-                <span class="calendar-event-meta-text">{{
-                  t('calendar.libraryUpdatedAtShort', { time: calendarEvent.libraryUpdateText })
-                }}</span>
+              <div v-if="getDesktopEventMetaText(calendarEvent)" class="calendar-event-episode">
+                <span class="calendar-event-meta-text">{{ getDesktopEventMetaText(calendarEvent) }}</span>
               </div>
             </div>
           </div>
@@ -1164,12 +1181,48 @@ onActivated(() => {
             :aria-label="getExpandCalendarEventLabel(arg.event)"
             @click.stop.prevent="expandCalendarDay(arg.event.extendedProps.dateKey)"
           >
-            <VIcon icon="mdi-unfold-more-horizontal" size="18" />
+            <VIcon icon="mdi-unfold-more-horizontal" size="16" />
             <span class="calendar-expand-count">+{{ arg.event.extendedProps.hiddenEventCount }}</span>
           </button>
         </div>
       </template>
     </FullCalendar>
+
+    <VTooltip
+      v-if="activeTooltipActivator"
+      v-model="tooltipVisible"
+      :activator="activeTooltipActivator"
+      :open-on-hover="false"
+      :open-on-focus="false"
+      location="top"
+      offset="8"
+      max-width="260"
+      content-class="calendar-event-tooltip"
+    >
+      <div v-if="activeTooltipEvent" class="calendar-event-tooltip__body">
+        <div class="calendar-event-tooltip__title">
+          {{ activeTooltipEvent.title }}
+        </div>
+        <div v-if="activeTooltipEvent.episodeTitle" class="calendar-event-tooltip__episode-title">
+          {{ activeTooltipEvent.episodeTitle }}
+        </div>
+        <div class="calendar-event-tooltip__meta">
+          <span v-if="getDesktopEventMetaText(activeTooltipEvent)" class="calendar-event-tooltip__episode">
+            {{ getDesktopEventMetaText(activeTooltipEvent) }}
+          </span>
+          <span
+            v-if="activeTooltipEvent.totalEpisode"
+            class="calendar-event-tooltip__status num"
+            :class="`calendar-event-tooltip__status--${activeTooltipEvent.libraryState}`"
+          >
+            {{ getCompactLibraryProgressText(activeTooltipEvent) }}
+          </span>
+        </div>
+        <div v-if="activeTooltipEvent.libraryUpdateText" class="calendar-event-tooltip__updated">
+          {{ t('calendar.libraryUpdatedAt', { time: activeTooltipEvent.libraryUpdateText }) }}
+        </div>
+      </div>
+    </VTooltip>
   </section>
 
   <div v-else class="mobile-subscribe-calendar">
@@ -1713,17 +1766,32 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 .calendar-event-card {
   display: flex;
   overflow: hidden;
-  align-items: flex-start;
-  padding: 0.4rem;
+  align-items: center;
+  padding-block: 0.3rem;
+  padding-inline: 0.35rem 0.45rem;
+  border: 1px solid var(--mp-border-subtle);
   border-radius: 8px;
-  background: rgba(var(--v-theme-surface), 0.72);
-  gap: 0.55rem;
+  background: var(--mp-list-group-bg);
+  gap: 0.5rem;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.calendar-event-card:hover {
+  border-color: var(--mp-border);
+  background: var(--mp-list-row-hover);
+}
+
+.calendar-event-card:focus-visible {
+  outline: 2px solid var(--mp-ring);
+  outline-offset: 1px;
 }
 
 .calendar-day-events {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.25rem;
   inline-size: 100%;
 }
 
@@ -1732,20 +1800,26 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px dashed rgba(var(--v-theme-primary), 0.44);
+  border: 1px dashed var(--mp-primary-border);
   border-radius: 8px;
-  background: rgba(var(--v-theme-primary), 0.08);
+  background: var(--mp-primary-soft);
   color: var(--mp-primary-fg);
   cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: 700;
-  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  gap: 0.25rem;
   inline-size: 100%;
-  min-block-size: 2.1rem;
+  min-block-size: 1.85rem;
+  transition: background-color 140ms ease;
 }
 
 .calendar-expand-card:hover {
-  background: rgba(var(--v-theme-primary), 0.14);
+  background: rgba(var(--v-theme-primary), 0.16);
+}
+
+.calendar-expand-card:focus-visible {
+  outline: 2px solid var(--mp-ring);
+  outline-offset: 1px;
 }
 
 .calendar-expand-count {
@@ -1754,14 +1828,24 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .calendar-event-poster {
   position: relative;
-  flex: 0 0 56px;
-  inline-size: 56px;
+  flex: 0 0 36px;
+  inline-size: 36px;
 }
 
 .calendar-event-image {
-  border-radius: 6px;
-  block-size: 84px !important;
-  inline-size: 56px !important;
+  border-radius: 5px;
+  block-size: 54px !important;
+  inline-size: 36px !important;
+}
+
+.calendar-event-poster-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--mp-muted);
+  block-size: 100%;
+  color: var(--mp-faint);
+  inline-size: 100%;
 }
 
 .calendar-library-check {
@@ -1769,115 +1853,51 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid rgba(var(--v-theme-surface), 0.5);
+  border: 1.5px solid var(--mp-card);
   border-radius: 50%;
   background: rgb(var(--v-theme-success));
-  block-size: 1.15rem;
+  block-size: 1rem;
   color: rgb(var(--v-theme-on-success));
-  inline-size: 1.15rem;
-  inset-block-start: 0.18rem;
-  inset-inline-end: 0.18rem;
+  inline-size: 1rem;
+  inset-block-start: 0.125rem;
+  inset-inline-end: 0.125rem;
 }
 
-.calendar-library-check--mobile {
-  block-size: 1rem;
-  inline-size: 1rem;
-  inset-block-start: 0.12rem;
-  inset-inline-end: 0.12rem;
+.calendar-library-check--partial {
+  background: rgb(var(--v-theme-warning));
+  color: rgb(var(--v-theme-on-warning));
 }
 
 .calendar-event-content {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 0.2rem;
+  justify-content: center;
+  gap: 0.15rem;
   min-inline-size: 0;
 }
 
 .calendar-event-title {
-  display: -webkit-box;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 0.88rem;
-  font-weight: 700;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  line-height: 1.28;
-  max-block-size: calc(0.88rem * 1.28 * 2);
-  overflow-wrap: anywhere;
-  white-space: normal;
-  word-break: break-word;
+  color: var(--mp-fg);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .calendar-event-episode {
-  display: inline-flex;
+  display: flex;
   overflow: hidden;
   align-items: center;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  column-gap: 0.2rem;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  color: var(--mp-muted-fg);
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.25;
-  text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.calendar-event-episode,
-.calendar-event-time {
-  display: inline-flex;
-  overflow: hidden;
-  align-items: center;
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  column-gap: 0.2rem;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.calendar-event-library-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.18rem 0.3rem;
-  min-inline-size: 0;
-}
-
-.calendar-event-status {
-  display: inline-flex;
-  align-items: center;
-  color: var(--mp-success-fg);
-  column-gap: 0.16rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.calendar-event-status--none {
-  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-}
-
-.calendar-event-status--partial {
-  color: var(--mp-warning-fg);
-}
-
-.calendar-event-time {
-  font-size: 0.64rem;
-}
-
-.calendar-event-status,
-.calendar-event-episode,
-.calendar-event-time {
-  overflow: hidden;
-  max-inline-size: 100%;
-  min-inline-size: 0;
-  white-space: nowrap;
-}
-
-.calendar-event-status .v-icon,
-.calendar-event-episode .v-icon,
-.calendar-event-time .v-icon {
-  flex: 0 0 auto;
 }
 
 .calendar-event-meta-text {
@@ -1887,52 +1907,102 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   white-space: nowrap;
 }
 
-.calendar-mobile-image {
-  border-radius: 6px;
-  block-size: clamp(60px, 8.7vw, 96px) !important;
-  inline-size: clamp(40px, 5.8vw, 64px) !important;
+.v-tooltip > .v-overlay__content.calendar-event-tooltip {
+  padding: 0.55rem 0.7rem !important;
+  border: 1px solid var(--mp-border);
+  border-radius: var(--app-control-radius) !important;
+  -webkit-backdrop-filter: var(--glass-overlay-backdrop-filter, none);
+  backdrop-filter: var(--glass-overlay-backdrop-filter, none);
+  background: var(--mp-popover) !important;
+  box-shadow: var(--app-surface-shadow);
+  color: var(--mp-fg) !important;
 }
 
-.calendar-mobile-episode {
-  position: absolute;
-  display: block;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 58%);
-  color: #fff;
-  font-size: 0.62rem;
-  font-weight: 700;
-  inset-block-end: 0;
-  inset-inline: 0;
+.calendar-event-tooltip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.calendar-event-tooltip__title {
+  color: var(--mp-fg);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.calendar-event-tooltip__episode-title {
+  color: var(--mp-muted-fg);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.calendar-event-tooltip__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.calendar-event-tooltip__episode {
+  color: var(--mp-muted-fg);
+}
+
+.calendar-event-tooltip__status--complete {
+  color: var(--mp-success-fg);
+  font-weight: 600;
+}
+
+.calendar-event-tooltip__status--partial {
+  color: var(--mp-warning-fg);
+  font-weight: 600;
+}
+
+.calendar-event-tooltip__status--none {
+  color: var(--mp-muted-fg);
+}
+
+.calendar-event-tooltip__updated {
+  color: var(--mp-faint);
+  font-size: 0.6875rem;
+  font-weight: 400;
   line-height: 1.25;
-  padding-block: 0.1rem;
-  padding-inline: 0.2rem;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (width <= 1279px) {
-  .calendar-day-events {
-    align-items: center;
+  .calendar-event-card {
+    padding-block: 0.25rem;
+    padding-inline: 0.3rem 0.35rem;
+    gap: 0.35rem;
   }
 
-  .calendar-event-card,
-  .fc-daygrid-event-harness {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  .calendar-event-poster {
+    flex-basis: 30px;
+    inline-size: 30px;
   }
 
-  .calendar-expand-card {
-    flex-direction: column;
-    block-size: clamp(60px, 8.7vw, 96px);
-    gap: 0.12rem;
-    inline-size: clamp(40px, 5.8vw, 64px);
-    min-block-size: 0;
+  .calendar-event-image {
+    block-size: 45px !important;
+    inline-size: 30px !important;
   }
 
-  .calendar-expand-count {
-    font-size: 0.68rem;
+  .calendar-library-check {
+    block-size: 0.9rem;
+    inline-size: 0.9rem;
+  }
+
+  .calendar-event-title {
+    font-size: 0.75rem;
+  }
+
+  .calendar-event-episode {
+    font-size: 0.6875rem;
   }
 }
 
