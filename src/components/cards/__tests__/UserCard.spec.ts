@@ -189,11 +189,31 @@ describe('UserCard', () => {
     expect(container.querySelector('.v-avatar img')).toHaveAttribute('src', avatar1)
   })
 
-  it('prefers the direct nickname and hides absent permission chips', async () => {
-    await renderCard({ user: { nickname: 'Direct Nickname', permissions: {} } })
+  it('prefers the direct nickname, shows secondary login handle, and omits empty permission strip', async () => {
+    const { container } = await renderCard({ user: { nickname: 'Direct Nickname', permissions: {} } })
 
     expect(screen.getByText('Direct Nickname')).toBeInTheDocument()
+    expect(screen.getByText('@alice')).toBeInTheDocument()
     expect(screen.queryByText('发现')).not.toBeInTheDocument()
+    expect(container.querySelector('.user-card__permissions')).not.toBeInTheDocument()
+  })
+
+  it('shows active permission chips for normal users and hides duplicate handle when nickname matches username', async () => {
+    await renderCard({
+      user: {
+        is_superuser: false,
+        name: 'alice',
+        nickname: 'alice',
+        permissions: { discovery: true, manage: false, search: true, subscribe: true },
+      },
+    })
+
+    expect(screen.getByText('alice')).toBeInTheDocument()
+    expect(screen.queryByText('@alice')).not.toBeInTheDocument()
+    expect(screen.getByText('发现')).toBeInTheDocument()
+    expect(screen.getByText('搜索')).toBeInTheDocument()
+    expect(screen.getByText('订阅')).toBeInTheDocument()
+    expect(screen.queryByText('管理')).not.toBeInTheDocument()
   })
 
   it('keeps management actions available when subscription loading fails', async () => {

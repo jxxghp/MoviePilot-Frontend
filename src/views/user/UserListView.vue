@@ -150,8 +150,8 @@ useDynamicButton({
     <ProgressiveCardGrid
       v-if="allUsers.length > 0 && isRefreshed"
       :items="allUsers"
-      :min-item-width="288"
-      :estimated-item-height="260"
+      :min-item-width="260"
+      :estimated-item-height="140"
       :get-item-key="user => user.id"
       class="px-2"
     >
