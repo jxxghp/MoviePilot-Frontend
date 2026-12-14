@@ -22,6 +22,8 @@ interface UserStoreMock {
 }
 
 const mocks = vi.hoisted(() => ({
+  appMode: { value: false },
+  display: { mdAndDown: { value: false }, smAndDown: { value: false } },
   emptyComponent: { template: '<div><slot /></div>' },
   ensureSidebarNav: vi.fn(),
   loadUserSettings: vi.fn(),
@@ -35,10 +37,18 @@ const mocks = vi.hoisted(() => ({
     inheritAttrs: false,
     template: '<button v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
   },
+  notificationComponent: {
+    emits: ['update:unread'],
+    template: '<button data-testid="notification-stub" @click="$emit(\'update:unread\', true)">bell</button>',
+  },
   quickAccess: {
     props: { visible: Boolean },
     template: '<div data-testid="quick-access" :data-visible="visible ? \'true\' : \'false\'" />',
   },
+  route: undefined as { path: string; fullPath: string } | undefined,
+  routerBack: vi.fn(),
+  routerPush: vi.fn(),
+  routerReplace: vi.fn(),
   runtimeStore: undefined as RuntimeStoreMock | undefined,
   sidebarStore: undefined as SidebarStoreMock | undefined,
   startPluginRuntime: vi.fn(),
@@ -60,7 +70,7 @@ vi.mock('@/layouts/default/components/OfflinePage.vue', () => ({ default: mocks.
 vi.mock('@/layouts/default/components/QuickAccess.vue', () => ({ default: mocks.quickAccess }))
 vi.mock('@/layouts/default/components/SearchBar.vue', () => ({ default: mocks.emptyComponent }))
 vi.mock('@/layouts/default/components/ShortcutBar.vue', () => ({ default: mocks.emptyComponent }))
-vi.mock('@/layouts/default/components/UserNotification.vue', () => ({ default: mocks.emptyComponent }))
+vi.mock('@/layouts/default/components/UserNotification.vue', () => ({ default: mocks.notificationComponent }))
 vi.mock('@/layouts/default/components/UserProfile.vue', () => ({ default: mocks.emptyComponent }))
 
 vi.mock('@/stores', async () => {
@@ -98,26 +108,54 @@ vi.mock('@/stores', async () => {
 })
 
 vi.mock('@/router/i18n-menu', () => ({
-  getNavMenus: () => [{ header: 'menu.start', title: 'Built-in dashboard', to: '/dashboard' }],
+  getNavMenus: () => [
+    { header: 'menu.start', title: 'Built-in dashboard', to: '/dashboard', footer: true },
+    { header: 'menu.discovery', title: 'Recommend', to: '/recommend', footer: true },
+    { header: 'menu.discovery', title: 'Discover', to: '/discover', footer: true },
+  ],
   pluginSidebarSectionToHeaderKey: (section: string) => `menu.${section}`,
 }))
-vi.mock('@/composables/usePWA', () => ({ usePWA: () => ({ appMode: { value: false } }) }))
+vi.mock('@/composables/usePWA', async () => {
+  const { ref } = await import('vue')
+  mocks.appMode = ref(false)
+  return { usePWA: () => ({ appMode: mocks.appMode }) }
+})
 vi.mock('vue-i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('vue-i18n')>()),
   useI18n: () => ({ t: (key: string) => key }),
 }))
-vi.mock('vue-router', async importOriginal => ({
-  ...(await importOriginal<typeof import('vue-router')>()),
-  useRoute: () => ({ path: '/' }),
-  useRouter: () => ({ push: vi.fn() }),
-}))
-vi.mock('vuetify', async importOriginal => ({
-  ...(await importOriginal<typeof import('vuetify')>()),
-  useDisplay: () => ({ mdAndDown: { value: false } }),
-}))
+vi.mock('vue-router', async importOriginal => {
+  const { reactive } = await import('vue')
+  mocks.route = reactive({ path: '/', fullPath: '/' })
+  return {
+    ...(await importOriginal<typeof import('vue-router')>()),
+    useRoute: () => mocks.route,
+    useRouter: () => ({
+      back: mocks.routerBack,
+      push: mocks.routerPush,
+      replace: mocks.routerReplace,
+    }),
+  }
+})
+vi.mock('vuetify', async importOriginal => {
+  const { ref } = await import('vue')
+  mocks.display = { mdAndDown: ref(false), smAndDown: ref(false) }
+  return {
+    ...(await importOriginal<typeof import('vuetify')>()),
+    useDisplay: () => mocks.display,
+  }
+})
 
 describe('DefaultLayout', () => {
   beforeEach(() => {
+    mocks.appMode.value = false
+    mocks.display.mdAndDown.value = false
+    mocks.display.smAndDown.value = false
+    mocks.route!.path = '/'
+    mocks.route!.fullPath = '/'
+    mocks.routerBack.mockReset()
+    mocks.routerPush.mockReset()
+    mocks.routerReplace.mockReset()
     mocks.ensureSidebarNav.mockReset()
     mocks.ensureSidebarNav.mockResolvedValue(undefined)
     mocks.loadUserSettings.mockReset()
@@ -380,5 +418,122 @@ describe('DefaultLayout', () => {
     await nextTick()
 
     expect(wrapper.text()).not.toContain('Hidden plugin')
+  })
+
+  it('hides the app back button on primary pages and shows it after entering a sub-page', async () => {
+    mocks.appMode.value = true
+    mocks.route!.path = '/recommend'
+    mocks.route!.fullPath = '/recommend'
+    const wrapper = shallowMount(DefaultLayout, {
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          IconBtn: mocks.iconButton as Component,
+          RouterLink: mocks.emptyComponent as Component,
+          VerticalNavLayout: mocks.verticalNavLayout,
+          VerticalNavLink: mocks.navLink,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.app-back-btn').exists()).toBe(false)
+
+    mocks.route!.path = '/media'
+    mocks.route!.fullPath = '/media?tmdbid=123'
+    await nextTick()
+
+    const backButton = wrapper.find('.app-back-btn')
+    expect(backButton.exists()).toBe(true)
+
+    await backButton.trigger('click')
+    expect(mocks.routerReplace).toHaveBeenCalledWith('/recommend')
+
+    mocks.route!.path = '/apps'
+    mocks.route!.fullPath = '/apps'
+    await nextTick()
+    expect(wrapper.find('.app-back-btn').exists()).toBe(false)
+
+    wrapper.unmount()
+  })
+
+  it('collapses top-right actions on small screens into one toggle button and expands horizontally on click', async () => {
+    mocks.userStore!.superUser = true
+    mocks.display.smAndDown.value = true
+    mocks.display.mdAndDown.value = true
+    const wrapper = shallowMount(DefaultLayout, {
+      attachTo: document.body,
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          IconBtn: mocks.iconButton as Component,
+          QuickAccess: mocks.quickAccess,
+          RouterLink: mocks.emptyComponent as Component,
+          UserNofification: mocks.notificationComponent as Component,
+          VBadge: { template: '<span class="v-badge-stub"><slot /></span>' },
+          VerticalNavLayout: mocks.verticalNavLayout,
+          VerticalNavLink: mocks.navLink,
+        },
+      },
+    })
+    await flushPromises()
+
+    const tray = wrapper.get('.theme-navbar-actions__tray')
+    const items = wrapper.get('.theme-navbar-actions__items')
+    const toggle = wrapper.get('.theme-navbar-actions__toggle')
+
+    expect(tray.classes()).toContain('theme-navbar-actions__tray--collapsible')
+    expect(tray.classes()).not.toContain('theme-navbar-actions__tray--expanded')
+    expect(items.attributes('aria-hidden')).toBe('true')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+
+    await toggle.trigger('click')
+    expect(tray.classes()).toContain('theme-navbar-actions__tray--expanded')
+    expect(items.attributes('aria-hidden')).toBeUndefined()
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+
+    // 打开插件快速访问后应自动收起操作栏
+    await wrapper.get('.plugin-launcher-btn').trigger('click')
+    expect(wrapper.get('[data-testid="quick-access"]').attributes('data-visible')).toBe('true')
+    expect(tray.classes()).not.toContain('theme-navbar-actions__tray--expanded')
+
+    // 存在未读通知且处于折叠态时，在折叠按钮上保留红点提示
+    await wrapper.get('[data-testid="notification-stub"]').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.theme-navbar-actions__toggle-badge').exists()).toBe(true)
+
+    // 再次展开并点击页面外部区域后应收起
+    await wrapper.get('.theme-navbar-actions__toggle').trigger('click')
+    expect(tray.classes()).toContain('theme-navbar-actions__tray--expanded')
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(tray.classes()).not.toContain('theme-navbar-actions__tray--expanded')
+
+    wrapper.unmount()
+  })
+
+  it('does not fold top-right actions on small screens when only one action icon is available', async () => {
+    mocks.userStore!.superUser = false
+    mocks.display.smAndDown.value = true
+    mocks.display.mdAndDown.value = true
+    const wrapper = shallowMount(DefaultLayout, {
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          IconBtn: mocks.iconButton as Component,
+          RouterLink: mocks.emptyComponent as Component,
+          VerticalNavLayout: mocks.verticalNavLayout,
+          VerticalNavLink: mocks.navLink,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.theme-navbar-actions__toggle').exists()).toBe(false)
+    expect(wrapper.get('.theme-navbar-actions__tray').classes()).not.toContain(
+      'theme-navbar-actions__tray--collapsible',
+    )
+
+    wrapper.unmount()
   })
 })

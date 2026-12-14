@@ -291,11 +291,6 @@
       "count": 1
     }
   },
-  "src/layouts/default/components/UserNotification.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/pages/discover/credits.vue": {
     "prefer-const": {
       "count": 1

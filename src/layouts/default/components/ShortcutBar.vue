@@ -4,10 +4,12 @@ import { useShortcutTools } from '@/composables/useShortcutTools'
 import { useI18n } from 'vue-i18n'
 import { useNativeGlobalAction } from '@/native/registry'
 import { nativeChromeActive } from '@/native/layout'
+import { NAVBAR_ACTION_TRAY_KEY } from './navbarActionTray'
 
 // 国际化
 const { t } = useI18n()
 const { visibleShortcuts, openShortcutDialog: openShortcutTool } = useShortcutTools()
+const navbarActionTray = inject(NAVBAR_ACTION_TRAY_KEY, null)
 
 // App捷径
 const appsMenu = ref(false)
@@ -43,6 +45,7 @@ const menuMaxWidth = ref(420)
 /** 打开快捷工具对应的共享弹窗。 */
 function openShortcutDialog(item: (typeof visibleShortcuts.value)[number]) {
   appsMenu.value = false
+  navbarActionTray?.collapseTray()
   openShortcutTool(item)
 }
 

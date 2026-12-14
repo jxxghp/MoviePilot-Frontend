@@ -30,6 +30,7 @@ import { isMedalKey, unseenMedalKeys } from '@/utils/communityMedals'
 import { useNativeGlobalAction, type NativePanelEntry, type NativePanelSource } from '@/native/registry'
 import { nativeChromeActive } from '@/native/layout'
 import { nativeProfileAvatar } from '@/native/profile'
+import { NAVBAR_ACTION_TRAY_KEY } from './navbarActionTray'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/dialog/AboutDialog.vue'))
 const CommunityMedalDialog = defineAsyncComponent(() => import('@/components/dialog/CommunityMedalDialog.vue'))
@@ -306,6 +307,20 @@ const hasUnseenMedals = computed(
   () =>
     community.eligible.value && unseenMedalKeys(community.profile.value?.user_id, community.medals.value).length > 0,
 )
+const navbarActionTray = inject(NAVBAR_ACTION_TRAY_KEY, null)
+const communityMedalVisible = computed(() => community.eligible.value && community.medals.value.length > 0)
+const medalTeleportTarget = computed(() => navbarActionTray?.itemsContainer.value ?? null)
+
+watch(
+  [communityMedalVisible, hasUnseenMedals, wornRecord],
+  ([visible, unseen, worn]) => {
+    navbarActionTray?.setCommunityMedalState({
+      visible,
+      unseen: visible && !worn && unseen,
+    })
+  },
+  { immediate: true },
+)
 let communityDialogController: ReturnType<typeof openSharedDialog> | null = null
 // 勋章墙当前展示的状态。未配置 Token 时在墙里完成授权，授权会触发身份重置与重新核验；
 // 这段等待期间墙上没有任何身份信息，保持打开，等新结果到来再更新。
@@ -318,6 +333,7 @@ let shownCommunityState: string | null = null
 function showCommunityDialog(focusMedal = '') {
   if (!community.eligible.value || !community.profile.value) return
   showUserMenu.value = false
+  navbarActionTray?.collapseTray()
   communityDialogController?.close()
   shownCommunityState = community.profile.value.state
   communityDialogController = openSharedDialog(
@@ -748,18 +764,21 @@ onUnmounted(() => {
   closeRestartProgress()
   siteAuthDialogController?.close()
   customCssDialogController?.close()
+  navbarActionTray?.setCommunityMedalState({ visible: false, unseen: false })
   window.removeEventListener(THEME_CUSTOMIZER_CHANGE_EVENT, handleThemeCustomizerSettingsChange)
 })
 </script>
 
 <template>
   <!-- 顶栏仅在持有勋章时显示入口；没有勋章或尚未核验时隐藏，头像菜单仍可打开勋章墙。 -->
-  <CommunityMedalEntry
-    v-if="community.eligible.value && community.medals.value.length > 0"
-    :worn="wornRecord"
-    :unseen="hasUnseenMedals"
-    @open="showCommunityDialog"
-  />
+  <Teleport :to="medalTeleportTarget || 'body'" :disabled="!medalTeleportTarget">
+    <CommunityMedalEntry
+      v-if="community.eligible.value && community.medals.value.length > 0"
+      :worn="wornRecord"
+      :unseen="hasUnseenMedals"
+      @open="showCommunityDialog"
+    />
+  </Teleport>
   <VAvatar
     ref="userAvatarRef"
     class="cursor-pointer ms-3 border"

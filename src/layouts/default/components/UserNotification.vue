@@ -20,6 +20,11 @@ type NotificationDisplayItem =
   | { kind: 'notification'; key: string; notification: SystemNotification }
 type NotificationClearScope = 'all' | 'system' | 'media'
 
+const emit = defineEmits<{
+  /** 向顶栏同步通知未读红点状态，供小屏折叠入口决定是否展示角标。 */
+  'update:unread': [unread: boolean]
+}>()
+
 const { t } = useI18n()
 const { useDelayedSSE } = useBackground()
 const $toast = useToast()
@@ -80,6 +85,13 @@ const hasUnreadNotifications = computed(() => notificationList.value.some(item =
 const hasBadgeUnreadMessages = computed(() => appUnreadMessageCount.value > 0)
 const canMarkAllAsRead = computed(() => hasUnreadNotifications.value || hasBadgeUnreadMessages.value)
 const hasUnreadMessageIndicator = computed(() => hasNewMessage.value || canMarkAllAsRead.value)
+watch(
+  hasUnreadMessageIndicator,
+  unread => {
+    emit('update:unread', unread)
+  },
+  { immediate: true },
+)
 const notificationDisplayList = computed(() => buildNotificationDisplayList(notificationList.value))
 const notificationClearCounts = computed(() => getNotificationClearCounts())
 const notificationClearOptions = computed(() => [
@@ -347,8 +359,13 @@ async function clearNotifications(scope: NotificationClearScope) {
       appsMenu.value = false
     }
     $toast.success(getClearSuccessText(scope))
-  } catch (error: any) {
-    $toast.error(error?.response?.data?.message || error?.message || t('notification.clearFailed'))
+  } catch (error: unknown) {
+    const errorMessage =
+      typeof error === 'object' && error !== null
+        ? (error as { response?: { data?: { message?: string } }; message?: string }).response?.data?.message ||
+          (error as { message?: string }).message
+        : undefined
+    $toast.error(errorMessage || t('notification.clearFailed'))
   } finally {
     clearing.value = false
     loading.value = false

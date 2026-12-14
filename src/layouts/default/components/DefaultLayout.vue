@@ -29,6 +29,10 @@ import {
 } from '@/utils/permission'
 import { usePWA } from '@/composables/usePWA'
 import { useCompactFabStackTouch } from '@/composables/useCompactFabStackTouch'
+import { normalizeAppRoutePath, useAppBackNavigation } from '@/composables/useAppBackNavigation'
+import { buildFooterMenus } from '@/utils/footerNavigation'
+import { appUnreadMessageCount } from '@/utils/badge'
+import { NAVBAR_ACTION_TRAY_KEY } from './navbarActionTray'
 import OfflinePage from './OfflinePage.vue'
 import {
   readThemeCustomizerSettings,
@@ -72,6 +76,25 @@ const showAgentAssistant = computed(
   () => globalSettingsStore.get('AI_AGENT_ENABLE') === true && globalSettingsStore.get('AI_AGENT_HIDE_ENTRY') !== true,
 )
 
+// App 底部主导航对应的主页面路径；位于这些主页面时不展示返回按钮，进入子级后逐级返回至此。
+const appRootPaths = computed(() => {
+  const authorizedMenus = filterMenusByPermission(getNavMenus(t), userPermissions.value)
+  const paths = buildFooterMenus(authorizedMenus)
+    .map(menu => normalizeAppRoutePath(menu.to))
+    .filter(Boolean)
+
+  if (!paths.includes('/apps')) paths.push('/apps')
+
+  return paths
+})
+
+const { canGoBack: showAppBackButton, goBack } = useAppBackNavigation({
+  route,
+  router,
+  rootPaths: appRootPaths,
+  enabled: computed(() => appMode.value && !nativeChromeActive.value),
+})
+
 // 开始菜单项
 const startMenus = ref<NavMenu[]>([])
 
@@ -91,6 +114,85 @@ const systemMenus = ref<NavMenu[]>([])
 const showHorizontalThemeNav = computed(() => {
   return themeLayout.value === 'horizontal' && !appMode.value && !display.mdAndDown.value
 })
+
+// 小屏幕顶栏右侧折叠操作栏状态：默认除头像外最多保留一个展开图标，点击后横向展开其余操作。
+const isSmallNavbar = computed(() => Boolean(display.smAndDown?.value))
+const navbarActionsRef = ref<HTMLElement | null>(null)
+const collapsibleActionListRef = ref<HTMLElement | null>(null)
+const isNavbarActionsExpanded = ref(false)
+const hasNotificationUnread = ref(false)
+const communityMedalState = ref({ visible: false, unseen: false })
+
+const collapsibleActionCount = computed(
+  () => (canAdmin.value ? 2 : 0) + 1 + (communityMedalState.value.visible ? 1 : 0),
+)
+
+const isCompactNavbarActions = computed(
+  () =>
+    !showHorizontalThemeNav.value &&
+    !nativeChromeActive.value &&
+    isSmallNavbar.value &&
+    collapsibleActionCount.value > 1,
+)
+
+const hasCollapsedNavbarAlert = computed(
+  () => hasNotificationUnread.value || appUnreadMessageCount.value > 0 || communityMedalState.value.unseen,
+)
+
+const navbarActionsToggleLabel = computed(() => (isNavbarActionsExpanded.value ? t('common.collapse') : t('nav.more')))
+
+/** 收起小屏顶栏右侧已展开的横向操作栏。 */
+function collapseNavbarActions() {
+  isNavbarActionsExpanded.value = false
+}
+
+/** 切换小屏顶栏右侧横向操作栏的展开状态。 */
+function toggleNavbarActionsExpanded() {
+  isNavbarActionsExpanded.value = !isNavbarActionsExpanded.value
+}
+
+/** 同步通知组件的未读红点状态，供小屏折叠按钮复用。 */
+function handleNotificationUnreadChange(unread: boolean) {
+  hasNotificationUnread.value = unread
+}
+
+/** 点击操作栏外部区域（保留已打开浮层内部交互）时自动收起横向展开的操作图标。 */
+function handleNavbarActionsOutsidePointerDown(event: Event) {
+  if (!isNavbarActionsExpanded.value) return
+
+  const target = event.target instanceof Element ? event.target : null
+  if (!target) return
+  if (navbarActionsRef.value?.contains(target)) return
+  if (target.closest('.v-overlay__content')) return
+
+  collapseNavbarActions()
+}
+
+/** 按下 Escape 时收起小屏横向展开的顶栏操作栏。 */
+function handleNavbarActionsKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && isNavbarActionsExpanded.value) {
+    collapseNavbarActions()
+  }
+}
+
+provide(NAVBAR_ACTION_TRAY_KEY, {
+  itemsContainer: computed(() => collapsibleActionListRef.value),
+  setCommunityMedalState(state) {
+    communityMedalState.value = state
+  },
+  collapseTray: collapseNavbarActions,
+})
+
+watch(isCompactNavbarActions, compact => {
+  if (!compact) collapseNavbarActions()
+})
+
+watch(
+  () => route.fullPath ?? route.path,
+  () => {
+    collapseNavbarActions()
+  },
+)
 
 const horizontalNavGroups = computed(() =>
   [
@@ -238,11 +340,6 @@ const getMenuList = (header: string) => {
 /** 将菜单标题与目标一起用于本地渲染标识。 */
 const getMenuIdentity = (item: NavMenu) => `${item.title}-${JSON.stringify(item.to ?? null)}`
 
-/** 返回浏览历史中的上一页。 */
-function goBack() {
-  history.back()
-}
-
 /** 同步主题定制器变更后的布局模式。 */
 function handleThemeCustomizerChange(event: Event) {
   themeLayout.value = (event as CustomEvent<ThemeCustomizerSettings>).detail.layout
@@ -346,9 +443,7 @@ function getHorizontalTabIcon(tab: DynamicHeaderTabItem) {
 
 /** 标准化菜单路径，移除末尾斜杠并保留根路径。 */
 function normalizeMenuPath(value: unknown) {
-  if (typeof value !== 'string') return ''
-
-  return value.replace(/\/$/, '') || '/'
+  return normalizeAppRoutePath(value)
 }
 
 /** 获取水平导航菜单项可展示的标签列表。 */
@@ -385,6 +480,7 @@ function handleClosePluginQuickAccess() {
 function handleOpenPluginQuickAccess() {
   if (!canAdmin.value) return
 
+  collapseNavbarActions()
   showPluginQuickAccess.value = true
 }
 
@@ -398,6 +494,8 @@ onBeforeUnmount(() => {
   pluginRuntimeStore.stop()
   window.removeEventListener(THEME_CUSTOMIZER_CHANGE_EVENT, handleThemeCustomizerChange)
   window.removeEventListener(THEME_CUSTOMIZER_OPEN_EVENT, handleThemeCustomizerOpen)
+  document.removeEventListener('pointerdown', handleNavbarActionsOutsidePointerDown, true)
+  document.removeEventListener('keydown', handleNavbarActionsKeydown)
 })
 
 /** 将插件侧边栏菜单合并到对应的导航分组中。 */
@@ -478,6 +576,8 @@ onMounted(async () => {
   // 主题定制器由布局统一承载，监听需要尽早注册，避免异步加载菜单期间丢失打开事件。
   window.addEventListener(THEME_CUSTOMIZER_CHANGE_EVENT, handleThemeCustomizerChange)
   window.addEventListener(THEME_CUSTOMIZER_OPEN_EVENT, handleThemeCustomizerOpen)
+  document.addEventListener('pointerdown', handleNavbarActionsOutsidePointerDown, true)
+  document.addEventListener('keydown', handleNavbarActionsKeydown)
 
   rebuildSidebarMenus()
   sidebarMenusMounted = true
@@ -506,33 +606,90 @@ onMounted(async () => {
           <VIcon icon="mdi-menu" />
         </IconBtn>
         <!-- 👉 Back Button -->
-        <IconBtn v-if="appMode" class="ms-n2" @click="goBack">
-          <VIcon icon="mdi-arrow-left" size="32" />
+        <IconBtn
+          v-if="showAppBackButton"
+          class="app-back-btn ms-n2"
+          :title="t('common.back')"
+          :aria-label="t('common.back')"
+          @click="goBack"
+        >
+          <VIcon icon="mdi-arrow-left" size="24" />
         </IconBtn>
         <!-- 👉 Search Bar -->
         <SearchBar v-if="!showHorizontalThemeNav" />
         <!-- 👉 Spacer -->
         <VSpacer />
         <div
+          ref="navbarActionsRef"
           class="theme-navbar-actions d-flex align-center"
-          :class="{ 'theme-navbar-actions--horizontal': showHorizontalThemeNav }"
+          :class="{
+            'theme-navbar-actions--horizontal': showHorizontalThemeNav,
+            'theme-navbar-actions--compact': isCompactNavbarActions,
+            'theme-navbar-actions--expanded': isCompactNavbarActions && isNavbarActionsExpanded,
+          }"
         >
           <!-- 👉 Horizontal Search Bar -->
           <SearchBar v-if="showHorizontalThemeNav" />
-          <!-- 👉 Plugin panel launcher -->
-          <IconBtn
-            v-if="canAdmin"
-            class="plugin-launcher-btn ms-2"
-            :title="t('plugin.quickAccess')"
-            :aria-label="t('plugin.quickAccess')"
-            @click="handleOpenPluginQuickAccess"
+          <div
+            class="theme-navbar-actions__tray"
+            :class="{
+              'theme-navbar-actions__tray--collapsible': isCompactNavbarActions,
+              'theme-navbar-actions__tray--expanded': isCompactNavbarActions && isNavbarActionsExpanded,
+            }"
           >
-            <VIcon icon="mdi-puzzle-outline" />
-          </IconBtn>
-          <!-- 👉 Shortcuts -->
-          <ShortcutBar v-if="canAdmin" />
-          <!-- 👉 Notification -->
-          <UserNofification />
+            <div class="theme-navbar-actions__reveal">
+              <div
+                ref="collapsibleActionListRef"
+                class="theme-navbar-actions__items"
+                :aria-hidden="isCompactNavbarActions && !isNavbarActionsExpanded ? 'true' : undefined"
+                :inert="isCompactNavbarActions && !isNavbarActionsExpanded"
+              >
+                <!-- 👉 Plugin panel launcher -->
+                <IconBtn
+                  v-if="canAdmin"
+                  class="plugin-launcher-btn ms-2"
+                  :title="t('plugin.quickAccess')"
+                  :aria-label="t('plugin.quickAccess')"
+                  @click="handleOpenPluginQuickAccess"
+                >
+                  <VIcon icon="mdi-puzzle-outline" />
+                </IconBtn>
+                <!-- 👉 Shortcuts -->
+                <ShortcutBar v-if="canAdmin" />
+                <!-- 👉 Notification -->
+                <UserNofification @update:unread="handleNotificationUnreadChange" />
+              </div>
+            </div>
+            <VBadge
+              v-if="isCompactNavbarActions && !isNavbarActionsExpanded && hasCollapsedNavbarAlert"
+              dot
+              color="error"
+              :offset-x="5"
+              :offset-y="5"
+              class="theme-navbar-actions__toggle-badge"
+            >
+              <IconBtn
+                class="theme-navbar-actions__toggle"
+                :title="navbarActionsToggleLabel"
+                :aria-label="navbarActionsToggleLabel"
+                :aria-expanded="isNavbarActionsExpanded"
+                @click="toggleNavbarActionsExpanded"
+              >
+                <VIcon icon="mdi-dots-horizontal" />
+              </IconBtn>
+            </VBadge>
+            <IconBtn
+              v-else-if="isCompactNavbarActions"
+              class="theme-navbar-actions__toggle"
+              :class="{ 'theme-navbar-actions__toggle--expanded': isNavbarActionsExpanded }"
+              :title="navbarActionsToggleLabel"
+              :aria-label="navbarActionsToggleLabel"
+              :aria-expanded="isNavbarActionsExpanded"
+              @click="toggleNavbarActionsExpanded"
+            >
+              <VIcon :icon="isNavbarActionsExpanded ? 'mdi-chevron-right' : 'mdi-dots-horizontal'" />
+            </IconBtn>
+          </div>
           <!-- 👉 UserProfile -->
           <UserProfile />
         </div>
@@ -894,6 +1051,118 @@ onMounted(async () => {
 @media (width <= 1366px) {
   .theme-horizontal-logo__text {
     display: none;
+  }
+}
+
+.theme-navbar-actions__tray,
+.theme-navbar-actions__reveal,
+.theme-navbar-actions__items {
+  display: contents;
+}
+
+.theme-navbar-actions--compact {
+  flex: 0 0 auto;
+  min-inline-size: 0;
+
+  :deep(.v-avatar.cursor-pointer) {
+    margin-inline-start: 0.5rem !important;
+  }
+}
+
+.theme-navbar-actions__tray--collapsible {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  padding-block: 2px;
+  padding-inline: 0;
+  transition:
+    background-color 180ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    border-color 180ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    box-shadow 180ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    padding-inline 200ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
+
+  .theme-navbar-actions__reveal {
+    display: grid;
+    grid-template-columns: 0fr;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(6px);
+    transition:
+      grid-template-columns 220ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1)),
+      opacity 160ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1)),
+      transform 220ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
+  }
+
+  .theme-navbar-actions__items {
+    display: inline-flex;
+    overflow: hidden;
+    align-items: center;
+    gap: 2px;
+    min-inline-size: 0;
+    padding-block: 1px;
+    padding-inline: 0;
+
+    :deep(.ms-2),
+    :deep(.ms-3) {
+      margin-inline-start: 0 !important;
+    }
+
+    :deep(.v-btn.v-btn--icon) {
+      flex: 0 0 auto;
+      block-size: 36px;
+      inline-size: 36px;
+    }
+
+    :deep(.community-medal-entry__badge) {
+      block-size: 26px;
+      inline-size: 26px;
+    }
+  }
+
+  .theme-navbar-actions__toggle {
+    flex: 0 0 auto;
+    block-size: 36px;
+    inline-size: 36px;
+  }
+
+  .theme-navbar-actions__toggle--expanded {
+    inline-size: 32px;
+  }
+}
+
+.theme-navbar-actions__tray--collapsible.theme-navbar-actions__tray--expanded {
+  border-color: rgba(var(--v-theme-on-surface), 0.1);
+  background-color: rgba(var(--v-theme-surface), 0.78);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 6%);
+  padding-inline: 4px 2px;
+
+  .theme-navbar-actions__reveal {
+    grid-template-columns: 1fr;
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(0);
+  }
+
+  .theme-navbar-actions__items {
+    padding-inline: 2px;
+  }
+}
+
+[dir='rtl'] .theme-navbar-actions__tray--collapsible .theme-navbar-actions__reveal {
+  transform: translateX(-6px);
+}
+
+[dir='rtl']
+  .theme-navbar-actions__tray--collapsible.theme-navbar-actions__tray--expanded
+  .theme-navbar-actions__reveal {
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-navbar-actions__tray--collapsible,
+  .theme-navbar-actions__tray--collapsible .theme-navbar-actions__reveal {
+    transition-duration: 0.01ms !important;
   }
 }
 </style>
