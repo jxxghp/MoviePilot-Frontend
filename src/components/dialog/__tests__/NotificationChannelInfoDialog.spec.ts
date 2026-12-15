@@ -290,4 +290,68 @@ describe('NotificationChannelInfoDialog', () => {
       expect(screen.getByLabelText(label)).toBeDisabled()
     }
   })
+
+  it('已保存连接未回显的密钥字段展示已配置占位与说明，未配置字段保持空白', async () => {
+    const notification = {
+      id: 'wechat-proxy',
+      name: '其他',
+      type: 'wechat',
+      enabled: true,
+      config: {
+        WECHAT_MODE: 'app',
+        WECHAT_CORPID: 'ww123',
+        WECHAT_APP_ID: '1000010',
+        WECHAT_PROXY: 'https://wx.example.test:7777',
+      },
+    }
+    await renderWithProviders(NotificationChannelInfoDialog, {
+      props: {
+        modelValue: true,
+        connectionOnly: true,
+        notification,
+        notifications: [notification],
+        editableConnectionFields: ['WECHAT_TOKEN', 'WECHAT_ENCODING_AESKEY'],
+        configuredConnectionFields: ['WECHAT_APP_SECRET', 'WECHAT_ENCODING_AESKEY'],
+      },
+    })
+
+    expect(await screen.findByText('已保存的密钥出于安全原因不回显；可编辑密钥留空将保留原值。')).toBeVisible()
+    const token = screen.getByLabelText('Token')
+    const aesKey = screen.getByLabelText('EncodingAESKey')
+    const appSecret = screen.getByLabelText('应用 Secret')
+
+    expect(token).not.toBeDisabled()
+    expect(token).not.toHaveAttribute('placeholder')
+    expect(aesKey).not.toBeDisabled()
+    expect(aesKey).toHaveAttribute('placeholder', '已配置，留空不变')
+    expect(aesKey).toHaveValue('')
+    expect(appSecret).toBeDisabled()
+    expect(appSecret).toHaveAttribute('placeholder', '已配置（不回显）')
+    expect(appSecret).toHaveValue('')
+  })
+
+  it('AppPush 已保存手工中转密钥时自动展开手工配置并隐藏自动轮换入口', async () => {
+    const notification = {
+      id: 'app-saved-manual',
+      name: '旧手机通知',
+      type: 'apppush',
+      enabled: true,
+      config: { PUSH_SERVER_URL: 'https://relay.test' },
+    }
+    await renderWithProviders(NotificationChannelInfoDialog, {
+      props: {
+        modelValue: true,
+        connectionOnly: true,
+        notification,
+        notifications: [notification],
+        editableConnectionFields: ['PUSH_SERVER_URL', 'PUSH_RELAY_KEY'],
+        configuredConnectionFields: ['PUSH_RELAY_KEY'],
+      },
+    })
+
+    const relayKey = await screen.findByLabelText('实例中转密钥')
+    expect(relayKey).toHaveAttribute('placeholder', '已配置，留空不变')
+    expect(relayKey).toHaveValue('')
+    expect(screen.queryByRole('button', { name: '轮换接入凭据' })).not.toBeInTheDocument()
+  })
 })

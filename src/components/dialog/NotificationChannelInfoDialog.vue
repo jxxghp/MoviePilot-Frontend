@@ -45,6 +45,11 @@ const props = defineProps({
     type: Array as PropType<string[]>,
     default: undefined,
   },
+  // 已保存但出于安全原因不在表单中回显明文的隐藏字段名。
+  configuredConnectionFields: {
+    type: Array as PropType<string[]>,
+    default: undefined,
+  },
   // 共享连接保存后使用稳定 ID 管理扫码登录。
   /** 共享管理页通过能力打开平台登录表单。 */
   loginManagement: Boolean,
@@ -102,6 +107,7 @@ const appPushCanRotate = computed(() => {
     saved.type === 'apppush' &&
     saved.name === notificationInfo.value.name &&
     !saved.config?.PUSH_RELAY_KEY &&
+    !isConnectionFieldConfigured('PUSH_RELAY_KEY') &&
     !notificationInfo.value.config?.PUSH_RELAY_KEY &&
     String(saved.config?.PUSH_SERVER_URL || '').trim() ===
       String(notificationInfo.value.config?.PUSH_SERVER_URL || '').trim(),
@@ -306,7 +312,10 @@ function openNotificationInfoDialog() {
   // 替换成深复制，避免修改时影响原数据
   notificationInfo.value = cloneDeep(props.notification)
   notificationInfo.value.config = stripLegacyChannelAuthorization(notificationInfo.value.config || {})
-  appPushManualPanel.value = notificationInfo.value.config?.PUSH_RELAY_KEY ? 'manual' : undefined
+  appPushManualPanel.value =
+    notificationInfo.value.config?.PUSH_RELAY_KEY || isConnectionFieldConfigured('PUSH_RELAY_KEY')
+      ? 'manual'
+      : undefined
   ensureWechatConfigDefaults(notificationInfo.value)
   ensureWechatClawBotConfigDefaults(notificationInfo.value)
   notificationInfoDialog.value = true
@@ -348,6 +357,24 @@ async function enableWebPushNotifications() {
 /** 已保存连接的受保护字段只允许通过专用入口修改。 */
 function isConnectionFieldLocked(field: string) {
   return props.editableConnectionFields !== undefined && !props.editableConnectionFields.includes(field)
+}
+
+/** 当前已保存连接是否存在未回显明文的已配置密钥字段。 */
+const hasConfiguredConnectionFields = computed(
+  () => props.editableConnectionFields !== undefined && (props.configuredConnectionFields?.length ?? 0) > 0,
+)
+
+/** 判断指定隐藏字段是否已在后端保存，避免空输入框被误认为数据丢失。 */
+function isConnectionFieldConfigured(field: string) {
+  return props.editableConnectionFields !== undefined && Boolean(props.configuredConnectionFields?.includes(field))
+}
+
+/** 为已配置但不回显的密钥字段生成占位提示，未配置时沿用原有占位文本。 */
+function connectionFieldPlaceholder(field: string, fallback?: string) {
+  if (!isConnectionFieldConfigured(field)) return fallback
+  return t(
+    isConnectionFieldLocked(field) ? 'channelSettings.configuredSecretLocked' : 'channelSettings.configuredSecretKeep',
+  )
 }
 
 /** 仅在已有平台表单提供凭据插槽时合并输入，扩展渠道继续使用独立轮换入口。 */
@@ -592,7 +619,7 @@ onMounted(() => {
     max-width="40rem"
     :fullscreen="!display.mdAndUp.value"
   >
-    <VCard>
+    <VCard class="notification-channel-info-dialog">
       <VCardItem class="py-2">
         <template #prepend>
           <VIcon icon="mdi-cog" class="me-2" />
@@ -612,9 +639,12 @@ onMounted(() => {
       <VDivider />
       <VCardText>
         <slot name="connection-fields" />
-        <p v-if="editableConnectionFields !== undefined" class="text-caption text-medium-emphasis mb-5">
-          {{ t('channelSettings.lockedConnectionFields') }}
-        </p>
+        <div v-if="editableConnectionFields !== undefined" class="text-caption text-medium-emphasis mb-5">
+          <p class="mb-0">{{ t('channelSettings.lockedConnectionFields') }}</p>
+          <p v-if="hasConfiguredConnectionFields" class="mb-0 mt-1">
+            {{ t('channelSettings.hiddenSecretsNotice') }}
+          </p>
+        </div>
         <VForm :disabled="saving">
           <VRow v-if="!props.connectionOnly && !(props.clawBotLoginOnly || props.loginManagement)">
             <VCol cols="12" md="6">
@@ -671,6 +701,8 @@ onMounted(() => {
                   v-model="notificationInfo.config.WECHAT_BOT_SECRET"
                   :disabled="saving || isConnectionFieldLocked('WECHAT_BOT_SECRET')"
                   :label="t('notification.wechat.botSecret')"
+                  :placeholder="connectionFieldPlaceholder('WECHAT_BOT_SECRET')"
+                  :persistent-placeholder="isConnectionFieldConfigured('WECHAT_BOT_SECRET')"
                   :hint="t('notification.wechat.botSecretHint')"
                   persistent-hint
                   prepend-inner-icon="mdi-key"
@@ -734,6 +766,8 @@ onMounted(() => {
                   v-model="notificationInfo.config.WECHAT_TOKEN"
                   :disabled="saving || isConnectionFieldLocked('WECHAT_TOKEN')"
                   :label="t('notification.wechat.token')"
+                  :placeholder="connectionFieldPlaceholder('WECHAT_TOKEN')"
+                  :persistent-placeholder="isConnectionFieldConfigured('WECHAT_TOKEN')"
                   :hint="t('notification.wechat.tokenHint')"
                   persistent-hint
                   prepend-inner-icon="mdi-key-variant"
@@ -744,17 +778,25 @@ onMounted(() => {
                   v-model="notificationInfo.config.WECHAT_ENCODING_AESKEY"
                   :disabled="saving || isConnectionFieldLocked('WECHAT_ENCODING_AESKEY')"
                   :label="t('notification.wechat.encodingAesKey')"
+                  :placeholder="connectionFieldPlaceholder('WECHAT_ENCODING_AESKEY')"
+                  :persistent-placeholder="isConnectionFieldConfigured('WECHAT_ENCODING_AESKEY')"
                   :hint="t('notification.wechat.encodingAesKeyHint')"
                   persistent-hint
                   prepend-inner-icon="mdi-lock"
                 />
               </VCol>
               <VCol cols="12" md="6">
-                <slot name="credential-field" :label="t('notification.wechat.appSecret')">
+                <slot
+                  name="credential-field"
+                  :label="t('notification.wechat.appSecret')"
+                  :configured="isConnectionFieldConfigured('WECHAT_APP_SECRET')"
+                >
                   <VTextField
                     v-model="notificationInfo.config.WECHAT_APP_SECRET"
                     :disabled="saving || isConnectionFieldLocked('WECHAT_APP_SECRET')"
                     :label="t('notification.wechat.appSecret')"
+                    :placeholder="connectionFieldPlaceholder('WECHAT_APP_SECRET')"
+                    :persistent-placeholder="isConnectionFieldConfigured('WECHAT_APP_SECRET')"
                     :hint="t('notification.wechat.appSecretHint')"
                     persistent-hint
                     prepend-inner-icon="mdi-key"
@@ -919,6 +961,8 @@ onMounted(() => {
                 v-model="notificationInfo.config.FEISHU_APP_SECRET"
                 :disabled="saving || isConnectionFieldLocked('FEISHU_APP_SECRET')"
                 :label="t('notification.feishu.appSecret')"
+                :placeholder="connectionFieldPlaceholder('FEISHU_APP_SECRET')"
+                :persistent-placeholder="isConnectionFieldConfigured('FEISHU_APP_SECRET')"
                 :hint="t('notification.feishu.appSecretHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-key"
@@ -1010,11 +1054,17 @@ onMounted(() => {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <slot name="credential-field" :label="t('notification.telegram.token')">
+              <slot
+                name="credential-field"
+                :label="t('notification.telegram.token')"
+                :configured="isConnectionFieldConfigured('TELEGRAM_TOKEN')"
+              >
                 <VTextField
                   v-model="notificationInfo.config.TELEGRAM_TOKEN"
                   :disabled="saving || isConnectionFieldLocked('TELEGRAM_TOKEN')"
                   :label="t('notification.telegram.token')"
+                  :placeholder="connectionFieldPlaceholder('TELEGRAM_TOKEN')"
+                  :persistent-placeholder="isConnectionFieldConfigured('TELEGRAM_TOKEN')"
                   :hint="t('notification.telegram.tokenHint')"
                   persistent-hint
                   prepend-inner-icon="mdi-key"
@@ -1038,7 +1088,10 @@ onMounted(() => {
                 v-model="notificationInfo.config.SLACK_APP_TOKEN"
                 :disabled="saving || isConnectionFieldLocked('SLACK_APP_TOKEN')"
                 :label="t('notification.slack.appToken')"
-                :placeholder="t('notification.slack.appTokenPlaceholder')"
+                :placeholder="
+                  connectionFieldPlaceholder('SLACK_APP_TOKEN', t('notification.slack.appTokenPlaceholder'))
+                "
+                :persistent-placeholder="isConnectionFieldConfigured('SLACK_APP_TOKEN')"
                 :hint="t('notification.slack.appTokenHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-application"
@@ -1056,12 +1109,19 @@ onMounted(() => {
               />
             </VCol>
             <VCol cols="12" md="6">
-              <slot name="credential-field" :label="t('notification.slack.oauthToken')">
+              <slot
+                name="credential-field"
+                :label="t('notification.slack.oauthToken')"
+                :configured="isConnectionFieldConfigured('SLACK_OAUTH_TOKEN')"
+              >
                 <VTextField
                   v-model="notificationInfo.config.SLACK_OAUTH_TOKEN"
                   :disabled="saving || isConnectionFieldLocked('SLACK_OAUTH_TOKEN')"
                   :label="t('notification.slack.oauthToken')"
-                  :placeholder="t('notification.slack.oauthTokenPlaceholder')"
+                  :placeholder="
+                    connectionFieldPlaceholder('SLACK_OAUTH_TOKEN', t('notification.slack.oauthTokenPlaceholder'))
+                  "
+                  :persistent-placeholder="isConnectionFieldConfigured('SLACK_OAUTH_TOKEN')"
                   :hint="t('notification.slack.oauthTokenHint')"
                   persistent-hint
                   prepend-inner-icon="mdi-key"
@@ -1085,6 +1145,8 @@ onMounted(() => {
                 v-model="notificationInfo.config.DISCORD_BOT_TOKEN"
                 :disabled="saving || isConnectionFieldLocked('DISCORD_BOT_TOKEN')"
                 :label="t('notification.discord.botToken')"
+                :placeholder="connectionFieldPlaceholder('DISCORD_BOT_TOKEN')"
+                :persistent-placeholder="isConnectionFieldConfigured('DISCORD_BOT_TOKEN')"
                 :hint="t('notification.discord.botTokenHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-key-variant"
@@ -1129,6 +1191,8 @@ onMounted(() => {
                 v-model="notificationInfo.config.SYNOLOGYCHAT_WEBHOOK"
                 :disabled="saving || isConnectionFieldLocked('SYNOLOGYCHAT_WEBHOOK')"
                 :label="t('notification.synologychat.webhook')"
+                :placeholder="connectionFieldPlaceholder('SYNOLOGYCHAT_WEBHOOK')"
+                :persistent-placeholder="isConnectionFieldConfigured('SYNOLOGYCHAT_WEBHOOK')"
                 :hint="t('notification.synologychat.webhookHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-webhook"
@@ -1139,6 +1203,8 @@ onMounted(() => {
                 v-model="notificationInfo.config.SYNOLOGYCHAT_TOKEN"
                 :disabled="saving || isConnectionFieldLocked('SYNOLOGYCHAT_TOKEN')"
                 :label="t('notification.synologychat.token')"
+                :placeholder="connectionFieldPlaceholder('SYNOLOGYCHAT_TOKEN')"
+                :persistent-placeholder="isConnectionFieldConfigured('SYNOLOGYCHAT_TOKEN')"
                 :hint="t('notification.synologychat.tokenHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-key"
@@ -1170,6 +1236,8 @@ onMounted(() => {
                 v-model="notificationInfo.config.DINGTALK_WEBHOOK"
                 :disabled="saving || isConnectionFieldLocked('DINGTALK_WEBHOOK')"
                 :label="t('notification.dingtalk.webhook')"
+                :placeholder="connectionFieldPlaceholder('DINGTALK_WEBHOOK')"
+                :persistent-placeholder="isConnectionFieldConfigured('DINGTALK_WEBHOOK')"
                 :hint="t('notification.dingtalk.webhookHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-webhook"
@@ -1180,6 +1248,8 @@ onMounted(() => {
                 v-model="notificationInfo.config.DINGTALK_SECRET"
                 :disabled="saving || isConnectionFieldLocked('DINGTALK_SECRET')"
                 :label="t('notification.dingtalk.secret')"
+                :placeholder="connectionFieldPlaceholder('DINGTALK_SECRET')"
+                :persistent-placeholder="isConnectionFieldConfigured('DINGTALK_SECRET')"
                 :hint="t('notification.dingtalk.secretHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-shield-key"
@@ -1213,6 +1283,8 @@ onMounted(() => {
                 v-model="notificationInfo.config.VOCECHAT_API_KEY"
                 :disabled="saving || isConnectionFieldLocked('VOCECHAT_API_KEY')"
                 :label="t('notification.vocechat.apiKey')"
+                :placeholder="connectionFieldPlaceholder('VOCECHAT_API_KEY')"
+                :persistent-placeholder="isConnectionFieldConfigured('VOCECHAT_API_KEY')"
                 :hint="t('notification.vocechat.apiKeyHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-key"
@@ -1256,6 +1328,8 @@ onMounted(() => {
                 v-model="notificationInfo.config.QQ_APP_SECRET"
                 :disabled="saving || isConnectionFieldLocked('QQ_APP_SECRET')"
                 :label="t('notification.qqbot.appSecret')"
+                :placeholder="connectionFieldPlaceholder('QQ_APP_SECRET')"
+                :persistent-placeholder="isConnectionFieldConfigured('QQ_APP_SECRET')"
                 :hint="t('notification.qqbot.appSecretHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-key"
@@ -1308,6 +1382,8 @@ onMounted(() => {
                       type="password"
                       autocomplete="new-password"
                       :label="t('notification.apppush.key')"
+                      :placeholder="connectionFieldPlaceholder('PUSH_RELAY_KEY')"
+                      :persistent-placeholder="isConnectionFieldConfigured('PUSH_RELAY_KEY')"
                       :hint="t('notification.apppush.keyHint')"
                       persistent-hint
                     />
@@ -1423,3 +1499,10 @@ onMounted(() => {
     </VCard>
   </VDialog>
 </template>
+
+<style scoped>
+/* 禁用态输入框本身已降低透明度，避免占位提示二次变淡导致“已配置（不回显）”难以辨认。 */
+.notification-channel-info-dialog :deep(.v-input--disabled input::placeholder) {
+  opacity: 1;
+}
+</style>

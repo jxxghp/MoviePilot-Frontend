@@ -1069,6 +1069,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
     }"
     :notifications="cards"
     :editable-connection-fields="providerForm.editable_fields"
+    :configured-connection-fields="providerForm.configured_fields"
     :suspend-focus="deleteConfirm"
     :saving="saving"
     connection-only
@@ -1103,12 +1104,14 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
         persistent-hint
       />
     </template>
-    <template v-if="connection.can_rotate_credential" #credential-field="{ label }">
+    <template v-if="connection.can_rotate_credential" #credential-field="{ label, configured }">
       <VTextField
         v-model="credential"
         type="password"
         autocomplete="new-password"
         :label="label"
+        :placeholder="configured ? t('channelSettings.configuredSecretKeep') : undefined"
+        :persistent-placeholder="configured"
         :hint="t('channelSettings.credentialHint')"
         :disabled="saving"
         persistent-hint

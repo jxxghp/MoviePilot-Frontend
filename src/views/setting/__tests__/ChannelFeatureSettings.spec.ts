@@ -319,7 +319,19 @@ describe('共享连接设置', () => {
       bot: scenario.provider === 'wechat' ? { credential_action: 'channelSettings.rotateAppSecret' } : {},
     }
     requests.load.mockResolvedValue(data)
-    requests.getConnectionForm.mockResolvedValue({ revision: 2, values: scenario.config, editable_fields: [] })
+    requests.getConnectionForm.mockResolvedValue({
+      revision: 2,
+      values: scenario.config,
+      editable_fields: [],
+      configured_fields:
+        scenario.provider === 'wechat'
+          ? ['WECHAT_APP_SECRET']
+          : scenario.provider === 'telegram'
+            ? ['TELEGRAM_TOKEN']
+            : scenario.provider === 'slack'
+              ? ['SLACK_OAUTH_TOKEN']
+              : [],
+    })
     await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'connection', active: true } })
     await openCard()
 
@@ -329,6 +341,7 @@ describe('共享连接设置', () => {
     expect(field).toHaveAttribute('type', 'password')
     expect(field).toHaveValue('')
     if (scenario.provider !== 'extension-test') {
+      expect(field).toHaveAttribute('placeholder', '已配置，留空不变')
       expect(within(field.closest('.v-card')!).queryByLabelText('新的机器人令牌')).not.toBeInTheDocument()
     }
     await user.type(field, '12345')
@@ -348,6 +361,51 @@ describe('共享连接设置', () => {
     await openCard()
     const reopenedHint = await screen.findByText('灰色字段受连接身份保护，如需更换请新建连接。')
     expect(within(reopenedHint.closest('.v-card')!).getByLabelText(scenario.label)).toHaveValue('')
+  })
+
+  it('自定义代理企业微信连接在弹窗中展示已配置隐藏密钥提示，留空保存不会覆盖原密钥', async () => {
+    const data = settings()
+    data.can_edit_provider_config = true
+    data.connections[0] = {
+      ...data.connections[0],
+      name: '其他',
+      provider: 'wechat',
+      mode: 'app',
+      can_rotate_credential: false,
+    }
+    requests.load.mockResolvedValue(data)
+    requests.getConnectionForm.mockResolvedValue({
+      revision: 2,
+      values: {
+        WECHAT_MODE: 'app',
+        WECHAT_CORPID: 'ww123',
+        WECHAT_APP_ID: '1000010',
+        WECHAT_PROXY: 'https://wx.example.test:7777',
+      },
+      editable_fields: ['WECHAT_TOKEN', 'WECHAT_ENCODING_AESKEY'],
+      configured_fields: ['WECHAT_APP_SECRET', 'WECHAT_ENCODING_AESKEY', 'WECHAT_TOKEN'],
+    })
+    await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'connection', active: true } })
+    await openCard('其他')
+
+    const notice = await screen.findByText('已保存的密钥出于安全原因不回显；可编辑密钥留空将保留原值。')
+    const card = notice.closest<HTMLElement>('.v-card')!
+    expect(within(card).getByLabelText('Token')).toHaveAttribute('placeholder', '已配置，留空不变')
+    expect(within(card).getByLabelText('EncodingAESKey')).toHaveAttribute('placeholder', '已配置，留空不变')
+    const appSecret = within(card).getByLabelText('应用 Secret')
+    expect(appSecret).toBeDisabled()
+    expect(appSecret).toHaveAttribute('placeholder', '已配置（不回显）')
+
+    await fireEvent.click(within(card).getByRole('button', { name: '保存' }))
+    await waitFor(() =>
+      expect(requests.editConnection).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: 'bot', revision: 2 }),
+        '其他',
+        true,
+        undefined,
+        {},
+      ),
+    )
   })
 
   it('同页连接变更先保留打开的草稿，关闭后读取最新连接版本', async () => {

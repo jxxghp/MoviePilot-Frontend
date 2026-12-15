@@ -130,11 +130,12 @@ export interface ChannelConnectionReferences {
 /** 两个页面可各自保存显示顺序。 */
 export type ChannelFeature = 'notification' | 'interaction'
 
-/** 读取平台编辑表单时只回填非敏感字段。 */
+/** 读取平台编辑表单时只回填非敏感字段，并附带已配置但未回显的隐藏字段名。 */
 export interface ChannelConnectionForm {
   revision: number
   values: Record<string, unknown>
   editable_fields: string[]
+  configured_fields?: string[]
 }
 
 const path = 'notification/channels'

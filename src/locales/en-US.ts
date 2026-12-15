@@ -1140,6 +1140,10 @@ export default {
     credentialHint: 'Leave blank to keep the current credential. Use the verification button below to apply changes.',
     lockedConnectionFields:
       'Greyed-out fields protect the connection identity. Create a new connection to change them.',
+    hiddenSecretsNotice:
+      'Saved secrets are not echoed back for security. Leave editable secret fields blank to keep the current values.',
+    configuredSecretKeep: 'Configured (keep if blank)',
+    configuredSecretLocked: 'Configured (hidden)',
     rotateCredential: 'Verify and rotate token',
     newAppSecret: 'New app secret',
     rotateAppSecret: 'Verify and rotate app secret',
