@@ -10,8 +10,8 @@
 
   .v-field__input {
     align-items: center;
-    padding: 2px;
-    font-size: 14px;
+    padding: 0.125rem;
+    font-size: var(--mp-text-body);
   }
 
   .v-field__append-inner {

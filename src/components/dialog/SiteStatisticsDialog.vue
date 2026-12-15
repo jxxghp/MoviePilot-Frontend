@@ -127,7 +127,7 @@ function getSuccessRate(stats: SiteStatistic | undefined): string {
 }
 
 // 解析耗时记录
-function parseTimeRecords(note: any): Array<{ time: string; duration: number }> {
+function parseTimeRecords(note: unknown): Array<{ time: string; duration: number }> {
   if (!note) return []
 
   try {
@@ -389,22 +389,22 @@ onMounted(() => {
 }
 
 .stat-card {
-  padding: 16px;
+  padding: 1rem;
   background: var(--v-theme-surface);
-  min-inline-size: 100px;
+  min-inline-size: 6.25rem;
   text-align: center;
 }
 
 .stat-number {
-  font-size: 24px;
+  font-size: var(--mp-text-display);
   font-weight: bold;
   line-height: 1;
-  margin-block-end: 4px;
+  margin-block-end: 0.25rem;
 }
 
 .stat-label {
   color: var(--v-theme-on-surface-variant);
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
 }
 
 .sites-list {
@@ -425,8 +425,8 @@ onMounted(() => {
   justify-content: center;
   border-radius: 50%;
   background: var(--v-theme-surface-variant);
-  block-size: 40px;
-  inline-size: 40px;
+  block-size: 2.5rem;
+  inline-size: 2.5rem;
 }
 
 .status-indicator.success {
@@ -452,7 +452,7 @@ onMounted(() => {
 .stat-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .stat-item .stat-label {
@@ -465,7 +465,7 @@ onMounted(() => {
 }
 
 .time-records {
-  max-block-size: 300px;
+  max-block-size: 18.75rem;
   overflow-y: auto;
 }
 

@@ -402,7 +402,7 @@ const testEnabled = computed(
 )
 const editorOptions = computed(() => ({
   displayIndentGuides: true,
-  fontSize: 14,
+  fontSize: '0.875rem',
   highlightActiveLine: true,
   scrollPastEnd: 0.2,
   showPrintMargin: false,
@@ -1266,7 +1266,7 @@ async function submitTemplate(action: 'save' | 'test') {
 .template-segments :deep(.v-btn) {
   border: 0;
   border-radius: 0.4375rem !important;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   box-shadow: none;
   block-size: 1.875rem;
   padding-inline: 0.875rem;
@@ -1435,7 +1435,7 @@ async function submitTemplate(action: 'save' | 'test') {
 
 .field-custom-switch-label {
   color: rgb(var(--v-theme-on-surface));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .field-heading :deep(.v-switch) {
@@ -1467,8 +1467,8 @@ async function submitTemplate(action: 'save' | 'test') {
   z-index: 3000;
   display: grid;
   gap: 0.2rem;
-  max-inline-size: min(22rem, calc(100vw - 24px));
-  max-block-size: min(8rem, calc(100vh - 24px));
+  max-inline-size: min(22rem, calc(100vw - 1.5rem));
+  max-block-size: min(8rem, calc(100vh - 1.5rem));
   overflow: hidden;
   padding: 0.5rem 0.625rem;
   border: 1px solid rgba(var(--v-theme-primary), 0.22);
@@ -1483,14 +1483,14 @@ async function submitTemplate(action: 'save' | 'test') {
 .template-variable-tooltip strong {
   color: var(--mp-primary-fg);
   font-family: monospace;
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .template-variable-tooltip code {
   overflow-wrap: anywhere;
   color: rgb(var(--v-theme-on-surface));
   font-family: monospace;
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   white-space: pre-wrap;
 }
 
@@ -1573,7 +1573,7 @@ async function submitTemplate(action: 'save' | 'test') {
   }
 
   .template-editor-header :deep(.v-card-title) {
-    font-size: 1rem;
+    font-size: var(--mp-text-title);
   }
 
   .template-workspace {
@@ -1625,14 +1625,14 @@ async function submitTemplate(action: 'save' | 'test') {
   .template-segments :deep(.v-btn) {
     padding-inline: 0.5rem;
     min-inline-size: 0;
-    font-size: 0.6875rem;
+    font-size: var(--mp-text-micro);
   }
 
   .source-tools > .v-btn,
   .source-tools > :deep(.v-btn) {
     padding-inline: 0.25rem;
     min-inline-size: 0;
-    font-size: 0.6875rem;
+    font-size: var(--mp-text-micro);
   }
 
   .source-tools :deep(.v-btn__prepend) {

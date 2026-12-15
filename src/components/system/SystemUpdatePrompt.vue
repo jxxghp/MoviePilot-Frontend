@@ -601,7 +601,7 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
   z-index: 2000;
   right: max(20px, env(safe-area-inset-right));
   bottom: calc(var(--system-update-footer-height) + var(--system-update-prompt-bottom-gap));
-  width: min(400px, calc(100vw - 32px));
+  width: min(25rem, calc(100vw - 2rem));
   max-height: min(
     80vh,
     calc(
@@ -655,17 +655,17 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .system-update-prompt__badge {
   flex: 0 0 auto;
-  padding: 3px 7px;
+  padding: 3px 0.4375rem;
   border: 1px solid rgba(var(--v-theme-primary), 0.28);
   border-radius: 999px;
   color: var(--mp-primary-fg);
-  font-size: 0.58rem;
+  font-size: var(--mp-text-micro);
   font-weight: 700;
   letter-spacing: 0.08em;
   white-space: nowrap;
@@ -674,21 +674,21 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 .system-update-prompt__versions {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 5px;
+  gap: 0.3125rem;
+  margin-top: 0.3125rem;
 }
 
 .system-update-prompt__versions span {
-  padding: 3px 8px;
-  border-radius: 6px;
+  padding: 3px 0.5rem;
+  border-radius: 0.375rem;
   background: rgba(var(--v-theme-on-surface), 0.07);
   color: rgba(var(--v-theme-on-surface), 0.7);
-  font-size: 0.74rem;
+  font-size: var(--mp-text-caption);
 }
 
 .system-update-prompt__title {
   flex: 1 1 auto;
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   line-height: 1.35;
   min-width: 0;
 }
@@ -707,27 +707,27 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 
 .system-update-prompt :deep(.v-card-actions) {
   flex-wrap: wrap;
-  gap: 8px;
-  padding-inline: 20px !important;
+  gap: 0.5rem;
+  padding-inline: 1.25rem !important;
 }
 
 .system-update-prompt :deep(.v-card-actions .v-btn) {
-  min-width: 88px;
-  border-radius: 10px;
+  min-width: 5.5rem;
+  border-radius: 0.625rem;
   font-weight: 600;
   letter-spacing: 0;
 }
 
 /* 短标签不沿用其他操作的最小宽度，给小屏重启按钮留出空间。 */
 .system-update-prompt :deep(.v-card-actions .system-update-prompt__ignore) {
-  min-width: 52px;
+  min-width: 3.25rem;
 }
 
 .system-update-prompt__commands {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 0.5rem;
   margin-inline-start: auto;
 }
 
@@ -737,7 +737,7 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 }
 
 .system-update-prompt :deep(.v-card-actions .system-update-prompt__primary) {
-  min-width: 108px;
+  min-width: 6.75rem;
   background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.72), rgb(var(--v-theme-primary)));
   color: #fff !important;
   box-shadow: 0 6px 16px rgba(var(--v-theme-primary), 0.24);
@@ -777,12 +777,12 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 
   /* 320px 屏幕下也为三个操作保留一行，仍允许较长译文自然换行。 */
   .system-update-prompt :deep(.v-card-actions) {
-    gap: 6px;
-    padding-inline: 12px !important;
+    gap: 0.375rem;
+    padding-inline: 0.75rem !important;
   }
 
   .system-update-prompt__commands {
-    gap: 6px;
+    gap: 0.375rem;
   }
 
   .system-update-prompt--avoid-agent {

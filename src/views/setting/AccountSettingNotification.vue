@@ -486,7 +486,7 @@ useSilentSettingRefresh(loadPageData, {
   background: rgb(var(--v-table-header-background));
   border-block-end: 1px solid rgba(var(--v-theme-on-surface), 0.08);
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   gap: 1rem;
   grid-template-columns: minmax(6.5rem, 8.5rem) minmax(0, 1fr) minmax(10.5rem, 12.5rem);
@@ -513,7 +513,7 @@ useSilentSettingRefresh(loadPageData, {
 
 .notification-scope-type {
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   line-height: 1.35;
 }
@@ -526,7 +526,7 @@ useSilentSettingRefresh(loadPageData, {
 .notification-scope-mobile-label {
   display: none;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   line-height: 1.3;
 }
@@ -547,7 +547,7 @@ useSilentSettingRefresh(loadPageData, {
 }
 
 .notification-scope-radios :deep(.v-label) {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   opacity: 1;
   white-space: nowrap;
 }
@@ -572,7 +572,7 @@ useSilentSettingRefresh(loadPageData, {
   }
 
   .notification-scope-type {
-    font-size: 0.9375rem;
+    font-size: var(--mp-text-title);
     font-weight: 600;
   }
 
@@ -598,7 +598,7 @@ useSilentSettingRefresh(loadPageData, {
   }
 
   .notification-scope-radios :deep(.v-label) {
-    font-size: 0.8125rem;
+    font-size: var(--mp-text-subbody);
     line-height: 1.3;
     white-space: normal;
   }
@@ -653,7 +653,7 @@ useSilentSettingRefresh(loadPageData, {
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(var(--app-card-accent-rgb), 0.22);
-  border-radius: 12px;
+  border-radius: 0.75rem;
   background: rgba(var(--app-card-accent-rgb), 0.13);
   block-size: 2.625rem;
   color: color-mix(in srgb, rgb(var(--app-card-accent-rgb)) 78%, var(--mp-fg));
@@ -670,7 +670,7 @@ useSilentSettingRefresh(loadPageData, {
 .template-card-title {
   overflow: hidden;
   color: var(--mp-fg);
-  font-size: 0.98rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -679,7 +679,7 @@ useSilentSettingRefresh(loadPageData, {
 
 .template-card-subtitle {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.25;
   margin-block-start: 0.25rem;
 }

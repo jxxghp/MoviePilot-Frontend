@@ -316,7 +316,7 @@ function failInlineImage(event: Event) {
 
 .preview-message-content {
   padding: 1rem;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 .preview-title {
@@ -459,22 +459,22 @@ function failInlineImage(event: Event) {
 }
 
 .preview-rich-html :deep(h1) {
-  font-size: 1.75rem;
+  font-size: var(--mp-text-display);
 }
 .preview-rich-html :deep(h2) {
-  font-size: 1.5rem;
+  font-size: var(--mp-text-display);
 }
 .preview-rich-html :deep(h3) {
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
 }
 .preview-rich-html :deep(h4) {
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
 }
 .preview-rich-html :deep(h5) {
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
 }
 .preview-rich-html :deep(h6) {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 .preview-rich-html :deep(mark) {

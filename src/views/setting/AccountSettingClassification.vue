@@ -1015,9 +1015,9 @@ watch(analysisTab, tab => {
   min-inline-size: 0;
   max-inline-size: none;
   inline-size: 100%;
-  min-block-size: 44px;
-  padding-inline: 10px;
-  font-size: 0.875rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.625rem;
+  font-size: var(--mp-text-body);
   letter-spacing: 0;
 }
 
@@ -1027,7 +1027,7 @@ watch(analysisTab, tab => {
 
 .classification-settings__panel {
   min-inline-size: 0;
-  padding: 18px;
+  padding: 1.125rem;
   border: 1px solid var(--classification-border);
   border-radius: var(--app-surface-radius);
   background: var(--classification-panel);
@@ -1096,13 +1096,13 @@ watch(analysisTab, tab => {
 }
 
 .classification-settings__section-heading h3 {
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
 }
 
 .classification-settings__section-heading p {
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   margin-block-start: 0.25rem;
 }
 
@@ -1171,7 +1171,7 @@ watch(analysisTab, tab => {
 :global(.classification-condition-menu),
 :global(.classification-field-menu),
 :global(.classification-rule-menu) {
-  max-block-size: min(280px, calc(100dvh - 8rem)) !important;
+  max-block-size: min(17.5rem, calc(100dvh - 8rem)) !important;
   overflow-y: auto !important;
   border: 1px solid var(--mp-border);
   border-radius: var(--app-control-radius);
@@ -1186,7 +1186,7 @@ watch(analysisTab, tab => {
 :global(.classification-field-menu .v-list),
 :global(.classification-rule-menu .v-list) {
   background: transparent;
-  padding-block: 4px;
+  padding-block: 0.25rem;
 }
 
 :global(html[data-theme='glass'] .classification-category-menu),
@@ -1212,8 +1212,8 @@ watch(analysisTab, tab => {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
-    gap: 8px 10px;
-    padding: 14px 12px 10px;
+    gap: 0.5rem 0.625rem;
+    padding: 0.875rem 0.75rem 0.625rem;
   }
 
   .classification-settings :deep(.v-card-item__prepend) {
@@ -1258,23 +1258,23 @@ watch(analysisTab, tab => {
   }
 
   .classification-settings__workspace {
-    padding: 10px 10px max(12px, env(safe-area-inset-bottom));
+    padding: 0.625rem 0.625rem max(0.75rem, env(safe-area-inset-bottom));
   }
 
   .classification-settings__workspace-tabs :deep(.v-tab),
   .classification-settings__analysis-tabs :deep(.v-tab) {
-    min-block-size: 42px;
-    padding-inline: 4px;
-    font-size: 0.8125rem;
+    min-block-size: 2.625rem;
+    padding-inline: 0.25rem;
+    font-size: var(--mp-text-subbody);
   }
 
   .classification-settings__workspace-tabs :deep(.v-btn__prepend),
   .classification-settings__analysis-tabs :deep(.v-btn__prepend) {
-    margin-inline-end: 4px;
+    margin-inline-end: 0.25rem;
   }
 
   .classification-settings__panel {
-    padding: 12px;
+    padding: 0.75rem;
   }
 
   .classification-settings__enrichment-control {

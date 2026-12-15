@@ -328,11 +328,11 @@ const nativeCardMenu = computed(() =>
   border: 1px solid var(--playing-card-percent-border);
   border-radius: 999px;
   background: var(--playing-card-percent-bg);
-  block-size: 26px;
+  block-size: 1.625rem;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
-  inline-size: 52px;
+  inline-size: 3.25rem;
   inset-block-start: 12px;
   inset-inline-end: 12px;
 }
@@ -352,9 +352,9 @@ const nativeCardMenu = computed(() =>
   border: 1px solid var(--mp-primary-border);
   border-radius: 50%;
   background: var(--mp-primary-soft);
-  block-size: 40px;
+  block-size: 2.5rem;
   color: var(--mp-primary-fg);
-  inline-size: 40px;
+  inline-size: 2.5rem;
   inset-block-end: 46px;
   inset-inline-end: 18px;
   transition:
@@ -390,7 +390,7 @@ const nativeCardMenu = computed(() =>
 .playing-card__title {
   overflow: hidden;
   color: var(--mp-fg);
-  font-size: 1.0625rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.25;
@@ -404,9 +404,9 @@ const nativeCardMenu = computed(() =>
 
 .playing-card__subtitle {
   overflow: hidden;
-  margin-block-start: 4px;
+  margin-block-start: 0.25rem;
   color: var(--mp-muted-fg);
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -422,10 +422,10 @@ const nativeCardMenu = computed(() =>
   overflow: hidden;
   align-items: center;
   justify-content: space-between;
-  margin-block-start: 7px;
+  margin-block-start: 0.4375rem;
   color: var(--mp-muted-fg);
-  font-size: 0.72rem;
-  gap: 10px;
+  font-size: var(--mp-text-caption);
+  gap: 0.625rem;
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -450,7 +450,7 @@ const nativeCardMenu = computed(() =>
   overflow: hidden;
   border-radius: 999px;
   background: var(--mp-input);
-  block-size: 5px;
+  block-size: 0.3125rem;
 }
 
 .playing-card--has-image .playing-card__progress-track {
@@ -461,7 +461,7 @@ const nativeCardMenu = computed(() =>
   border-radius: inherit;
   background: rgb(var(--v-theme-success));
   block-size: 100%;
-  min-inline-size: 8px;
+  min-inline-size: 0.5rem;
   transition: inline-size 0.25s ease;
 }
 
@@ -475,12 +475,12 @@ const nativeCardMenu = computed(() =>
   }
 
   .playing-card__title {
-    font-size: 1rem;
+    font-size: var(--mp-text-title);
   }
 
   .playing-card__play {
-    block-size: 36px;
-    inline-size: 36px;
+    block-size: 2.25rem;
+    inline-size: 2.25rem;
     inset-inline-end: 16px;
   }
 }

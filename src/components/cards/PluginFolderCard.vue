@@ -387,13 +387,13 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
     z-index: 2;
     display: flex;
     flex-direction: column;
-    padding: 16px;
+    padding: 1rem;
     block-size: 100%;
-    padding-block-end: 12px;
+    padding-block-end: 0.75rem;
 
     .plugin-folder-card--mobile & {
-      padding: 12px;
-      padding-block-end: 10px;
+      padding: 0.75rem;
+      padding-block-end: 0.625rem;
     }
   }
 
@@ -403,24 +403,24 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
-    gap: 16px;
+    gap: 1rem;
     padding-block: 0;
-    padding-inline: 8px;
+    padding-inline: 0.5rem;
 
     .plugin-folder-card--mobile & {
-      gap: 12px;
+      gap: 0.75rem;
       padding-block: 0;
-      padding-inline: 4px;
+      padding-inline: 0.25rem;
     }
 
     &--no-icon {
       align-items: flex-start;
       justify-content: flex-start;
-      padding: 16px;
+      padding: 1rem;
       gap: 0;
 
       .plugin-folder-card--mobile & {
-        padding: 12px;
+        padding: 0.75rem;
         gap: 0;
       }
     }
@@ -450,7 +450,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
     margin: 0;
     -webkit-box-orient: vertical;
     color: white;
-    font-size: 1.1rem;
+    font-size: var(--mp-text-heading);
     font-weight: 600;
     -webkit-line-clamp: 1;
     line-clamp: 1;
@@ -460,40 +460,40 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
     text-shadow: 0 2px 4px rgba(0, 0, 0, 50%);
 
     .plugin-folder-card--mobile & {
-      font-size: 1rem;
+      font-size: var(--mp-text-title);
     }
 
     .plugin-folder-card__info--no-icon & {
-      font-size: 1.3rem;
+      font-size: var(--mp-text-page-title);
       font-weight: 700;
       -webkit-line-clamp: 2;
       line-clamp: 2;
-      margin-block-end: 4px;
+      margin-block-end: 0.25rem;
 
       .plugin-folder-card--mobile & {
-        font-size: 1.2rem;
+        font-size: var(--mp-text-page-title);
       }
     }
   }
 
   &__count {
     color: white;
-    font-size: 0.85rem;
+    font-size: var(--mp-text-body);
     margin-block: 2px 0;
     margin-inline: 0;
     opacity: 0.9;
     text-shadow: 0 1px 2px rgba(0, 0, 0, 50%);
 
     .plugin-folder-card--mobile & {
-      font-size: 0.8rem;
+      font-size: var(--mp-text-subbody);
     }
 
     .plugin-folder-card__info--no-icon & {
-      font-size: 0.9rem;
+      font-size: var(--mp-text-body);
       margin-block-start: 0;
 
       .plugin-folder-card--mobile & {
-        font-size: 0.85rem;
+        font-size: var(--mp-text-body);
       }
     }
   }
@@ -502,35 +502,35 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
 // 设置对话框样式
 .icon-grid {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
-  max-block-size: 200px;
+  max-block-size: 12.5rem;
   overflow-y: auto;
 }
 
 .color-grid {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
 }
 
 .gradient-grid {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  max-block-size: 200px;
+  max-block-size: 12.5rem;
   overflow-y: auto;
 }
 
 .color-btn {
-  border-radius: 8px !important;
-  block-size: 60px !important;
-  min-inline-size: 60px !important;
+  border-radius: 0.5rem !important;
+  block-size: 3.75rem !important;
+  min-inline-size: 3.75rem !important;
 }
 
 .gradient-btn {
-  border-radius: 8px !important;
-  block-size: 60px !important;
-  min-inline-size: 120px !important;
+  border-radius: 0.5rem !important;
+  block-size: 3.75rem !important;
+  min-inline-size: 7.5rem !important;
 }
 </style>

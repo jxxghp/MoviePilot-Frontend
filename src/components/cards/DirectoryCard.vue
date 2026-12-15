@@ -751,7 +751,7 @@ function toggleCollapsed() {
   flex-direction: column;
   padding: 0.5rem 0.625rem;
   border: 1px solid var(--mp-border-subtle, rgba(128, 128, 128, 0.08));
-  border-radius: 10px;
+  border-radius: 0.625rem;
   background: var(--app-card-chip-bg);
   gap: 0.25rem;
 }
@@ -766,10 +766,10 @@ function toggleCollapsed() {
 .mp-dir-route__storage {
   flex: 0 0 auto;
   border: 1px solid var(--app-card-chip-border);
-  border-radius: 5px;
+  border-radius: 0.3125rem;
   background: var(--app-card-icon-bg);
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   line-height: 1.25;
   padding-block: 0.0625rem;
@@ -782,7 +782,7 @@ function toggleCollapsed() {
   flex: 1 1 auto;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.78));
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.3;
   min-inline-size: 0;
   text-overflow: ellipsis;
@@ -810,7 +810,7 @@ function toggleCollapsed() {
   flex: 0 0 auto;
   align-items: center;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.58));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   gap: 0.125rem;
   white-space: nowrap;
@@ -832,7 +832,7 @@ function toggleCollapsed() {
   display: flex;
   align-items: center;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.7));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   gap: 0.375rem;
   margin-block-end: 0.375rem;
@@ -848,7 +848,7 @@ function toggleCollapsed() {
   border-block-start: 1px solid var(--mp-border-subtle, rgba(128, 128, 128, 0.08));
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.72));
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   gap: 0.25rem;
   inline-size: 100%;

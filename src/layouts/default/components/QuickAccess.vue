@@ -99,24 +99,20 @@ function handleIconError(plugin: Plugin) {
 async function handleIconLoaded(src: string | undefined, plugin: Plugin) {
   if (!src) return
 
-  try {
-    // 创建临时图片获取插件主色，避免列表卡片在加载时出现突兀的空白背景。
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = async () => {
-      try {
-        pluginBackgroundColors.value[plugin.id] = await getDominantColor(img)
-      } catch (error) {
-        pluginBackgroundColors.value[plugin.id] = '#28A9E1'
-      }
-    }
-    img.onerror = () => {
+  // 创建临时图片获取插件主色，避免列表卡片在加载时出现突兀的空白背景。
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.onload = async () => {
+    try {
+      pluginBackgroundColors.value[plugin.id] = await getDominantColor(img)
+    } catch {
       pluginBackgroundColors.value[plugin.id] = '#28A9E1'
     }
-    img.src = src
-  } catch (error) {
+  }
+  img.onerror = () => {
     pluginBackgroundColors.value[plugin.id] = '#28A9E1'
   }
+  img.src = src
 }
 
 /** 获取插件背景颜色 */
@@ -518,13 +514,13 @@ useNativeGlobalAction({
 /* stylelint-disable selector-pseudo-class-no-unknown */
 
 :deep(.plugin-quick-access-sheet) {
-  inline-size: min(100%, 720px);
-  max-block-size: min(84dvh, 720px);
+  inline-size: min(100%, 45rem);
+  max-block-size: min(84dvh, 45rem);
   margin-inline: auto;
 }
 
 :deep(.plugin-quick-access-sheet > .v-card) {
-  max-block-size: min(84dvh, 720px);
+  max-block-size: min(84dvh, 45rem);
 }
 
 .plugin-quick-access {
@@ -539,13 +535,13 @@ useNativeGlobalAction({
 .sheet-handle {
   display: flex;
   justify-content: center;
-  padding-block: 10px 4px;
+  padding-block: 0.625rem 0.25rem;
 }
 
 .sheet-handle span {
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.2);
-  block-size: 4px;
+  block-size: 0.25rem;
   inline-size: 2.25rem;
 }
 
@@ -553,10 +549,10 @@ useNativeGlobalAction({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
   border-block-end: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-  padding-block: 0 14px;
-  padding-inline: 20px;
+  padding-block: 0 0.875rem;
+  padding-inline: 1.25rem;
 }
 
 .header-copy {
@@ -565,7 +561,7 @@ useNativeGlobalAction({
 
 .header-title {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 20px;
+  font-size: var(--mp-text-page-title);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -579,7 +575,7 @@ useNativeGlobalAction({
 
 .edit-btn {
   min-inline-size: auto;
-  padding-inline: 8px;
+  padding-inline: 0.5rem;
 }
 
 .close-btn {
@@ -591,20 +587,20 @@ useNativeGlobalAction({
 }
 
 .search-wrap {
-  padding-block: 14px 4px;
-  padding-inline: 20px;
+  padding-block: 0.875rem 0.25rem;
+  padding-inline: 1.25rem;
 }
 
 .plugin-search {
   :deep(.v-field) {
     border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-    border-radius: 14px;
+    border-radius: 0.875rem;
     background: rgba(var(--v-theme-on-surface), 0.045);
     box-shadow: none;
   }
 
   :deep(.v-field__input) {
-    min-block-size: 42px;
+    min-block-size: 2.625rem;
   }
 }
 
@@ -613,11 +609,11 @@ useNativeGlobalAction({
   overflow-y: auto;
   flex: 1;
   flex-direction: column;
-  gap: 22px;
+  gap: 1.375rem;
   min-block-size: 0;
   overscroll-behavior: contain;
-  padding-block: 14px 20px;
-  padding-inline: 20px;
+  padding-block: 0.875rem 1.25rem;
+  padding-inline: 1.25rem;
   scrollbar-width: none;
   touch-action: pan-y;
 }
@@ -629,26 +625,26 @@ useNativeGlobalAction({
 .plugin-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .section-heading {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   min-inline-size: 0;
 }
 
 .section-title {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 15px;
+  font-size: var(--mp-text-title);
   font-weight: 700;
   line-height: 1.3;
 }
@@ -660,16 +656,16 @@ useNativeGlobalAction({
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.08);
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 11px;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
-  min-block-size: 20px;
-  min-inline-size: 20px;
-  padding-inline: 6px;
+  min-block-size: 1.25rem;
+  min-inline-size: 1.25rem;
+  padding-inline: 0.375rem;
 }
 
 .plugin-grid-row {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
 }
 
@@ -683,13 +679,13 @@ useNativeGlobalAction({
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 0.375rem;
   border: 0;
   cursor: pointer;
   inline-size: 100%;
-  min-block-size: 98px;
-  padding-block: 10px;
-  padding-inline: 4px;
+  min-block-size: 6.125rem;
+  padding-block: 0.625rem;
+  padding-inline: 0.25rem;
   text-align: center;
   transition:
     background 140ms ease,
@@ -717,17 +713,17 @@ useNativeGlobalAction({
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 15px;
-  block-size: 56px;
-  inline-size: 56px;
-  padding: 4px;
+  border-radius: 0.9375rem;
+  block-size: 3.5rem;
+  inline-size: 3.5rem;
+  padding: 0.25rem;
 }
 
 .plugin-name {
   display: -webkit-box;
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -750,53 +746,53 @@ useNativeGlobalAction({
 .favorites-empty {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   border: 1px dashed rgba(var(--v-theme-on-surface), 0.16);
-  border-radius: 14px;
+  border-radius: 0.875rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 13px;
-  min-block-size: 54px;
-  padding-block: 12px;
-  padding-inline: 14px;
+  font-size: var(--mp-text-subbody);
+  min-block-size: 3.375rem;
+  padding-block: 0.75rem;
+  padding-inline: 0.875rem;
 }
 
 .empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  padding-block: 36px;
-  padding-inline: 12px;
+  padding-block: 2.25rem;
+  padding-inline: 0.75rem;
   text-align: center;
 }
 
 .empty-text {
-  font-size: 14px;
+  font-size: var(--mp-text-body);
 }
 
 @media (width <= 420px) {
   .header {
-    padding-inline: 16px;
+    padding-inline: 1rem;
   }
 
   .search-wrap,
   .plugin-grid {
-    padding-inline: 16px;
+    padding-inline: 1rem;
   }
 
   .plugin-grid-row {
-    gap: 6px;
+    gap: 0.375rem;
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .plugin-item {
-    min-block-size: 92px;
+    min-block-size: 5.75rem;
   }
 
   .plugin-icon {
-    block-size: 52px;
-    inline-size: 52px;
+    block-size: 3.25rem;
+    inline-size: 3.25rem;
   }
 }
 

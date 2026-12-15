@@ -31,7 +31,7 @@ const handleRefresh = () => {
 .version-update-toast {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .message {
@@ -41,13 +41,13 @@ const handleRefresh = () => {
 }
 
 .refresh-button {
-  padding: 6px 16px;
+  padding: 0.375rem 1rem;
   background-color: #fff;
   color: #333;
   border: none;
-  border-radius: 4px;
+  border-radius: 0.25rem;
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
@@ -65,8 +65,8 @@ const handleRefresh = () => {
 }
 
 .spinner {
-  width: 16px;
-  height: 16px;
+  width: 1rem;
+  height: 1rem;
   border: 2px solid rgba(255, 255, 255, 0.3);
   border-top-color: #fff;
   border-radius: 50%;

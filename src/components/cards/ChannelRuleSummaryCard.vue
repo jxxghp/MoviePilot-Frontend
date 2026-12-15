@@ -161,7 +161,7 @@ const overflowTooltip = computed(() => overflowTags.value.map(item => item.title
 .channel-rule-card__hint {
   overflow: hidden;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }

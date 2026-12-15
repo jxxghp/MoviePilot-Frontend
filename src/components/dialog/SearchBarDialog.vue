@@ -1413,8 +1413,8 @@ onMounted(() => {
 }
 
 .search-desktop-activator .search-input-wrapper {
-  block-size: 42px;
-  padding-inline: 14px 8px;
+  block-size: 2.625rem;
+  padding-inline: 0.875rem 0.5rem;
 }
 
 .search-icon-trigger {
@@ -1427,8 +1427,8 @@ onMounted(() => {
 
 /* 搜索头部区域 */
 .search-header {
-  padding-block: 16px 12px;
-  padding-inline: 16px;
+  padding-block: 1rem 0.75rem;
+  padding-inline: 1rem;
 }
 
 /* 搜索输入框容器 */
@@ -1437,8 +1437,8 @@ onMounted(() => {
   align-items: center;
   border-radius: var(--app-search-input-radius);
   background-color: var(--app-search-input-background);
-  block-size: 48px;
-  padding-inline: 14px 6px;
+  block-size: 3rem;
+  padding-inline: 0.875rem 0.375rem;
   transition:
     border-color 0.2s ease,
     border-radius 0.2s ease,
@@ -1452,7 +1452,7 @@ onMounted(() => {
 .search-input-icon {
   flex-shrink: 0;
   color: rgba(var(--v-theme-on-surface), 0.45);
-  margin-inline-end: 10px;
+  margin-inline-end: 0.625rem;
 }
 
 .search-native-input {
@@ -1460,7 +1460,7 @@ onMounted(() => {
   border: none;
   background: transparent;
   color: rgba(var(--v-theme-on-surface), 0.87);
-  font-size: 15px;
+  font-size: var(--mp-text-title);
   line-height: 1.5;
   min-inline-size: 0;
   outline: none;
@@ -1474,9 +1474,9 @@ onMounted(() => {
   flex-shrink: 0;
   border-radius: 50% !important;
   background-color: rgba(var(--v-theme-on-surface), 0.06) !important;
-  block-size: 36px !important;
+  block-size: 2.25rem !important;
   color: rgba(var(--v-theme-on-surface), 0.6) !important;
-  inline-size: 36px !important;
+  inline-size: 2.25rem !important;
   transition: background-color 0.2s ease;
 }
 
@@ -1486,14 +1486,14 @@ onMounted(() => {
 
 .search-shortcut-badge {
   flex-shrink: 0;
-  margin-inline-start: 10px;
+  margin-inline-start: 0.625rem;
   white-space: nowrap;
 }
 
 /* 主内容区域 */
 .search-content {
-  max-block-size: 600px;
-  min-block-size: 150px;
+  max-block-size: 37.5rem;
+  min-block-size: 9.375rem;
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
@@ -1521,8 +1521,8 @@ onMounted(() => {
 
 .search-source-result-item:hover .search-item-source-row,
 .search-source-result-item:focus-within .search-item-source-row {
-  block-size: 28px;
-  margin-block-start: 6px;
+  block-size: 1.75rem;
+  margin-block-start: 0.375rem;
 }
 
 .search-item-source-toggle {
@@ -1531,7 +1531,7 @@ onMounted(() => {
   border-radius: var(--app-control-radius);
   backdrop-filter: var(--app-grouped-list-backdrop-filter);
   background: var(--app-grouped-list-background);
-  block-size: 28px;
+  block-size: 1.75rem;
   max-inline-size: 100%;
   opacity: 0;
   pointer-events: none;
@@ -1552,10 +1552,10 @@ onMounted(() => {
 .media-source-button {
   block-size: 100% !important;
   color: rgba(var(--v-theme-on-surface), 0.72) !important;
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   letter-spacing: 0;
   min-inline-size: 0 !important;
-  padding-inline: 7px !important;
+  padding-inline: 0.4375rem !important;
   white-space: nowrap;
 }
 
@@ -1580,8 +1580,8 @@ onMounted(() => {
 
 @media (hover: none) {
   .search-item-source-row {
-    block-size: 28px;
-    margin-block-start: 6px;
+    block-size: 1.75rem;
+    margin-block-start: 0.375rem;
   }
 
   .search-item-source-toggle {
@@ -1595,11 +1595,11 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background-color: rgba(var(--v-theme-surface-variant), 0.1);
-  block-size: 32px;
-  inline-size: 32px;
-  margin-inline-end: 12px;
+  block-size: 2rem;
+  inline-size: 2rem;
+  margin-inline-end: 0.75rem;
 }
 
 .search-divider {
@@ -1615,7 +1615,7 @@ onMounted(() => {
   display: flex;
   align-items: start;
   justify-content: center;
-  min-block-size: 150px;
+  min-block-size: 9.375rem;
   padding-block: 0;
   padding-inline: 1.5rem;
 }
@@ -1631,15 +1631,15 @@ onMounted(() => {
 
 kbd {
   border: 1px solid rgba(var(--v-theme-on-surface), 0.15);
-  border-radius: 5px;
+  border-radius: 0.3125rem;
   background-color: rgba(var(--v-theme-on-surface), 0.04);
   color: rgba(var(--v-theme-on-surface), 0.6);
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--mp-text-micro);
   font-weight: 500;
   line-height: 1;
   padding-block: 3px;
-  padding-inline: 6px;
+  padding-inline: 0.375rem;
 }
 
 /* 移动端底部关闭图标 */
@@ -1647,24 +1647,24 @@ kbd {
   display: flex;
   justify-content: center;
   margin-block-start: auto;
-  padding-block: 12px;
-  padding-block-end: calc(12px + env(safe-area-inset-bottom));
+  padding-block: 0.75rem;
+  padding-block-end: calc(0.75rem + env(safe-area-inset-bottom));
 }
 
 /* 响应式 */
 @media (width <= 600px) {
   .search-header {
-    padding-block: 12px 10px;
-    padding-inline: 12px;
+    padding-block: 0.75rem 0.625rem;
+    padding-inline: 0.75rem;
   }
 
   .search-input-wrapper {
-    block-size: 44px;
-    padding-inline: 12px 4px;
+    block-size: 2.75rem;
+    padding-inline: 0.75rem 0.25rem;
   }
 
   .search-native-input {
-    font-size: 14px;
+    font-size: var(--mp-text-body);
   }
 }
 </style>

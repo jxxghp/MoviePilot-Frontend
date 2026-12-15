@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   padding: clamp(2rem, 7vw, 3.25rem);
   border: var(--mp-svc-card-border, var(--app-surface-border));
-  border-radius: var(--app-surface-radius, 20px);
+  border-radius: var(--app-surface-radius, 1.25rem);
   background: var(--mp-svc-card-bg, var(--mp-card));
   box-shadow: var(--mp-svc-card-shadow, var(--app-surface-shadow));
   backdrop-filter: var(--mp-svc-card-filter, none);
@@ -145,18 +145,18 @@ onBeforeUnmount(() => {
   block-size: 4.75rem;
   margin-block-end: 1.5rem;
   border: 1px solid var(--mp-primary-border);
-  border-radius: var(--app-control-radius, 14px);
+  border-radius: var(--app-control-radius, 0.875rem);
   background: var(--mp-primary-soft);
   place-items: center;
 }
 
 .service-status-brand-logo {
-  font-size: 1.1rem;
+  font-size: var(--mp-text-heading);
 }
 
 .service-status-kicker {
   color: var(--mp-primary-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
 .service-status-title {
   margin-block: 0.6rem 0.75rem;
   color: var(--mp-fg);
-  font-size: clamp(1.5rem, 4.5vw, 1.9rem);
+  font-size: clamp(var(--mp-text-display), 4.5vw, var(--mp-text-hero));
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -174,7 +174,7 @@ onBeforeUnmount(() => {
   max-inline-size: 24rem;
   margin: 0 auto;
   color: var(--mp-muted-fg);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   line-height: 1.65;
 }
 
@@ -189,7 +189,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: var(--mp-muted);
   color: var(--mp-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
 }
 
@@ -200,13 +200,13 @@ onBeforeUnmount(() => {
   gap: 0.4rem;
   margin-block-start: 1.25rem;
   color: var(--mp-faint);
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
 }
 
 .service-status-copyright {
   margin-block-start: 1.25rem;
   color: var(--mp-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-variant-numeric: tabular-nums;
 }
 

@@ -296,7 +296,7 @@ onMounted(checkSubscribeStatus)
 }
 
 .music-card {
-  min-block-size: 144px;
+  min-block-size: 9rem;
   overflow: hidden;
 }
 
@@ -312,7 +312,7 @@ onMounted(checkSubscribeStatus)
   display: flex;
   flex-direction: column;
   gap: 0.375rem;
-  inline-size: 112px;
+  inline-size: 7rem;
   min-inline-size: 0;
 }
 
@@ -326,8 +326,8 @@ onMounted(checkSubscribeStatus)
   aspect-ratio: 1;
   background: var(--mp-muted);
   border: 1px solid var(--mp-border);
-  border-radius: var(--app-control-radius, 8px);
-  inline-size: 112px;
+  border-radius: var(--app-control-radius, 0.5rem);
+  inline-size: 7rem;
 }
 
 .music-card-cover {
@@ -361,7 +361,7 @@ onMounted(checkSubscribeStatus)
   display: flex;
   align-items: center;
   justify-content: center;
-  min-block-size: 20px;
+  min-block-size: 1.25rem;
   min-inline-size: 0;
 }
 
@@ -380,7 +380,7 @@ onMounted(checkSubscribeStatus)
   overflow: hidden;
   display: -webkit-box;
   color: var(--mp-fg);
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   flex: 1 1 auto;
   font-weight: 600;
   -webkit-box-orient: vertical;
@@ -407,7 +407,7 @@ onMounted(checkSubscribeStatus)
 .music-card-supporting {
   display: flex;
   align-items: center;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   gap: 0.375rem;
   line-height: 1.35;
   margin-block-start: 0.35rem;
@@ -461,7 +461,7 @@ onMounted(checkSubscribeStatus)
 
 @media (width <= 600px) {
   .music-card {
-    min-block-size: 120px;
+    min-block-size: 7.5rem;
   }
 
   .music-card-content {
@@ -471,11 +471,11 @@ onMounted(checkSubscribeStatus)
   }
 
   .music-card-cover-shell {
-    inline-size: 88px;
+    inline-size: 5.5rem;
   }
 
   .music-card-cover-column {
-    inline-size: 88px;
+    inline-size: 5.5rem;
   }
 
   .music-card-body {
@@ -484,7 +484,7 @@ onMounted(checkSubscribeStatus)
 
   .music-card-heading {
     align-items: center;
-    min-block-size: 40px;
+    min-block-size: 2.5rem;
     padding-inline-end: 5.5rem;
   }
 
@@ -506,8 +506,8 @@ onMounted(checkSubscribeStatus)
   }
 
   .music-card-actions :deep(.v-btn) {
-    block-size: 40px;
-    inline-size: 40px;
+    block-size: 2.5rem;
+    inline-size: 2.5rem;
   }
 }
 

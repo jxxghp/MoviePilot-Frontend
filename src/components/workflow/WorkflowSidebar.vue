@@ -203,17 +203,17 @@ onMounted(() => {
   backdrop-filter: var(--workflow-sidebar-backdrop-filter);
   background-color: var(--workflow-sidebar-background);
   box-shadow: 0 0 15px rgba(0, 0, 0, 8%);
-  inline-size: 280px;
+  inline-size: 17.5rem;
   inset-block: 0;
   inset-inline-start: 0;
   transition: all 0.3s ease;
 
   &.sidebar-collapsed {
-    inline-size: 70px;
+    inline-size: 4.375rem;
   }
 
   &.sidebar-mobile {
-    inline-size: 240px;
+    inline-size: 15rem;
     transform: translateX(-100%);
 
     &.sidebar-mobile-open {
@@ -230,7 +230,7 @@ onMounted(() => {
 
 .sidebar-header {
   flex-shrink: 0;
-  padding: 16px;
+  padding: 1rem;
   background-color: var(--workflow-sidebar-header-background);
   border-block-end: 1px solid var(--workflow-sidebar-border-color);
 
@@ -243,12 +243,12 @@ onMounted(() => {
   .workflow-logo {
     background-color: rgb(var(--v-theme-primary));
     color: white;
-    margin-inline-end: 10px;
+    margin-inline-end: 0.625rem;
   }
 
   .header-title {
     color: rgb(var(--v-theme-on-background));
-    font-size: 18px;
+    font-size: var(--mp-text-heading);
     font-weight: 600;
   }
 
@@ -262,11 +262,11 @@ onMounted(() => {
 
 .components-container {
   flex: 1;
-  padding: 12px;
+  padding: 0.75rem;
   overflow-y: auto;
 
   &::-webkit-scrollbar {
-    inline-size: 5px;
+    inline-size: 0.3125rem;
   }
 
   &::-webkit-scrollbar-track {
@@ -274,14 +274,14 @@ onMounted(() => {
   }
 
   &::-webkit-scrollbar-thumb {
-    border-radius: 10px;
+    border-radius: 0.625rem;
     background-color: rgba(var(--v-theme-primary), 0.3);
   }
 }
 
 .component-item {
   cursor: grab;
-  margin-block-end: 10px;
+  margin-block-end: 0.625rem;
 
   &:active {
     cursor: grabbing;
@@ -291,7 +291,7 @@ onMounted(() => {
 .component-card {
   display: flex;
   align-items: center;
-  padding: 10px;
+  padding: 0.625rem;
   background-color: var(--workflow-sidebar-card-background);
   transition: all 0.2s ease;
 
@@ -305,7 +305,7 @@ onMounted(() => {
   flex-shrink: 0;
   background-color: rgb(var(--v-theme-primary));
   color: white;
-  margin-inline-end: 12px;
+  margin-inline-end: 0.75rem;
 
   .v-icon {
     color: white !important;
@@ -315,13 +315,13 @@ onMounted(() => {
 
 .component-info {
   overflow: hidden;
-  max-inline-size: calc(100% - 48px);
+  max-inline-size: calc(100% - 3rem);
 }
 
 .component-name {
   overflow: hidden;
   color: rgb(var(--v-theme-on-background));
-  font-size: 14px;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -330,20 +330,20 @@ onMounted(() => {
 .component-desc {
   overflow: hidden;
   color: var(--workflow-sidebar-desc-color);
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .sidebar-footer {
   flex-shrink: 0;
-  padding: 12px;
+  padding: 0.75rem;
   background-color: var(--workflow-sidebar-footer-background);
   border-block-start: 1px solid var(--workflow-sidebar-border-color);
 
   .drag-btn {
     background-color: rgb(var(--v-theme-primary));
-    block-size: 44px;
+    block-size: 2.75rem;
     color: white;
     font-weight: 500;
     letter-spacing: normal;
@@ -357,7 +357,7 @@ onMounted(() => {
     }
 
     .footer-icon {
-      font-size: 20px;
+      font-size: var(--mp-icon-md);
     }
   }
 }
@@ -381,27 +381,27 @@ onMounted(() => {
 .sidebar-collapsed {
   .component-card {
     justify-content: center;
-    padding: 8px;
+    padding: 0.5rem;
   }
 
   .component-avatar {
-    block-size: 40px !important;
-    inline-size: 40px !important;
+    block-size: 2.5rem !important;
+    inline-size: 2.5rem !important;
     margin-inline-end: 0;
 
     .v-icon {
-      font-size: 20px !important;
+      font-size: var(--mp-icon-md) !important;
     }
   }
 
   .sidebar-footer {
-    padding-block: 10px;
-    padding-inline: 6px;
+    padding-block: 0.625rem;
+    padding-inline: 0.375rem;
 
     .drag-btn {
       padding: 0;
-      border-radius: 10px;
-      block-size: 48px;
+      border-radius: 0.625rem;
+      block-size: 3rem;
       inline-size: 100%;
       min-inline-size: 0;
 
@@ -414,26 +414,26 @@ onMounted(() => {
 
 @media (width <= 600px) {
   .component-card {
-    padding: 8px;
+    padding: 0.5rem;
   }
 
   .component-item {
-    margin-block-end: 8px;
+    margin-block-end: 0.5rem;
   }
 
   .components-container {
-    padding: 8px;
+    padding: 0.5rem;
   }
 
   .sidebar-header {
-    padding: 12px;
+    padding: 0.75rem;
   }
 
   .sidebar-footer {
-    padding: 8px;
+    padding: 0.5rem;
 
     .drag-btn {
-      block-size: 40px;
+      block-size: 2.5rem;
     }
   }
 }

@@ -928,7 +928,7 @@ onBeforeMount(() => {
   display: inline-flex;
   align-items: center;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   gap: 0.3rem;
   letter-spacing: 0.02em;
@@ -938,7 +938,7 @@ onBeforeMount(() => {
   overflow: hidden;
   margin: 0;
   color: var(--mp-fg);
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 700;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -958,7 +958,7 @@ onBeforeMount(() => {
   margin: 0.15rem 0 0;
   -webkit-box-orient: vertical;
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   -webkit-line-clamp: 2;
   line-clamp: 2;
   line-height: 1.45;
@@ -1017,7 +1017,7 @@ onBeforeMount(() => {
 .subscribe-files-stat-card__label {
   overflow: hidden;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1025,7 +1025,7 @@ onBeforeMount(() => {
 
 .subscribe-files-stat-card__value {
   color: var(--mp-fg);
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -1074,13 +1074,13 @@ onBeforeMount(() => {
 
 .subscribe-files-episode-rail__heading span {
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
 }
 
 .subscribe-files-episode-rail__heading strong {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
 }
 
@@ -1102,7 +1102,7 @@ onBeforeMount(() => {
   align-items: center;
   padding: 0.5rem 0.625rem;
   border: 1px solid transparent;
-  border-radius: calc(var(--app-control-radius) - 4px);
+  border-radius: calc(var(--app-control-radius) - 0.25rem);
   background: transparent;
   color: var(--mp-fg);
   column-gap: 0.5rem;
@@ -1136,7 +1136,7 @@ onBeforeMount(() => {
   border-radius: 0.45rem;
   background: var(--mp-muted);
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 700;
   line-height: 1.25;
   min-inline-size: 2.35rem;
@@ -1150,7 +1150,7 @@ onBeforeMount(() => {
 
 .subscribe-files-episode-item__title {
   overflow: hidden;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1198,14 +1198,14 @@ onBeforeMount(() => {
 .subscribe-files-detail__title span {
   flex: 0 0 auto;
   color: var(--mp-primary-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 700;
 }
 
 .subscribe-files-detail__title strong {
   overflow: hidden;
   color: var(--mp-fg);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1213,7 +1213,7 @@ onBeforeMount(() => {
 
 .subscribe-files-detail__subtitle {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.35;
 }
 
@@ -1246,9 +1246,9 @@ onBeforeMount(() => {
 
 .subscribe-files-tab-group__button {
   border: 1px solid transparent !important;
-  border-radius: calc(var(--app-control-radius) - 4px) !important;
+  border-radius: calc(var(--app-control-radius) - 0.25rem) !important;
   color: var(--mp-muted-fg) !important;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   letter-spacing: 0;
 }
@@ -1326,7 +1326,7 @@ onBeforeMount(() => {
 .subscribe-files-file-card__title {
   margin: 0.45rem 0 0.25rem;
   color: var(--mp-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -1337,7 +1337,7 @@ onBeforeMount(() => {
   display: flex;
   flex-wrap: wrap;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   gap: 0.25rem 0.875rem;
   margin-block-end: 0.5rem;
 }
@@ -1347,7 +1347,7 @@ onBeforeMount(() => {
   align-items: center;
   padding: 0.5rem 0.625rem 0.5rem 0.75rem;
   border: 1px solid var(--mp-border-subtle);
-  border-radius: calc(var(--app-control-radius) - 4px);
+  border-radius: calc(var(--app-control-radius) - 0.25rem);
   background: var(--mp-muted);
   gap: 0.5rem;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1365,7 +1365,7 @@ onBeforeMount(() => {
   display: inline-flex;
   align-items: center;
   color: var(--mp-muted-fg);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   gap: 0.25rem;
 }
@@ -1376,7 +1376,7 @@ onBeforeMount(() => {
   min-inline-size: 0;
   color: var(--mp-fg);
   font-family: 'JetBrains Mono', SFMono-Regular, Consolas, monospace;
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -1407,7 +1407,7 @@ onBeforeMount(() => {
   border: 1px dashed var(--mp-border);
   border-radius: calc(var(--app-control-radius) - 2px);
   color: var(--mp-muted-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   gap: 0.625rem;
   min-block-size: 12rem;
   text-align: center;
@@ -1415,7 +1415,7 @@ onBeforeMount(() => {
 
 .subscribe-files-empty strong {
   color: var(--mp-fg);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
 }
 
@@ -1463,7 +1463,7 @@ onBeforeMount(() => {
   border-radius: 0.5rem;
   background: var(--mp-primary-soft);
   color: var(--mp-primary-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 700;
   min-inline-size: 2.5rem;
 }
@@ -1478,7 +1478,7 @@ onBeforeMount(() => {
 .subscribe-files-mobile-card__title strong {
   overflow: hidden;
   color: var(--mp-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1487,7 +1487,7 @@ onBeforeMount(() => {
 .subscribe-files-mobile-card__title span,
 .subscribe-files-mobile-card__empty {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .subscribe-files-mobile-card__files {
@@ -1511,7 +1511,7 @@ onBeforeMount(() => {
 
 .subscribe-files-mobile-file__title {
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -1640,11 +1640,11 @@ onBeforeMount(() => {
   }
 
   .subscribe-files-hero__eyebrow {
-    font-size: 0.7rem;
+    font-size: var(--mp-text-micro);
   }
 
   .subscribe-files-hero__title {
-    font-size: 1.0625rem;
+    font-size: var(--mp-text-title);
   }
 
   .subscribe-files-hero__description {
@@ -1676,7 +1676,7 @@ onBeforeMount(() => {
   }
 
   .subscribe-files-stat-card__value {
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
   }
 
   .subscribe-files-content {

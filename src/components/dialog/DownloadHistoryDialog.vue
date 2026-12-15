@@ -303,7 +303,7 @@ function nativeHistoryMenu(item: DownloadHistory): NativeCardMenuBinding {
 }
 
 .download-history-item__date {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.3;
 }
 
@@ -325,14 +325,14 @@ function nativeHistoryMenu(item: DownloadHistory): NativeCardMenuBinding {
 
 .download-history-empty__headline {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
 }
 
 .download-history-empty__description {
   max-inline-size: 22rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 @media (width <= 600px) {
@@ -341,8 +341,8 @@ function nativeHistoryMenu(item: DownloadHistory): NativeCardMenuBinding {
   }
 
   .download-history-item__image {
-    block-size: 84px !important;
-    inline-size: 56px !important;
+    block-size: 5.25rem !important;
+    inline-size: 3.5rem !important;
   }
 }
 </style>

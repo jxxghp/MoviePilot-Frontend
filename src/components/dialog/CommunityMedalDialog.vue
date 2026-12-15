@@ -371,8 +371,8 @@ async function save() {
   min-block-size: 100%;
   color: rgb(var(--v-theme-on-background));
   overflow-y: auto;
-  padding-block: max(56px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-bottom));
-  padding-inline: 16px;
+  padding-block: max(3.5rem, env(safe-area-inset-top)) max(2rem, env(safe-area-inset-bottom));
+  padding-inline: 1rem;
   // 展台边长：桌面最大 420，窄屏按视口宽度，矮屏按视口高度。
   --stage-size: min(420px, calc(100vw - 32px), 56dvh);
 
@@ -395,14 +395,14 @@ async function save() {
     display: flex;
     flex-direction: column;
     align-items: center;
-    inline-size: min(100%, 560px);
+    inline-size: min(100%, 35rem);
     margin-block: auto;
     text-align: center;
   }
 
   &__alert {
     inline-size: 100%;
-    margin-block-end: 12px;
+    margin-block-end: 0.75rem;
     text-align: start;
   }
 
@@ -456,12 +456,12 @@ async function save() {
 
   &__caption {
     display: grid;
-    gap: 4px;
-    margin-block-start: 4px;
+    gap: 0.25rem;
+    margin-block-start: 0.25rem;
   }
 
   &__name {
-    font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.25rem);
+    font-size: clamp(var(--mp-text-display), 1.4rem + 1.4vw, var(--mp-text-hero));
     font-weight: 700;
     letter-spacing: 0.1em;
     line-height: 1.25;
@@ -469,14 +469,14 @@ async function save() {
 
   &__summary {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--mp-text-title);
     text-wrap: balance;
   }
 
   &__meta {
     margin: 0;
     color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
     font-variant-numeric: tabular-nums;
   }
 
@@ -486,20 +486,20 @@ async function save() {
   }
 
   &__hint {
-    margin: 4px 0 0;
+    margin: 0.25rem 0 0;
     color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
 
   // 桌面一行放下全部切换标签，可超出文字栏宽度；窄屏每行四个，余下的居中。
   &__chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 0.5rem;
     justify-content: center;
     inline-size: max-content;
-    max-inline-size: calc(100vw - 32px);
-    margin-block-start: 20px;
+    max-inline-size: calc(100vw - 2rem);
+    margin-block-start: 1.25rem;
 
     @media (width <= 600px) {
       inline-size: 100%;
@@ -507,7 +507,7 @@ async function save() {
       > .medal-showcase__chip {
         flex: 0 0 calc(25% - 6px);
         justify-content: center;
-        padding-inline: 6px;
+        padding-inline: 0.375rem;
       }
     }
   }
@@ -516,14 +516,14 @@ async function save() {
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-block-size: 36px;
-    padding-inline: 12px 14px;
+    gap: 0.375rem;
+    min-block-size: 2.25rem;
+    padding-inline: 0.75rem 0.875rem;
     border: 1px solid rgba(var(--v-theme-on-background), 0.16);
     border-radius: 999px;
     background: rgba(var(--v-theme-surface), 0.5);
     color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
     transition:
       border-color 0.15s,
       background-color 0.15s,
@@ -547,8 +547,8 @@ async function save() {
 
   &__dot {
     position: absolute;
-    inline-size: 8px;
-    block-size: 8px;
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
     border-radius: 50%;
     background: rgb(var(--v-theme-error));
     inset-block-start: 2px;
@@ -558,25 +558,25 @@ async function save() {
   &__actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 8px;
+    gap: 0.25rem 0.5rem;
     justify-content: center;
-    margin-block-start: 16px;
+    margin-block-start: 1rem;
   }
 
   &__error {
-    margin: 4px 0 0;
+    margin: 0.25rem 0 0;
     color: var(--mp-destructive-fg);
-    font-size: 0.8125rem;
+    font-size: var(--mp-text-subbody);
   }
 
   &__empty {
     display: grid;
-    gap: 8px;
+    gap: 0.5rem;
     justify-items: center;
     inline-size: 100%;
 
     > .v-btn {
-      margin-block-start: 12px;
+      margin-block-start: 0.75rem;
     }
   }
 
@@ -586,9 +586,9 @@ async function save() {
 
   &__catalog {
     display: grid;
-    gap: 4px;
+    gap: 0.25rem;
     inline-size: 100%;
-    margin: 16px 0 0;
+    margin: 1rem 0 0;
     padding: 0;
     list-style: none;
     text-align: start;
@@ -597,24 +597,24 @@ async function save() {
   &__catalog-item {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 12px;
+    gap: 0.75rem;
     align-items: start;
-    padding: 12px;
+    padding: 0.75rem;
     border-radius: var(--app-surface-radius);
     background: rgba(var(--v-theme-surface), 0.55);
 
     p {
       margin: 2px 0 0;
       color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
-      font-size: 0.875rem;
+      font-size: var(--mp-text-body);
       text-wrap: pretty;
     }
   }
 
   &__catalog-emblem {
     display: grid;
-    inline-size: 40px;
-    block-size: 40px;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
     border: 1px solid rgba(var(--v-theme-on-background), 0.14);
     border-radius: 50%;
     color: var(--mp-primary-fg);
@@ -626,9 +626,9 @@ async function save() {
   }
 
   &__catalog-how {
-    margin-inline-start: 6px;
+    margin-inline-start: 0.375rem;
     color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
     font-weight: 400;
   }
 }

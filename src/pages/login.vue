@@ -1079,7 +1079,7 @@ onUnmounted(() => {
   isolation: isolate;
   min-block-size: 100vh;
   min-block-size: 100dvh;
-  padding-block: calc(env(safe-area-inset-top, 0px) + 24px) calc(env(safe-area-inset-bottom, 0px) + 24px);
+  padding-block: calc(env(safe-area-inset-top, 0px) + 1.5rem) calc(env(safe-area-inset-bottom, 0px) + 1.5rem);
 }
 
 /* ===================== 浮动语言切换 ===================== */
@@ -1109,7 +1109,7 @@ onUnmounted(() => {
   block-size: auto;
   inline-size: 100%;
   min-block-size: 0;
-  padding-inline: 16px;
+  padding-inline: 1rem;
 }
 
 .login-glass-filter-defs {
@@ -1126,7 +1126,7 @@ onUnmounted(() => {
   z-index: 1;
   overflow: hidden;
   border: none !important;
-  border-radius: var(--app-surface-radius, 20px) !important;
+  border-radius: var(--app-surface-radius, 1.25rem) !important;
   box-shadow: 0 20px 54px rgba(var(--app-shadow-rgb, 0, 0, 0), 0.12) !important;
 
   > :not(.login-card__surface) {
@@ -1182,7 +1182,7 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   inline-size: 100%;
-  margin-block-end: 12px;
+  margin-block-end: 0.75rem;
   text-align: center;
 }
 
@@ -1193,7 +1193,7 @@ onUnmounted(() => {
 .login-title {
   margin: 0;
   animation: text-enter 600ms cubic-bezier(0.16, 1, 0.3, 1) 200ms both;
-  font-size: 1.85rem;
+  font-size: var(--mp-text-hero);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -1202,17 +1202,17 @@ onUnmounted(() => {
 .login-subtitle {
   animation: text-enter 600ms cubic-bezier(0.16, 1, 0.3, 1) 300ms both;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 400;
   letter-spacing: 0.01em;
-  margin-block: 4px 0;
+  margin-block: 0.25rem 0;
   margin-inline: 0;
   opacity: 0.8;
 }
 
 /* ===================== 卡片主体 ===================== */
 .login-body {
-  padding-block: 8px !important;
+  padding-block: 0.5rem !important;
 }
 
 /* 原生登录输入框：保留标准 input DOM，便于密码管理器识别。 */
@@ -1222,8 +1222,8 @@ onUnmounted(() => {
   overflow: hidden;
   align-items: center;
   border: 1px solid rgba(var(--v-border-color), 0.38);
-  min-block-size: 56px;
-  border-radius: 12px;
+  min-block-size: 3.5rem;
+  border-radius: 0.75rem;
   background: rgba(var(--v-theme-surface), 0.13);
   backdrop-filter: blur(10px) saturate(118%);
   transition:
@@ -1253,14 +1253,14 @@ onUnmounted(() => {
   border: 0;
   appearance: none;
   background: transparent;
-  block-size: 54px;
+  block-size: 3.375rem;
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
   inline-size: 100%;
   line-height: 1.5;
   outline: none;
   padding-block: 0;
-  padding-inline: 48px 16px;
+  padding-inline: 3rem 1rem;
 }
 
 .native-login-field__input::placeholder {
@@ -1269,7 +1269,7 @@ onUnmounted(() => {
 }
 
 .native-login-field--password .native-login-field__input {
-  padding-inline-end: 48px;
+  padding-inline-end: 3rem;
 }
 
 .native-login-field__input:-webkit-autofill,
@@ -1289,10 +1289,10 @@ onUnmounted(() => {
   border: 0;
   border-radius: 50%;
   background: transparent;
-  block-size: 40px;
+  block-size: 2.5rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   cursor: pointer;
-  inline-size: 40px;
+  inline-size: 2.5rem;
   inset-block-start: 8px;
   inset-inline-end: 8px;
   padding: 0;
@@ -1314,8 +1314,8 @@ onUnmounted(() => {
   align-items: center;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   cursor: pointer;
-  gap: 10px;
-  min-block-size: 40px;
+  gap: 0.625rem;
+  min-block-size: 2.5rem;
   user-select: none;
 }
 
@@ -1324,13 +1324,13 @@ onUnmounted(() => {
   display: inline-grid;
   flex: 0 0 18px;
   border: 2px solid rgba(var(--v-theme-on-surface), 0.54);
-  border-radius: 4px;
+  border-radius: 0.25rem;
   margin: 0;
   appearance: none;
   background: transparent;
-  block-size: 18px;
+  block-size: 1.125rem;
   cursor: pointer;
-  inline-size: 18px;
+  inline-size: 1.125rem;
   place-content: center;
   transition:
     background-color 150ms ease,
@@ -1339,11 +1339,11 @@ onUnmounted(() => {
 }
 
 .native-login-checkbox__input::before {
-  block-size: 5px;
+  block-size: 0.3125rem;
   border-block-end: 2px solid rgb(var(--v-theme-on-primary));
   border-inline-start: 2px solid rgb(var(--v-theme-on-primary));
   content: '';
-  inline-size: 9px;
+  inline-size: 0.5625rem;
   transform: translateY(-1px) rotate(-45deg) scale(0);
   transform-origin: center;
   transition: transform 120ms ease;
@@ -1364,7 +1364,7 @@ onUnmounted(() => {
 }
 
 .native-login-checkbox__label {
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   line-height: 1.4;
 }
 
@@ -1400,7 +1400,7 @@ onUnmounted(() => {
 
 /* Passkey 按钮 */
 .passkey-btn {
-  border-radius: 12px;
+  border-radius: 0.75rem;
   font-weight: 500;
   transition:
     background 200ms ease,
@@ -1414,7 +1414,7 @@ onUnmounted(() => {
 
 /* 插件认证按钮 */
 .plugin-auth-btn {
-  border-radius: 12px;
+  border-radius: 0.75rem;
   font-weight: 500;
   transition:
     background 200ms ease,
@@ -1442,10 +1442,10 @@ onUnmounted(() => {
 
   .or-divider-text {
     color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-    font-size: 0.72rem;
+    font-size: var(--mp-text-caption);
     font-weight: 600;
     letter-spacing: 0.1em;
-    padding-inline: 16px;
+    padding-inline: 1rem;
     text-transform: uppercase;
     white-space: nowrap;
   }
@@ -1453,7 +1453,7 @@ onUnmounted(() => {
 
 /* 错误提示 */
 .login-alert {
-  border-radius: 12px;
+  border-radius: 0.75rem;
 }
 
 /* 浅色主题下 passkey 按钮保持绿色辨识度 */
@@ -1467,17 +1467,17 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   color: rgba(var(--v-theme-on-surface), calc(var(--v-disabled-opacity) * 1.4));
-  font-size: 0.7rem;
-  gap: 8px;
+  font-size: var(--mp-text-micro);
+  gap: 0.5rem;
   letter-spacing: 0.03em;
-  margin-block-start: 14px;
+  margin-block-start: 0.875rem;
   opacity: 0.75;
   animation: text-enter 600ms cubic-bezier(0.16, 1, 0.3, 1) 520ms both;
 }
 
 .login-version {
   border-inline-start: 1px solid rgba(var(--v-border-color), calc(var(--v-border-opacity) * 0.6));
-  padding-inline: 6px;
+  padding-inline: 0.375rem;
 }
 
 /* ===================== 入场动画 ===================== */
@@ -1552,16 +1552,16 @@ onUnmounted(() => {
 /* ===================== 小屏适配 ===================== */
 @media (width <= 480px) {
   .auth-wrapper {
-    padding-inline: 12px;
+    padding-inline: 0.75rem;
   }
 
   .login-title {
-    font-size: 1.5rem;
+    font-size: var(--mp-text-display);
   }
 
   .login-card {
     padding: 1.5rem !important;
-    border-radius: 16px !important;
+    border-radius: 1rem !important;
   }
 }
 

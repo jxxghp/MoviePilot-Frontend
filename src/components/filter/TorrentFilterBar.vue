@@ -670,9 +670,9 @@ useNativePageHeader({
 }
 
 .sort-btn {
-  height: 32px !important;
+  height: 2rem !important;
   font-weight: 500;
-  padding-inline: 12px 6px !important;
+  padding-inline: 0.75rem 0.375rem !important;
 }
 
 .sort-btn .v-icon {
@@ -691,7 +691,7 @@ useNativePageHeader({
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
   overflow-x: auto;
   flex: 1;
   width: 0;
@@ -710,10 +710,10 @@ useNativePageHeader({
 
 .filter-divider {
   background-color: rgba(var(--v-theme-on-surface), 0.12);
-  block-size: 24px;
+  block-size: 1.5rem;
   inline-size: 1px;
   margin-block: 0;
-  margin-inline: 8px;
+  margin-inline: 0.5rem;
 }
 
 .filter-btn {
@@ -737,7 +737,7 @@ useNativePageHeader({
 
 .filter-chip {
   border: 1px solid rgba(var(--v-theme-primary), 0.2);
-  margin: 4px;
+  margin: 0.25rem;
   background-color: rgba(var(--v-theme-primary), 0.1) !important;
   color: rgba(var(--v-theme-on-surface), 0.9) !important;
   font-weight: 500;
@@ -768,13 +768,13 @@ useNativePageHeader({
   overflow: hidden;
   border-block-start: 1px solid rgba(var(--v-theme-on-surface), 0.08);
   background-color: rgba(var(--v-theme-surface-variant), 0.05);
-  padding-block: 7px;
-  padding-inline: 12px;
+  padding-block: 0.4375rem;
+  padding-inline: 0.75rem;
 }
 
 .filter-buttons-grid {
   display: grid;
-  gap: 4px;
+  gap: 0.25rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -784,12 +784,12 @@ useNativePageHeader({
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-  border-radius: 8px;
-  block-size: 56px;
-  min-block-size: 56px;
+  border-radius: 0.5rem;
+  block-size: 3.5rem;
+  min-block-size: 3.5rem;
   min-inline-size: 0;
-  padding-block: 4px;
-  padding-inline: 4px;
+  padding-block: 0.25rem;
+  padding-inline: 0.25rem;
 }
 
 .filter-btn-mobile :deep(.v-btn__content) {
@@ -805,14 +805,14 @@ useNativePageHeader({
 }
 
 .filter-icon {
-  font-size: 18px;
+  font-size: var(--mp-text-heading);
   margin-block-end: 2px;
 }
 
 .filter-label {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.15;
   max-inline-size: 100%;
   overflow-wrap: anywhere;
@@ -823,7 +823,7 @@ useNativePageHeader({
 
 @media (width <= 600px) {
   .filter-buttons-grid {
-    gap: 6px;
+    gap: 0.375rem;
   }
 }
 </style>

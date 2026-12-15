@@ -63,9 +63,9 @@ const tooltip = computed(() =>
   display: inline-grid;
   flex: none;
   border-radius: 50%;
-  block-size: 18px;
+  block-size: 1.25rem;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 45%);
-  inline-size: 18px;
+  inline-size: 1.25rem;
   place-items: center;
 }
 
@@ -75,7 +75,7 @@ const tooltip = computed(() =>
 
 .subscribe-source-mark__dot {
   color: #fff;
-  font-size: 9px;
+  font-size: var(--mp-text-micro);
   font-weight: 700;
   line-height: 1;
   text-shadow: none;

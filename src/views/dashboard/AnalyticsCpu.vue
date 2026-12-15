@@ -137,7 +137,7 @@ const chartOptions = computed(() => {
         formatter: (value: number) => `${Math.round(value)}%`,
         style: {
           colors: axisLabelColor,
-          fontSize: '10px',
+          fontSize: '0.6875rem',
         },
       },
       tickAmount: 2,
@@ -172,7 +172,7 @@ async function loadCpuData() {
 }
 
 // 使用数据刷新定时器
-const { loading, refresh } = useDataRefresh(
+const { refresh } = useDataRefresh(
   'analytics-cpu',
   loadCpuData,
   5000, // 五秒采样，减少仪表盘常驻时的请求竞争。
@@ -210,7 +210,7 @@ useKeepAliveRefresh(refresh)
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  min-block-size: 270px;
+  min-block-size: 16.875rem;
 }
 
 .dashboard-chart-content {
@@ -223,7 +223,7 @@ useKeepAliveRefresh(refresh)
 
 .dashboard-chart-plot {
   flex: 1 1 auto;
-  min-block-size: 120px;
+  min-block-size: 7.5rem;
 }
 
 .dashboard-chart-current,
@@ -232,7 +232,7 @@ useKeepAliveRefresh(refresh)
 }
 
 .dashboard-chart-current {
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
 }
 
 .dashboard-chart-footer {
@@ -240,7 +240,7 @@ useKeepAliveRefresh(refresh)
   justify-content: space-between;
   border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.68rem;
+  font-size: var(--mp-text-micro);
   gap: 0.6rem;
   padding-block-start: 0.55rem;
 }

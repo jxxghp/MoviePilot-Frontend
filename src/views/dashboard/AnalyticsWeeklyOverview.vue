@@ -112,7 +112,7 @@ const options = computed(() => {
         offsetX: -17,
         style: {
           colors: disabledColor,
-          fontSize: '12px',
+          fontSize: '0.75rem',
         },
 
         formatter: (value: number) => {

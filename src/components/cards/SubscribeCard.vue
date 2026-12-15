@@ -1215,7 +1215,7 @@ function handleCardClick() {
   display: flex;
   min-inline-size: 0;
   align-items: center;
-  font-size: 0.65625rem;
+  font-size: var(--mp-text-micro);
   font-weight: 500;
   gap: 0.375rem;
   inset-block-start: 0.5rem;
@@ -1278,7 +1278,7 @@ function handleCardClick() {
   z-index: 2;
   padding: 1.25rem 0.6875rem 0.46875rem;
   color: var(--mp-on-media, #f8fafc);
-  font-size: 0.90625rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   inset-block-end: 0;
   inset-inline: 0;
@@ -1305,7 +1305,7 @@ function handleCardClick() {
   background: rgba(255, 255, 255, 0.16);
   box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
   color: rgba(248, 250, 252, 0.92);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -1337,7 +1337,7 @@ function handleCardClick() {
   min-inline-size: 0;
   flex: 1 1 auto;
   align-items: center;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   gap: 0.375rem;
   letter-spacing: -0.005em;
@@ -1379,7 +1379,7 @@ button.subscribe-card-mobile-state:active {
 
 .subscribe-card-mobile-progress-text--numeric {
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.78125rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   letter-spacing: -0.015em;
 }
@@ -1387,7 +1387,7 @@ button.subscribe-card-mobile-state:active {
 .subscribe-card-mobile-trailing-meta {
   flex: 0 0 auto;
   color: var(--mp-faint, rgba(var(--v-theme-on-surface), 0.48));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   letter-spacing: -0.01em;
@@ -1410,7 +1410,7 @@ button.subscribe-card-mobile-state:active {
   display: flex;
   overflow: hidden;
   border-radius: 999px;
-  block-size: 4px;
+  block-size: 0.25rem;
   inline-size: 100%;
 }
 
@@ -1626,9 +1626,9 @@ button.subscribe-card-mobile-state:active {
   border-radius: 50%;
   backdrop-filter: blur(6px);
   background: rgba(0, 0, 0, 75%);
-  block-size: 24px;
+  block-size: 1.5rem;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 50%);
-  inline-size: 24px;
+  inline-size: 1.5rem;
   inset-block-start: 6px;
   inset-inline-start: 8px;
 }

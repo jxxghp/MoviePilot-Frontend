@@ -778,9 +778,9 @@ onBeforeUnmount(() => {
 
 /* 固定无标签开关的宽度，避免操作区缺少模式按钮时被网格收缩，滑块偏出轨道。 */
 .subscribe-season-switch {
-  inline-size: 52px;
-  min-inline-size: 52px;
-  max-inline-size: 52px;
+  inline-size: 3.25rem;
+  min-inline-size: 3.25rem;
+  max-inline-size: 3.25rem;
 }
 
 .subscribe-season-group-selector {
@@ -791,7 +791,7 @@ onBeforeUnmount(() => {
 
 .subscribe-season-group-label {
   color: rgba(var(--v-theme-on-surface), 0.72);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1rem;
 }
 
@@ -820,7 +820,7 @@ onBeforeUnmount(() => {
   align-items: center;
   backdrop-filter: var(--app-grouped-list-backdrop-filter, blur(6px));
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: rgba(var(--v-theme-surface), 0.82);
   color: rgb(var(--v-theme-on-surface));
   gap: 0.5rem;
@@ -870,14 +870,14 @@ onBeforeUnmount(() => {
 }
 
 .subscribe-season-group-title {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.125rem;
 }
 
 .subscribe-season-group-subtitle {
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1rem;
 }
 
@@ -936,7 +936,7 @@ onBeforeUnmount(() => {
 
 .subscribe-season-name {
   color: rgba(var(--v-theme-on-surface), 0.68);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 400;
 }
 
@@ -969,7 +969,7 @@ onBeforeUnmount(() => {
 }
 
 .subscribe-season-mode-button span {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1rem;
   margin-inline-start: 0.25rem;
   white-space: nowrap;

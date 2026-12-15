@@ -373,18 +373,18 @@ onActivated(async () => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 40px;
+  padding: 2.5rem;
   color: var(--mp-muted-fg);
   text-align: center;
 }
 
 .empty-icon {
-  margin-block-end: 16px;
+  margin-block-end: 1rem;
   opacity: 0.5;
 }
 
 .empty-text {
-  font-size: 1rem;
-  margin-block-end: 16px;
+  font-size: var(--mp-text-title);
+  margin-block-end: 1rem;
 }
 </style>

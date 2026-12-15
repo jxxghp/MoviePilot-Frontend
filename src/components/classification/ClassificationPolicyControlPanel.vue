@@ -485,7 +485,7 @@ watch(
   --classification-secondary-text: rgba(var(--v-theme-on-surface), 0.68);
 
   display: grid;
-  gap: 20px;
+  gap: 1.25rem;
   inline-size: 100%;
   min-inline-size: 0;
 }
@@ -495,13 +495,13 @@ watch(
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
 }
 
 .classification-policy-control__header h2,
 .classification-policy-control__section-header h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   line-height: 1.4;
   letter-spacing: 0;
 }
@@ -509,9 +509,9 @@ watch(
 .classification-policy-control__header p,
 .classification-policy-control__section-header p,
 .classification-policy-control__impact p {
-  margin: 4px 0 0;
+  margin: 0.25rem 0 0;
   color: var(--classification-secondary-text);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 .classification-policy-control__revision,
@@ -519,28 +519,28 @@ watch(
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .classification-policy-control__layout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 1rem;
   align-items: start;
 }
 
 .classification-policy-control__section {
   display: grid;
-  gap: 16px;
+  gap: 1rem;
   min-inline-size: 0;
-  padding: 16px;
+  padding: 1rem;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 8px;
+  border-radius: 0.5rem;
 }
 
 .classification-policy-control__requirements {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -549,10 +549,10 @@ watch(
 .classification-policy-control__requirements li {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
   color: var(--classification-secondary-text);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 .classification-policy-control__requirements li[data-passed='true'] {
@@ -561,16 +561,16 @@ watch(
 
 .classification-policy-control__impact {
   display: grid;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 8px;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
   background: var(--classification-control, rgba(var(--v-theme-on-surface), 0.08));
 }
 
 .classification-policy-control__metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .classification-policy-control__metrics div {
@@ -584,16 +584,16 @@ watch(
 .classification-policy-control__history-title time,
 .classification-policy-control__history-title > span {
   color: var(--classification-secondary-text);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-policy-control__metrics strong {
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
 }
 
 .classification-policy-control__history-list {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -603,7 +603,7 @@ watch(
 .classification-policy-control__history-list :deep(.v-selection-control-group) {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .classification-policy-control__history-row {
@@ -611,15 +611,15 @@ watch(
   width: 100%;
   align-items: center;
   min-inline-size: 0;
-  padding: 12px;
+  padding: 0.75rem;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 8px;
+  border-radius: 0.5rem;
   cursor: pointer;
 }
 
 .classification-policy-control__history-row :deep(.v-selection-control__wrapper) {
   flex: 0 0 auto;
-  margin-inline-end: 12px;
+  margin-inline-end: 0.75rem;
 }
 
 .classification-policy-control__history-row :deep(.v-label) {
@@ -644,18 +644,18 @@ watch(
 
 .classification-policy-control__history-summary {
   flex-direction: column;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .classification-policy-control__history-title {
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .classification-policy-control__history-counts {
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .classification-policy-control__loading,
@@ -663,8 +663,8 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-block-size: 88px;
+  gap: 0.625rem;
+  min-block-size: 5.5rem;
   color: var(--classification-secondary-text);
   text-align: center;
 }
@@ -693,7 +693,7 @@ watch(
   }
 
   .classification-policy-control__section {
-    padding: 14px;
+    padding: 0.875rem;
   }
 }
 </style>

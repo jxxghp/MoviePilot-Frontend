@@ -1016,7 +1016,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -1024,14 +1024,14 @@ onUnmounted(() => {
 .plugin-market-detail-source__hint {
   margin: 0.125rem 0 0;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.45;
 }
 
 .plugin-market-detail-source__message--error {
   margin: 0 0 0.75rem;
   color: var(--mp-destructive-fg, rgb(var(--v-theme-error)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.45;
 }
 
@@ -1051,7 +1051,7 @@ onUnmounted(() => {
 .plugin-market-detail-source__identity dt {
   flex-shrink: 0;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   white-space: nowrap;
 }
 
@@ -1059,7 +1059,7 @@ onUnmounted(() => {
   min-width: 0;
   max-inline-size: 72%;
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   overflow-wrap: anywhere;
   text-align: end;
@@ -1146,7 +1146,7 @@ onUnmounted(() => {
   min-width: 0;
   max-inline-size: 100%;
   overflow: hidden;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 700;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -1155,7 +1155,7 @@ onUnmounted(() => {
 
 .plugin-market-detail-source__choice-meta {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .plugin-market-detail-source__change {
@@ -1176,7 +1176,7 @@ onUnmounted(() => {
 .plugin-market-detail__title {
   max-inline-size: 100%;
   margin: 0.75rem 0 0;
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -1186,7 +1186,7 @@ onUnmounted(() => {
   max-inline-size: 24rem;
   margin: 0.25rem 0 0;
   color: var(--mp-muted-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-line;
@@ -1214,7 +1214,7 @@ onUnmounted(() => {
 }
 
 .plugin-market-detail__metadata dt {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.4;
   text-align: end;
@@ -1224,7 +1224,7 @@ onUnmounted(() => {
 .plugin-market-detail__metadata dd {
   min-inline-size: 0;
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   line-height: 1.4;
   overflow-wrap: anywhere;
   text-align: start;
@@ -1255,7 +1255,7 @@ onUnmounted(() => {
   gap: 0.25rem;
   padding-block: 0.125rem;
   color: var(--mp-primary-fg, rgb(var(--v-theme-primary)));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   text-decoration: none;
   text-underline-offset: 0.2em;
 }
@@ -1273,7 +1273,7 @@ onUnmounted(() => {
   gap: 0.375rem;
   margin: 1rem auto 0;
   color: var(--mp-warning-fg, rgb(var(--v-theme-warning)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.45;
   text-align: center;
 }
@@ -1305,7 +1305,7 @@ onUnmounted(() => {
   justify-content: center;
   gap: 0.3rem;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.4;
 }
 
@@ -1317,7 +1317,7 @@ onUnmounted(() => {
 
 .plugin-market-detail-user-rating__title {
   margin: 0 0 0.5rem;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.4;
   text-align: center;

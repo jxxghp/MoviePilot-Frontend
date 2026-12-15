@@ -83,7 +83,7 @@ function applyWordListSyntax() {
 }
 const textEditorTheme = computed(() => (globalTheme.current.value.dark ? 'github_dark' : 'github_light_default'))
 const textEditorOptions = computed(() => ({
-  fontSize: 13.6,
+  fontSize: '0.875rem',
   highlightActiveLine: false,
   scrollPastEnd: 0,
   showFoldWidgets: false,
@@ -376,7 +376,9 @@ async function saveTextSection(section: TextSectionKey) {
 /** 查询集数定位规则，并同步其已保存快照。 */
 async function queryEpisodeFormatRules() {
   try {
-    const result: { [key: string]: any } = await api.get('system/setting/public/EpisodeFormatRuleTable')
+    const result: { value?: Parameters<typeof normalizeEpisodeFormatRules>[0] } = await api.get(
+      'system/setting/public/EpisodeFormatRuleTable',
+    )
     episodeFormatRules.value = normalizeEpisodeFormatRules(result?.value ?? [])
     savedEpisodeRules.value = serializeEpisodeFormatRules()
   } catch (error) {
@@ -743,7 +745,7 @@ onMounted(() => {
   align-items: center;
   border-block-end: 1px solid var(--words-separator-color);
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   min-block-size: 3rem;
   padding-block: 0.75rem;
   padding-inline: 1.25rem;
@@ -820,7 +822,7 @@ onMounted(() => {
 .words-sidebar-copy strong {
   overflow: hidden;
   color: rgb(var(--v-theme-on-surface));
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -831,7 +833,7 @@ onMounted(() => {
   overflow: hidden;
   -webkit-box-orient: vertical;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   -webkit-line-clamp: 2;
   line-height: 1.45;
 }
@@ -845,7 +847,7 @@ onMounted(() => {
 }
 
 .words-sidebar-state small {
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   white-space: nowrap;
 }
 
@@ -854,7 +856,7 @@ onMounted(() => {
   align-items: center;
   padding: 1rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   gap: 0.5rem;
   margin-block-start: auto;
 }
@@ -884,14 +886,14 @@ onMounted(() => {
 .words-editor-heading h2 {
   margin: 0;
   color: rgb(var(--v-theme-on-surface));
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   font-weight: 650;
   line-height: 1.35;
 }
 
 .words-editor-heading p {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.55;
   margin-block: 0.35rem 0;
   margin-inline: 0;
@@ -903,7 +905,7 @@ onMounted(() => {
   flex: 0 0 auto;
   align-items: center;
   color: rgb(var(--v-theme-success));
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   gap: 0.3rem;
   white-space: nowrap;
 }
@@ -927,14 +929,14 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   gap: 1rem;
   min-block-size: 2.5rem;
 }
 
 .words-field-meta strong {
   color: rgb(var(--v-theme-on-surface));
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
 }
 
@@ -952,12 +954,12 @@ onMounted(() => {
 }
 
 .words-editor-switch :deep(.v-label) {
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
 }
 
 .words-textarea :deep(textarea) {
   font-family: SFMono-Regular, Consolas, 'Liberation Mono', monospace;
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   line-height: 1.65;
 }
 
@@ -1091,7 +1093,7 @@ onMounted(() => {
   display: flex;
   align-items: flex-start;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   gap: 0.4rem;
   line-height: 1.5;
   margin-block-start: 0.65rem;
@@ -1132,7 +1134,7 @@ onMounted(() => {
 
 .words-help-content {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.7;
   min-inline-size: 0;
   overflow-wrap: anywhere;
@@ -1278,7 +1280,7 @@ onMounted(() => {
     background: transparent;
     color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
     cursor: pointer;
-    font-size: 0.8125rem;
+    font-size: var(--mp-text-subbody);
     gap: 0.45rem;
     line-height: 1.3;
     min-block-size: 2.75rem;
@@ -1322,11 +1324,11 @@ onMounted(() => {
   }
 
   .words-editor-heading h2 {
-    font-size: 1.125rem;
+    font-size: var(--mp-text-heading);
   }
 
   .words-editor-heading p {
-    font-size: 0.85rem;
+    font-size: var(--mp-text-body);
   }
 
   .words-save-state {
@@ -1405,7 +1407,7 @@ onMounted(() => {
 
   .words-footer-state {
     display: flex;
-    font-size: 0.8rem;
+    font-size: var(--mp-text-subbody);
   }
 
   .words-footer-actions {

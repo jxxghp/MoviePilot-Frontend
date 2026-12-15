@@ -146,7 +146,7 @@ const historyChartOptions = computed(() => {
       labels: {
         show: true,
         formatter: (val: string) => formatChartDate(val),
-        style: { colors: axisLabelColor, fontSize: '10px' },
+        style: { colors: axisLabelColor, fontSize: '0.6875rem' },
       },
       axisTicks: { show: false },
       axisBorder: { show: false },
@@ -155,13 +155,13 @@ const historyChartOptions = computed(() => {
     yaxis: {
       title: {
         text: 'GB',
-        style: { color: axisLabelColor, fontSize: '10px', fontWeight: 500 },
+        style: { color: axisLabelColor, fontSize: '0.6875rem', fontWeight: 500 },
       },
       labels: {
         formatter: function (val: number) {
           return val.toLocaleString()
         },
-        style: { colors: axisLabelColor, fontSize: '10px' },
+        style: { colors: axisLabelColor, fontSize: '0.6875rem' },
       },
     },
     fill: {
@@ -179,7 +179,7 @@ const historyChartOptions = computed(() => {
       text: t('dialog.siteUserData.noData'),
       align: 'center',
       verticalAlign: 'middle',
-      style: { color: axisLabelColor, fontSize: '13px' },
+      style: { color: axisLabelColor, fontSize: '0.8125rem' },
     },
   }
 })
@@ -269,11 +269,11 @@ const seedingChartOptions = computed(() => {
         formatter: function (val: number) {
           return Math.round(val).toLocaleString()
         },
-        style: { colors: axisLabelColor, fontSize: '10px' },
+        style: { colors: axisLabelColor, fontSize: '0.6875rem' },
       },
       title: {
         text: t('dialog.siteUserData.countTitle'),
-        style: { color: axisLabelColor, fontSize: '10px', fontWeight: 500 },
+        style: { color: axisLabelColor, fontSize: '0.6875rem', fontWeight: 500 },
       },
       tickAmount: 10,
       axisTicks: { show: false },
@@ -282,20 +282,20 @@ const seedingChartOptions = computed(() => {
     yaxis: {
       title: {
         text: 'GB',
-        style: { color: axisLabelColor, fontSize: '10px', fontWeight: 500 },
+        style: { color: axisLabelColor, fontSize: '0.6875rem', fontWeight: 500 },
       },
       labels: {
         formatter: function (val: number) {
           return val.toLocaleString() + ' GB'
         },
-        style: { colors: axisLabelColor, fontSize: '10px' },
+        style: { colors: axisLabelColor, fontSize: '0.6875rem' },
       },
     },
     noData: {
       text: t('dialog.siteUserData.noData'),
       align: 'center',
       verticalAlign: 'middle',
-      style: { color: axisLabelColor, fontSize: '13px' },
+      style: { color: axisLabelColor, fontSize: '0.8125rem' },
     },
   }
 })
@@ -777,7 +777,7 @@ onBeforeMount(() => {
 .site-data-summary-card :deep(.v-card-text) {
   position: relative;
   z-index: 1;
-  min-block-size: 98px;
+  min-block-size: 6.125rem;
   padding: 1rem;
 }
 
@@ -787,7 +787,7 @@ onBeforeMount(() => {
 
 .site-data-summary-card .text-base {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   letter-spacing: 0.01em;
 }
@@ -812,7 +812,7 @@ onBeforeMount(() => {
   flex-wrap: wrap;
   overflow-wrap: anywhere;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.05rem;
+  font-size: var(--mp-text-title);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
@@ -827,7 +827,7 @@ onBeforeMount(() => {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.045);
-  font-size: 0.66rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   line-height: 1;
   padding: 0.28rem 0.42rem;
@@ -857,11 +857,11 @@ onBeforeMount(() => {
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  min-block-size: 310px;
+  min-block-size: 19.375rem;
 }
 
 .site-data-chart-header {
-  min-block-size: 64px;
+  min-block-size: 4rem;
 }
 
 .site-data-chart-header :deep(.v-card-title) {
@@ -872,7 +872,7 @@ onBeforeMount(() => {
 
 .site-data-chart-caption {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.7rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -888,7 +888,7 @@ onBeforeMount(() => {
 
 .site-data-chart-plot {
   flex: 1 1 auto;
-  min-block-size: 230px;
+  min-block-size: 14.375rem;
   block-size: clamp(15rem, 25vw, 20rem);
   min-inline-size: 0;
 }
@@ -900,7 +900,7 @@ onBeforeMount(() => {
   gap: 1rem;
   border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   padding-block-start: 0.65rem;
 }
 
@@ -933,11 +933,11 @@ onBeforeMount(() => {
 
 @media (max-width: 600px) {
   .site-data-chart-card {
-    min-block-size: 290px;
+    min-block-size: 18.125rem;
   }
 
   .site-data-chart-plot {
-    min-block-size: 210px;
+    min-block-size: 13.125rem;
     block-size: 14rem;
   }
 

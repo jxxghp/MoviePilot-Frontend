@@ -106,7 +106,7 @@ watch(displayCover, () => {
     linear-gradient(0deg, rgba(var(--v-theme-background), 0) 80%, rgba(var(--v-theme-background), 1) 100%),
     linear-gradient(90deg, rgba(var(--v-theme-background), 0) 50%, rgba(var(--v-theme-background), 1) 100%),
     linear-gradient(270deg, rgba(var(--v-theme-background), 0) 50%, rgba(var(--v-theme-background), 1) 100%);
-  margin-block-start: calc(-70px - env(safe-area-inset-top));
+  margin-block-start: calc(-4.375rem - env(safe-area-inset-top));
   pointer-events: none;
 }
 
@@ -188,14 +188,14 @@ watch(displayCover, () => {
 }
 
 .music-title > h1 {
-  font-size: 1.5rem;
+  font-size: var(--mp-text-display);
   font-weight: 600;
   line-height: 2rem;
   overflow-wrap: break-word;
 }
 
 .music-subtitle {
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   margin-block-start: 0.35rem;
 }
 
@@ -205,7 +205,7 @@ watch(displayCover, () => {
   align-items: center;
   justify-content: center;
   color: var(--mp-muted-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   margin-block-start: 0.35rem;
 }
 
@@ -249,7 +249,7 @@ watch(displayCover, () => {
   border: 1px solid var(--mp-border);
   border-radius: var(--app-surface-radius);
   background-color: var(--mp-surface);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.25rem;
 }
@@ -302,7 +302,7 @@ watch(displayCover, () => {
   }
 
   .music-title > h1 {
-    font-size: 2.25rem;
+    font-size: var(--mp-text-hero);
     line-height: 2.5rem;
   }
 

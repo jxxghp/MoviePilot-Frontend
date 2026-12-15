@@ -67,7 +67,7 @@ html.quick-access-scroll-locked body {
 
 // 全局外观 token：圆角和阴影复用 Vuetify 的 rounded / elevation 分级。
 html {
-  --app-scrollbar-size: 4px;
+  --app-scrollbar-size: 0.25rem;
   --app-scrollbar-thumb: rgba(var(--v-theme-on-surface), 0.24);
   --app-scrollbar-thumb-hover: rgba(var(--v-theme-on-surface), 0.4);
   --app-scrollbar-track: transparent;
@@ -82,11 +82,11 @@ html {
     --app-elevation-#{$level}: #{app-vuetify-elevation($level)};
   }
 
-  --app-theme-surface-radius: 20px;
+  --app-theme-surface-radius: 1.25rem;
   --app-surface-radius: var(--app-theme-surface-radius);
-  --app-field-radius: 16px;
-  --app-control-radius: 14px;
-  --app-overlay-radius: 22px;
+  --app-field-radius: 1rem;
+  --app-control-radius: 0.875rem;
+  --app-overlay-radius: 1.375rem;
   --app-surface-border-width: 0;
   --app-surface-border-opacity: 0.06;
   --app-surface-border: var(--app-surface-border-width) solid
@@ -121,9 +121,9 @@ html {
   --app-grouped-list-active-background: rgba(var(--v-theme-primary), 0.1);
   --app-grouped-list-icon-foreground: rgb(var(--v-theme-on-primary));
   --app-grouped-list-icon-opacity: 0.92;
-  --app-grouped-list-icon-size: 36px;
-  --app-grouped-list-icon-glyph-size: 1.25rem;
-  --app-grouped-list-content-offset: calc(24px + var(--app-grouped-list-icon-size));
+  --app-grouped-list-icon-size: 2.25rem;
+  --app-grouped-list-icon-glyph-size: var(--mp-icon-md);
+  --app-grouped-list-content-offset: calc(1.5rem + var(--app-grouped-list-icon-size));
   --app-grouped-list-icon-primary-rgb: var(--v-theme-primary);
   --app-grouped-list-icon-info-rgb: var(--v-theme-info);
   --app-grouped-list-icon-success-rgb: var(--v-theme-success);
@@ -142,38 +142,156 @@ html[data-theme-radius] {
 }
 
 html[data-theme-radius='default'] {
-  --app-theme-surface-radius: 20px;
-  --app-field-radius: 16px;
-  --app-control-radius: 14px;
-  --app-overlay-radius: 22px;
+  --app-theme-surface-radius: 1.25rem;
+  --app-field-radius: 1rem;
+  --app-control-radius: 0.875rem;
+  --app-overlay-radius: 1.375rem;
 }
 
 html[data-theme-radius='none'] {
-  --app-theme-surface-radius: 8px;
-  --app-field-radius: 8px;
-  --app-control-radius: 8px;
-  --app-overlay-radius: 10px;
+  --app-theme-surface-radius: 0.5rem;
+  --app-field-radius: 0.5rem;
+  --app-control-radius: 0.5rem;
+  --app-overlay-radius: 0.625rem;
 }
 
 html[data-theme-radius='small'] {
-  --app-theme-surface-radius: 12px;
-  --app-field-radius: 12px;
-  --app-control-radius: 10px;
-  --app-overlay-radius: 14px;
+  --app-theme-surface-radius: 0.75rem;
+  --app-field-radius: 0.75rem;
+  --app-control-radius: 0.625rem;
+  --app-overlay-radius: 0.875rem;
 }
 
 html[data-theme-radius='large'] {
-  --app-theme-surface-radius: 24px;
-  --app-field-radius: 20px;
-  --app-control-radius: 16px;
-  --app-overlay-radius: 26px;
+  --app-theme-surface-radius: 1.5rem;
+  --app-field-radius: 1.25rem;
+  --app-control-radius: 1rem;
+  --app-overlay-radius: 1.625rem;
 }
 
 html[data-theme-radius='extra'] {
-  --app-theme-surface-radius: 28px;
-  --app-field-radius: 24px;
-  --app-control-radius: 18px;
-  --app-overlay-radius: 30px;
+  --app-theme-surface-radius: 1.75rem;
+  --app-field-radius: 1.5rem;
+  --app-control-radius: 1.125rem;
+  --app-overlay-radius: 1.875rem;
+}
+
+// 将 Vuetify 默认写死 px 的核心交互控件尺寸切换为 rem，确保字体与控件随系统/浏览器缩放同步比例变化。
+.v-btn.v-btn--size-x-small {
+  --v-btn-height: 1.25rem;
+  --v-btn-size: var(--mp-text-micro);
+}
+
+.v-btn.v-btn--size-small {
+  --v-btn-height: 1.75rem;
+  --v-btn-size: var(--mp-text-caption);
+}
+
+.v-btn.v-btn--size-default {
+  --v-btn-height: 2.375rem;
+  --v-btn-size: var(--mp-text-body);
+}
+
+.v-btn.v-btn--size-large {
+  --v-btn-height: 2.75rem;
+  --v-btn-size: var(--mp-text-title);
+}
+
+.v-btn.v-btn--size-x-large {
+  --v-btn-height: 3.25rem;
+  --v-btn-size: var(--mp-text-heading);
+}
+
+.v-btn.v-btn--density-comfortable:where(:not(.v-btn--icon, .v-btn--stacked)) {
+  block-size: calc(var(--v-btn-height) - 0.5rem);
+}
+
+.v-btn.v-btn--density-compact:where(:not(.v-btn--icon, .v-btn--stacked)) {
+  block-size: calc(var(--v-btn-height) - 0.75rem);
+}
+
+.v-btn.v-btn--icon.v-btn--density-default {
+  block-size: calc(var(--v-btn-height) + 0.125rem);
+  inline-size: calc(var(--v-btn-height) + 0.125rem);
+}
+
+.v-btn.v-btn--icon.v-btn--density-comfortable {
+  block-size: calc(var(--v-btn-height) - 0.5rem);
+  inline-size: calc(var(--v-btn-height) - 0.5rem);
+}
+
+.v-btn.v-btn--icon.v-btn--density-compact {
+  block-size: calc(var(--v-btn-height) - 0.75rem);
+  inline-size: calc(var(--v-btn-height) - 0.75rem);
+}
+
+.v-chip.v-chip--size-x-small {
+  --v-chip-height: 1.25rem;
+  --v-chip-size: var(--mp-text-micro);
+}
+
+.v-chip.v-chip--size-small {
+  --v-chip-height: 1.625rem;
+  --v-chip-size: var(--mp-text-caption);
+}
+
+.v-chip.v-chip--size-default {
+  --v-chip-height: 2rem;
+  --v-chip-size: var(--mp-text-body);
+}
+
+.v-chip.v-chip--size-large {
+  --v-chip-height: 2.375rem;
+  --v-chip-size: var(--mp-text-title);
+}
+
+.v-chip.v-chip--size-x-large {
+  --v-chip-height: 2.75rem;
+  --v-chip-size: var(--mp-text-heading);
+}
+
+.v-tabs.v-tabs--density-default {
+  --v-tabs-height: 2.5rem;
+}
+
+.v-tabs.v-tabs--density-comfortable {
+  --v-tabs-height: 2.25rem;
+}
+
+.v-tabs.v-tabs--density-compact {
+  --v-tabs-height: 1.75rem;
+}
+
+.v-input.v-input--density-default {
+  --v-input-control-height: 3.5rem;
+}
+
+.v-input.v-input--density-comfortable {
+  --v-input-control-height: 3rem;
+}
+
+.v-input.v-input--density-compact {
+  --v-input-control-height: 2.5rem;
+}
+
+.v-avatar.v-avatar--size-x-small {
+  --v-avatar-height: 1.5rem;
+}
+
+.v-avatar.v-avatar--size-small {
+  --v-avatar-height: 2rem;
+}
+
+.v-avatar.v-avatar--size-default {
+  --v-avatar-height: 2.5rem;
+}
+
+.v-avatar.v-avatar--size-large {
+  --v-avatar-height: 3rem;
+}
+
+.v-avatar.v-avatar--size-x-large {
+  --v-avatar-height: 3.5rem;
 }
 
 // 进度条样式
@@ -325,7 +443,7 @@ html[data-theme-radius='extra'] {
     [class^='rounded-'],
     [class*=' rounded-']
   ).v-field--variant-outlined {
-  --app-field-outline-start-size: max(12px, calc(var(--app-field-radius) + 8px));
+  --app-field-outline-start-size: max(0.75rem, calc(var(--app-field-radius) + 0.5rem));
 
   .v-field__outline__start {
     flex-basis: var(--app-field-outline-start-size);
@@ -508,7 +626,7 @@ html[data-theme-radius='extra'] {
 .app-card-colorful {
   overflow: hidden;
   border: 1px solid var(--app-card-border-color) !important;
-  border-radius: max(8px, calc(var(--app-surface-radius) - 4px)) !important;
+  border-radius: max(0.5rem, calc(var(--app-surface-radius) - 0.25rem)) !important;
   background:
     radial-gradient(
       125% 115% at 0% 0%,
@@ -643,7 +761,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
   align-items: center;
   justify-content: center;
   border: 1px solid var(--app-card-icon-border);
-  border-radius: 12px;
+  border-radius: 0.75rem;
   background: var(--app-card-icon-bg);
   block-size: 2.625rem;
   inline-size: 2.625rem;
@@ -664,7 +782,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
 }
 
 .mp-setting-card__icon--sm {
-  border-radius: 10px;
+  border-radius: 0.625rem;
   block-size: 2.25rem;
   inline-size: 2.25rem;
 }
@@ -696,7 +814,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
 .mp-setting-card__title {
   overflow: hidden;
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   line-height: 1.3;
   min-inline-size: 0;
@@ -709,7 +827,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
   overflow: hidden;
   align-items: center;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   gap: 0.375rem;
   line-height: 1.3;
   min-inline-size: 0;
@@ -728,11 +846,11 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
   max-inline-size: 100%;
   align-items: center;
   border: 1px solid var(--app-card-chip-border);
-  border-radius: 5px;
+  border-radius: 0.3125rem;
   background: var(--app-card-chip-bg);
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.75));
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 500;
   line-height: 1.2;
   padding-block: 0.0625rem;
@@ -754,7 +872,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
 
 .mp-setting-card__action {
   block-size: 1.75rem !important;
-  border-radius: 8px !important;
+  border-radius: 0.5rem !important;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.65)) !important;
   inline-size: 1.75rem !important;
   min-inline-size: 1.75rem !important;
@@ -766,7 +884,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
 }
 
 .mp-setting-card__action .v-icon {
-  font-size: 1rem !important;
+  font-size: var(--mp-icon-sm) !important;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -795,7 +913,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
   align-items: center;
   border: 1px solid transparent;
   border-radius: 9999px;
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   gap: 0.25rem;
   line-height: 1.2;
@@ -849,7 +967,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   gap: 0.375rem;
   line-height: 1.25;
@@ -914,7 +1032,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
   overflow: hidden;
   align-items: center;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.74));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   gap: 0.25rem;
@@ -953,10 +1071,10 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
   max-inline-size: 8.5rem;
   align-items: center;
   border: 1px solid var(--app-card-chip-border);
-  border-radius: 6px;
+  border-radius: 0.375rem;
   background: var(--app-card-chip-bg);
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.78));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 500;
   gap: 0.2rem;
   line-height: 1.25;
@@ -1009,7 +1127,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
 .mp-setting-card__progress-pct {
   flex: 0 0 auto;
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 1.2;
@@ -1033,7 +1151,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
 .mp-setting-card__muted {
   overflow: hidden;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), 0.56));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1104,7 +1222,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
 
 // 对话框样式
 .v-dialog > .v-overlay__content > .v-card > .v-card-item {
-  padding: 16px;
+  padding: 1rem;
 }
 
 // 弹窗底部左右动作区：对齐插件仓库设置弹窗的按钮间距、主次样式和移动端铺排。
@@ -1342,16 +1460,16 @@ html[data-theme='plain'][data-glass-color-scheme='light'] :is(.workflow-task-car
 .slider-title {
   display: inline-flex;
   align-items: center;
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 700;
-  line-height: 1.75rem;
+  line-height: 1.4;
 }
 
 @media (width >= 640px) {
   .slider-title {
     overflow: hidden;
-    font-size: 1.5rem;
-    line-height: 2.25rem;
+    font-size: var(--mp-text-display);
+    line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -1433,7 +1551,7 @@ html .app-table-flush-top > .v-card > .v-table {
 
 :root {
   --agent-assistant-fab-offset: 30rem;
-  --theme-customizer-fab-offset: 420px;
+  --theme-customizer-fab-offset: 26.25rem;
 }
 
 // 紧凑型悬浮操作按钮
@@ -1505,11 +1623,11 @@ html .app-table-flush-top > .v-card > .v-table {
 }
 
 .compact-fab--primary .v-icon {
-  font-size: 1.75rem !important;
+  font-size: var(--mp-icon-xl) !important;
 }
 
 .compact-fab--secondary .v-icon {
-  font-size: 1.75rem !important;
+  font-size: var(--mp-icon-xl) !important;
 }
 
 @media (hover: hover) {
@@ -1732,10 +1850,10 @@ html .app-table-flush-top > .v-card > .v-table {
   }
 }
 
-// 下拉菜单与多级子菜单保持严格内外同心圆角（外圆角减 6px 内边距），消除激活态直角顶边与悬停圆角跳变
+// 下拉菜单与多级子菜单保持严格内外同心圆角（外圆角减 0.375rem 内边距），消除激活态直角顶边与悬停圆角跳变
 .v-menu {
-  --mp-menu-shell-radius: min(var(--app-overlay-radius), 18px);
-  --mp-menu-item-radius: max(6px, calc(var(--mp-menu-shell-radius) - 0.375rem));
+  --mp-menu-shell-radius: min(var(--app-overlay-radius), 1.125rem);
+  --mp-menu-item-radius: max(0.375rem, calc(var(--mp-menu-shell-radius) - 0.375rem));
 
   .v-list-item,
   .v-list-item__overlay {
@@ -1809,7 +1927,7 @@ html .app-table-flush-top > .v-card > .v-table {
 .v-menu > .v-overlay__content > .v-card,
 .v-menu > .v-overlay__content > .v-list {
   border: var(--app-overlay-border);
-  border-radius: min(var(--app-overlay-radius), 18px) !important;
+  border-radius: min(var(--app-overlay-radius), 1.125rem) !important;
   box-shadow: var(--app-overlay-shadow) !important;
 }
 
@@ -1861,7 +1979,7 @@ html .app-table-flush-top > .v-card > .v-table {
 }
 
 .settings-icon-button .v-icon {
-  font-size: 1.35rem;
+  font-size: var(--mp-icon-md);
 }
 
 @media (width <= 768px) {
@@ -1873,7 +1991,7 @@ html .app-table-flush-top > .v-card > .v-table {
   }
 
   .settings-icon-button .v-icon {
-    font-size: 1.25rem;
+    font-size: var(--mp-icon-md);
   }
 }
 
@@ -1936,7 +2054,7 @@ html .app-table-flush-top > .v-card > .v-table {
   box-shadow: var(--mp-filter-pill-shadow);
   color: var(--mp-filter-pill-fg);
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -1967,7 +2085,7 @@ html .app-table-flush-top > .v-card > .v-table {
   border-radius: 9999px;
   background: rgb(var(--v-theme-primary));
   color: rgb(var(--v-theme-on-primary));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 700;
   line-height: 1;
 }
@@ -2004,22 +2122,22 @@ html .app-table-flush-top > .v-card > .v-table {
   block-size: 2.25rem;
   min-inline-size: 2.5rem;
   color: color-mix(in oklab, var(--mp-fg) 84%, transparent);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   opacity: 1;
 }
 
-// 浅色玻璃下分组标签采用无阴影 6px 轻量小标牌，既在深色/高反差壁纸上清晰可读，又与右侧 32px 可点圆胶囊拉开形状层级。
+// 浅色玻璃下分组标签采用无阴影 0.375rem 轻量小标牌，既在深色/高反差壁纸上清晰可读，又与右侧 2rem 可点圆胶囊拉开形状层级。
 html[data-theme='glass'][data-glass-color-scheme='light'] .app-filter-label {
   justify-content: center;
   block-size: 1.5rem;
   margin-block-start: 0.375rem;
   padding-inline: 0.4375rem;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   background: rgba(255, 255, 255, 0.56);
   box-shadow: none;
   color: rgba(24, 24, 27, 0.78);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   text-shadow: none;
 }
 
@@ -2058,7 +2176,7 @@ html[data-theme] .app-filter-bar .app-filter-chips .v-chip {
   background-image: none !important;
   box-shadow: var(--mp-filter-pill-shadow) !important;
   color: var(--mp-filter-pill-fg) !important;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   transition:
     background-color 160ms var(--mp-motion-ease-standard),
@@ -2143,7 +2261,7 @@ html[data-theme] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected .v-c
   gap: 0.25rem;
   min-inline-size: 3.25rem;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2172,7 +2290,7 @@ html[data-theme] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected .v-c
 
 .app-filter-vote-prefix {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -2194,16 +2312,16 @@ html[data-theme] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected .v-c
   min-block-size: 1.5rem !important;
   padding: 0 !important;
   color: var(--mp-fg) !important;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   text-align: center;
 }
 
-// 仅当用户在主题定制器显式切换硬朗圆角档时同步收为 8px。
+// 仅当用户在主题定制器显式切换硬朗圆角档时同步收为 0.5rem。
 html[data-theme-radius='none'] .app-filter-bar .app-filter-chips .v-chip,
 html[data-theme-radius='none'] .app-filter-range-capsule,
 html[data-theme-radius='none'] .app-filter-toggle-pill {
-  border-radius: 8px !important;
+  border-radius: 0.5rem !important;
 }
 
 // 直接放置于壁纸画布上的紧凑读数与状态胶囊（零 backdrop-filter 开销），保证高反差壁纸下依然清晰可读。
@@ -2217,7 +2335,7 @@ html[data-theme-radius='none'] .app-filter-toggle-pill {
   border-radius: 9999px;
   background: var(--mp-reading-surface);
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   line-height: 1.3;
   white-space: nowrap;

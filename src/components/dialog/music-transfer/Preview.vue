@@ -165,31 +165,31 @@ function evidence(item: ManualTransferPreviewItem) {
 
 <style scoped>
 .music-preview-group {
-  margin-bottom: 12px;
+  margin-bottom: 0.75rem;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 10px;
+  border-radius: 0.625rem;
   overflow-wrap: anywhere;
 }
 .music-preview-group__header {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 12px;
+  gap: 0.75rem;
+  padding: 0.75rem;
   flex-wrap: wrap;
 }
 .music-preview-group__heading {
   flex: 1;
-  min-width: 180px;
+  min-width: 11.25rem;
 }
 .music-preview-file {
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  padding: 12px;
+  padding: 0.75rem;
 }
 .music-preview-file__paths {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  font-size: 12px;
+  gap: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 .music-preview-file__paths > div {
   min-width: 0;
@@ -197,7 +197,7 @@ function evidence(item: ManualTransferPreviewItem) {
 @media (max-width: 600px) {
   .music-preview-file__paths {
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: 0.5rem;
   }
 }
 </style>

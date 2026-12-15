@@ -122,7 +122,7 @@ async function loadDownloaderInfo() {
 }
 
 // 使用数据刷新定时器
-const { loading } = useDataRefresh(
+useDataRefresh(
   'analytics-speed',
   loadDownloaderInfo,
   5000, // 下载概况每五秒更新，首次加载仍立即执行。
@@ -215,13 +215,13 @@ const { loading } = useDataRefresh(
 }
 
 .dashboard-speed-rate strong {
-  font-size: 1.35rem;
+  font-size: var(--mp-text-page-title);
   line-height: 1.5;
 }
 
 .dashboard-speed-rate span {
   color: var(--mp-muted-fg);
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
 }
 </style>

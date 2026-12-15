@@ -270,7 +270,7 @@ function doDelete() {
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(var(--workflow-share-gradient-start-rgb), 0.24);
-  border-radius: calc(var(--app-control-radius, 14px) - 2px);
+  border-radius: calc(var(--app-control-radius, 0.875rem) - 2px);
   background: linear-gradient(
     145deg,
     rgba(var(--workflow-share-gradient-start-rgb), 0.2) 0%,
@@ -298,7 +298,7 @@ function doDelete() {
   overflow: hidden;
   padding: 0;
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.32 !important;
@@ -326,7 +326,7 @@ function doDelete() {
     rgb(var(--workflow-share-gradient-start-rgb)) 80%,
     var(--mp-fg, rgb(var(--v-theme-on-surface)))
   );
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   line-height: 1.15;
   padding-block: 0.125rem;
@@ -337,7 +337,7 @@ function doDelete() {
 .workflow-share-card__trigger {
   overflow: hidden;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   line-height: 1.25;
   min-inline-size: 0;
@@ -357,7 +357,7 @@ function doDelete() {
 .workflow-share-card__desc {
   margin: 0;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.48;
   overflow-wrap: anywhere;
 }
@@ -366,7 +366,7 @@ function doDelete() {
   display: flex;
   overflow: hidden;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   margin-block-start: auto;
   min-inline-size: 0;
 }
@@ -377,7 +377,7 @@ function doDelete() {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--mp-border, rgba(128, 128, 128, 0.1));
-  border-radius: 7px;
+  border-radius: 0.4375rem;
   background: rgba(var(--v-theme-on-surface), 0.04);
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
   block-size: 1.625rem;
@@ -392,7 +392,7 @@ function doDelete() {
 .workflow-share-card__step-arrow {
   flex: 0 0 13px;
   color: var(--mp-faint, rgba(var(--v-theme-on-surface), 0.42));
-  inline-size: 13px;
+  inline-size: 0.8125rem;
   justify-content: center;
 }
 
@@ -404,10 +404,10 @@ function doDelete() {
   border-radius: 9999px;
   background: rgba(var(--v-theme-on-surface), 0.06);
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   line-height: 1.2;
-  inline-size: 32px;
+  inline-size: 2rem;
   padding-block: 0.125rem;
   padding-inline: 0.375rem;
 }
@@ -452,7 +452,7 @@ function doDelete() {
 }
 
 .workflow-share-card__avatar-initial {
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 700;
   line-height: 1;
 }
@@ -460,7 +460,7 @@ function doDelete() {
 .workflow-share-card__user {
   overflow: hidden;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   line-height: 1.25;
   min-inline-size: 0;
@@ -482,7 +482,7 @@ function doDelete() {
   border-radius: 9999px;
   background: var(--mp-warning-soft, rgba(var(--v-theme-warning), 0.1));
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   gap: 0.1875rem;
   line-height: 1.2;
@@ -492,7 +492,7 @@ function doDelete() {
 
 .workflow-share-card__date {
   color: var(--mp-faint, rgba(var(--v-theme-on-surface), 0.48));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;

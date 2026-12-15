@@ -529,7 +529,7 @@ watch(
   gap: 0.375rem;
   margin: 0 0 0.75rem;
   color: var(--mp-warning-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.45;
   text-align: center;
 }
@@ -549,7 +549,7 @@ watch(
 
 .plugin-release-meta__date {
   color: rgba(var(--v-theme-on-surface), var(--v-disabled-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   white-space: nowrap;
 }
 </style>

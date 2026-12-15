@@ -1,6 +1,6 @@
-@use "sass:map";
-@use "vuetify/lib/styles/settings/_index.sass" as vuetify_settings;
-@use "@styles/variables/_vuetify.scss" as vuetify;
+@use 'sass:map';
+@use 'vuetify/lib/styles/settings/_index.sass' as vuetify_settings;
+@use '@styles/variables/_vuetify.scss' as vuetify;
 
 @mixin themed($property, $light-value, $dark-value) {
   @at-root {
@@ -25,7 +25,7 @@
     border-radius: inherit;
     background: currentcolor;
     block-size: 100%;
-    content: "";
+    content: '';
     inline-size: 100%;
     inset: 0;
     opacity: 0;
@@ -36,7 +36,7 @@
 // ——— Light background generator ——————— //
 // ℹ️ With this you have to give text color to the component you want light bg
 // e.g. class="avatar-initial text-primary" for primary light bg
-@mixin light-bg-provider($component, $inner-selector: "", $opacity: 0.12) {
+@mixin light-bg-provider($component, $inner-selector: '', $opacity: 0.12) {
   .#{$component}.#{$component}-light-bg #{$inner-selector} {
     background-color: transparent !important;
 
@@ -48,7 +48,7 @@
       position: absolute;
       border-radius: inherit;
       background-color: currentcolor;
-      content: "";
+      content: '';
       inset: 0;
       opacity: $opacity;
       pointer-events: none;
@@ -62,16 +62,19 @@
     $size: map.get($map, $sizeName);
 
     &.v-avatar--size-#{$sizeName} {
-      font-size: #{$size}px;
+      font-size: $size;
     }
   }
 }
 
 @mixin elevation($z, $important: false) {
-  box-shadow: map.get(vuetify.$shadow-key-umbra, $z), map.get(vuetify.$shadow-key-penumbra, $z), map.get(vuetify.$shadow-key-ambient, $z) if($important, !important, null);
+  box-shadow:
+    map.get(vuetify.$shadow-key-umbra, $z),
+    map.get(vuetify.$shadow-key-penumbra, $z),
+    map.get(vuetify.$shadow-key-ambient, $z) if($important, !important, null);
 }
 
-@mixin bordered-skin($component, $border-property: "border", $important: false) {
+@mixin bordered-skin($component, $border-property: 'border', $important: false) {
   #{$component} {
     box-shadow: none !important;
     #{$border-property}: 1px solid rgba(var(--v-border-color), var(--v-border-opacity)) if($important, !important, null);
@@ -83,13 +86,11 @@
     opacity: calc(var(--v-selected-opacity) * var(--v-theme-overlay-multiplier));
   }
 
-  &:hover
-  #{$selector} {
+  &:hover #{$selector} {
     opacity: calc(var(--v-selected-opacity) + var(--v-hover-opacity) * var(--v-theme-overlay-multiplier));
   }
 
-  &:focus-visible
-  #{$selector} {
+  &:focus-visible #{$selector} {
     opacity: calc(var(--v-selected-opacity) + var(--v-focus-opacity) * var(--v-theme-overlay-multiplier));
   }
 

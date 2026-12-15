@@ -104,19 +104,19 @@ const warningCodes = new Set([
 <style scoped>
 .search-diagnostics {
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
-  border-radius: 12px;
+  border-radius: 0.75rem;
   background: rgba(var(--v-theme-on-surface), 0.025);
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
   line-height: 1.6;
 }
 
 .search-diagnostics__header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  min-block-size: 42px;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  min-block-size: 2.625rem;
 }
 
 .search-diagnostics__icon {
@@ -128,7 +128,7 @@ const warningCodes = new Set([
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  gap: 0 10px;
+  gap: 0 0.625rem;
   min-inline-size: 0;
 }
 
@@ -139,21 +139,21 @@ const warningCodes = new Set([
 
 .search-diagnostics__toggle {
   flex-shrink: 0;
-  min-block-size: 32px;
+  min-block-size: 2rem;
   letter-spacing: normal;
 }
 
 .search-diagnostics__details {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 16px 24px;
-  padding: 12px;
+  gap: 1rem 1.5rem;
+  padding: 0.75rem;
   border-block-start: 1px solid rgba(var(--v-theme-on-surface), 0.06);
 }
 
 .search-diagnostics__label {
-  margin-block-end: 6px;
-  font-size: 11px;
+  margin-block-end: 0.375rem;
+  font-size: var(--mp-text-micro);
 }
 
 .search-diagnostics__list {
@@ -166,8 +166,8 @@ const warningCodes = new Set([
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: baseline;
-  gap: 12px;
-  padding-block: 5px;
+  gap: 0.75rem;
+  padding-block: 0.3125rem;
 }
 
 .search-diagnostics__list--sources li {
@@ -195,19 +195,19 @@ const warningCodes = new Set([
 }
 
 .search-diagnostics__notes {
-  padding: 8px 12px;
+  padding: 0.5rem 0.75rem;
   border-block-start: 1px solid rgba(var(--v-theme-on-surface), 0.06);
 }
 
 .search-diagnostics__note {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 0.375rem;
   margin: 0;
   overflow-wrap: anywhere;
 }
 
 .search-diagnostics__note + .search-diagnostics__note {
-  margin-block-start: 4px;
+  margin-block-start: 0.25rem;
 }
 </style>

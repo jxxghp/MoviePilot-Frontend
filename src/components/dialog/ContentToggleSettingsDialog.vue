@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 const { t } = useI18n()
 const display = useDisplay()
 
-type UnknownRecord = Record<string, any>
+type UnknownRecord = Record<string, unknown>
 
 const props = withDefaults(
   defineProps<{
@@ -106,7 +106,8 @@ function getItemValue(item: UnknownRecord) {
 
 // 获取设置项展示名称。
 function getItemLabel(item: UnknownRecord) {
-  return props.labelGetter?.(item) ?? String(item.attrs?.title ?? item.name ?? item.title ?? '')
+  const attrs = item.attrs as { title?: unknown } | undefined
+  return props.labelGetter?.(item) ?? String(attrs?.title ?? item.name ?? item.title ?? '')
 }
 
 // 切换单个设置项的启用状态。
@@ -198,26 +199,26 @@ function submitSettings() {
 
 <style scoped>
 .settings-card-header {
-  padding-block: 16px;
-  padding-inline: 20px;
+  padding-block: 1rem;
+  padding-inline: 1.25rem;
 }
 
 .settings-hint {
   color: rgba(var(--v-theme-on-surface), 0.7);
-  font-size: 0.9rem;
-  margin-block-end: 16px;
+  font-size: var(--mp-text-body);
+  margin-block-end: 1rem;
 }
 
 .settings-grid {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .setting-label {
   flex: 1;
   color: rgba(var(--v-theme-on-surface), 0.72);
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
   font-weight: 550;
   line-height: 1.35;
   text-align: start;
@@ -228,15 +229,18 @@ function submitSettings() {
   appearance: none;
   position: relative;
   overflow: hidden;
-  min-block-size: 48px;
+  min-block-size: 3rem;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
-  border-radius: 10px;
+  border-radius: 0.625rem;
   background-color: rgba(var(--v-theme-on-surface), 0.04);
   cursor: pointer;
   font: inherit;
-  padding-block: 10px;
-  padding-inline: 12px;
-  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+  padding-block: 0.625rem;
+  padding-inline: 0.75rem;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.2s ease;
 }
 
 .setting-item::before {
@@ -280,7 +284,7 @@ function submitSettings() {
 .setting-item-inner {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .setting-check {
@@ -293,5 +297,4 @@ function submitSettings() {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-
 </style>

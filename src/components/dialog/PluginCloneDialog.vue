@@ -455,13 +455,13 @@ onMounted(() => {
 <style scoped>
 .plugin-clone-dialog__facts {
   display: grid;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   gap: 0.25rem;
   line-height: 1.5;
 }
 
 .plugin-clone-dialog__section-title {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   margin-block-end: 0.25rem;
 }

@@ -141,28 +141,28 @@ function submitSettings() {
 
 <style scoped>
 .settings-card-header {
-  padding-block: 16px;
-  padding-inline: 20px;
+  padding-block: 1rem;
+  padding-inline: 1.25rem;
 }
 
 .settings-hint {
   color: rgba(var(--v-theme-on-surface), 0.7);
-  font-size: 0.9rem;
-  margin-block-end: 16px;
+  font-size: var(--mp-text-body);
+  margin-block-end: 1rem;
 }
 
 .settings-grid {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .setting-item {
   display: flex;
   align-items: stretch;
-  min-block-size: 48px;
+  min-block-size: 3rem;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background-color: rgba(var(--v-theme-on-surface), 0.04);
   transition:
     border-color 0.2s ease,
@@ -189,19 +189,19 @@ function submitSettings() {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
   min-inline-size: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
   font: inherit;
-  padding-block: 10px;
-  padding-inline: 12px 6px;
+  padding-block: 0.625rem;
+  padding-inline: 0.75rem 0.375rem;
   text-align: start;
 }
 
 .setting-toggle:focus-visible {
-  border-radius: 7px;
+  border-radius: 0.4375rem;
   outline: 3px solid rgba(var(--v-theme-primary), 0.28);
   outline-offset: 2px;
 }
@@ -209,7 +209,7 @@ function submitSettings() {
 .setting-label {
   flex: 1;
   color: rgba(var(--v-theme-on-surface), 0.72);
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
   font-weight: 550;
   line-height: 1.35;
   transition: color 0.2s ease;
@@ -224,7 +224,7 @@ function submitSettings() {
   flex-shrink: 0;
   color: rgba(var(--v-theme-on-surface), 0.52);
   cursor: grab;
-  margin-inline-end: 10px;
+  margin-inline-end: 0.625rem;
   transition: color 0.2s ease;
 }
 

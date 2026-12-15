@@ -112,7 +112,7 @@ function formatTime(timestamp?: number) {
   padding: 0.5rem 1.25rem;
 }
 .file-details__header h2 {
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 600;
   margin: 0;
 }
@@ -134,7 +134,7 @@ function formatTime(timestamp?: number) {
   margin-block: 0.5rem 1.25rem;
 }
 .file-details__identity h3 {
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   line-height: 1.5;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -148,7 +148,7 @@ function formatTime(timestamp?: number) {
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 0.75rem 1rem;
   margin-block: 0 1.25rem;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 .file-details__metadata dt {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));

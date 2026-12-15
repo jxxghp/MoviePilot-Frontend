@@ -168,13 +168,13 @@ onBeforeUnmount(() => {
 .dashboard-system-grid dt,
 .dashboard-system-footer > span {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.7rem;
+  font-size: var(--mp-text-micro);
 }
 
 .dashboard-system-grid dd {
   overflow: hidden;
   margin: 0.2rem 0 0;
-  font-size: 0.76rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -191,7 +191,7 @@ onBeforeUnmount(() => {
 }
 
 .dashboard-system-footer strong {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 @media (max-width: 740px) {

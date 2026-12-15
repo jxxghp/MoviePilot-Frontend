@@ -892,19 +892,19 @@ function factSourceLabel(source: ClassificationFactSource | null | undefined): s
 }
 
 .classification-preview__search :deep(.v-btn) {
-  min-block-size: 48px;
+  min-block-size: 3rem;
 }
 
 .classification-preview__search-results {
   max-block-size: min(23rem, 45dvh);
   overflow-y: auto;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: var(--classification-panel, rgba(var(--v-theme-on-surface), 0.04));
 }
 
 .classification-preview__search-results :deep(.v-list-item) {
-  min-block-size: 84px;
+  min-block-size: 5.25rem;
   border-block-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
@@ -931,7 +931,7 @@ function factSourceLabel(source: ClassificationFactSource | null | undefined): s
 .classification-preview__selected-poster {
   flex: 0 0 auto;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: 0.3125rem;
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
 
@@ -948,14 +948,14 @@ function factSourceLabel(source: ClassificationFactSource | null | undefined): s
   gap: 0.875rem;
   padding: 1rem;
   border: 1px solid rgba(var(--v-theme-primary), 0.45);
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: rgba(var(--v-theme-primary), 0.08);
 }
 
 .classification-preview__eyebrow {
   display: block;
   margin-block-end: 0.25rem;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-preview__selected-main {
@@ -1095,7 +1095,7 @@ function factSourceLabel(source: ClassificationFactSource | null | undefined): s
   gap: 0.35rem 0.75rem;
   padding-block-start: 0.25rem;
   color: rgb(var(--v-theme-on-surface-variant));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-preview__rule {

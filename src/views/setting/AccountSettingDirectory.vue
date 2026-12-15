@@ -112,7 +112,7 @@ const mountedLocalDiskDeleteEmptyDirsKey = 'MountedLocalDiskDeleteEmptyDirs'
 const editorTheme = computed(() => (globalTheme.current.value.dark ? 'github_dark' : 'github_light_default'))
 
 const renameEditorOptions = {
-  fontSize: 14,
+  fontSize: '0.875rem',
   tabSize: 2,
   showLineNumbers: true,
   showGutter: true,
@@ -695,7 +695,7 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
   display: flex;
   align-items: center;
   color: var(--mp-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   line-height: 1.375rem;
   margin-block-end: 0.5rem;
@@ -710,7 +710,7 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
 
 .rename-format-editor__hint {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.25rem;
   margin-block-start: 0.375rem;
 }

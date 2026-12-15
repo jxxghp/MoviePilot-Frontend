@@ -532,7 +532,7 @@ watch(targetPluginId, () => {
   align-items: center;
   background: rgba(var(--v-theme-on-surface), 0.04);
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   gap: 0.5rem;
   padding-block: 0.5rem;
   padding-inline: 1rem;

@@ -1658,7 +1658,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   gap: 0.3rem;
   letter-spacing: 0.02em;
@@ -1668,7 +1668,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   margin: 0;
   color: var(--mp-fg);
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 700;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -1679,7 +1679,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   margin: 0;
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1696,7 +1696,7 @@ onBeforeUnmount(() => {
 .activity-progress-label {
   margin: 0;
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   line-height: 1.35;
 }
@@ -1730,7 +1730,7 @@ onBeforeUnmount(() => {
 
 .activity-filters :deep(.v-field) {
   border-radius: var(--app-control-radius);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .activity-filters :deep(.v-field__prepend-inner) {
@@ -1739,7 +1739,7 @@ onBeforeUnmount(() => {
 
 .activity-date-menu {
   overflow: auto;
-  max-inline-size: calc(100vw - 24px);
+  max-inline-size: calc(100vw - 1.5rem);
 }
 
 .activity-date-menu :deep(.v-picker) {
@@ -1750,7 +1750,7 @@ onBeforeUnmount(() => {
   padding: 0 1rem 0.75rem;
   margin: 0;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   max-inline-size: 22.5rem;
 }
 
@@ -1781,7 +1781,7 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
   margin: 0 0 0.5rem 0.125rem;
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   letter-spacing: 0.01em;
   line-height: 1.4;
@@ -1818,7 +1818,7 @@ onBeforeUnmount(() => {
 
 .activity-date-count {
   flex-shrink: 0;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 400;
 }
 
@@ -1909,7 +1909,7 @@ onBeforeUnmount(() => {
 .activity-row time {
   flex: 0 0 3rem;
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
 }
 
@@ -1923,14 +1923,14 @@ onBeforeUnmount(() => {
 
 .activity-action strong {
   color: var(--mp-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.3;
 }
 
 .activity-action small {
   color: var(--mp-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.25;
 }
 
@@ -1943,7 +1943,7 @@ onBeforeUnmount(() => {
   border-radius: 9999px;
   background: var(--mp-muted);
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   gap: 0.3125rem;
   line-height: 1.35;
@@ -1974,20 +1974,20 @@ onBeforeUnmount(() => {
   flex: 1 1 auto;
   flex-direction: column;
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   gap: 0.15rem;
   line-height: 1.45;
 }
 
 .activity-summary small {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .activity-details-label {
   flex: 0 0 auto;
   color: var(--mp-primary-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2037,7 +2037,7 @@ onBeforeUnmount(() => {
   align-items: center;
   margin: 0 0 0.25rem;
   color: var(--mp-fg);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   gap: 0.375rem;
   line-height: 1.4;
@@ -2046,7 +2046,7 @@ onBeforeUnmount(() => {
 .activity-detail h4 {
   margin: 1rem 0 0.5rem;
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -2054,13 +2054,13 @@ onBeforeUnmount(() => {
 .activity-result {
   margin: 0 0 0.2rem;
   color: var(--mp-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 .activity-explanation {
   margin: 0;
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.5;
 }
 
@@ -2109,21 +2109,21 @@ onBeforeUnmount(() => {
 .activity-stage-body > span {
   overflow: hidden;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .activity-stage-body strong {
   color: var(--mp-fg);
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   font-weight: 700;
   line-height: 1.2;
 }
 
 .activity-stage-body small {
   color: var(--mp-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 400;
 }
 
@@ -2136,7 +2136,7 @@ onBeforeUnmount(() => {
 
 .activity-table {
   border-collapse: collapse;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   inline-size: 100%;
 }
 
@@ -2144,7 +2144,7 @@ onBeforeUnmount(() => {
   border-block-end: 1px solid var(--mp-border);
   background: var(--mp-list-group-bg);
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   padding-block: 0.5625rem;
   padding-inline: 0.875rem;
@@ -2190,7 +2190,7 @@ onBeforeUnmount(() => {
   border-radius: 9999px;
   background: var(--mp-primary-soft);
   color: var(--mp-primary-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -2208,11 +2208,11 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 0.4375rem 0.75rem;
   border: 1px solid var(--mp-border);
-  border-radius: calc(var(--app-control-radius) - 4px);
+  border-radius: calc(var(--app-control-radius) - 0.25rem);
   background: var(--mp-card);
   color: var(--mp-fg);
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   gap: 0.4375rem;
   text-align: start;
@@ -2231,10 +2231,10 @@ onBeforeUnmount(() => {
 .activity-rules {
   padding: 0.4375rem 0.75rem;
   border: 1px solid var(--mp-border);
-  border-radius: calc(var(--app-control-radius) - 4px);
+  border-radius: calc(var(--app-control-radius) - 0.25rem);
   background: var(--mp-card);
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .activity-rules summary {
@@ -2269,7 +2269,7 @@ onBeforeUnmount(() => {
   margin: 0.5rem 0 0;
   padding: 0.375rem 0.875rem;
   border: 1px solid var(--mp-border);
-  border-radius: calc(var(--app-control-radius) - 4px);
+  border-radius: calc(var(--app-control-radius) - 0.25rem);
   background: var(--mp-card);
   list-style: none;
 }
@@ -2279,7 +2279,7 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 0.4375rem 0;
   border-block-end: 1px solid var(--mp-list-row-divider);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   gap: 1rem;
 }
 
@@ -2309,7 +2309,7 @@ onBeforeUnmount(() => {
 .activity-footnote {
   margin: 0.75rem 0 0;
   color: var(--mp-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .activity-muted {
@@ -2326,7 +2326,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   color: var(--mp-muted-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   gap: 0.75rem;
   min-block-size: 16rem;
   text-align: center;
@@ -2334,7 +2334,7 @@ onBeforeUnmount(() => {
 
 .activity-empty strong {
   color: var(--mp-fg);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
 }
 
@@ -2392,12 +2392,12 @@ onBeforeUnmount(() => {
   }
 
   .activity-title {
-    font-size: 1.0625rem;
+    font-size: var(--mp-text-title);
   }
 
   .activity-subtitle,
   .activity-progress-label {
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
 
   .activity-controls {
@@ -2438,7 +2438,7 @@ onBeforeUnmount(() => {
 
   .activity-row time {
     flex-basis: auto;
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
 
   .activity-action {
@@ -2447,13 +2447,13 @@ onBeforeUnmount(() => {
 
   .activity-status {
     padding: 0.125rem 0.5rem;
-    font-size: 0.6875rem;
+    font-size: var(--mp-text-micro);
   }
 
   .activity-summary {
     order: 5;
     flex: 0 0 calc(100% - 1.75rem);
-    font-size: 0.78rem;
+    font-size: var(--mp-text-caption);
     padding-inline-start: 0;
   }
 
@@ -2482,7 +2482,7 @@ onBeforeUnmount(() => {
   }
 
   .activity-stage-body strong {
-    font-size: 1rem;
+    font-size: var(--mp-text-title);
   }
 
   .activity-table thead {

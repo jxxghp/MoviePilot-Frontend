@@ -38,7 +38,7 @@
   // ℹ️ Setting height will prevent jerking when text & icon is toggled
   block-size: 1.5rem;
   color: var(--mp-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   padding-inline: variables.$vertical-nav-horizontal-padding;
   text-transform: uppercase;
 
@@ -77,7 +77,7 @@
 %vertical-nav-item-badge {
   display: inline-block;
   border-radius: 1.5rem;
-  font-size: 0.8em;
+  font-size: var(--mp-text-micro);
   font-weight: 500;
   line-height: 1;
   padding-block: 0.25em;

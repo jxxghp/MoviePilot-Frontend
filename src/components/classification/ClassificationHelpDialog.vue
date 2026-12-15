@@ -87,7 +87,7 @@ function close(): void {
 
 <style scoped>
 .classification-help-dialog__actions {
-  padding: 16px 24px;
+  padding: 1rem 1.5rem;
 }
 
 .classification-help-dialog__content {
@@ -99,8 +99,8 @@ function close(): void {
 .classification-help-dialog__section {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
-  gap: 12px;
-  padding-block: 14px;
+  gap: 0.75rem;
+  padding-block: 0.875rem;
   border-block-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
@@ -119,14 +119,14 @@ function close(): void {
 }
 
 .classification-help-dialog__section h3 {
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   line-height: 1.4;
 }
 
 .classification-help-dialog__section p {
-  margin-block-start: 4px;
+  margin-block-start: 0.25rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.65;
 }
 
@@ -146,15 +146,15 @@ function close(): void {
 
 @media (max-width: 599px) {
   .classification-help-dialog__actions {
-    padding-inline: 14px;
+    padding-inline: 0.875rem;
   }
 
   .classification-help-dialog__content {
-    padding-inline: 14px;
+    padding-inline: 0.875rem;
   }
 
   .classification-help-dialog__section {
-    gap: 8px;
+    gap: 0.5rem;
     grid-template-columns: 24px minmax(0, 1fr);
   }
 }

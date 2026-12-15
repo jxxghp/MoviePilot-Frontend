@@ -573,7 +573,7 @@ function changedFieldLabel(field: string): string {
 .classification-impact-panel,
 .classification-impact-result {
   display: grid;
-  gap: 16px;
+  gap: 1rem;
   min-width: 0;
 }
 
@@ -584,7 +584,7 @@ function changedFieldLabel(field: string): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
   min-width: 0;
 }
 
@@ -595,7 +595,7 @@ function changedFieldLabel(field: string): string {
 }
 
 .classification-impact-header h2 {
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
 }
 
 .classification-impact-header p,
@@ -604,11 +604,11 @@ function changedFieldLabel(field: string): string {
 .classification-impact-section-head span,
 .classification-impact-empty {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-impact-header p {
-  margin: 4px 0 0;
+  margin: 0.25rem 0 0;
 }
 
 .classification-impact-header :deep(.v-chip) {
@@ -619,11 +619,11 @@ function changedFieldLabel(field: string): string {
   display: grid;
   grid-template-columns: minmax(130px, 180px) minmax(150px, 190px) auto;
   align-items: start;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .classification-impact-controls :deep(.v-btn) {
-  min-height: 40px;
+  min-height: 2.5rem;
 }
 
 .classification-impact-analyze {
@@ -640,29 +640,29 @@ function changedFieldLabel(field: string): string {
 
 .classification-impact-status {
   color: var(--mp-primary-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 .classification-impact-result > section {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
-  padding-block-start: 14px;
+  padding-block-start: 0.875rem;
   border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
 .classification-impact-result h3 {
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
 }
 
 .classification-impact-result h4 {
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-impact-meta {
   justify-content: flex-start;
   flex-wrap: wrap;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-impact-time {
@@ -672,7 +672,7 @@ function changedFieldLabel(field: string): string {
 .classification-impact-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  gap: 8px;
+  gap: 0.5rem;
   margin: 0;
 }
 
@@ -682,53 +682,53 @@ function changedFieldLabel(field: string): string {
 
 .classification-impact-metric {
   display: grid;
-  gap: 6px;
+  gap: 0.375rem;
   min-width: 0;
-  padding: 9px 10px;
+  padding: 0.5625rem 0.625rem;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 6px;
+  border-radius: 0.375rem;
 }
 
 .classification-impact-metric dt {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-impact-metric dd {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
 }
 
 .classification-impact-truncated {
   margin: 0;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   border-inline-start: 3px solid rgb(var(--v-theme-warning));
   background: rgba(var(--v-theme-warning), 0.08);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-impact-category-columns,
 .classification-impact-result-comparison {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
 }
 
 .classification-impact-category-columns > div,
 .classification-impact-result-comparison > section {
   min-width: 0;
-  padding: 10px;
+  padding: 0.625rem;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 6px;
+  border-radius: 0.375rem;
 }
 
 .classification-impact-counts,
 .classification-impact-result-comparison dl {
   display: grid;
-  gap: 6px;
-  margin: 8px 0 0;
+  gap: 0.375rem;
+  margin: 0.5rem 0 0;
 }
 
 .classification-impact-counts > div,
@@ -736,7 +736,7 @@ function changedFieldLabel(field: string): string {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
   min-width: 0;
 }
 
@@ -744,7 +744,7 @@ function changedFieldLabel(field: string): string {
 .classification-impact-result-comparison dt {
   min-width: 0;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-impact-counts dd,
@@ -753,14 +753,14 @@ function changedFieldLabel(field: string): string {
   margin: 0;
   overflow-wrap: anywhere;
   text-align: end;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-impact-table-wrap {
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 6px;
+  border-radius: 0.375rem;
 }
 
 .classification-impact-table-wrap:focus-visible {
@@ -770,16 +770,16 @@ function changedFieldLabel(field: string): string {
 
 .classification-impact-table-wrap table {
   width: 100%;
-  min-width: 520px;
+  min-width: 32.5rem;
   border-collapse: collapse;
 }
 
 .classification-impact-table-wrap th,
 .classification-impact-table-wrap td {
-  padding: 9px 10px;
+  padding: 0.5625rem 0.625rem;
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   text-align: start;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-impact-table-wrap tbody tr:last-child th,
@@ -795,7 +795,7 @@ function changedFieldLabel(field: string): string {
 
 .classification-impact-changes {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -803,23 +803,23 @@ function changedFieldLabel(field: string): string {
 
 .classification-impact-changes article {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
-  padding: 11px;
+  padding: 0.6875rem;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 6px;
+  border-radius: 0.375rem;
 }
 
 .classification-impact-change-head > div {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .classification-impact-change-head span {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-impact-change-head code {
@@ -830,48 +830,48 @@ function changedFieldLabel(field: string): string {
 .classification-impact-fields {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0.375rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .classification-impact-fields li {
-  padding: 3px 7px;
-  border-radius: 4px;
+  padding: 3px 0.4375rem;
+  border-radius: 0.25rem;
   background: rgba(var(--v-theme-primary), 0.1);
   color: var(--mp-primary-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-impact-warnings {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 10px;
+  gap: 0.5rem;
+  padding: 0.625rem;
   border-inline-start: 3px solid rgb(var(--v-theme-warning));
   background: rgba(var(--v-theme-warning), 0.08);
 }
 
 .classification-impact-warnings ul {
   display: grid;
-  gap: 4px;
+  gap: 0.25rem;
   margin: 0;
-  padding-inline-start: 18px;
-  font-size: 0.8125rem;
+  padding-inline-start: 1.125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-impact-empty-state {
   display: grid;
   place-items: center;
-  gap: 6px;
-  min-height: 104px;
-  padding: 12px;
+  gap: 0.375rem;
+  min-height: 6.5rem;
+  padding: 0.75rem;
   border: 1px dashed rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 6px;
+  border-radius: 0.375rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   text-align: center;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 @media (max-width: 980px) {

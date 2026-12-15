@@ -125,7 +125,7 @@ function closeDialog() {
 
 .github-token-auth-dialog__code code {
   color: var(--mp-primary-fg);
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 700;
   letter-spacing: 0.12em;
 }

@@ -1216,7 +1216,7 @@ watch(
   align-items: center;
   padding: 0;
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.90625rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   gap: 0.3125rem;
   letter-spacing: 0;
@@ -1244,7 +1244,7 @@ watch(
   border-radius: 9999px;
   background: rgba(var(--v-theme-on-surface), 0.045);
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   line-height: 1.15;
@@ -1259,7 +1259,7 @@ watch(
   flex-shrink: 0;
   align-items: center;
   border-radius: 9999px;
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   gap: 0.1875rem;
   line-height: 1.15;
@@ -1319,7 +1319,7 @@ button.plugin-card__status {
   overflow: hidden;
   -webkit-box-orient: vertical;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   -webkit-line-clamp: 2;
   line-clamp: 2;
   line-height: 1.42;
@@ -1335,7 +1335,7 @@ button.plugin-card__status {
   overflow: hidden;
   flex-shrink: 0;
   border: none;
-  border-radius: var(--app-control-radius, 12px);
+  border-radius: var(--app-control-radius, 0.75rem);
   background: transparent;
   block-size: 2.75rem;
   inline-size: 2.75rem;
@@ -1413,7 +1413,7 @@ button.plugin-card__status {
 .plugin-card__author-name {
   overflow: hidden;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   line-height: 1.25;
   min-inline-size: 0;
@@ -1428,7 +1428,7 @@ a.plugin-card__author-name:hover {
 }
 
 a.plugin-card__author-name:focus-visible {
-  border-radius: 4px;
+  border-radius: 0.25rem;
   outline: 2px solid var(--mp-ring, rgba(var(--v-theme-primary), 0.68));
   outline-offset: 2px;
 }
@@ -1444,7 +1444,7 @@ a.plugin-card__author-name:focus-visible {
   display: inline-flex;
   align-items: center;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   gap: 0.125rem;
@@ -1459,7 +1459,7 @@ a.plugin-card__author-name:focus-visible {
   background: transparent;
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   gap: 0.1875rem;
@@ -1503,7 +1503,7 @@ a.plugin-card__author-name:focus-visible {
 
 @container plugin-card (max-width: 300px) {
   .plugin-card__author-name {
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
 
   .plugin-card__creator {
@@ -1562,7 +1562,7 @@ a.plugin-card__author-name:focus-visible {
   justify-content: center;
   background: rgba(var(--v-theme-surface), 76%);
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   gap: 0.5rem;
   inset: 0;

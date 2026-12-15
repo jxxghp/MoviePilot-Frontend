@@ -23,7 +23,7 @@
     display: block;
     color: var(--mp-fg);
     cursor: default;
-    font-size: 0.9375rem;
+    font-size: var(--mp-text-title);
     font-weight: 500;
     line-height: 1.35;
     overflow-wrap: anywhere;
@@ -32,7 +32,7 @@
   .app-responsive-input__hint {
     margin-block-start: 0.25rem;
     color: var(--mp-muted-fg);
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
     line-height: 1.4;
     overflow-wrap: anywhere;
   }
@@ -101,7 +101,7 @@
   .app-responsive-input--multiline .v-field__input {
     min-block-size: 2.75rem;
     padding: 0.5rem;
-    font-size: 0.9375rem;
+    font-size: var(--mp-text-title);
     line-height: 1.4;
   }
 

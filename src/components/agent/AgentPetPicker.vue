@@ -247,14 +247,14 @@ onMounted(loadData)
 
 .agent-pet-picker__title {
   color: rgba(var(--v-theme-on-surface), 0.9);
-  font-size: 0.95rem;
+  font-size: var(--mp-text-title);
   font-weight: 700;
   line-height: 1.35;
 }
 
 .agent-pet-picker__subtitle {
   color: rgba(var(--v-theme-on-surface), 0.6);
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.4;
 }
 
@@ -269,7 +269,7 @@ onMounted(loadData)
 
 .agent-pet-picker__empty {
   color: rgba(var(--v-theme-on-surface), 0.6);
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   margin-block: 1rem 0;
 }
 

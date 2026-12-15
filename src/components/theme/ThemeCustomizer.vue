@@ -456,7 +456,7 @@ async function handleResetSettings() {
   block-size: 100vh !important;
   border-inline-start: 1px solid rgba(var(--v-theme-on-surface), 0.08) !important;
   box-shadow: var(--app-surface-shadow) !important;
-  inline-size: 420px !important;
+  inline-size: 26.25rem !important;
   inset-block-start: 0 !important;
   inset-inline-end: 0 !important;
   max-block-size: none !important;
@@ -509,13 +509,13 @@ async function handleResetSettings() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
 }
 
 .theme-customizer-title {
   margin: 0;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.45rem;
+  font-size: var(--mp-text-display);
   font-weight: 600;
   line-height: 1.2;
 }
@@ -523,7 +523,7 @@ async function handleResetSettings() {
 .theme-customizer-header-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 .theme-customizer-body {
@@ -541,28 +541,28 @@ async function handleResetSettings() {
 }
 
 .theme-customizer-section {
-  padding-block-end: 28px;
-  padding-inline: 32px;
+  padding-block-end: 1.75rem;
+  padding-inline: 2rem;
 }
 
 .theme-customizer-section-title {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.1rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
   line-height: 1.25;
-  margin-block: 28px 16px;
+  margin-block: 1.75rem 1rem;
 }
 
 .theme-customizer-section-note {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.45;
-  margin-block: -6px 16px;
+  margin-block: -0.375rem 1rem;
 }
 
 .theme-customizer-color-grid {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
   grid-template-columns: repeat(auto-fill, 48px);
 }
 
@@ -572,14 +572,14 @@ async function handleResetSettings() {
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
+  border-radius: 0.625rem;
   appearance: none;
   background: transparent;
   padding: 0;
-  block-size: 48px;
+  block-size: 3rem;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
   cursor: pointer;
-  inline-size: 48px;
+  inline-size: 3rem;
   transition:
     border-color 0.18s ease,
     background-color 0.18s ease,
@@ -601,9 +601,9 @@ async function handleResetSettings() {
 
 .theme-customizer-color-swatch {
   display: block;
-  border-radius: 8px;
-  block-size: 30px;
-  inline-size: 30px;
+  border-radius: 0.5rem;
+  block-size: 1.875rem;
+  inline-size: 1.875rem;
 }
 
 .theme-customizer-color-option--picker {
@@ -622,7 +622,7 @@ async function handleResetSettings() {
 
 .theme-customizer-option-grid {
   display: grid;
-  gap: 16px;
+  gap: 1rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -631,31 +631,31 @@ async function handleResetSettings() {
 }
 
 .theme-customizer-glass-toggle {
-  margin-block-start: 20px;
+  margin-block-start: 1.25rem;
 }
 
 /* 玻璃材质联动子面板消费 muted 静态吸收底座与同心控件圆角，不叠加二层模糊或外阴影。 */
 .theme-customizer-glass-panel {
   display: flex;
   flex-direction: column;
-  padding: 14px;
+  padding: 0.875rem;
   border: 1px solid var(--mp-border, rgba(var(--v-theme-on-surface), 0.08));
-  border-radius: var(--app-control-radius, 10px);
+  border-radius: var(--app-control-radius, 0.625rem);
   background: var(--mp-muted, rgba(var(--v-theme-on-surface), 0.04));
   box-shadow: none;
-  gap: 14px;
-  margin-block-start: 14px;
+  gap: 0.875rem;
+  margin-block-start: 0.875rem;
 }
 
 .theme-customizer-glass-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .theme-customizer-glass-label {
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   letter-spacing: 0;
   line-height: 1.35;
@@ -665,9 +665,9 @@ async function handleResetSettings() {
   display: grid;
   padding: 3px;
   border: 1px solid var(--mp-border, rgba(var(--v-theme-on-surface), 0.08));
-  border-radius: var(--app-control-radius, 10px);
+  border-radius: var(--app-control-radius, 0.625rem);
   background: rgba(var(--v-theme-on-surface), 0.035);
-  gap: 4px;
+  gap: 0.25rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -676,19 +676,19 @@ async function handleResetSettings() {
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: max(4px, calc(var(--app-control-radius, 10px) - 3px));
+  border-radius: max(0.25rem, calc(var(--app-control-radius, 0.625rem) - 3px));
   appearance: none;
   background: transparent;
   color: var(--mp-fg, rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity)));
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   letter-spacing: 0;
   line-height: 1.2;
-  min-block-size: 34px;
+  min-block-size: 2.125rem;
   min-inline-size: 0;
-  padding-block: 6px;
-  padding-inline: 8px;
+  padding-block: 0.375rem;
+  padding-inline: 0.5rem;
   text-align: center;
   transition:
     border-color 0.18s ease,
@@ -714,20 +714,20 @@ async function handleResetSettings() {
   align-items: center;
   justify-content: space-between;
   border: 1px solid var(--mp-border, rgba(var(--v-theme-on-surface), 0.08));
-  border-radius: var(--app-control-radius, 10px);
+  border-radius: var(--app-control-radius, 0.625rem);
   appearance: none;
   background: rgba(var(--v-theme-on-surface), 0.03);
   color: var(--mp-fg, rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity)));
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
-  gap: 10px;
+  gap: 0.625rem;
   inline-size: 100%;
   letter-spacing: 0;
   line-height: 1.35;
-  min-block-size: 38px;
-  padding-block: 8px;
-  padding-inline: 12px;
+  min-block-size: 2.375rem;
+  padding-block: 0.5rem;
+  padding-inline: 0.75rem;
   text-align: start;
   transition:
     border-color 0.18s ease,
@@ -746,7 +746,7 @@ async function handleResetSettings() {
 .theme-customizer-glass-tuning-btn__main {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   min-inline-size: 0;
 }
 
@@ -776,12 +776,12 @@ async function handleResetSettings() {
   flex-direction: column;
   align-items: center;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
+  border-radius: 0.625rem;
   appearance: none;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
   cursor: pointer;
-  font-size: 1rem;
-  gap: 10px;
+  font-size: var(--mp-text-title);
+  gap: 0.625rem;
   transition:
     border-color 0.18s ease,
     background-color 0.18s ease,
@@ -799,13 +799,13 @@ async function handleResetSettings() {
 
 .theme-customizer-card-option {
   justify-content: center;
-  padding: 16px;
-  min-block-size: 112px;
+  padding: 1rem;
+  min-block-size: 7rem;
 }
 
 .theme-customizer-preview-grid {
   display: grid;
-  gap: 16px;
+  gap: 1rem;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
@@ -847,18 +847,18 @@ async function handleResetSettings() {
   display: grid;
   overflow: hidden;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
-  block-size: 74px;
+  border-radius: 0.625rem;
+  block-size: 4.625rem;
   grid-template-columns: 34% 1fr;
   inline-size: 100%;
-  min-inline-size: 92px;
+  min-inline-size: 5.75rem;
 
   .mini-sidebar,
   .mini-content {
     display: flex;
     flex-direction: column;
-    padding: 8px;
-    gap: 6px;
+    padding: 0.5rem;
+    gap: 0.375rem;
     min-inline-size: 0;
   }
 
@@ -875,7 +875,7 @@ async function handleResetSettings() {
     flex: 0 0 auto;
     border-radius: 2px;
     background: rgba(var(--v-theme-on-surface), 0.24);
-    block-size: 5px;
+    block-size: 0.3125rem;
   }
 
   .mini-content i:last-child {
@@ -894,7 +894,7 @@ async function handleResetSettings() {
   .mini-sidebar {
     flex-direction: row;
     align-items: center;
-    padding-block: 4px;
+    padding-block: 0.25rem;
 
     i {
       inline-size: 18%;
@@ -907,9 +907,9 @@ async function handleResetSettings() {
   display: block;
   overflow: hidden;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
+  border-radius: 0.625rem;
   background: rgba(var(--v-theme-on-surface), 0.03);
-  block-size: 90px;
+  block-size: 5.625rem;
   inline-size: 100%;
   min-inline-size: 0;
 
@@ -944,10 +944,10 @@ async function handleResetSettings() {
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
   border-radius: var(--theme-customizer-preview-surface-radius);
   background: rgba(var(--v-theme-on-surface), 0.1);
-  gap: 8px;
+  gap: 0.5rem;
   inset: 16px;
-  padding-block: 12px;
-  padding-inline: 14px;
+  padding-block: 0.75rem;
+  padding-inline: 0.875rem;
 }
 
 .theme-customizer-radius-scene__badge,
@@ -958,14 +958,14 @@ async function handleResetSettings() {
 
 .theme-customizer-radius-scene__badge {
   border-radius: var(--theme-customizer-preview-control-radius);
-  block-size: 8px;
+  block-size: 0.5rem;
   inline-size: 42%;
-  min-inline-size: 28px;
+  min-inline-size: 1.75rem;
 }
 
 .theme-customizer-radius-scene__line {
   border-radius: var(--theme-customizer-preview-control-radius);
-  block-size: 7px;
+  block-size: 0.4375rem;
 }
 
 .theme-customizer-radius-scene__line--short {
@@ -975,7 +975,7 @@ async function handleResetSettings() {
 @media (width <= 600px) {
   .theme-customizer-header,
   .theme-customizer-section {
-    padding-inline: 22px;
+    padding-inline: 1.375rem;
   }
 
   .theme-customizer-preview-grid {
@@ -983,11 +983,11 @@ async function handleResetSettings() {
   }
 
   .theme-customizer-segmented-option {
-    min-block-size: 38px;
+    min-block-size: 2.375rem;
   }
 
   .theme-customizer-glass-tuning-btn {
-    min-block-size: 44px;
+    min-block-size: 2.75rem;
   }
 }
 </style>

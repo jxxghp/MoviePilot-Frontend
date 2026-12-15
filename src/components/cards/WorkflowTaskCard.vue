@@ -700,7 +700,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   align-items: center;
   justify-content: center;
   border: 1px solid rgba(var(--workflow-card-gradient-start-rgb), 0.24);
-  border-radius: calc(var(--app-control-radius, 14px) - 2px);
+  border-radius: calc(var(--app-control-radius, 0.875rem) - 2px);
   background: linear-gradient(
     145deg,
     rgba(var(--workflow-card-gradient-start-rgb), 0.2) 0%,
@@ -736,7 +736,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   overflow: hidden;
   padding: 0;
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.32 !important;
@@ -761,7 +761,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
     rgb(var(--workflow-status-rgb)) 84%,
     var(--mp-fg, rgb(var(--v-theme-on-surface)))
   ) !important;
-  font-size: 0.6875rem !important;
+  font-size: var(--mp-text-micro) !important;
   font-weight: 600;
   letter-spacing: 0;
   padding-inline: 0.4375rem !important;
@@ -788,7 +788,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
 .workflow-task-card__trigger-text {
   overflow: hidden;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   letter-spacing: 0;
   line-height: 1.25;
@@ -818,7 +818,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   border-radius: 9999px;
   block-size: 1.75rem;
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   gap: 0.1875rem;
   letter-spacing: 0;
@@ -884,7 +884,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   margin: 0;
   overflow: hidden;
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -898,7 +898,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   display: flex;
   overflow: hidden;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
   min-inline-size: 0;
 }
 
@@ -908,7 +908,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   align-items: center;
   justify-content: center;
   border: 1px solid var(--mp-border, rgba(128, 128, 128, 0.1));
-  border-radius: 7px;
+  border-radius: 0.4375rem;
   background: rgba(var(--v-theme-on-surface), 0.04);
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
   block-size: 1.625rem;
@@ -946,7 +946,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
 .workflow-task-card__step-arrow {
   flex: 0 0 13px;
   color: var(--mp-faint, rgba(var(--v-theme-on-surface), 0.42));
-  inline-size: 13px;
+  inline-size: 0.8125rem;
   justify-content: center;
 }
 
@@ -958,10 +958,10 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   border-radius: 9999px;
   background: rgba(var(--v-theme-on-surface), 0.06);
   color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   line-height: 1.2;
-  inline-size: 32px;
+  inline-size: 2rem;
   padding-block: 0.125rem;
   padding-inline: 0.375rem;
 }
@@ -1003,7 +1003,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   gap: 0.3125rem;
   line-height: 1.25;
@@ -1051,14 +1051,14 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
 
 .workflow-task-card__metric-label {
   color: var(--mp-faint, rgba(var(--v-theme-on-surface), 0.46));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 500;
   line-height: 1.2;
 }
 
 .workflow-task-card__metric-value {
   color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   line-height: 1.2;
 }

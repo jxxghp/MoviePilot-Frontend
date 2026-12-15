@@ -5073,7 +5073,7 @@ onScopeDispose(() => {
   position: absolute;
   display: block;
   border: 1.5px solid var(--agent-assistant-mini-robot-outline);
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: linear-gradient(
     145deg,
     var(--agent-assistant-mini-robot-shell-start) 0%,
@@ -5092,7 +5092,7 @@ onScopeDispose(() => {
   position: absolute;
   display: block;
   border: 1.5px solid var(--agent-assistant-mini-robot-outline-soft);
-  border-radius: 6px;
+  border-radius: 0.375rem;
   background: linear-gradient(
     180deg,
     var(--agent-assistant-mini-robot-face-start) 0%,
@@ -5144,7 +5144,7 @@ onScopeDispose(() => {
 
 .agent-assistant-status {
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
 }
 
 .agent-assistant-history-menu {
@@ -5159,7 +5159,7 @@ onScopeDispose(() => {
   align-items: center;
   justify-content: space-between;
   color: rgba(var(--v-theme-on-surface), 0.9);
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
   font-weight: 700;
   min-block-size: 3rem;
   padding-block: 0.45rem;
@@ -5198,7 +5198,7 @@ onScopeDispose(() => {
 
 .agent-assistant-history-empty {
   color: rgba(var(--v-theme-on-surface), 0.58);
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   padding-block: 1.5rem;
   padding-inline: 1rem;
   text-align: center;
@@ -5206,7 +5206,7 @@ onScopeDispose(() => {
 
 .agent-assistant-history-loading {
   color: rgba(var(--v-theme-on-surface), 0.48);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   padding-block: 0.75rem;
   text-align: center;
 }
@@ -5255,7 +5255,7 @@ onScopeDispose(() => {
 
 .agent-assistant-history-item__title {
   color: rgba(var(--v-theme-on-surface), 0.9);
-  font-size: 0.86rem;
+  font-size: var(--mp-text-body);
   font-weight: 700;
 }
 
@@ -5264,7 +5264,7 @@ onScopeDispose(() => {
   border-radius: 999px;
   background: rgba(var(--v-theme-primary), 0.1);
   color: rgba(var(--v-theme-primary), 0.9);
-  font-size: 0.68rem;
+  font-size: var(--mp-text-micro);
   font-weight: 700;
   inline-size: fit-content;
   max-inline-size: 100%;
@@ -5274,7 +5274,7 @@ onScopeDispose(() => {
 
 .agent-assistant-history-item__time {
   color: rgba(var(--v-theme-on-surface), 0.48);
-  font-size: 0.7rem;
+  font-size: var(--mp-text-micro);
 }
 
 .agent-assistant-messages {
@@ -5336,14 +5336,14 @@ onScopeDispose(() => {
 
 .agent-assistant-empty__title {
   color: rgba(var(--v-theme-on-surface), 0.9);
-  font-size: 1.1rem;
+  font-size: var(--mp-text-heading);
   font-weight: 700;
   line-height: 1.35;
 }
 
 .agent-assistant-empty__subtitle {
   color: rgba(var(--v-theme-on-surface), 0.58);
-  font-size: 0.86rem;
+  font-size: var(--mp-text-body);
   line-height: 1.55;
   margin-block-start: 0.4rem;
   max-inline-size: 21rem;
@@ -5381,7 +5381,7 @@ onScopeDispose(() => {
   color: rgba(var(--v-theme-on-surface), 0.9);
   column-gap: 0.5rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.82rem;
+  font-size: var(--mp-text-subbody);
   grid-template-columns: auto minmax(0, 1fr);
   line-height: 1.55;
   min-inline-size: 0;
@@ -5396,14 +5396,14 @@ onScopeDispose(() => {
   align-items: center;
   color: rgba(var(--v-theme-on-surface), 0.56);
   column-gap: 0.3rem;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   margin-block-end: 0.35rem;
 }
 
 .agent-assistant-message__steering-status {
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.08);
-  font-size: 0.68rem;
+  font-size: var(--mp-text-micro);
   line-height: 1.35;
   padding-block: 0.12rem;
   padding-inline: 0.38rem;
@@ -5417,7 +5417,7 @@ onScopeDispose(() => {
 .agent-assistant-message__bubble {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   border-radius: var(--app-surface-radius);
-  font-size: 0.92rem;
+  font-size: var(--mp-text-body);
   line-height: 1.55;
   max-inline-size: min(100%, 34rem);
   min-inline-size: 0;
@@ -5459,7 +5459,7 @@ onScopeDispose(() => {
   background: rgba(25, 178, 160, 8%);
   color: rgba(var(--v-theme-on-surface), 0.78);
   column-gap: 0.45rem;
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.35;
   min-inline-size: 0;
   padding-block: 0.45rem;
@@ -5474,7 +5474,7 @@ onScopeDispose(() => {
   min-inline-size: 0;
   padding-inline-start: 0.85rem;
   color: rgba(var(--v-theme-on-surface), 0.48);
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.35;
 }
 
@@ -5536,14 +5536,14 @@ onScopeDispose(() => {
 
 .agent-assistant-choice__title {
   color: rgba(var(--v-theme-on-surface), 0.82);
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   font-weight: 700;
   line-height: 1.3;
 }
 
 .agent-assistant-choice__prompt {
   color: rgba(var(--v-theme-on-surface), 0.9);
-  font-size: 0.92rem;
+  font-size: var(--mp-text-body);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -5565,7 +5565,7 @@ onScopeDispose(() => {
   background: rgba(25, 178, 160, 10%);
   color: rgba(var(--v-theme-on-surface), 0.78);
   column-gap: 0.4rem;
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   inline-size: fit-content;
   max-inline-size: 100%;
   min-inline-size: 0;
@@ -5709,7 +5709,7 @@ onScopeDispose(() => {
 
 .agent-assistant-pending-file__text small {
   color: rgba(var(--v-theme-on-surface), 0.58);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
 }
 
 .agent-assistant-command-menu {
@@ -5756,7 +5756,7 @@ onScopeDispose(() => {
   overflow: hidden;
   color: rgb(var(--v-theme-primary));
   font-family: var(--v-font-family-monospace, monospace);
-  font-size: 0.86rem;
+  font-size: var(--mp-text-body);
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5765,7 +5765,7 @@ onScopeDispose(() => {
 .agent-assistant-command__desc {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), 0.68);
-  font-size: 0.82rem;
+  font-size: var(--mp-text-subbody);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5876,7 +5876,7 @@ onScopeDispose(() => {
   align-items: center;
   color: rgba(var(--v-theme-on-surface), 0.76);
   column-gap: 0.45rem;
-  font-size: 0.82rem;
+  font-size: var(--mp-text-subbody);
   min-inline-size: 0;
 }
 
@@ -5930,15 +5930,15 @@ onScopeDispose(() => {
   }
 
   :deep(h1) {
-    font-size: 1.5rem;
+    font-size: var(--mp-text-display);
   }
 
   :deep(h2) {
-    font-size: 1.25rem;
+    font-size: var(--mp-text-page-title);
   }
 
   :deep(h3) {
-    font-size: 1.1rem;
+    font-size: var(--mp-text-heading);
   }
 
   :deep(p) {

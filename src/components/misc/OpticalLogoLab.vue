@@ -3385,7 +3385,7 @@ onBeforeUnmount(() => {
 .optical-logo-lab__size-value {
   flex: 0 0 24px;
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.65rem;
+  font-size: var(--mp-text-micro);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-align: end;
@@ -3535,7 +3535,7 @@ onBeforeUnmount(() => {
   block-size: 28px;
   color: rgba(var(--v-theme-on-surface), 0.62);
   cursor: pointer;
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   inline-size: 70px;
   letter-spacing: 0;
@@ -3610,7 +3610,7 @@ onBeforeUnmount(() => {
 
   .optical-logo-lab__entrance {
     inline-size: 64px;
-    font-size: 0.7rem;
+    font-size: var(--mp-text-micro);
     padding-inline: 3px;
   }
 }

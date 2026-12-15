@@ -3147,7 +3147,7 @@ const nativeGroupingMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .transfer-history-desktop-page {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.75rem;
   min-inline-size: 0;
   min-block-size: 0;
   overflow: hidden;
@@ -3160,7 +3160,7 @@ const nativeGroupingMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .transfer-history-desktop-pagination {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .transfer-history-desktop-toolbar,
@@ -3175,7 +3175,7 @@ const nativeGroupingMenu = computed<NativeStandaloneMenuBinding>(() => ({
 }
 .transfer-history-desktop-tools {
   justify-content: flex-end;
-  gap: 4px;
+  gap: 0.25rem;
   min-inline-size: 0;
 }
 // 玻璃主题下顶栏右侧裸放图标按钮补充轻量阅读底色，避免高反差壁纸干扰识别。
@@ -3186,7 +3186,7 @@ html[data-theme='glass'] .transfer-history-desktop-tools > .v-btn.v-btn--icon {
 .transfer-history-desktop-search {
   inline-size: clamp(12rem, 24vw, 24rem);
   flex: 0 1 auto;
-  margin-inline-end: 8px;
+  margin-inline-end: 0.5rem;
 }
 // 搜索框独立位于主卡上方，直接复用阅读衬底，避免在玻璃壁纸上失真发灰。
 .transfer-history-desktop-search .v-field {
@@ -3194,7 +3194,7 @@ html[data-theme='glass'] .transfer-history-desktop-tools > .v-btn.v-btn--icon {
   border-radius: var(--app-vuetify-rounded-pill);
   background: var(--mp-reading-surface) !important;
   box-shadow: none !important;
-  min-block-size: 42px;
+  min-block-size: 2.625rem;
 }
 html[data-theme='glass'] .transfer-history-desktop-tools .transfer-history-desktop-search .v-field {
   border: 1px solid var(--mp-reading-border) !important;
@@ -3214,7 +3214,7 @@ html[data-theme='glass'] .transfer-history-desktop-tools .transfer-history-deskt
   border-radius: var(--app-vuetify-rounded-pill);
   background: rgba(var(--v-theme-surface-variant), 0.04) !important;
   box-shadow: none !important;
-  min-block-size: 42px;
+  min-block-size: 2.625rem;
 }
 .transfer-history-desktop-search .v-field__outline,
 .transfer-history-desktop-search .v-field__overlay,
@@ -3228,8 +3228,8 @@ html[data-theme='glass'] .transfer-history-desktop-tools .transfer-history-deskt
 // 桌面端整理历史由外层表格容器承接整体大玻璃卡片，内部记录行仅使用透明细分割线与轻量悬停。
 .transfer-history-desktop-selection {
   flex-wrap: wrap;
-  padding: 8px 16px;
-  min-block-size: 54px;
+  padding: 0.5rem 1rem;
+  min-block-size: 3.375rem;
   border: var(--app-grouped-list-border);
   border-radius: var(--app-field-radius);
   background: var(--app-grouped-list-background);
@@ -3246,13 +3246,13 @@ html[data-theme='glass'] .transfer-history-desktop-tools .transfer-history-deskt
 }
 .transfer-history-desktop-summary {
   flex-shrink: 0;
-  padding-inline: 16px;
+  padding-inline: 1rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
 }
 .transfer-history-desktop-selection__count {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
 }
 
 /* 虚拟表格承载单一整体大玻璃/平面容器材质；内部记录行透明平铺，不再逐行叠加玻璃效果。 */
@@ -3315,8 +3315,8 @@ html[data-theme='glass'] .transfer-history-desktop-page {
   // 状态与元信息内容较短，收窄右列把宽度让给路径，减少长路径折行。
   grid-template-columns: 36px minmax(9.5rem, 12.5rem) minmax(0, 1fr) minmax(12rem, 14rem);
   align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
+  gap: 0.75rem;
+  padding: 0.625rem 1rem;
   background: transparent;
   transition:
     background-color 150ms ease,
@@ -3324,7 +3324,7 @@ html[data-theme='glass'] .transfer-history-desktop-page {
 }
 // 子项记录缩进一级，保持整行悬停底色与底部分割线连续。
 .transfer-history-desktop-record--child {
-  padding-inline-start: 40px;
+  padding-inline-start: 2.5rem;
 }
 .transfer-history-desktop-record:hover,
 .transfer-history-desktop-group-summary:hover,
@@ -3338,7 +3338,7 @@ html[data-theme='glass'] .transfer-history-desktop-page {
   box-shadow: inset 3px 0 0 rgb(var(--v-theme-primary));
 }
 .transfer-history-desktop-record .v-selection-control {
-  min-block-size: 36px;
+  min-block-size: 2.25rem;
 }
 .transfer-history-desktop-record__identity,
 .transfer-history-desktop-media-cell,
@@ -3349,7 +3349,7 @@ html[data-theme='glass'] .transfer-history-desktop-page {
 .transfer-history-desktop-record__identity {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .transfer-history-desktop-record__identity strong,
 .transfer-history-desktop-record__identity small {
@@ -3362,7 +3362,7 @@ html[data-theme='glass'] .transfer-history-desktop-page {
   // 标题列收窄后允许两行，剧集编号不被省略。
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 1.05rem;
+  font-size: var(--mp-text-title);
   line-height: 1.35;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -3373,7 +3373,7 @@ html[data-theme='glass'] .transfer-history-desktop-page {
 .transfer-history-desktop-record__paths {
   display: grid;
   grid-template-columns: 0.75rem max-content minmax(0, 1fr);
-  column-gap: 10px;
+  column-gap: 0.625rem;
   row-gap: var(--transfer-history-path-gap);
   align-content: center;
 
@@ -3384,23 +3384,23 @@ html[data-theme='glass'] .transfer-history-desktop-page {
 // 行本身不建盒，三列直接参与外层网格，来源与目标的存储名列自动对齐。
 .transfer-history-desktop-record__path {
   display: contents;
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
 }
 // 节点列拉伸到整行高度：::before 画节点圆点，::after 画连到下一行节点的细线，长度随来源路径行数变化。
 .transfer-history-path-node {
   position: relative;
   align-self: stretch;
   justify-self: center;
-  inline-size: 9px;
+  inline-size: 0.5625rem;
 }
 .transfer-history-path-node::before {
   position: absolute;
   box-sizing: border-box;
   border: 1.5px solid rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   border-radius: 50%;
-  block-size: 9px;
+  block-size: 0.5625rem;
   content: '';
-  inline-size: 9px;
+  inline-size: 0.5625rem;
   inset-block-start: var(--transfer-history-node-offset);
   inset-inline-start: 0;
 }
@@ -3422,10 +3422,10 @@ html[data-theme='glass'] .transfer-history-desktop-page {
   align-self: start;
   padding-block: 0.1rem;
   padding-inline: 0.4rem;
-  border-radius: 4px;
+  border-radius: 0.25rem;
   background: var(--mp-muted);
   color: var(--mp-muted-fg);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.5;
   margin-block-start: 0.1rem;
   white-space: nowrap;
@@ -3454,21 +3454,21 @@ html[data-theme='glass'] .transfer-history-desktop-page {
 .transfer-history-desktop-record__facts {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .transfer-history-desktop-record__status {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .transfer-history-desktop-record__metadata {
   display: grid;
   grid-template-columns: max-content max-content minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   min-inline-size: 0;
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 .transfer-history-desktop-record__metadata time {
@@ -3486,20 +3486,20 @@ html[data-theme='glass'] .transfer-history-desktop-page {
   display: grid;
   grid-template-columns: 80px 46px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 12px;
+  gap: 0.5rem;
+  padding: 0.75rem;
 }
 .transfer-history-desktop-group-counts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
   margin-inline-start: auto;
 }
 .transfer-history-desktop-group-identity {
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0.25rem;
 }
 .transfer-history-desktop-group-identity strong {
   overflow: hidden;
@@ -3543,7 +3543,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
   margin-inline-start: auto;
 }
 .transfer-history-pagination__info {
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 .transfer-history-desktop-empty {
@@ -3556,7 +3556,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 @media (max-width: 1100px) {
   .transfer-history-desktop-record {
     grid-template-columns: 36px minmax(10rem, 14rem) minmax(0, 1fr) minmax(16rem, 18rem);
-    gap: 10px;
+    gap: 0.625rem;
   }
 }
 
@@ -3564,9 +3564,9 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
   display: grid;
   grid-template-columns: 80px 46px minmax(10rem, 1fr) minmax(10rem, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  min-block-size: 68px;
-  padding: 12px;
+  gap: 0.5rem;
+  min-block-size: 4.25rem;
+  padding: 0.75rem;
   transition: background-color 160ms ease;
 }
 
@@ -3575,7 +3575,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
   display: grid;
   grid-template-columns: 32px 40px;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
   min-inline-size: 0;
 }
 
@@ -3587,8 +3587,8 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 46px;
-  block-size: 46px;
+  inline-size: 2.875rem;
+  block-size: 2.875rem;
   overflow: hidden;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
   border-radius: var(--app-control-radius);
@@ -3623,7 +3623,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 .transfer-history-album-summary__title-line strong {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 0.95rem;
+  font-size: var(--mp-text-title);
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3634,7 +3634,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
   margin-block-start: 0.2rem;
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   white-space: nowrap;
 }
 
@@ -3650,7 +3650,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
   gap: 0.4rem;
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .transfer-history-album-summary__path > span:last-child {
@@ -3668,7 +3668,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 .transfer-history-album-summary__fact {
   gap: 0.25rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 @media (max-width: 1280px) {
@@ -3684,21 +3684,21 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 .transfer-history-desktop-media-cell {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-block: 6px;
+  gap: 0.625rem;
+  padding-block: 0.375rem;
 }
 
 .transfer-history-desktop-poster-frame {
   overflow: hidden;
-  flex: 0 0 42px;
+  flex: 0 0 2.625rem;
   aspect-ratio: 2 / 3;
   background: rgba(var(--v-theme-on-surface), 0.08);
-  block-size: 63px;
-  inline-size: 42px;
-  max-block-size: 63px;
-  max-inline-size: 42px;
-  min-block-size: 63px;
-  min-inline-size: 42px;
+  block-size: 3.9375rem;
+  inline-size: 2.625rem;
+  max-block-size: 3.9375rem;
+  max-inline-size: 2.625rem;
+  min-block-size: 3.9375rem;
+  min-inline-size: 2.625rem;
 }
 
 .transfer-history-desktop-poster,
@@ -3753,7 +3753,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 }
 
 .transfer-history-mobile-title :deep(h2) {
-  font-size: 1.875rem;
+  font-size: var(--mp-text-hero);
   line-height: 1.15;
 }
 
@@ -3767,7 +3767,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 }
 
 .transfer-history-mobile-search :deep(.v-field__input) {
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
 }
 
 .transfer-history-mobile-scroll {
@@ -3891,7 +3891,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 .transfer-history-mobile-record__title {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   font-weight: 650;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -3901,7 +3901,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 .transfer-history-mobile-record__subtitle {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3944,7 +3944,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
 .transfer-history-mobile-record__meta > span {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.4;
   text-overflow: ellipsis;
 }
@@ -3992,7 +3992,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
   overflow: hidden;
   margin: 0;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.45;
   min-inline-size: 0;
   white-space: nowrap;
@@ -4048,10 +4048,10 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .transfer-history-desk
   display: flex;
   align-items: center;
   border: 1px solid var(--mp-destructive-border);
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: var(--mp-destructive-soft);
   color: var(--mp-destructive-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   gap: 0.5rem;
   line-height: 1.45;

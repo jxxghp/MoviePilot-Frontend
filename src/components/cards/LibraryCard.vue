@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
   border-end-end-radius: var(--app-surface-radius);
   border-end-start-radius: var(--app-surface-radius);
   color: var(--mp-on-media);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   inset-block-end: 0;
   inset-inline: 0;
@@ -373,7 +373,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset-block-start: 0.63rem;
   inset-inline-end: 0.18rem;
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   line-height: 1;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 44%);

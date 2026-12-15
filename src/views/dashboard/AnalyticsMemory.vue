@@ -139,7 +139,7 @@ const chartOptions = computed(() => {
         formatter: (value: number) => formatDashboardFileSize(value, 0, totalMemory.value || value),
         style: {
           colors: axisLabelColor,
-          fontSize: '10px',
+          fontSize: '0.6875rem',
         },
       },
       tickAmount: 2,
@@ -174,7 +174,7 @@ async function loadMemoryData() {
 }
 
 // 使用数据刷新定时器
-const { loading, refresh } = useDataRefresh(
+const { refresh } = useDataRefresh(
   'analytics-memory',
   loadMemoryData,
   10000, // 内存概况每十秒更新，首次加载仍立即执行。
@@ -223,7 +223,7 @@ useKeepAliveRefresh(refresh)
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  min-block-size: 270px;
+  min-block-size: 16.875rem;
 }
 
 .dashboard-chart-content {
@@ -236,7 +236,7 @@ useKeepAliveRefresh(refresh)
 
 .dashboard-chart-plot {
   flex: 1 1 auto;
-  min-block-size: 120px;
+  min-block-size: 7.5rem;
 }
 
 .dashboard-chart-current,
@@ -246,7 +246,7 @@ useKeepAliveRefresh(refresh)
 }
 
 .dashboard-chart-current {
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
 }
 
 .dashboard-memory-value {
@@ -257,13 +257,13 @@ useKeepAliveRefresh(refresh)
 }
 
 .dashboard-memory-value strong {
-  font-size: 1.05rem;
+  font-size: var(--mp-text-title);
 }
 
 .dashboard-memory-value span,
 .dashboard-chart-footer {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.68rem;
+  font-size: var(--mp-text-micro);
 }
 
 .dashboard-chart-footer {
@@ -277,8 +277,8 @@ useKeepAliveRefresh(refresh)
 .memory-dot {
   display: inline-block;
   border-radius: 50%;
-  block-size: 6px;
-  inline-size: 6px;
+  block-size: 0.375rem;
+  inline-size: 0.375rem;
   margin-inline-end: 0.3rem;
 }
 

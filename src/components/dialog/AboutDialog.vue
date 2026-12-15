@@ -607,7 +607,7 @@ onBeforeUnmount(() => {
                             size="small"
                             @click="toggleSitesExpanded"
                           >
-                            <span>< {{ t('setting.about.collapse') }}</span>
+                            <span>&lt; {{ t('setting.about.collapse') }}</span>
                           </VChip>
                         </div>
                       </div>
@@ -727,7 +727,9 @@ onBeforeUnmount(() => {
           <VDialogCloseBtn @click="releaseDialog = false" />
           <VCardTitle>{{ releaseDialogTitle }} {{ t('setting.about.changelog') }}</VCardTitle>
         </VCardItem>
-        <VCardText class="markdown-body" v-html="releaseDialogBody" />
+        <VCardText>
+          <div class="markdown-body" v-html="releaseDialogBody" />
+        </VCardText>
       </VCard>
     </VDialog>
     <VDialog v-if="versionStatisticDialog" v-model="versionStatisticDialog" width="760" scrollable max-height="85vh">
@@ -857,7 +859,7 @@ onBeforeUnmount(() => {
 
 <style type="scss" scoped>
 .heading {
-  font-size: 1.5rem;
+  font-size: var(--mp-text-display);
   font-weight: 700;
   line-height: 2rem;
 
@@ -883,7 +885,7 @@ onBeforeUnmount(() => {
 }
 
 .version-stat-number {
-  font-size: 1.375rem;
+  font-size: var(--mp-text-page-title);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   line-height: 1.85rem;
@@ -940,7 +942,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   gap: 0.5rem;
 }
 
@@ -954,7 +956,7 @@ onBeforeUnmount(() => {
 
 .version-stat-share {
   color: rgba(var(--v-theme-on-surface), 0.56);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   min-inline-size: 2.8rem;
   text-align: end;
 }
@@ -962,7 +964,7 @@ onBeforeUnmount(() => {
 .version-stat-code {
   border-radius: 0.3rem;
   background-color: rgba(var(--v-theme-on-surface), 0.06);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   padding-block: 0.1rem;
   padding-inline: 0.4rem;
 }
@@ -990,7 +992,7 @@ onBeforeUnmount(() => {
 }
 
 .version-stat-empty {
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   padding-block: 2.25rem;
   padding-inline: 1rem;
   text-align: center;
@@ -1004,15 +1006,15 @@ onBeforeUnmount(() => {
 }
 
 .markdown-body :deep(h1) {
-  font-size: 1.5rem;
+  font-size: var(--mp-text-display);
 }
 
 .markdown-body :deep(h2) {
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
 }
 
 .markdown-body :deep(h3) {
-  font-size: 1.1rem;
+  font-size: var(--mp-text-heading);
 }
 
 .markdown-body :deep(ul),

@@ -1492,7 +1492,7 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
   outline: none;
   background: transparent;
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 .file-list__search input::placeholder {
   color: var(--mp-muted-fg);
@@ -1539,7 +1539,7 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
   margin-inline-end: var(--file-scrollbar-width, 0px);
   padding-inline: 1rem 0.5rem;
   gap: 1rem;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   // 表头不铺底色，只用分隔线与弱化文字区分；玻璃主题下整条底色会显得过曝。
   border-block-end: 1px solid var(--mp-list-row-divider);
 }
@@ -1617,18 +1617,18 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
   opacity: 0 !important;
 }
 .file-row:focus-visible {
-  border-radius: 12px;
+  border-radius: 0.75rem;
   outline: 2px solid rgb(var(--v-theme-primary));
   outline-offset: -2px;
 }
 .file-row--active {
   border-block-end-color: transparent;
-  border-radius: 12px;
+  border-radius: 0.75rem;
   background: var(--app-grouped-list-active-background);
 }
 @media (hover: hover) and (pointer: fine) {
   .file-row:hover:not(.file-row--active) {
-    border-radius: 12px;
+    border-radius: 0.75rem;
     background: var(--mp-list-row-hover);
   }
 }
@@ -1644,7 +1644,7 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
   min-inline-size: 0;
 }
 .file-row__filename {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1669,7 +1669,7 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
 }
 .file-row__size,
 .file-row__time {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   color: var(--mp-muted-fg);
 }
 .file-list__inspector {
@@ -1726,7 +1726,7 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
     grid-template-columns: minmax(0, 1fr) 2.75rem;
     padding-inline: 0.5rem;
     gap: 0.375rem;
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
   .file-list__columns > span:nth-child(2),
   .file-list__columns > span:nth-child(3),
@@ -1754,7 +1754,7 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
-    font-size: 0.8125rem;
+    font-size: var(--mp-text-subbody);
     line-height: 1.4;
   }
   // 窄屏两行：主体两行省略，尾部贴在第二行末尾。
@@ -1769,12 +1769,12 @@ const nativeSortMenu = computed<NativeStandaloneMenuBinding>(() => ({
     white-space: normal;
   }
   .file-row__name :deep(.v-icon) {
-    font-size: 1.25rem;
+    font-size: var(--mp-icon-md);
   }
   .file-row__meta {
     margin-block-start: 0.125rem;
     color: var(--mp-muted-fg);
-    font-size: 0.6875rem;
+    font-size: var(--mp-text-micro);
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
   }

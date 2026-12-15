@@ -368,7 +368,7 @@ onMounted(() => {
 }
 
 .priority-value {
-  font-size: 1.65rem;
+  font-size: var(--mp-text-display);
   font-weight: 600;
   line-height: 1;
 }

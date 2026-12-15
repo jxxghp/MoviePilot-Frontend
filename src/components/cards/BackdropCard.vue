@@ -159,7 +159,7 @@ const getImgUrl = computed(() => {
   inline-size: 100%;
   min-inline-size: 0;
   color: var(--mp-on-media);
-  font-size: 1.0625rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -170,7 +170,7 @@ const getImgUrl = computed(() => {
 .backdrop-card-subtitle {
   inline-size: 100%;
   color: var(--mp-on-media-muted);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   line-height: 1.3;
   overflow-wrap: anywhere;

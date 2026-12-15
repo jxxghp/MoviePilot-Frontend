@@ -880,8 +880,8 @@ watch([titleFilter, siteFilter], () => {
   align-items: center;
   justify-content: center;
   border-block-end: 1px solid var(--mp-border);
-  padding-block: 12px;
-  padding-inline: 20px;
+  padding-block: 0.75rem;
+  padding-inline: 1.25rem;
 }
 
 .cache-manager__switcher {
@@ -893,7 +893,7 @@ watch([titleFilter, siteFilter], () => {
 }
 
 .cache-manager__switcher :deep(.v-btn) {
-  min-inline-size: 180px;
+  min-inline-size: 11.25rem;
 }
 
 .cache-manager__switcher :deep(.v-btn__content) {
@@ -910,20 +910,20 @@ watch([titleFilter, siteFilter], () => {
 }
 
 .cache-desktop-page {
-  padding: 20px;
+  padding: 1.25rem;
 }
 
 .cache-desktop-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
 }
 
 .cache-desktop-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .cache-desktop-stat {
@@ -933,11 +933,11 @@ watch([titleFilter, siteFilter], () => {
   border-radius: var(--app-surface-radius);
   background: var(--mp-muted);
   box-shadow: none;
-  gap: 10px;
-  min-block-size: 58px;
-  min-inline-size: 126px;
-  padding-block: 10px;
-  padding-inline: 14px;
+  gap: 0.625rem;
+  min-block-size: 3.625rem;
+  min-inline-size: 7.875rem;
+  padding-block: 0.625rem;
+  padding-inline: 0.875rem;
 }
 
 .cache-desktop-stat strong,
@@ -947,13 +947,13 @@ watch([titleFilter, siteFilter], () => {
 
 .cache-desktop-stat strong {
   color: var(--mp-fg);
-  font-size: 18px;
+  font-size: var(--mp-text-heading);
   line-height: 1.15;
 }
 
 .cache-desktop-stat span {
   color: var(--mp-muted-fg);
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
   margin-block-start: 3px;
 }
 
@@ -971,7 +971,7 @@ watch([titleFilter, siteFilter], () => {
 }
 
 .cache-desktop-filters {
-  margin-block: 16px;
+  margin-block: 1rem;
 }
 
 .cache-desktop-filters :deep(.v-field) {
@@ -988,7 +988,7 @@ watch([titleFilter, siteFilter], () => {
 
 @media (width <= 959.98px) {
   .cache-manager__header {
-    padding-inline: 16px;
+    padding-inline: 1rem;
   }
 
   .cache-manager__switcher {
@@ -1000,8 +1000,8 @@ watch([titleFilter, siteFilter], () => {
     align-items: center;
     block-size: auto;
     min-inline-size: 0;
-    padding-block: 6px;
-    padding-inline: 10px;
+    padding-block: 0.375rem;
+    padding-inline: 0.625rem;
   }
 
   .cache-manager__switcher :deep(.v-btn__prepend),
@@ -1026,36 +1026,36 @@ watch([titleFilter, siteFilter], () => {
   flex-direction: column;
   background: var(--cache-mobile-page-bg);
   block-size: 100%;
-  gap: 16px;
+  gap: 1rem;
   inline-size: 100%;
   min-block-size: 0;
   overflow-y: auto;
-  padding-block: 14px calc(18px + env(safe-area-inset-bottom));
-  padding-inline: 16px;
+  padding-block: 0.875rem calc(1.125rem + env(safe-area-inset-bottom));
+  padding-inline: 1rem;
 }
 
 .cache-mobile-stats {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .cache-mobile-stat {
   display: flex;
   align-items: center;
-  padding: 18px;
+  padding: 1.125rem;
   border: 1px solid var(--mp-border);
   border-radius: var(--app-surface-radius);
   background: var(--cache-mobile-surface-bg);
   box-shadow: none;
-  gap: 14px;
-  min-block-size: 92px;
+  gap: 0.875rem;
+  min-block-size: 5.75rem;
 }
 
 .cache-mobile-stat strong {
   display: block;
   color: var(--mp-fg);
-  font-size: 28px;
+  font-size: var(--mp-text-display);
   font-weight: 800;
   line-height: 1.05;
 }
@@ -1063,9 +1063,9 @@ watch([titleFilter, siteFilter], () => {
 .cache-mobile-stat span {
   display: block;
   color: var(--mp-muted-fg);
-  font-size: 14px;
+  font-size: var(--mp-text-body);
   font-weight: 600;
-  margin-block-start: 8px;
+  margin-block-start: 0.5rem;
 }
 
 .cache-mobile-stat--primary {
@@ -1079,7 +1079,7 @@ watch([titleFilter, siteFilter], () => {
 .cache-mobile-filters {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .cache-mobile-filter :deep(.v-field) {
@@ -1094,18 +1094,18 @@ watch([titleFilter, siteFilter], () => {
 
 .cache-mobile-filter :deep(.v-field__input) {
   color: rgba(var(--v-theme-on-surface), 0.72);
-  font-size: 16px;
-  min-block-size: 54px;
+  font-size: var(--mp-text-title);
+  min-block-size: 3.375rem;
 }
 
 .cache-mobile-actions {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .cache-mobile-actions :deep(.v-btn) {
-  min-block-size: 44px;
+  min-block-size: 2.75rem;
 }
 
 .cache-mobile-scroll {
@@ -1120,7 +1120,7 @@ watch([titleFilter, siteFilter], () => {
 }
 
 .cache-mobile-scroll :deep(.v-infinite-scroll__side) {
-  padding-block: 14px 2px;
+  padding-block: 0.875rem 2px;
 }
 
 .cache-mobile-card {
@@ -1128,12 +1128,12 @@ watch([titleFilter, siteFilter], () => {
   display: grid;
   overflow: visible;
   align-items: start;
-  padding: 14px;
+  padding: 0.875rem;
   border: 1px solid var(--mp-border);
   border-radius: var(--app-surface-radius);
   background: var(--cache-mobile-surface-bg);
   box-shadow: none;
-  gap: 14px;
+  gap: 0.875rem;
   grid-template-columns: 72px minmax(0, 1fr);
 }
 
@@ -1144,9 +1144,9 @@ watch([titleFilter, siteFilter], () => {
   align-items: center;
   justify-content: center;
   background: rgba(var(--v-theme-on-surface), 0.06);
-  block-size: 104px;
+  block-size: 6.5rem;
   color: var(--mp-muted-fg);
-  inline-size: 72px;
+  inline-size: 4.5rem;
 }
 
 .cache-mobile-card__type {
@@ -1177,21 +1177,21 @@ watch([titleFilter, siteFilter], () => {
 
 .cache-mobile-card__torrent {
   color: rgba(var(--v-theme-on-surface), 0.58);
-  font-size: 14px;
+  font-size: var(--mp-text-body);
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
-  padding-inline-end: 34px;
+  padding-inline-end: 2.125rem;
   white-space: normal;
   word-break: break-word;
 }
 
 .cache-mobile-card__main {
   color: rgba(var(--v-theme-on-surface), 0.88);
-  font-size: 15px;
+  font-size: var(--mp-text-title);
   font-weight: 700;
   line-height: 1.32;
-  margin-block-start: 6px;
+  margin-block-start: 0.375rem;
   overflow-wrap: anywhere;
   white-space: normal;
   word-break: break-word;
@@ -1199,20 +1199,20 @@ watch([titleFilter, siteFilter], () => {
 
 .cache-mobile-card__main span {
   color: rgba(var(--v-theme-on-surface), 0.58);
-  font-size: 14px;
+  font-size: var(--mp-text-body);
   font-weight: 500;
-  margin-inline-start: 6px;
+  margin-inline-start: 0.375rem;
 }
 
 .cache-mobile-card__meta {
   display: grid;
   align-items: end;
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 14px;
-  gap: 10px;
+  font-size: var(--mp-text-body);
+  gap: 0.625rem;
   grid-template-columns: minmax(0, 1fr) auto;
   line-height: 1.35;
-  margin-block-start: 8px;
+  margin-block-start: 0.5rem;
 }
 
 .cache-mobile-card__meta span {
@@ -1223,7 +1223,7 @@ watch([titleFilter, siteFilter], () => {
 
 .cache-mobile-card__meta strong {
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 14px;
+  font-size: var(--mp-text-body);
   font-weight: 700;
   text-align: end;
   white-space: nowrap;
@@ -1247,47 +1247,47 @@ watch([titleFilter, siteFilter], () => {
 
 .cache-mobile-load-state {
   flex-direction: column;
-  font-size: 15px;
+  font-size: var(--mp-text-title);
   font-weight: 700;
-  gap: 8px;
-  min-block-size: 70px;
+  gap: 0.5rem;
+  min-block-size: 4.375rem;
 }
 
 .cache-mobile-empty {
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
   min-block-size: 16rem;
 }
 
 .cache-mobile-empty span {
   color: rgba(var(--v-theme-on-surface), 0.78);
-  font-size: 16px;
+  font-size: var(--mp-text-title);
   font-weight: 700;
 }
 
 .cache-mobile-empty small {
   color: rgba(var(--v-theme-on-surface), 0.52);
-  font-size: 13px;
+  font-size: var(--mp-text-subbody);
 }
 
 @media (width <= 374.98px) {
   .cache-manager__header {
-    padding-inline: 12px;
+    padding-inline: 0.75rem;
   }
 
   .cache-mobile-page {
-    padding-inline: 12px;
+    padding-inline: 0.75rem;
   }
 
   .cache-mobile-card {
-    padding: 12px;
+    padding: 0.75rem;
     grid-template-columns: 64px minmax(0, 1fr);
   }
 
   .cache-mobile-card__poster {
-    block-size: 96px;
-    inline-size: 64px;
+    block-size: 6rem;
+    inline-size: 4rem;
   }
 }
 </style>

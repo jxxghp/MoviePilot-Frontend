@@ -964,7 +964,7 @@ onUnmounted(() => {
   border-radius: 0;
   block-size: 100%;
   color: var(--logging-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   letter-spacing: 0;
   min-inline-size: auto;
@@ -1113,7 +1113,7 @@ onUnmounted(() => {
 .logging-record-time {
   color: var(--mp-primary-fg);
   font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   line-height: 1.5;
   padding-block: 0.625rem;
@@ -1170,7 +1170,7 @@ onUnmounted(() => {
   align-items: flex-start;
   color: var(--logging-text);
   font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   gap: 0.75rem;
   line-height: 1.6;
   min-inline-size: max-content;

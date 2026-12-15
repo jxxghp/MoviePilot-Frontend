@@ -109,7 +109,7 @@ onMounted(refreshStorage)
   overflow: hidden;
   flex-direction: column;
   block-size: 100%;
-  min-block-size: 160px;
+  min-block-size: 10rem;
 }
 
 .dashboard-summary-content {
@@ -126,7 +126,7 @@ onMounted(refreshStorage)
 
 .animated-storage-value {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: clamp(1.5rem, 1.8vw, 1.75rem);
+  font-size: var(--mp-text-display);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   line-height: 1.2;
@@ -134,7 +134,7 @@ onMounted(refreshStorage)
 
 .animated-storage-meta {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.2;
   margin-block-start: 0.3rem;
 }
@@ -149,7 +149,7 @@ onMounted(refreshStorage)
 
 .animated-storage-caption {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.68rem;
+  font-size: var(--mp-text-micro);
   margin-block-start: 0.35rem;
   white-space: nowrap;
 }

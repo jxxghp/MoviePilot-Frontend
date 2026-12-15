@@ -1184,14 +1184,7 @@ onActivated(() => {
             @keydown.escape="hideDesktopEventTooltip"
           >
             <div class="calendar-event-poster">
-              <VImg
-                height="54"
-                width="36"
-                :src="calendarEvent.posterPath"
-                aspect-ratio="2/3"
-                class="calendar-event-image object-cover"
-                cover
-              >
+              <VImg :src="calendarEvent.posterPath" aspect-ratio="2/3" class="calendar-event-image object-cover" cover>
                 <template #placeholder>
                   <div class="calendar-event-poster-fallback">
                     <VSkeletonLoader class="object-cover aspect-w-2 aspect-h-3" />
@@ -1488,7 +1481,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   display: inline-block;
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1496,7 +1489,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .v-application .fc .fc-col-header-cell-cushion {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
 }
 
@@ -1505,12 +1498,12 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 }
 
 .v-application .fc .fc-event-time {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
 }
 
 .v-application .fc .fc-timegrid-event .fc-event-title {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 400;
 }
 
@@ -1534,7 +1527,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .v-application .fc .fc-list {
   border-inline-start: none;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 .v-application .fc .fc-list .fc-list-day-cushion.fc-cell-shaded {
@@ -1555,13 +1548,13 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .v-application .fc .fc-timegrid-axis {
   color: rgba(var(--v-theme-on-surface), var(--v-disabled-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   text-transform: capitalize;
 }
 
 .v-application .fc .fc-timegrid-slot-label-frame {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   text-align: center;
   text-transform: uppercase;
 }
@@ -1607,7 +1600,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .v-application .fc .fc-toolbar-chunk:last-child .fc-button-group .fc-button {
   color: var(--mp-primary-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   letter-spacing: 0.0187rem;
   padding-inline: 1rem;
@@ -1644,7 +1637,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 .v-application .fc .fc-event-main {
   padding: 0 !important;
   color: inherit;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
 }
 
@@ -1661,6 +1654,8 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 }
 
 .v-application .fc .fc-daygrid-day-number {
+  font-size: var(--mp-text-subbody);
+  font-weight: 500;
   padding-block: 0;
   padding-inline: 0;
 }
@@ -1682,7 +1677,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .v-application .fc .fc-popover .fc-popover-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 500;
 }
 
@@ -1765,7 +1760,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 .calendar-desktop-toolbar__title {
   margin: 0;
   color: rgb(var(--v-theme-on-surface));
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.4;
@@ -1794,7 +1789,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   background: transparent;
   color: var(--mp-muted-fg);
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   line-height: 1.25;
   transition:
@@ -1822,13 +1817,14 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   display: flex;
   overflow: hidden;
   align-items: center;
-  padding-block: 0.3rem;
-  padding-inline: 0.35rem 0.45rem;
+  padding-block: 0.375rem;
+  padding-inline: 0.375rem 0.5rem;
   border: 1px solid var(--mp-border-subtle);
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: var(--mp-list-group-bg);
   cursor: pointer;
   gap: 0.5rem;
+  white-space: normal;
   transition:
     background-color 140ms ease,
     border-color 140ms ease;
@@ -1857,15 +1853,15 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   justify-content: center;
   padding: 0;
   border: 1px dashed var(--mp-primary-border);
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: var(--mp-primary-soft);
   color: var(--mp-primary-fg);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   gap: 0.25rem;
   inline-size: 100%;
-  min-block-size: 1.85rem;
+  min-block-size: 2rem;
   transition: background-color 140ms ease;
 }
 
@@ -1884,14 +1880,14 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .calendar-event-poster {
   position: relative;
-  flex: 0 0 36px;
-  inline-size: 36px;
+  flex: 0 0 2.5rem;
+  inline-size: 2.5rem;
 }
 
 .calendar-event-image {
-  border-radius: 5px;
-  block-size: 54px !important;
-  inline-size: 36px !important;
+  border-radius: 0.3125rem;
+  block-size: 3.75rem !important;
+  inline-size: 2.5rem !important;
 }
 
 .calendar-event-poster-fallback {
@@ -1934,13 +1930,18 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 }
 
 .calendar-event-title {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   line-height: 1.3;
+  overflow-wrap: anywhere;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .calendar-event-episode {
@@ -1950,9 +1951,9 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   max-inline-size: 100%;
   min-inline-size: 0;
   color: var(--mp-muted-fg);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.3;
   white-space: nowrap;
 }
 
@@ -1982,7 +1983,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .calendar-event-tooltip__title {
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -1990,7 +1991,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .calendar-event-tooltip__episode-title {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 400;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -2001,7 +2002,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   flex-wrap: wrap;
   align-items: center;
   gap: 0.2rem 0.5rem;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   line-height: 1.3;
 }
@@ -2026,7 +2027,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 
 .calendar-event-tooltip__updated {
   color: var(--mp-faint);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-caption);
   font-weight: 400;
   line-height: 1.25;
 }
@@ -2034,18 +2035,18 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 @media (width <= 1279px) {
   .calendar-event-card {
     padding-block: 0.25rem;
-    padding-inline: 0.3rem 0.35rem;
-    gap: 0.35rem;
+    padding-inline: 0.3125rem 0.375rem;
+    gap: 0.375rem;
   }
 
   .calendar-event-poster {
-    flex-basis: 30px;
-    inline-size: 30px;
+    flex-basis: 2rem;
+    inline-size: 2rem;
   }
 
   .calendar-event-image {
-    block-size: 45px !important;
-    inline-size: 30px !important;
+    block-size: 3rem !important;
+    inline-size: 2rem !important;
   }
 
   .calendar-library-check {
@@ -2054,11 +2055,11 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   }
 
   .calendar-event-title {
-    font-size: 0.75rem;
+    font-size: var(--mp-text-subbody);
   }
 
   .calendar-event-episode {
-    font-size: 0.6875rem;
+    font-size: var(--mp-text-caption);
   }
 }
 
@@ -2100,8 +2101,8 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 .mobile-calendar-filter-copy h2 {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1rem;
-  font-weight: 800;
+  font-size: var(--mp-text-title);
+  font-weight: 700;
   line-height: 1.35;
   margin: 0;
   text-overflow: ellipsis;
@@ -2111,8 +2112,8 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 .mobile-calendar-filter-copy span {
   display: block;
   color: rgba(var(--v-theme-on-surface), 0.72);
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: var(--mp-text-subbody);
+  font-weight: 600;
   margin-block-start: 0.15rem;
 }
 
@@ -2126,8 +2127,8 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   background: transparent;
   color: rgba(var(--v-theme-on-surface), 0.72);
   cursor: pointer;
-  font-size: 0.86rem;
-  font-weight: 700;
+  font-size: var(--mp-text-body);
+  font-weight: 600;
   gap: 0.28rem;
   line-height: 1.2;
   min-block-size: 1.75rem;
@@ -2176,8 +2177,8 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   background: var(--mobile-calendar-control-bg);
   color: rgba(var(--v-theme-on-surface), 0.72);
   cursor: pointer;
-  font-size: 0.86rem;
-  font-weight: 800;
+  font-size: var(--mp-text-body);
+  font-weight: 600;
   letter-spacing: 0;
   line-height: 1;
   text-overflow: ellipsis;
@@ -2266,7 +2267,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   background: rgb(var(--v-theme-primary));
   block-size: 2.05rem;
   content: '';
-  inline-size: 4px;
+  inline-size: 0.25rem;
   inset-block-start: 0.1rem;
   inset-inline-start: -0.35rem;
 }
@@ -2274,9 +2275,9 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 .mobile-calendar-day-title-wrap h2 {
   overflow: hidden;
   color: var(--mp-primary-fg);
-  font-size: 1.08rem;
-  font-weight: 900;
-  line-height: 1.18;
+  font-size: var(--mp-text-heading);
+  font-weight: 700;
+  line-height: 1.2;
   margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2285,8 +2286,8 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
 .mobile-calendar-day-title-wrap span,
 .mobile-calendar-day-count {
   color: var(--mp-muted-fg);
-  font-size: 0.86rem;
-  font-weight: 700;
+  font-size: var(--mp-text-body);
+  font-weight: 600;
   line-height: 1.25;
 }
 
@@ -2302,8 +2303,8 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   border-radius: var(--app-control-radius);
   background: var(--mp-primary-soft);
   color: var(--mp-primary-fg);
-  font-size: 0.74rem;
-  font-weight: 800;
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
   line-height: 1;
   padding-block: 0.32rem;
   padding-inline: 0.5rem;
@@ -2386,8 +2387,8 @@ html[data-theme='glass'] .mobile-calendar-day-head {
 
 .mobile-calendar-event-poster-error {
   flex-direction: column;
-  font-size: 0.74rem;
-  font-weight: 700;
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
   gap: 0.3rem;
 }
 
@@ -2404,11 +2405,11 @@ html[data-theme='glass'] .mobile-calendar-day-head {
   overflow: hidden;
   -webkit-box-orient: vertical;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.05rem;
-  font-weight: 900;
+  font-size: var(--mp-text-title);
+  font-weight: 700;
   -webkit-line-clamp: 2;
   line-clamp: 2;
-  line-height: 1.28;
+  line-height: 1.3;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -2418,8 +2419,8 @@ html[data-theme='glass'] .mobile-calendar-day-head {
   overflow: hidden;
   -webkit-box-orient: vertical;
   color: rgba(var(--v-theme-on-surface), 0.86);
-  font-size: 0.92rem;
-  font-weight: 700;
+  font-size: var(--mp-text-body);
+  font-weight: 500;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   line-height: 1.35;
@@ -2442,8 +2443,8 @@ html[data-theme='glass'] .mobile-calendar-day-head {
   border-radius: var(--app-control-radius);
   background: rgba(var(--v-theme-on-surface), 0.09);
   color: rgba(var(--v-theme-on-surface), 0.74);
-  font-size: 0.76rem;
-  font-weight: 800;
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
   line-height: 1;
   min-block-size: 1.7rem;
   padding-block: 0;
@@ -2491,7 +2492,7 @@ html[data-theme='glass'] .mobile-calendar-empty {
 
 .mobile-calendar-empty h2 {
   color: rgba(var(--v-theme-on-background), var(--v-high-emphasis-opacity));
-  font-size: 1.1rem;
+  font-size: var(--mp-text-heading);
   margin-block: 0.75rem 0.3rem;
 }
 
@@ -2516,15 +2517,15 @@ html[data-theme='glass'] .mobile-calendar-empty {
   }
 
   .mobile-calendar-event-content h3 {
-    font-size: 1rem;
+    font-size: var(--mp-text-title);
   }
 
   .mobile-calendar-event-content p {
-    font-size: 0.88rem;
+    font-size: var(--mp-text-body);
   }
 
   .mobile-calendar-event-tag {
-    font-size: 0.72rem;
+    font-size: var(--mp-text-caption);
     min-block-size: 1.6rem;
     padding-inline: 0.55rem;
   }

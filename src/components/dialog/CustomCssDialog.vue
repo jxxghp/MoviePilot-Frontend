@@ -43,7 +43,7 @@ const visible = computed({
 const editableCSS = ref(props.css)
 const editorOptions = {
   displayIndentGuides: true,
-  fontSize: 14,
+  fontSize: '0.875rem',
   highlightActiveLine: true,
   scrollPastEnd: 0.2,
   showPrintMargin: false,
@@ -113,7 +113,7 @@ function submitCustomCSS() {
 
 .custom-css-editor-body {
   flex: 1 1 auto;
-  min-block-size: 240px;
+  min-block-size: 15rem;
 }
 
 .custom-css-editor {

@@ -386,7 +386,7 @@ watch(
 .slider-container {
   position: relative;
   isolation: isolate;
-  margin-block-end: 8px;
+  margin-block-end: 0.5rem;
 
   --slider-shadow-bleed-start: 28px;
   --slider-shadow-bleed-end: 56px;
@@ -400,10 +400,10 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-block-end: 12px;
+  gap: 0.5rem;
+  margin-block-end: 0.75rem;
   padding-block: 0;
-  padding-inline: 8px;
+  padding-inline: 0.5rem;
 
   & > :first-child {
     flex-grow: 1;
@@ -416,12 +416,12 @@ watch(
   flex-shrink: 0;
   align-items: center;
   border: 1px solid var(--mp-border-subtle);
-  border-radius: var(--app-control-radius, 8px);
+  border-radius: var(--app-control-radius, 0.5rem);
   background-color: rgba(var(--mp-surface-rgb), 0.58);
   color: var(--mp-primary-fg);
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
-  padding-block: 5px;
+  padding-block: 0.3125rem;
   padding-inline: 0.625rem;
   text-decoration: none;
   transition: all 0.25s ease;
@@ -443,7 +443,7 @@ watch(
   }
 
   span {
-    margin-inline-end: 4px;
+    margin-inline-end: 0.25rem;
   }
 }
 
@@ -462,12 +462,12 @@ watch(
   // 横向滚动会让纵向 visible 被浏览器计算成可裁剪区域，这里用缓冲区承接卡片阴影。
   // 桌面端负外边距抵消 4px 阴影缓冲，使卡片起止线与标题及网格列表的 8px 内边距完全对齐。
   margin-block: calc(var(--slider-shadow-bleed-start) * -1) calc(var(--slider-shadow-bleed-end) * -1);
-  margin-inline: -4px;
+  margin-inline: -0.25rem;
   -ms-overflow-style: none !important;
   overflow: auto hidden;
   overscroll-behavior-x: contain !important;
   padding-block: var(--slider-shadow-bleed-start) var(--slider-shadow-bleed-end);
-  padding-inline: 12px;
+  padding-inline: 0.75rem;
   scroll-behavior: smooth;
   scrollbar-width: none !important;
 
@@ -483,8 +483,8 @@ watch(
 
   .slider-content {
     // 移动端贴齐页面外层 8px 安全留白，轨道内容宽度与无内边距的 3 列网格保持一致。
-    margin-inline: -8px;
-    padding-inline: 8px;
+    margin-inline: -0.5rem;
+    padding-inline: 0.5rem;
   }
 }
 
@@ -507,7 +507,7 @@ watch(
 
 .virtual-slide-item,
 .loading-track > * {
-  padding-block-end: 12px;
+  padding-block-end: 0.75rem;
 }
 
 .nav-button {
@@ -522,11 +522,11 @@ watch(
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   background: rgba(13, 14, 17, 0.76) !important;
-  block-size: 40px;
+  block-size: 2.5rem;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
   color: var(--mp-on-media) !important;
   cursor: pointer;
-  inline-size: 40px;
+  inline-size: 2.5rem;
   inset-block-start: 50%;
   opacity: 0;
   pointer-events: none;
@@ -539,7 +539,7 @@ watch(
     border-color 0.3s ease;
 
   :deep(.v-icon) {
-    font-size: 26px;
+    font-size: var(--mp-icon-xl);
     opacity: 1;
     transition: transform 0.3s ease;
   }

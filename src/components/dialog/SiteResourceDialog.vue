@@ -871,13 +871,13 @@ onMounted(() => {
 
 .site-resource-metric__value {
   color: currentcolor;
-  font-size: 0.82rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
 }
 
 .site-resource-metric__caption {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
 }
 
 .site-resource-load-state,
@@ -1084,11 +1084,11 @@ onMounted(() => {
   }
 
   .site-resource-metric__value {
-    font-size: 0.74rem;
+    font-size: var(--mp-text-caption);
   }
 
   .site-resource-metric__caption {
-    font-size: 0.66rem;
+    font-size: var(--mp-text-micro);
   }
 }
 </style>

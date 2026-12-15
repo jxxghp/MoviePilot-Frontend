@@ -174,18 +174,18 @@ onUnmounted(() => {
   justify-content: center;
   border: none;
   border-radius: 50%;
-  block-size: 28px;
+  block-size: 1.75rem;
   cursor: pointer;
-  inline-size: 28px;
+  inline-size: 1.75rem;
   outline: none;
   transition: background-color 0.2s ease;
 
   &.left-button {
-    margin-inline-end: 6px;
+    margin-inline-end: 0.375rem;
   }
 
   &.right-button {
-    margin-inline-start: 6px;
+    margin-inline-start: 0.375rem;
   }
 
   // 触摸设备支持手势横向滚动，无需额外按钮
@@ -199,10 +199,10 @@ onUnmounted(() => {
   display: flex;
   flex-grow: 1;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
   min-inline-size: 0;
   overflow-x: auto;
-  padding-block: 3px 5px;
+  padding-block: 3px 0.3125rem;
   padding-inline: 0;
   scrollbar-width: none;
 
@@ -218,7 +218,7 @@ onUnmounted(() => {
 
 .header-tab-icon {
   color: currentcolor;
-  margin-inline-end: 6px;
+  margin-inline-end: 0.375rem;
   opacity: 0.78;
   transition:
     color 160ms var(--mp-motion-ease-standard),
@@ -235,9 +235,9 @@ onUnmounted(() => {
   background-color: transparent;
   color: var(--mp-muted-fg);
   cursor: pointer;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
-  padding-inline: 14px;
+  padding-inline: 0.875rem;
   transition:
     background-color 160ms var(--mp-motion-ease-standard),
     box-shadow 160ms var(--mp-motion-ease-standard),

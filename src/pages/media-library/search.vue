@@ -390,7 +390,7 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 .library-result-poster {
   inline-size: 3.75rem;
   aspect-ratio: 2 / 3;
-  border-radius: 4px;
+  border-radius: 0.25rem;
   background: rgba(var(--v-theme-on-surface), 0.06);
   object-fit: cover;
 }
@@ -409,14 +409,14 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 }
 
 .library-result-title {
-  font-size: 0.975rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
 }
 
 .library-result-subtitle,
 .library-result-meta {
   color: rgb(var(--v-theme-on-surface-variant));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .library-result-meta {

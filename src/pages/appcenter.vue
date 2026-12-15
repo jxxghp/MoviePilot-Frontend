@@ -184,14 +184,14 @@ onMounted(async () => {
 }
 
 .settings-section {
-  margin-block-end: 12px;
+  margin-block-end: 0.75rem;
 }
 
 .app-search-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-block-end: 16px;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
 }
 
 .app-search-field {
@@ -204,13 +204,13 @@ onMounted(async () => {
 }
 
 .app-search-empty {
-  padding: 24px 12px;
+  padding: 1.5rem 0.75rem;
   color: rgba(var(--v-theme-on-surface), 0.62);
   text-align: center;
 }
 
 .settings-section-title {
-  padding-inline-start: 4px;
+  padding-inline-start: 0.25rem;
 }
 
 .settings-section-card {
@@ -230,8 +230,8 @@ onMounted(async () => {
 }
 
 .settings-list-item {
-  padding-block: 8px;
-  padding-inline: 12px;
+  padding-block: 0.5rem;
+  padding-inline: 0.75rem;
   transition: background-color 0.2s;
 
   &:not(:last-child) {
@@ -248,12 +248,12 @@ onMounted(async () => {
     box-sizing: border-box;
     max-inline-size: 100%;
     overflow-x: hidden;
-    padding-block: 8px calc(24px + env(safe-area-inset-bottom));
-    padding-inline: 12px;
+    padding-block: 0.5rem calc(1.5rem + env(safe-area-inset-bottom));
+    padding-inline: 0.75rem;
   }
 
   .settings-section {
-    margin-block-end: 18px;
+    margin-block-end: 1.125rem;
   }
 
   .settings-section:last-child {
@@ -262,10 +262,10 @@ onMounted(async () => {
 
   .settings-section-title {
     min-block-size: auto;
-    padding-block: 0 7px;
-    padding-inline: 12px;
+    padding-block: 0 0.4375rem;
+    padding-inline: 0.75rem;
     color: var(--app-grouped-list-header-color);
-    font-size: 0.8125rem;
+    font-size: var(--mp-text-subbody);
     font-weight: 500;
     letter-spacing: 0.015em;
     line-height: 1.25rem;
@@ -288,10 +288,10 @@ onMounted(async () => {
   .settings-list-item {
     max-inline-size: 100%;
     min-inline-size: 0;
-    min-block-size: 58px;
+    min-block-size: 3.625rem;
     overflow: hidden;
-    padding-block: 7px;
-    padding-inline: 12px 9px;
+    padding-block: 0.4375rem;
+    padding-inline: 0.75rem 0.5625rem;
     border-block-end: 0 !important;
     border-radius: 0 !important;
   }
@@ -315,7 +315,7 @@ onMounted(async () => {
 
     block-size: var(--app-grouped-list-icon-size) !important;
     inline-size: var(--app-grouped-list-icon-size) !important;
-    border-radius: max(var(--app-control-radius), 8px) !important;
+    border-radius: max(var(--app-control-radius), 0.5rem) !important;
     background: rgba(var(--app-grouped-list-icon-rgb), var(--app-grouped-list-icon-opacity)) !important;
     color: var(--app-grouped-list-icon-foreground) !important;
   }
@@ -346,7 +346,7 @@ onMounted(async () => {
   }
 
   .settings-list-title {
-    font-size: 1rem;
+    font-size: var(--mp-text-title);
     font-weight: 500 !important;
     letter-spacing: 0;
     line-height: 1.375rem;
@@ -355,13 +355,13 @@ onMounted(async () => {
   .settings-list-subtitle {
     margin-block-start: 2px;
     color: rgba(var(--v-theme-on-surface), 0.58);
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
     line-height: 1rem;
   }
 
   .settings-list-chevron {
     color: var(--app-grouped-list-chevron-color);
-    font-size: 1.375rem;
+    font-size: var(--mp-icon-md);
   }
 }
 </style>

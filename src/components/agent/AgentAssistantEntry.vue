@@ -886,7 +886,7 @@ function stripMarkdownPreview(value: string) {
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/!\[[^\]]*]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)]\([^)]*\)/g, '$1')
+    .replace(/\[([^[\]]+)]\([^)]*\)/g, '$1')
     .replace(/[#>*_~-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -1961,7 +1961,7 @@ defineExpose({
   --agent-assistant-bubble-accent-rgb: var(--v-theme-primary);
 
   border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
-  border-radius: 18px;
+  border-radius: 1.125rem;
   backdrop-filter: blur(12px);
   background: var(--agent-assistant-bubble-bg);
   box-shadow: var(--app-surface-shadow);
@@ -2005,7 +2005,7 @@ defineExpose({
   align-items: center;
   color: rgba(var(--agent-assistant-bubble-accent-rgb), 0.92);
   column-gap: 0.32rem;
-  font-size: 1.05rem;
+  font-size: var(--mp-text-title);
   font-weight: 800;
   grid-template-columns: auto minmax(0, 1fr);
   line-height: 1.25;
@@ -2026,7 +2026,7 @@ defineExpose({
   overflow: hidden;
   -webkit-box-orient: vertical;
   color: rgba(var(--v-theme-on-surface), 0.9);
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   -webkit-line-clamp: 8;
   line-height: 1.46;
@@ -2189,11 +2189,11 @@ defineExpose({
   }
 
   .agent-assistant-fab__bubble-title {
-    font-size: 1.05rem;
+    font-size: var(--mp-text-title);
   }
 
   .agent-assistant-fab__bubble > span {
-    font-size: 1rem;
+    font-size: var(--mp-text-title);
   }
 
   .agent-assistant-fab__trigger {

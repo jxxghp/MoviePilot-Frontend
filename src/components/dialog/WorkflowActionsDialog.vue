@@ -1,6 +1,15 @@
 <script lang="ts" setup>
-import { ref } from 'vue'
-import { VueFlow, useVueFlow, type Connection, type Edge, type GraphNode } from '@vue-flow/core'
+import { type Component, ref } from 'vue'
+import {
+  VueFlow,
+  useVueFlow,
+  type Connection,
+  type Edge,
+  type EdgeMouseEvent,
+  type GraphEdge,
+  type GraphNode,
+  type Node,
+} from '@vue-flow/core'
 import { MiniMap } from '@vue-flow/minimap'
 import useDragAndDrop from '@core/utils/workflow'
 import { Workflow } from '@/api/types'
@@ -45,8 +54,46 @@ const edgeForm = ref({
   condition: '',
 })
 
+// 工作流动作输出字段契约，供流程边条件构造器生成下拉项。
+interface WorkflowConditionField {
+  name?: string
+  label?: string
+  kind?: string
+}
+
+// 工作流动作节点契约，描述可用于条件判断的输出字段。
+interface WorkflowActionContract {
+  condition_fields?: Array<WorkflowConditionField | string>
+  outputs?: Array<WorkflowConditionField | string>
+}
+
+// 后端动作定义条目。
+interface WorkflowActionDefinition {
+  type: string
+  name?: string
+  desc?: string
+  data?: Record<string, unknown>
+  contract?: WorkflowActionContract
+}
+
+// 兼容顶层与 data 扩展字段的流程边结构。
+type WorkflowEdgeLike = (Partial<Edge> | Partial<GraphEdge>) & {
+  id?: string
+  source?: string | number
+  target?: string | number
+  condition?: string
+  data?: Record<string, unknown>
+}
+
+// 兼容动作编辑器扩展字段的节点结构。
+type WorkflowNodeLike = (Partial<Node> | Partial<GraphNode>) & {
+  id?: string | number
+  name?: string
+  data?: Record<string, unknown>
+}
+
 // 后端动作固定契约，供条件构造器读取上一节点输出
-const actionDefinitions = ref<any[]>([])
+const actionDefinitions = ref<WorkflowActionDefinition[]>([])
 
 // 动作类型到契约的映射
 const actionContractMap = computed(() => {
@@ -55,7 +102,7 @@ const actionContractMap = computed(() => {
       result[action.type] = action.contract || {}
       return result
     },
-    {} as Record<string, any>,
+    {} as Record<string, WorkflowActionContract>,
   )
 })
 
@@ -93,19 +140,20 @@ const isValidConnection = (connection: Connection) => {
 }
 
 // 读取流程边扩展配置，兼容后端支持的顶层字段与 data 字段
-const getEdgeConfigValue = (edge: any, key: string) => {
-  return edge?.[key] ?? edge?.data?.[key] ?? ''
+const getEdgeConfigValue = (edge: WorkflowEdgeLike | null | undefined, key: string) => {
+  const edgeRecord = edge as Record<string, unknown> | null | undefined
+  return edgeRecord?.[key] ?? edge?.data?.[key] ?? ''
 }
 
 // 复制对象并移除仅用于编辑器展示的契约元数据
-const omitConfigKeys = (value: any, keys: string[]) => {
-  const result = { ...(value || {}) }
+const omitConfigKeys = <T extends object>(value: T | undefined, keys: string[]): Record<string, unknown> => {
+  const result: Record<string, unknown> = { ...(value || {}) }
   keys.forEach(key => delete result[key])
   return result
 }
 
 // 统一流程边的条件和画布展示字段，同时保留后端兼容的流程策略字段。
-const normalizeWorkflowEdge = (edge: any) => {
+const normalizeWorkflowEdge = (edge: WorkflowEdgeLike): Edge => {
   const condition = String(getEdgeConfigValue(edge, 'condition') || '').trim()
   const edgeType = !edge?.type || edge.type === 'animation' ? 'default' : edge.type
   const edgeClass = String(edge?.class || '')
@@ -122,7 +170,7 @@ const normalizeWorkflowEdge = (edge: any) => {
     class: [edgeClass, condition ? 'workflow-conditional-edge' : ''].filter(Boolean).join(' ') || undefined,
     condition: condition || undefined,
     data,
-  }
+  } as unknown as Edge
 }
 
 // 标准化所有流程边，导入和保存前都会调用
@@ -131,14 +179,14 @@ const normalizeWorkflowEdges = () => {
 }
 
 // 统一动作节点数据结构，保留后端可识别的运行配置，仅移除编辑器契约元数据。
-const normalizeWorkflowNode = (node: any) => {
+const normalizeWorkflowNode = (node: WorkflowNodeLike): Node => {
   const data = omitConfigKeys(node?.data, ['contract', '_contract'])
   const nodePayload = omitConfigKeys(node, ['contract', '_contract'])
 
   return {
     ...nodePayload,
     data,
-  }
+  } as unknown as Node
 }
 
 // 标准化所有动作节点，导入和保存前都会调用
@@ -180,8 +228,8 @@ watch(nodes, restorePendingWorkflowEdges, { deep: true, flush: 'post' })
 
 // 通过 Vue Flow 的 setter 导入节点，并在节点端口就绪后恢复连线。
 function setWorkflowGraph(actions: NonNullable<Workflow['actions']> = [], flows: NonNullable<Workflow['flows']> = []) {
-  const workflowNodes = actions.map(action => normalizeWorkflowNode(action))
-  pendingWorkflowEdges = flows.map(flow => normalizeWorkflowEdge(flow))
+  const workflowNodes = actions.map(action => normalizeWorkflowNode(action as WorkflowNodeLike))
+  pendingWorkflowEdges = flows.map(flow => normalizeWorkflowEdge(flow as WorkflowEdgeLike))
   setNodes(workflowNodes)
 
   if (!workflowNodes.length || !pendingWorkflowEdges.length || areWorkflowEdgeEndpointsReady(pendingWorkflowEdges)) {
@@ -191,26 +239,28 @@ function setWorkflowGraph(actions: NonNullable<Workflow['actions']> = [], flows:
 
 // 获取节点名称，便于在边设置面板展示流转关系
 const getNodeName = (nodeId?: string) => {
-  const node = nodes.value.find(item => item.id === nodeId)
-  return (node as any)?.name || node?.data?.label || nodeId || ''
+  const node = nodes.value.find(item => item.id === nodeId) as (GraphNode & { name?: string }) | undefined
+  return node?.name || node?.data?.label || nodeId || ''
 }
 
 // 获取流程边源节点可用于条件判断的输出字段
-const getEdgeConditionFields = (edge: any) => {
+const getEdgeConditionFields = (edge: WorkflowEdgeLike | null | undefined): Array<WorkflowConditionField | string> => {
   const sourceNode = edge ? nodes.value.find(node => node.id === edge.source) : null
   const contract = sourceNode ? actionContractMap.value[sourceNode.type] || {} : {}
   const fields = contract.condition_fields || contract.outputs || []
-  return Array.isArray(fields) ? fields.filter((field: any) => field?.name || field) : []
+  return Array.isArray(fields)
+    ? fields.filter(field => (typeof field === 'string' ? Boolean(field) : Boolean(field?.name)))
+    : []
 }
 
 // 判断流程边是否存在可编辑条件
-const canConfigureEdge = (edge: any) => {
+const canConfigureEdge = (edge: WorkflowEdgeLike | null | undefined) => {
   const condition = String(getEdgeConfigValue(edge, 'condition') || '').trim()
   return Boolean(condition || getEdgeConditionFields(edge).length)
 }
 
 // 选中流程边时打开设置面板
-async function handleEdgeClick(params: any) {
+async function handleEdgeClick(params: EdgeMouseEvent) {
   const edge = params?.edge
   if (!edge) return
   if (!actionDefinitions.value.length) {
@@ -238,17 +288,19 @@ function closeEdgeSettings() {
 // 保存流程边设置
 function saveEdgeSettings() {
   if (!selectedEdgeId.value) return
-  edges.value = edges.value.map(edge => {
-    if (edge.id !== selectedEdgeId.value) return edge
-    return normalizeWorkflowEdge({
-      ...edge,
-      condition: edgeForm.value.condition,
-      data: {
-        ...(edge.data || {}),
+  setEdges(
+    edges.value.map(edge => {
+      if (edge.id !== selectedEdgeId.value) return edge
+      return normalizeWorkflowEdge({
+        ...edge,
         condition: edgeForm.value.condition,
-      },
-    })
-  })
+        data: {
+          ...(edge.data || {}),
+          condition: edgeForm.value.condition,
+        },
+      })
+    }),
+  )
   $toast.success(t('dialog.workflowActions.edgeSaveSuccess'))
 }
 
@@ -274,11 +326,11 @@ const selectedEdgeConditionFields = computed(() =>
 const edgeConditionOptions = computed(() => {
   const sourceNode = selectedEdge.value ? nodes.value.find(node => node.id === selectedEdge.value?.source) : null
   const options = [{ title: t('dialog.workflowActions.conditionAlways'), value: '' }]
-  selectedEdgeConditionFields.value.forEach((field: any) => {
-    const fieldName = field.name || field
+  selectedEdgeConditionFields.value.forEach(field => {
+    const fieldName = typeof field === 'string' ? field : field.name
     if (!fieldName) return
-    const fieldLabel = field.label || fieldName
-    if (field.kind === 'list') {
+    const fieldLabel = (typeof field === 'string' ? field : field.label) || fieldName
+    if (typeof field !== 'string' && field.kind === 'list') {
       options.push({
         title: t('dialog.workflowActions.conditionHasOutput', { field: fieldLabel }),
         value: `outputs.${sourceNode?.id}.${fieldName}.count > 0`,
@@ -309,10 +361,10 @@ function handleNodeClick() {
 }
 
 // 自定义节点类型
-const nodeTypes: Record<string, any> = ref({})
+const nodeTypes = ref<Record<string, Component>>({})
 
 // 自动扫描目录下所有的 .vue 文件
-const components = import.meta.glob('../workflow/*Action.vue')
+const components = import.meta.glob<{ default: Component }>('../workflow/*Action.vue')
 
 // 从 import.meta.glob 返回的相对路径中提取动作组件名，兼容 ../workflow/ 前缀。
 function getActionComponentName(path: string) {
@@ -320,10 +372,10 @@ function getActionComponentName(path: string) {
 }
 
 // 动态加载某个组件
-const loadComponent = async (componentName: string) => {
+const loadComponent = async (componentName: string): Promise<Component> => {
   const component = components[`../workflow/${componentName}.vue`]
   if (component) {
-    return ((await component()) as any).default
+    return (await component()).default
   }
   throw new Error(t('dialog.workflowActions.componentNotFound', { component: componentName }))
 }
@@ -374,7 +426,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'save'])
 
 // 工作流编辑草稿与传入对象隔离，避免画布、导入和失败保存回写调用方状态。
-const workflowForm = ref<any>(cloneDeep(props.workflow || {}))
+const workflowForm = ref<Partial<Workflow>>(cloneDeep(props.workflow || {}))
 
 // 提示框
 const $toast = useToast()
@@ -388,7 +440,7 @@ function getId() {
 }
 
 // 处理移动端组件点击事件
-function handleComponentClick(action: any) {
+function handleComponentClick(action: WorkflowActionDefinition) {
   // 计算当前视图中心点
   const centerX = window.innerWidth / 2
   const centerY = window.innerHeight / 3
@@ -434,8 +486,8 @@ async function updateWorkflow() {
   // 更新节点和流程
   normalizeWorkflowNodes()
   normalizeWorkflowEdges()
-  workflowForm.value.actions = nodes.value
-  workflowForm.value.flows = edges.value
+  workflowForm.value.actions = nodes.value as unknown as Workflow['actions']
+  workflowForm.value.flows = edges.value as unknown as Workflow['flows']
 
   try {
     await api.put<null>(`workflow/${workflowForm.value.id}`, {
@@ -450,7 +502,7 @@ async function updateWorkflow() {
 }
 
 // 保存导入的代码，直接覆盖原有值
-function saveCodeString(type: string, code: any) {
+function saveCodeString(type: string, code: { value: string } | null | undefined) {
   try {
     if (code) {
       const codeObject = JSON.parse(code.value)
@@ -664,15 +716,15 @@ const isMacOS = computed(() => {
   z-index: 120;
   display: flex;
   flex-direction: column;
-  padding: 16px;
+  padding: 1rem;
   -webkit-backdrop-filter: var(--workflow-edge-panel-backdrop-filter);
   backdrop-filter: var(--workflow-edge-panel-backdrop-filter);
   background-color: var(--workflow-edge-panel-background);
-  gap: 14px;
-  inline-size: min(360px, calc(100vw - 32px));
+  gap: 0.875rem;
+  inline-size: min(22.5rem, calc(100vw - 2rem));
   inset-block-start: 20px;
   inset-inline-end: 20px;
-  max-block-size: calc(100% - 40px);
+  max-block-size: calc(100% - 2.5rem);
   overflow-y: auto;
 }
 
@@ -686,21 +738,21 @@ const isMacOS = computed(() => {
   display: flex;
   align-items: center;
   color: rgb(var(--v-theme-on-surface));
-  font-size: 16px;
+  font-size: var(--mp-text-title);
   font-weight: 600;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .edge-route {
   display: flex;
   align-items: center;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   background-color: rgba(var(--v-theme-primary), 0.08);
   color: rgb(var(--v-theme-on-surface));
-  font-size: 13px;
-  gap: 8px;
-  padding-block: 8px;
-  padding-inline: 10px;
+  font-size: var(--mp-text-subbody);
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  padding-inline: 0.625rem;
 
   span {
     overflow: hidden;
@@ -713,7 +765,7 @@ const isMacOS = computed(() => {
 .edge-panel-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .vue-flow__minimap {
@@ -726,9 +778,9 @@ const isMacOS = computed(() => {
 }
 
 .vue-flow__handle {
-  border-radius: 4px;
-  block-size: 24px;
-  inline-size: 8px;
+  border-radius: 0.25rem;
+  block-size: 1.5rem;
+  inline-size: 0.5rem;
 }
 
 .vue-flow__edge-path,
@@ -784,7 +836,7 @@ const isMacOS = computed(() => {
     inline-size: auto;
     inset-block: auto 88px;
     inset-inline: 16px;
-    max-block-size: min(72vh, calc(100% - 112px));
+    max-block-size: min(72vh, calc(100% - 7rem));
   }
 }
 </style>

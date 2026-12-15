@@ -152,7 +152,7 @@ onActivated(() => {
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  min-block-size: 160px;
+  min-block-size: 10rem;
 }
 
 .dashboard-summary-content {
@@ -192,7 +192,7 @@ onActivated(() => {
 
 .dashboard-stat-label,
 .dashboard-stat-addition {
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
 }
 
 .dashboard-stat-label {
@@ -201,7 +201,7 @@ onActivated(() => {
 
 .dashboard-number {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.15rem;
+  font-size: var(--mp-text-heading);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1.4;

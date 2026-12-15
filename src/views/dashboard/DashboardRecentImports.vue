@@ -97,8 +97,8 @@ onMounted(refreshRecentImports)
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  max-block-size: 350px;
-  min-block-size: 350px;
+  max-block-size: 21.875rem;
+  min-block-size: 21.875rem;
 }
 
 .dashboard-card-heading {
@@ -121,7 +121,7 @@ onMounted(refreshRecentImports)
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem;
-  min-block-size: 62px;
+  min-block-size: 3.875rem;
   padding-block: 0.4rem;
 }
 
@@ -130,9 +130,9 @@ onMounted(refreshRecentImports)
 }
 
 .recent-import-poster {
-  border-radius: 6px;
-  block-size: 54px;
-  inline-size: 40px;
+  border-radius: 0.375rem;
+  block-size: 3.375rem;
+  inline-size: 2.5rem;
 }
 
 .recent-import-copy {
@@ -142,7 +142,7 @@ onMounted(refreshRecentImports)
 .recent-import-title {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -151,7 +151,7 @@ onMounted(refreshRecentImports)
 .recent-import-meta,
 .recent-import-time {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
 }
 
 .recent-import-meta {

@@ -185,7 +185,7 @@ onMounted(getModules)
     <!-- 检查结果列表 - 可滚动区域 -->
     <div class="results-container">
       <div class="module-list">
-        <Transition v-for="(module, index) in modules" :key="module.id" name="module-item" appear>
+        <Transition v-for="module in modules" :key="module.id" name="module-item" appear>
           <div
             v-show="module.visible"
             class="module-item app-surface"
@@ -246,8 +246,8 @@ onMounted(getModules)
 }
 
 .progress-card {
-  padding: 20px;
-  margin: 16px;
+  padding: 1.25rem;
+  margin: 1rem;
   /* 玻璃主题可清除卡片底色，前景必须随当前表面明暗切换。 */
   background: rgb(var(--v-theme-surface));
   color: rgb(var(--v-theme-on-surface));
@@ -256,38 +256,38 @@ onMounted(getModules)
 .progress-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-block-end: 16px;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
 }
 
 .progress-title {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
 }
 
 .progress-bar-container {
   position: relative;
-  margin-block-end: 16px;
+  margin-block-end: 1rem;
 }
 
 .progress-text {
   position: absolute;
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: rgba(var(--v-theme-on-surface), 8%);
   color: rgb(var(--v-theme-on-surface));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   inset-block-start: -6px;
   inset-inline-end: 0;
   padding-block: 2px;
-  padding-inline: 6px;
+  padding-inline: 0.375rem;
 }
 
 .progress-stats {
   display: flex;
   justify-content: space-around;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .stat-item {
@@ -297,7 +297,7 @@ onMounted(getModules)
 
 .stat-number {
   display: block;
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 700;
   margin-block-end: 2px;
 }
@@ -311,7 +311,7 @@ onMounted(getModules)
 }
 
 .stat-label {
-  font-size: 0.7rem;
+  font-size: var(--mp-text-micro);
   opacity: 0.8;
 }
 
@@ -320,18 +320,18 @@ onMounted(getModules)
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-block: 0 16px;
-  padding-inline: 16px;
+  padding-block: 0 1rem;
+  padding-inline: 1rem;
 }
 
 .module-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .module-item {
-  padding: 12px;
+  padding: 0.75rem;
   background: var(--v-surface);
   transition: all 0.3s ease;
 }
@@ -359,7 +359,7 @@ onMounted(getModules)
 .module-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .module-icon {
@@ -373,14 +373,14 @@ onMounted(getModules)
 
 .module-name {
   color: var(--v-on-surface);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   margin-block-end: 2px;
 }
 
 .module-error {
   color: #f44336;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   margin-block-start: 2px;
 }
 
@@ -392,7 +392,7 @@ onMounted(getModules)
   display: flex;
   flex-shrink: 0;
   justify-content: center;
-  padding: 16px;
+  padding: 1rem;
   background: var(--v-surface-variant);
   border-block-start: 1px solid var(--v-border-color);
 }

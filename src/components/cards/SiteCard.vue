@@ -532,7 +532,7 @@ onMounted(() => {
 
 .site-card__title {
   color: var(--mp-fg);
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.35;
@@ -678,7 +678,7 @@ onMounted(() => {
 }
 .site-card__url {
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.4;
   transition: color 0.16s ease;
 }
@@ -702,7 +702,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   gap: 0.25rem;
@@ -765,7 +765,7 @@ onMounted(() => {
   align-items: center;
   justify-content: flex-start;
   border: 1px solid transparent;
-  border-radius: calc(var(--app-control-radius, 12px) * 0.85);
+  border-radius: calc(var(--app-control-radius, 0.75rem) * 0.85);
   background: transparent;
   box-shadow: none;
   gap: 0.125rem;

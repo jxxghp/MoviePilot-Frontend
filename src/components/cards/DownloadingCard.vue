@@ -492,7 +492,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   align-items: center;
   justify-content: center;
   border: 1px solid var(--downloading-card-status-border);
-  border-radius: calc(var(--app-control-radius, 12px) * 0.75);
+  border-radius: calc(var(--app-control-radius, 0.75rem) * 0.75);
   background: var(--downloading-card-status-soft);
   block-size: 2.125rem;
   color: var(--downloading-card-status-color);
@@ -511,7 +511,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   overflow: hidden;
   min-inline-size: 0;
   color: var(--mp-fg);
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -520,7 +520,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
 .downloading-card__title-meta {
   flex: 0 0 auto;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -529,7 +529,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   overflow: hidden;
   margin-block-start: 0.125rem;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -540,7 +540,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   min-inline-size: 0;
   align-items: center;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   gap: 0.35rem;
   line-height: 1.35;
   white-space: nowrap;
@@ -603,7 +603,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
 .downloading-card__progress-value {
   flex: 0 0 auto;
   color: var(--downloading-card-status-color);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
@@ -626,7 +626,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
 .downloading-card__speed strong {
   overflow: hidden;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   text-overflow: ellipsis;
@@ -657,7 +657,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   flex-direction: column;
   align-items: flex-start;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   gap: 0.125rem;
   line-height: 1.3;
 }
@@ -691,7 +691,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
 }
 
 .downloading-card__actions :deep(.v-btn .v-icon) {
-  font-size: 1.125rem;
+  font-size: var(--mp-icon-md);
 }
 
 .downloading-card__secondary-action {
@@ -715,7 +715,7 @@ const nativeCardMenu = computed<NativeCardMenuBinding>(() => ({
   }
 
   .downloading-card__title-text {
-    font-size: 0.95rem;
+    font-size: var(--mp-text-title);
   }
 
   .downloading-card__speeds {

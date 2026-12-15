@@ -42,27 +42,9 @@
       "count": 5
     }
   },
-  "src/components/agent/AgentAssistantEntry.vue": {
-    "sonarjs/super-linear-regex": {
-      "count": 1
-    }
-  },
   "src/components/cards/PluginMixedSortCard.vue": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "src/components/dialog/AboutDialog.vue": {
-    "vue/no-parsing-error": {
-      "count": 1
-    },
-    "vue/no-v-text-v-html-on-component": {
-      "count": 1
-    }
-  },
-  "src/components/dialog/ContentToggleSettingsDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
     }
   },
   "src/components/dialog/SharedDialogHost.vue": {
@@ -83,19 +65,6 @@
       "count": 1
     }
   },
-  "src/components/dialog/SiteStatisticsDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/components/dialog/SubscribeHistoryDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "vue/no-v-text-v-html-on-component": {
-      "count": 1
-    }
-  },
   "src/components/dialog/SubscribeShareStatisticsDialog.vue": {
     "vue/no-side-effects-in-computed-properties": {
       "count": 1
@@ -104,11 +73,6 @@
   "src/components/dialog/UserAuthDialog.vue": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    }
-  },
-  "src/components/dialog/WorkflowActionsDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 17
     }
   },
   "src/components/dialog/WorkflowAddEditDialog.vue": {
@@ -170,11 +134,6 @@
       "count": 1
     },
     "vue/no-v-text-v-html-on-component": {
-      "count": 1
-    }
-  },
-  "src/components/slide/SlideViewTitle.vue": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -280,14 +239,6 @@
   },
   "src/composables/useStateRestore.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "src/layouts/default/components/QuickAccess.vue": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "sonarjs/no-ignored-exceptions": {
       "count": 1
     }
   },
@@ -400,31 +351,6 @@
   },
   "src/utils/themeLogo.ts": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/views/dashboard/AnalyticsCpu.vue": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/views/dashboard/AnalyticsMemory.vue": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/views/dashboard/AnalyticsSpeed.vue": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/views/system/ModuleTestView.vue": {
-    "vue/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/views/system/WordsView.vue": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },

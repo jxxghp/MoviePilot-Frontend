@@ -381,14 +381,14 @@ async function discardManualReview() {
 
 .manual-review-dialog__label {
   color: rgba(var(--v-theme-on-surface), 0.58);
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .manual-review-dialog__value {
   min-inline-size: 0;
   overflow-wrap: anywhere;
   color: rgba(var(--v-theme-on-surface), 0.9);
-  font-size: 0.86rem;
+  font-size: var(--mp-text-body);
 }
 
 .manual-review-dialog__value--path {
@@ -397,12 +397,12 @@ async function discardManualReview() {
 
 .manual-review-dialog__value--mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
 }
 
 .manual-review-dialog__raw-meta {
   color: rgba(var(--v-theme-on-surface), 0.52);
-  font-size: 0.76rem;
+  font-size: var(--mp-text-caption);
   margin-inline-start: 0.4rem;
 }
 
@@ -411,7 +411,7 @@ async function discardManualReview() {
   align-items: flex-start;
   border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
   color: var(--mp-destructive-fg);
-  font-size: 0.84rem;
+  font-size: var(--mp-text-subbody);
   gap: 0.5rem;
   line-height: 1.5;
   min-inline-size: 0;
@@ -445,7 +445,7 @@ async function discardManualReview() {
   overflow: auto;
   color: rgba(var(--v-theme-on-surface), 0.72);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

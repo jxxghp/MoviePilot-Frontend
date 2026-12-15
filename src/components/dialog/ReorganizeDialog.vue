@@ -3207,7 +3207,7 @@ onUnmounted(() => {
 
 .preview-note {
   color: var(--mp-destructive-fg, rgb(var(--v-theme-error)));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.5;
   padding-block: 0.875rem;
   padding-inline: 1rem;
@@ -3232,7 +3232,7 @@ onUnmounted(() => {
 
 .preview-overview-card__label {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.2;
   white-space: nowrap;
 }
@@ -3240,7 +3240,7 @@ onUnmounted(() => {
 .preview-overview-card__value {
   overflow: hidden;
   color: var(--mp-fg);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3260,7 +3260,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   color: var(--mp-info-fg, rgb(var(--v-theme-info)));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   gap: 0.375rem;
 }
@@ -3281,7 +3281,7 @@ onUnmounted(() => {
 
 .preview-custom-words__source {
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -3289,7 +3289,7 @@ onUnmounted(() => {
 
 .preview-custom-words__original {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -3388,7 +3388,7 @@ onUnmounted(() => {
 
 .preview-file-row__label {
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -3396,7 +3396,7 @@ onUnmounted(() => {
 .preview-file-row__name {
   overflow: hidden;
   color: var(--mp-fg);
-  font-size: 0.95rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3405,7 +3405,7 @@ onUnmounted(() => {
 .preview-file-row__path {
   overflow: visible;
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.4;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -3422,7 +3422,7 @@ onUnmounted(() => {
 
 .preview-file-row__message {
   color: var(--mp-destructive-fg, rgb(var(--v-theme-error)));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.4;
 }
 
@@ -3557,7 +3557,7 @@ onUnmounted(() => {
   }
 
   .reorganize-action-btn {
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
   }
 }
 </style>

@@ -106,7 +106,7 @@ function shouldRenderAction(version: string) {
 
 .version-history__version {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -130,15 +130,15 @@ function shouldRenderAction(version: string) {
 }
 
 .markdown-body :deep(h1) {
-  font-size: 1.5rem;
+  font-size: var(--mp-text-display);
 }
 
 .markdown-body :deep(h2) {
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
 }
 
 .markdown-body :deep(h3) {
-  font-size: 1.1rem;
+  font-size: var(--mp-text-heading);
 }
 
 .markdown-body :deep(ul),
@@ -219,7 +219,7 @@ function shouldRenderAction(version: string) {
   }
 
   .version-history__version {
-    font-size: 1.125rem;
+    font-size: var(--mp-text-heading);
   }
 }
 </style>

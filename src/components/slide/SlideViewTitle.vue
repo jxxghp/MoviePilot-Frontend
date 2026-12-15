@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 // 输入参数
-const props: any = inject('rankingPropsKey')
+const props = inject<{ title?: string }>('rankingPropsKey')
 </script>
 
 <template>
@@ -29,16 +29,16 @@ const props: any = inject('rankingPropsKey')
 .title-badge {
   border-radius: 2px;
   background-color: rgb(var(--v-theme-primary));
-  block-size: 16px;
+  block-size: 1rem;
   inline-size: 3px;
-  margin-inline-end: 8px;
+  margin-inline-end: 0.5rem;
 }
 
 .title-text {
   padding: 0;
   margin: 0;
   color: rgba(var(--v-theme-on-background), 0.95);
-  font-size: 1.2rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 600;
 }
 </style>

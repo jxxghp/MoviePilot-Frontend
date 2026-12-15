@@ -920,7 +920,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  border-radius: var(--app-control-radius, 6px);
+  border-radius: var(--app-control-radius, 0.375rem);
   background: rgba(var(--v-theme-primary), 0.1);
   color: var(--mp-primary-fg);
 }
@@ -955,11 +955,11 @@ onMounted(() => {
 
 .permission-category-option__count {
   flex: 0 0 auto;
-  border-radius: var(--app-control-radius, 6px);
+  border-radius: var(--app-control-radius, 0.375rem);
   padding: 0.125rem 0.5rem;
   background: rgba(var(--v-theme-primary), 0.1);
   color: var(--mp-primary-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 700;
   line-height: 1.25rem;
 }
@@ -968,7 +968,7 @@ onMounted(() => {
 .permission-feature-item__desc,
 .permission-feature-item__scope {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .permission-category-option__desc,

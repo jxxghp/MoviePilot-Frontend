@@ -172,7 +172,7 @@ watch(() => props.plugin.id, loadSummary, { immediate: true })
 
 .plugin-data-summary-dialog__stat-value {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 600;
 }
 

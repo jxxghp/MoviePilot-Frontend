@@ -67,7 +67,7 @@ const fill = computed(() => {
 <style lang="scss" scoped>
 .medal-tier-progress {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
 
   &__track {
     position: relative;
@@ -113,9 +113,9 @@ const fill = computed(() => {
 
   &__dot {
     box-sizing: border-box;
-    inline-size: 14px;
-    block-size: 14px;
-    margin-block-end: 6px;
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+    margin-block-end: 0.375rem;
     border: 2px solid rgba(var(--v-theme-on-surface), 0.28);
     border-radius: 50%;
     background: rgb(var(--v-theme-surface));
@@ -131,7 +131,7 @@ const fill = computed(() => {
   }
 
   &__name {
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
     line-height: 1.3;
 
     .is-current & {
@@ -140,7 +140,7 @@ const fill = computed(() => {
   }
 
   &__threshold {
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
     opacity: 0.8;
@@ -148,7 +148,7 @@ const fill = computed(() => {
 
   &__status {
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
     text-align: center;
   }
 }

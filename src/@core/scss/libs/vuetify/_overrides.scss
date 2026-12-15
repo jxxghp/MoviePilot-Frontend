@@ -49,9 +49,9 @@ h6,
 @if variables.$vuetify-reduce-default-compact-button-icon-size {
   .v-btn--density-compact.v-btn--size-default {
     .v-btn__content > svg {
-      block-size: 22px;
-      font-size: 22px;
-      inline-size: 22px;
+      block-size: var(--mp-icon-md);
+      font-size: var(--mp-icon-md);
+      inline-size: var(--mp-icon-md);
     }
   }
 }

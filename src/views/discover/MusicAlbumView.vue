@@ -328,7 +328,7 @@ useNativePageHeader({
 }
 
 .music-fact-id {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .music-external-link {
@@ -338,7 +338,7 @@ useNativePageHeader({
   border-radius: 9999px;
   background: var(--mp-muted);
   color: var(--mp-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   padding-block: 0.25rem;
   padding-inline: 0.75rem;
   text-decoration: none;
@@ -349,7 +349,7 @@ useNativePageHeader({
 }
 
 .music-section-title {
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 600;
   line-height: 1.75rem;
   margin: 0;

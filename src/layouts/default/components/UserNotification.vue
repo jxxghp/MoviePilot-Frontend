@@ -963,62 +963,62 @@ function notificationNativePanel(): NativePanelSource {
 .notification-actions {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
 }
 
 .notification-clear-count {
   color: rgba(var(--v-theme-on-surface), var(--v-disabled-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1;
-  margin-inline-start: 16px;
+  margin-inline-start: 1rem;
 }
 
 .notification-list-container {
   overflow: hidden;
-  max-block-size: min(560px, 62vh);
+  max-block-size: min(35rem, 62vh);
 }
 
 .notification-list-scroll {
-  max-block-size: min(560px, 62vh);
-  min-block-size: 160px;
+  max-block-size: min(35rem, 62vh);
+  min-block-size: 10rem;
 }
 
 .notification-initial-loading {
   display: flex;
-  min-block-size: 160px;
+  min-block-size: 10rem;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .notification-virtual-item {
-  padding-block: 4px;
-  padding-inline: 8px;
+  padding-block: 0.25rem;
+  padding-inline: 0.5rem;
 }
 
 .notification-virtual-item--section {
-  padding-block: 10px 2px;
+  padding-block: 0.625rem 2px;
 }
 
 .notification-section-heading {
   display: flex;
   align-items: center;
   color: rgba(var(--v-theme-on-surface), 0.42);
-  gap: 8px;
+  gap: 0.5rem;
   letter-spacing: 0;
-  padding-inline: 10px;
+  padding-inline: 0.625rem;
 }
 
 .notification-section-heading__title {
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 500;
   line-height: 1.2;
 }
 
 .notification-section-heading__count {
   color: rgba(var(--v-theme-on-surface), 0.34);
-  font-size: 0.625rem;
+  font-size: var(--mp-text-micro);
   line-height: 1;
 }
 
@@ -1026,13 +1026,13 @@ function notificationNativePanel(): NativePanelSource {
   position: relative;
   display: flex;
   align-items: flex-start;
-  padding: 10px;
+  padding: 0.625rem;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: transparent;
   color: inherit;
   cursor: pointer;
-  gap: 12px;
+  gap: 0.75rem;
   inline-size: 100%;
   text-align: start;
   transition:
@@ -1055,9 +1055,9 @@ function notificationNativePanel(): NativePanelSource {
 .notification-media {
   overflow: hidden;
   flex: 0 0 56px;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   background: rgba(var(--v-theme-on-surface), 0.06);
-  block-size: 84px;
+  block-size: 5.25rem;
 }
 
 .notification-media__image {
@@ -1072,9 +1072,9 @@ function notificationNativePanel(): NativePanelSource {
 
 .notification-icon {
   flex: 0 0 40px;
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: rgba(var(--v-theme-on-surface), 0.06);
-  block-size: 40px;
+  block-size: 2.5rem;
 }
 
 .notification-content {
@@ -1085,8 +1085,8 @@ function notificationNativePanel(): NativePanelSource {
 .notification-title-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  min-block-size: 24px;
+  gap: 0.5rem;
+  min-block-size: 1.5rem;
 }
 
 .notification-title {
@@ -1094,7 +1094,7 @@ function notificationNativePanel(): NativePanelSource {
   overflow: hidden;
   flex: 1 1 auto;
   -webkit-box-orient: vertical;
-  font-size: 0.925rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.35;
   -webkit-line-clamp: 2;
@@ -1106,8 +1106,8 @@ function notificationNativePanel(): NativePanelSource {
   flex: 0 0 7px;
   border-radius: 999px;
   background: rgb(var(--v-theme-error));
-  block-size: 7px;
-  inline-size: 7px;
+  block-size: 0.4375rem;
+  inline-size: 0.4375rem;
   margin-block-start: 0.45rem;
 }
 
@@ -1120,9 +1120,9 @@ function notificationNativePanel(): NativePanelSource {
   block-size: auto;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.45;
-  margin-block-start: 4px;
+  margin-block-start: 0.25rem;
   max-block-size: calc(0.8125rem * 1.45 * 3);
   text-align: start;
   white-space: pre-wrap;
@@ -1138,10 +1138,10 @@ function notificationNativePanel(): NativePanelSource {
   flex-wrap: wrap;
   align-items: center;
   color: rgba(var(--v-theme-on-surface), var(--v-disabled-opacity));
-  font-size: 0.75rem;
-  gap: 6px;
+  font-size: var(--mp-text-caption);
+  gap: 0.375rem;
   line-height: 1.2;
-  margin-block-start: 6px;
+  margin-block-start: 0.375rem;
 }
 
 .notification-type {
@@ -1149,23 +1149,23 @@ function notificationNativePanel(): NativePanelSource {
   background: rgba(var(--v-theme-primary), 0.1);
   color: rgb(var(--v-theme-primary));
   padding-block: 2px;
-  padding-inline: 6px;
+  padding-inline: 0.375rem;
 }
 
 .notification-empty {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  padding-block: 32px;
-  padding-inline: 16px;
+  padding-block: 2rem;
+  padding-inline: 1rem;
   text-align: center;
 }
 
 .notification-empty__icon {
   display: inline-grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: rgba(var(--v-theme-on-surface), 0.06);
-  block-size: 40px;
-  inline-size: 40px;
-  margin-block-end: 12px;
+  block-size: 2.5rem;
+  inline-size: 2.5rem;
+  margin-block-end: 0.75rem;
 }
 </style>

@@ -198,7 +198,7 @@ function evidenceUrl(repository: string, kind: 'commits' | 'prs'): string | null
 
   &__body {
     display: grid;
-    gap: 20px;
+    gap: 1.25rem;
 
     p {
       margin: 0;
@@ -207,12 +207,12 @@ function evidenceUrl(repository: string, kind: 'commits' | 'prs'): string | null
 
     section {
       display: grid;
-      gap: 8px;
+      gap: 0.5rem;
     }
   }
 
   &__heading {
-    font-size: 0.9375rem;
+    font-size: var(--mp-text-title);
     font-weight: 600;
   }
 
@@ -226,10 +226,10 @@ function evidenceUrl(repository: string, kind: 'commits' | 'prs'): string | null
   &__row {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 12px;
+    gap: 0.25rem 0.75rem;
     align-items: baseline;
     justify-content: space-between;
-    padding-block: 10px;
+    padding-block: 0.625rem;
     border-block-end: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
     overflow-wrap: anywhere;
   }
@@ -246,8 +246,8 @@ function evidenceUrl(repository: string, kind: 'commits' | 'prs'): string | null
   // 证据链接用正文色加下划线，主题色不用于文字，玻璃主题下也清楚。
   &__links {
     display: flex;
-    gap: 12px;
-    font-size: 0.8125rem;
+    gap: 0.75rem;
+    font-size: var(--mp-text-subbody);
 
     a {
       color: rgb(var(--v-theme-on-surface));
@@ -260,10 +260,10 @@ function evidenceUrl(repository: string, kind: 'commits' | 'prs'): string | null
   &__footer {
     display: flex !important;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 0.5rem;
     align-items: center;
     justify-content: space-between;
-    padding-block-start: 4px;
+    padding-block-start: 0.25rem;
     border-block-start: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
   }
 }

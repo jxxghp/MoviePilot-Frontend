@@ -485,7 +485,7 @@ const nativeLanguageMenu = computed<NativeStandaloneMenuBinding>(() => ({
   inset-block-start: 0;
   inset-inline: 12%;
   block-size: 3px;
-  border-radius: 0 0 99px 99px;
+  border-radius: 0 0 6.1875rem 6.1875rem;
   background: linear-gradient(90deg, transparent, var(--initialize-primary), transparent);
 }
 
@@ -513,7 +513,7 @@ const nativeLanguageMenu = computed<NativeStandaloneMenuBinding>(() => ({
 }
 
 .initialize-brand {
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 750;
   letter-spacing: -0.02em;
 }
@@ -521,7 +521,7 @@ const nativeLanguageMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .initialize-kicker {
   margin-block-start: 0.1rem;
   color: rgba(var(--v-theme-on-surface), 0.58);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -529,7 +529,7 @@ const nativeLanguageMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .initialize-title {
   padding-inline: 0;
   color: rgb(var(--v-theme-on-surface));
-  font-size: clamp(1.7rem, 5vw, 2.1rem);
+  font-size: clamp(var(--mp-text-display), 5vw, var(--mp-text-hero));
   font-weight: 760;
   letter-spacing: -0.04em;
 }
@@ -547,7 +547,7 @@ const nativeLanguageMenu = computed<NativeStandaloneMenuBinding>(() => ({
   gap: 0.6rem;
   margin-block-end: 0.9rem;
   color: rgba(var(--v-theme-on-surface), 0.72);
-  font-size: 0.76rem;
+  font-size: var(--mp-text-caption);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -587,14 +587,14 @@ const nativeLanguageMenu = computed<NativeStandaloneMenuBinding>(() => ({
 
 .initialize-key-panel__title {
   color: rgb(var(--v-theme-on-surface));
-  font-size: 0.92rem;
+  font-size: var(--mp-text-body);
   font-weight: 700;
 }
 
 .initialize-key-panel__hint,
 .initialize-key-panel__actions {
   color: rgba(var(--v-theme-on-surface), 0.57);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .initialize-key-input {
@@ -610,7 +610,7 @@ const nativeLanguageMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .initialize-key-input :deep(input) {
   color: rgba(var(--v-theme-on-surface), 0.8);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.7rem;
+  font-size: var(--mp-text-micro);
   letter-spacing: 0.04em;
 }
 
@@ -640,14 +640,14 @@ const nativeLanguageMenu = computed<NativeStandaloneMenuBinding>(() => ({
   justify-content: center;
   margin-block-start: 1.5rem;
   color: rgba(var(--v-theme-on-surface), 0.48);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   text-align: center;
 }
 
 .initialize-copyright {
   margin-block: 1rem 0;
   color: rgba(var(--v-theme-on-background), 0.42);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
 }
 
 @media (max-width: 600px) {

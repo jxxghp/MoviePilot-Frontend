@@ -1020,7 +1020,7 @@ async function saveCustomWords() {
 
 .transfer-preview-value--mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   line-height: 1.45;
 }
 

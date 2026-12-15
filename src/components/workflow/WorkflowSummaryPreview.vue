@@ -224,7 +224,7 @@ function getActionLabel(action: WorkflowSummaryAction) {
 
 .workflow-summary-preview__heading {
   gap: 0.375rem;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -232,7 +232,7 @@ function getActionLabel(action: WorkflowSummaryAction) {
 .workflow-summary-preview__action-count,
 .workflow-summary-preview__footer {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   line-height: 1.3;
 }
 
@@ -290,7 +290,7 @@ function getActionLabel(action: WorkflowSummaryAction) {
   overflow: hidden;
   max-inline-size: 100%;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.625rem;
+  font-size: var(--mp-text-micro);
   line-height: 1.25;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -304,7 +304,7 @@ function getActionLabel(action: WorkflowSummaryAction) {
   justify-content: center;
   gap: 0.5rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .workflow-summary-preview__branch {

@@ -30,7 +30,8 @@ $card-transition-property-custom: box-shadow, opacity;
   $shadow-key-ambient-opacity: $shadow-key-ambient-opacity-custom !default,
 
   $body-font-family: $font-family-custom !default,
-  $border-radius-root: 6px !default,
+  $border-radius-root: 0.375rem !default,
+  $blockquote-font-size: 1.125rem !default,
 
   $shadow-key-umbra: (
     0: (
@@ -294,66 +295,102 @@ $card-transition-property-custom: box-shadow, opacity;
   $card-actions-min-height: unset !default,
   $card-text-padding: 1.25rem !default,
   $card-item-padding: 1.25rem !default,
-  $card-actions-padding: 0 12px 12px !default,
+  $card-actions-padding: 0 0.75rem 0.75rem !default,
   $card-transition-property: $card-transition-property-custom !default,
   $card-subtitle-opacity: 1 !default,
-  $card-title-letter-spacing: 0.0094rem !default,
+  $card-title-letter-spacing: 0 !default,
 
-  // 👉 Typography
+  // 👉 Typography（对齐全站 --mp-text-* 9 级字号序列）
   $typography: (
       'h1': (
-        'weight': 500,
-        'line-height': 7rem,
-        'letter-spacing': -0.0938rem,
+        'size': 2rem,
+        'weight': 600,
+        'line-height': 1.15,
+        'letter-spacing': 0,
       ),
       'h2': (
-        'weight': 500,
-        'line-height': 4.5rem,
-        'letter-spacing': -0.0313rem,
+        'size': 2rem,
+        'weight': 600,
+        'line-height': 1.2,
+        'letter-spacing': 0,
       ),
       'h3': (
-        'weight': 500,
-        'line-height': 3.5rem,
+        'size': 1.5rem,
+        'weight': 600,
+        'line-height': 1.25,
+        'letter-spacing': 0,
       ),
       'h4': (
-        'weight': 500,
-        'line-height': 2.625rem,
-        'letter-spacing': 0.0156rem,
+        'size': 1.5rem,
+        'weight': 600,
+        'line-height': 1.25,
+        'letter-spacing': 0,
       ),
       'h5': (
-        'weight': 500,
-        'line-height': 2rem,
+        'size': 1.25rem,
+        'weight': 600,
+        'line-height': 1.3,
+        'letter-spacing': 0,
       ),
       'h6': (
-        'letter-spacing': 0.0094rem,
+        'size': 1.125rem,
+        'weight': 600,
+        'line-height': 1.35,
+        'letter-spacing': 0,
       ),
       'subtitle-1': (
-        'letter-spacing': 0.0094rem,
+        'size': 1rem,
+        'weight': 500,
+        'line-height': 1.4,
+        'letter-spacing': 0,
       ),
       'subtitle-2': (
-        'line-height': 1.375rem,
-        'letter-spacing': 0.0063rem,
+        'size': 0.875rem,
+        'weight': 500,
+        'line-height': 1.4,
+        'letter-spacing': 0,
       ),
       'body-1': (
-        'letter-spacing': 0.0094rem,
+        'size': 1rem,
+        'weight': 400,
+        'line-height': 1.5,
+        'letter-spacing': 0,
       ),
       'body-2': (
-        'letter-spacing': 0.0094rem,
+        'size': 0.875rem,
+        'weight': 400,
+        'line-height': 1.5,
+        'letter-spacing': 0,
+      ),
+      'button': (
+        'size': 0.875rem,
+        'weight': 500,
+        'line-height': 1.25,
+        'letter-spacing': 0,
       ),
       'caption': (
-        'letter-spacing': 0.025rem,
+        'size': 0.75rem,
+        'weight': 400,
+        'line-height': 1.35,
+        'letter-spacing': 0,
       ),
       'overline': (
-        'weight': 400,
-        'line-height': 1.125rem,
-        'letter-spacing': 0.0625rem,
+        'size': 0.75rem,
+        'weight': 500,
+        'line-height': 1.35,
+        'letter-spacing': 0.04em,
       )
     )
     !default,
 
+  // 👉 Field & Messages（替换 Vuetify 默认写死的 16px / 12px，确保跟随根字号缩放）
+  $field-font-size: 1rem !default,
+  $messages-font-size: 0.75rem !default,
+  $messages-min-height: 0.875rem !default,
+
   // 👉 List
-  $list-item-icon-margin-end: 16px !default,
-  $list-item-icon-margin-start: 16px !default,
+  $list-item-icon-margin-end: 1rem !default,
+  $list-item-icon-margin-start: 1rem !default,
   $list-item-subtitle-opacity: 1 !default,
   $list-subheader-text-opacity: 1 !default,
 
@@ -361,13 +398,13 @@ $card-transition-property-custom: box-shadow, opacity;
   $tooltip-background-color: #212121 !default,
   $tooltip-text-color: #fff !default,
   $tooltip-font-size: 0.75rem !default,
-  $tooltip-border-radius: 4px !default,
-  $tooltip-padding: 4px 8px !default,
+  $tooltip-border-radius: 0.25rem !default,
+  $tooltip-padding: 0.25rem 0.5rem !default,
 
   // 👉 Alert
   $alert-title-font-size: 1rem !default,
-  $alert-border-radius: 5px !default,
-  $alert-title-letter-spacing: 0.15px !default,
+  $alert-border-radius: 0.3125rem !default,
+  $alert-title-letter-spacing: 0 !default,
 
   // 👉 Badge
   $badge-border-color: rgb(var(--v-theme-surface)) !default,
@@ -377,46 +414,46 @@ $card-transition-property-custom: box-shadow, opacity;
   // 👉 Button
   $button-height: 38px !default,
   $button-elevation: ('default': 3, 'hover': 4, 'active': 8) !default,
-  $button-border-radius: 5px !default,
+  $button-border-radius: 0.3125rem !default,
   $button-padding-ratio: 1.7 !default,
-  $button-text-letter-spacing: 0.025rem !default,
+  $button-text-letter-spacing: 0 !default,
   $button-icon-density: ('default': 0.5, 'comfortable': -2, 'compact': -3) !default,
 
   // 👉 Dialog
-  $dialog-card-header-padding: 20px !default,
+  $dialog-card-header-padding: 1.25rem !default,
   $dialog-card-header-text-padding-top: 0 !default,
-  $dialog-card-text-padding: 20px !default,
+  $dialog-card-text-padding: 1.25rem !default,
 
   // 👉 Chip
-  $chip-label-border-radius: 4px !default,
-  $chip-close-size: 20px !default,
+  $chip-label-border-radius: 0.25rem !default,
+  $chip-close-size: 1.25rem !default,
 
   // 👉 Expansion panel
-  $expansion-panel-title-padding: 16px 20px !default,
+  $expansion-panel-title-padding: 1rem 1.25rem !default,
   $expansion-panel-title-font-size: 1rem !default,
   $expansion-panel-disabled-overlay: 0 !default,
   $expansion-panel-active-title-min-height: 51px !default,
   $expansion-panel-title-min-height: 51px !default,
-  $expansion-panel-text-padding: 0 20px 20px !default,
+  $expansion-panel-text-padding: 0 1.25rem 1.25rem !default,
 
   // 👉 Menu
-  $menu-content-border-radius: 5px !default,
+  $menu-content-border-radius: 0.3125rem !default,
 
   // 👉 Snackbar
   $snackbar-background: #212121 !default,
-  $snackbar-border-radius: 4px !default,
+  $snackbar-border-radius: 0.25rem !default,
   $snackbar-color: #fff !default,
 
   // 👉 Tabs
   $tabs-height: 40px !default,
 
   // 👉 Slider
-  $slider-track-active-size: 4px !default,
-  $slider-thumb-label-padding: 4px 12px !default,
+  $slider-track-active-size: 0.25rem !default,
+  $slider-thumb-label-padding: 0.25rem 0.75rem !default,
   $slider-thumb-label-font-size: 0.875rem !default,
 
   // 👉 Timeline
-  $timeline-dot-size: 34px !default,
+  $timeline-dot-size: 2.125rem !default,
   $timeline-dot-divider-background: transparent !default,
 
   // 👉 Overlay

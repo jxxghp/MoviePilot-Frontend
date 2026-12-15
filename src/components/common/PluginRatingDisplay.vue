@@ -52,7 +52,7 @@ const starIcons = computed(() =>
   gap: 0.25rem;
   min-inline-size: 0;
   color: var(--mp-muted-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1;
   white-space: nowrap;
 }

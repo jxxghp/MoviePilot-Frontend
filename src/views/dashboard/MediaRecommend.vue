@@ -478,7 +478,7 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
   border-radius: 999px;
   background: rgba(8, 18, 28, 0.56);
   backdrop-filter: blur(10px);
-  font-size: 0.84rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 650;
   gap: 0.45rem;
   padding: 0.55rem 0.85rem;
@@ -492,7 +492,7 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
 }
 
 .dashboard-recommend-source {
-  max-inline-size: min(320px, 45vw);
+  max-inline-size: min(20rem, 45vw);
   background: rgba(8, 18, 28, 0.55) !important;
   backdrop-filter: blur(12px);
   text-transform: none;
@@ -507,7 +507,7 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .dashboard-recommend-content {
   position: absolute;
   z-index: 2;
-  max-inline-size: min(640px, 56%);
+  max-inline-size: min(40rem, 56%);
   cursor: pointer;
   inset-block-end: 4.8rem;
   inset-inline-start: 1.9rem;
@@ -515,14 +515,14 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
 }
 
 .dashboard-recommend-content:focus-visible {
-  border-radius: 10px;
+  border-radius: 0.625rem;
   box-shadow: 0 0 0 3px var(--mp-ring);
 }
 
 .dashboard-recommend-title {
   margin: 0;
   color: var(--mp-on-media);
-  font-size: clamp(1.6rem, 2.5vw, 2.45rem);
+  font-size: clamp(var(--mp-text-display), 2.5vw, var(--mp-text-hero));
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.15;
@@ -534,7 +534,7 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .dashboard-recommend-meta {
   margin-block-start: 0.55rem;
   color: var(--mp-on-media-muted);
-  font-size: 0.86rem;
+  font-size: var(--mp-text-body);
 }
 
 .dashboard-recommend-overview {
@@ -542,7 +542,7 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
   overflow: hidden;
   margin: 0.75rem 0 0;
   color: var(--mp-on-media-muted);
-  font-size: 0.85rem;
+  font-size: var(--mp-text-body);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-height: 1.65;
@@ -552,7 +552,7 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .dashboard-recommend-detail {
   position: absolute;
   z-index: 3;
-  min-inline-size: 148px;
+  min-inline-size: 9.25rem;
   inset-block-end: 4.9rem;
   inset-inline-end: 1.9rem;
   text-transform: none;
@@ -563,8 +563,8 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
   z-index: 3;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(8, 18, 28, 0.52) !important;
-  block-size: 40px;
-  inline-size: 40px;
+  block-size: 2.5rem;
+  inline-size: 2.5rem;
   inset-block-end: 1.15rem;
 }
 
@@ -592,9 +592,9 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
   border: 0;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.24);
-  block-size: 4px;
+  block-size: 0.25rem;
   cursor: pointer;
-  inline-size: 54px;
+  inline-size: 3.375rem;
   padding: 0;
   transition:
     background-color 0.2s ease,
@@ -603,7 +603,7 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
 
 .dashboard-recommend-page.is-active {
   background: rgb(var(--v-theme-primary));
-  inline-size: 72px;
+  inline-size: 4.5rem;
 }
 
 .dashboard-recommend-empty {
@@ -665,7 +665,7 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
     inline-size: 100%;
     max-inline-size: 100%;
     min-inline-size: 0;
-    min-block-size: 460px;
+    min-block-size: 28.75rem;
   }
 
   .dashboard-recommend-topbar {
@@ -681,11 +681,11 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
   .dashboard-recommend-source {
     border: 1px solid rgba(255, 255, 255, 0.12);
     max-inline-size: none;
-    min-inline-size: 40px;
+    min-inline-size: 2.5rem;
     background: rgba(8, 18, 28, 0.24) !important;
     backdrop-filter: blur(8px);
-    block-size: 40px;
-    inline-size: 40px;
+    block-size: 2.5rem;
+    inline-size: 2.5rem;
     padding: 0;
   }
 
@@ -705,11 +705,11 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
   }
 
   .dashboard-recommend-title {
-    font-size: 1.65rem;
+    font-size: var(--mp-text-display);
   }
 
   .dashboard-recommend-overview {
-    font-size: 0.8rem;
+    font-size: var(--mp-text-subbody);
     -webkit-line-clamp: 2;
     line-height: 1.5;
   }
@@ -729,11 +729,11 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
   }
 
   .dashboard-recommend-page {
-    inline-size: 22px;
+    inline-size: 1.375rem;
   }
 
   .dashboard-recommend-page.is-active {
-    inline-size: 32px;
+    inline-size: 2rem;
   }
 }
 

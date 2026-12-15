@@ -105,15 +105,15 @@ const visible = computed({
 .episode-picker {
   display: flex;
   flex-direction: column;
-  block-size: min(88vh, 760px);
-  max-block-size: calc(100vh - 24px);
+  block-size: min(88vh, 47.5rem);
+  max-block-size: calc(100vh - 1.5rem);
   overflow: hidden;
 }
 
 @supports (height: 100dvh) {
   .episode-picker {
-    block-size: min(88dvh, 760px);
-    max-block-size: calc(100dvh - 24px);
+    block-size: min(88dvh, 47.5rem);
+    max-block-size: calc(100dvh - 1.5rem);
   }
 }
 
@@ -122,14 +122,14 @@ const visible = computed({
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) 40px;
   align-items: center;
-  min-block-size: 56px;
-  padding-inline: 12px;
+  min-block-size: 3.5rem;
+  padding-inline: 0.75rem;
   border-block-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
 }
 
 .episode-picker__header h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   text-align: center;
 }
@@ -144,21 +144,21 @@ const visible = computed({
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px 18px 20px;
+  padding: 1rem 1.125rem 1.25rem;
 }
 
 .episode-picker__season-label {
-  margin-block-end: 8px;
+  margin-block-end: 0.5rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
 }
 
 .episode-picker__seasons {
   display: flex;
-  gap: 6px;
+  gap: 0.375rem;
   overflow-x: auto;
-  padding-block-end: 8px;
+  padding-block-end: 0.5rem;
   scrollbar-width: none;
 }
 
@@ -175,9 +175,9 @@ const visible = computed({
 .episode-picker__episode {
   align-items: flex-start;
   min-block-size: 0;
-  margin-block: 4px;
-  padding-block: 10px;
-  border-radius: 6px;
+  margin-block: 0.25rem;
+  padding-block: 0.625rem;
+  border-radius: 0.375rem;
 }
 
 .episode-picker__episode :deep(.v-list-item__content) {
@@ -196,12 +196,12 @@ const visible = computed({
 }
 
 .episode-picker__thumbnail {
-  inline-size: 112px;
-  block-size: 64px;
+  inline-size: 7rem;
+  block-size: 4rem;
   flex: 0 0 auto;
-  margin-inline-end: 12px;
+  margin-inline-end: 0.75rem;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: 0.25rem;
   background: rgba(var(--v-theme-on-surface), 0.08);
 }
 
@@ -209,12 +209,12 @@ const visible = computed({
   display: grid;
   place-items: center;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 1.5rem;
+  font-size: var(--mp-text-display);
 }
 
 .episode-picker__number {
   flex: 0 0 auto;
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -243,9 +243,9 @@ const visible = computed({
   display: grid;
   grid-template-columns: 11ch minmax(0, 1fr);
   align-items: start;
-  gap: 4px 8px;
+  gap: 0.25rem 0.5rem;
   min-inline-size: 0;
-  margin-block-start: 4px;
+  margin-block-start: 0.25rem;
   overflow: visible;
   white-space: normal;
   -webkit-line-clamp: unset;
@@ -264,33 +264,33 @@ const visible = computed({
 
 .episode-picker__runtime {
   grid-column: 2;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .episode-picker__overview {
   min-inline-size: 0;
-  margin-block: 4px 0;
+  margin-block: 0.25rem 0;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 @media (max-width: 600px) {
   .episode-picker__content {
-    padding-inline: 12px;
+    padding-inline: 0.75rem;
   }
 
   .episode-picker__thumbnail {
-    inline-size: 88px;
-    block-size: 56px;
+    inline-size: 5.5rem;
+    block-size: 3.5rem;
   }
 
   .episode-picker__episode {
     display: grid;
     grid-template-columns: 88px minmax(0, 1fr) 28px;
-    column-gap: 12px;
-    padding-inline: 8px;
+    column-gap: 0.75rem;
+    padding-inline: 0.5rem;
   }
 
   .episode-picker__episode :deep(.v-list-item__prepend) {
@@ -334,19 +334,19 @@ const visible = computed({
   .episode-picker__overview {
     grid-column: 1 / -1;
     grid-row: 2;
-    margin-block-start: 8px;
+    margin-block-start: 0.5rem;
   }
 }
 
 @media (max-width: 360px) {
   .episode-picker__episode {
     grid-template-columns: 72px minmax(0, 1fr) 24px;
-    column-gap: 10px;
+    column-gap: 0.625rem;
   }
 
   .episode-picker__thumbnail {
-    inline-size: 72px;
-    block-size: 46px;
+    inline-size: 4.5rem;
+    block-size: 2.875rem;
   }
 }
 </style>

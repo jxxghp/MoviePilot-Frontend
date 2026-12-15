@@ -546,7 +546,7 @@ $-custom-content-surfaces: (
       }
 
       .v-icon {
-        font-size: 28px !important;
+        font-size: var(--mp-icon-xl) !important;
       }
 
       &:focus-visible {
@@ -560,9 +560,9 @@ $-custom-content-surfaces: (
     }
 
     .footer-nav-card.dynamic-btn-card {
-      flex: 0 0 66px;
-      block-size: 66px;
-      min-inline-size: 66px;
+      flex: 0 0 4.125rem;
+      block-size: 4.125rem;
+      min-inline-size: 4.125rem;
       max-inline-size: 66px;
 
       .footer-card-content {

@@ -22,7 +22,7 @@ const { t } = useI18n()
 
   display: inline-block;
   max-inline-size: 100%;
-  padding: 1px 7px;
+  padding: 1px 0.4375rem;
   border: 1px solid color-mix(in srgb, var(--plate-metal) 38%, transparent);
   border-radius: 3px;
   background:
@@ -34,7 +34,7 @@ const { t } = useI18n()
     );
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 6%);
   color: var(--plate-ink);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   letter-spacing: 0.035em;
   line-height: 1.5;
@@ -67,8 +67,8 @@ const { t } = useI18n()
   }
 
   &.is-compact {
-    padding-inline: 6px;
-    font-size: 0.75rem;
+    padding-inline: 0.375rem;
+    font-size: var(--mp-text-caption);
   }
 
   [data-glass-color-scheme='light'] & {

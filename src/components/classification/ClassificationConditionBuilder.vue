@@ -879,14 +879,14 @@ function removeChild(index: number): void {
 <style scoped>
 .classification-condition-builder {
   min-inline-size: 0;
-  padding: 12px;
+  padding: 0.75rem;
   border: 1px solid var(--classification-border, rgba(var(--v-theme-on-surface), 0.16));
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: var(--classification-panel, rgba(var(--v-theme-on-surface), 0.04));
 }
 
 .classification-condition-builder:not([data-depth='0']) {
-  padding: 8px 0 8px 10px;
+  padding: 0.5rem 0 0.5rem 0.625rem;
   border: 0;
   border-inline-start: 2px solid var(--classification-border, rgba(var(--v-theme-on-surface), 0.16));
   border-radius: 0;
@@ -898,40 +898,40 @@ function removeChild(index: number): void {
 .classification-condition-builder__group-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: center;
 }
 
 .classification-condition-builder__kind-toggle {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  inline-size: min(100%, 360px);
+  inline-size: min(100%, 22.5rem);
   block-size: auto;
 }
 
 .classification-condition-builder__kind-toggle :deep(.v-btn) {
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 36px;
-  padding-inline: 6px;
+  min-block-size: 2.25rem;
+  padding-inline: 0.375rem;
   letter-spacing: 0;
 }
 
 .classification-condition-builder__node-hint,
 .classification-condition-builder__source-scope-note {
-  margin: 8px 0 0;
+  margin: 0.5rem 0 0;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.5;
 }
 
 .classification-condition-builder__leaf {
   display: grid;
   grid-template-columns: minmax(180px, 1.15fr) minmax(150px, 0.85fr) minmax(220px, 1.4fr);
-  gap: 12px;
+  gap: 0.75rem;
   align-items: start;
   min-inline-size: 0;
-  margin-block-start: 12px;
+  margin-block-start: 0.75rem;
 }
 
 .classification-condition-builder__value {
@@ -941,33 +941,33 @@ function removeChild(index: number): void {
 .classification-condition-builder__range {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .classification-condition-builder__source-hints {
-  margin-block-start: 10px;
+  margin-block-start: 0.625rem;
 }
 
 .classification-condition-builder__retired-field {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  margin: 10px 0 0;
+  gap: 0.375rem;
+  margin: 0.625rem 0 0;
   color: var(--mp-warning-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-condition-builder__group {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   min-inline-size: 0;
-  margin-block-start: 12px;
+  margin-block-start: 0.75rem;
 }
 
 .classification-condition-builder__child {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 36px;
-  gap: 8px;
+  gap: 0.5rem;
   align-items: start;
   min-inline-size: 0;
 }
@@ -975,7 +975,7 @@ function removeChild(index: number): void {
 .classification-condition-builder__child-action {
   display: flex;
   justify-content: center;
-  padding-block-start: 4px;
+  padding-block-start: 0.25rem;
 }
 
 .classification-condition-builder__group-actions {
@@ -991,7 +991,7 @@ function removeChild(index: number): void {
 
 @media (max-width: 720px) {
   .classification-condition-builder {
-    padding: 10px;
+    padding: 0.625rem;
   }
 
   .classification-condition-builder__toolbar {
@@ -1019,16 +1019,16 @@ function removeChild(index: number): void {
 
 @media (max-width: 420px) {
   .classification-condition-builder {
-    padding: 8px;
+    padding: 0.5rem;
   }
 
   .classification-condition-builder:not([data-depth='0']) {
-    padding: 7px 0 7px 8px;
+    padding: 0.4375rem 0 0.4375rem 0.5rem;
   }
 
   .classification-condition-builder__kind-toggle :deep(.v-btn) {
     padding-inline: 2px;
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
 }
 </style>

@@ -868,7 +868,7 @@ onBeforeUnmount(() => {
   inline-size: 100%;
   margin-block-end: 0.125rem;
   color: var(--mp-on-media-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   line-height: 1.25;
 }
@@ -879,7 +879,7 @@ onBeforeUnmount(() => {
   min-inline-size: 0;
   margin-block: 0 0.25rem;
   color: var(--mp-on-media);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   line-height: 1.3;
   overflow-wrap: anywhere;
   text-wrap: wrap;
@@ -891,7 +891,7 @@ onBeforeUnmount(() => {
   min-inline-size: 0;
   margin-block: 0 0.25rem;
   color: var(--mp-on-media-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.38;
   overflow-wrap: anywhere;
   text-wrap: wrap;
@@ -929,7 +929,7 @@ onBeforeUnmount(() => {
   background-image: none !important;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22) !important;
   color: var(--mp-on-media) !important;
-  font-size: 0.6875rem !important;
+  font-size: var(--mp-text-micro) !important;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -938,9 +938,9 @@ onBeforeUnmount(() => {
   display: inline-block;
   flex: 0 0 auto;
   border-radius: 50%;
-  block-size: 5.5px;
+  block-size: 0.3438rem;
   content: '';
-  inline-size: 5.5px;
+  inline-size: 0.3438rem;
   margin-inline-end: 0.25rem;
 }
 
@@ -965,7 +965,7 @@ onBeforeUnmount(() => {
 }
 
 .media-card-source-avatar {
-  border-radius: 5px !important;
+  border-radius: 0.3125rem !important;
 }
 
 /* 移动端三列窄卡收敛字号、简介行数与操作钮高度，并隐藏左上类型角标防止顶角撞车。 */
@@ -979,7 +979,7 @@ onBeforeUnmount(() => {
     inset-block-start: 0.375rem !important;
     inset-inline-end: 0.375rem !important;
     padding-inline: 0.375rem !important;
-    font-size: 0.625rem !important;
+    font-size: var(--mp-text-micro) !important;
   }
 
   .v-card-text.media-card-detail {
@@ -989,13 +989,13 @@ onBeforeUnmount(() => {
 
   .media-card-year {
     margin-block-end: 0.0625rem;
-    font-size: 0.6875rem;
+    font-size: var(--mp-text-micro);
     line-height: 1.2;
   }
 
   .media-card-title {
     margin-block-end: 0.1875rem;
-    font-size: 0.8125rem;
+    font-size: var(--mp-text-subbody);
     line-height: 1.26;
   }
 
@@ -1003,7 +1003,7 @@ onBeforeUnmount(() => {
     -webkit-line-clamp: 2;
     line-clamp: 2;
     margin-block-end: 0.125rem;
-    font-size: 0.6875rem;
+    font-size: var(--mp-text-micro);
     line-height: 1.32;
   }
 
@@ -1019,7 +1019,7 @@ onBeforeUnmount(() => {
   }
 
   .media-card-actions :deep(.v-icon) {
-    font-size: 1.25rem !important;
+    font-size: var(--mp-icon-md) !important;
     block-size: 1.25rem !important;
     inline-size: 1.25rem !important;
   }

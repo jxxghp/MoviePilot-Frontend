@@ -933,7 +933,7 @@ onMounted(async () => {
 }
 
 .theme-horizontal-logo__text {
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   white-space: nowrap;
 }
 
@@ -956,14 +956,14 @@ onMounted(async () => {
 
   :deep(.v-btn.v-btn--icon) {
     flex: 0 0 auto;
-    border-radius: 12px;
+    border-radius: 0.75rem;
     block-size: 2.75rem;
     color: rgba(var(--v-theme-on-surface), 0.78);
     inline-size: 2.75rem;
   }
 
   :deep(.v-btn.v-btn--icon .v-icon) {
-    font-size: 1.75rem;
+    font-size: var(--mp-icon-xl);
     line-height: 1;
   }
 
@@ -1110,24 +1110,24 @@ onMounted(async () => {
 
     :deep(.v-btn.v-btn--icon) {
       flex: 0 0 auto;
-      block-size: 36px;
-      inline-size: 36px;
+      block-size: 2.25rem;
+      inline-size: 2.25rem;
     }
 
     :deep(.community-medal-entry__badge) {
-      block-size: 26px;
-      inline-size: 26px;
+      block-size: 1.625rem;
+      inline-size: 1.625rem;
     }
   }
 
   .theme-navbar-actions__toggle {
     flex: 0 0 auto;
-    block-size: 36px;
-    inline-size: 36px;
+    block-size: 2.25rem;
+    inline-size: 2.25rem;
   }
 
   .theme-navbar-actions__toggle--expanded {
-    inline-size: 32px;
+    inline-size: 2rem;
   }
 }
 
@@ -1135,7 +1135,7 @@ onMounted(async () => {
   border-color: rgba(var(--v-theme-on-surface), 0.1);
   background-color: rgba(var(--v-theme-surface), 0.78);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 6%);
-  padding-inline: 4px 2px;
+  padding-inline: 0.25rem 2px;
 
   .theme-navbar-actions__reveal {
     grid-template-columns: 1fr;

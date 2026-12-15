@@ -34,22 +34,22 @@ const props = defineProps({
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 1.25rem;
 }
 
 .wave-loader {
   display: flex;
   align-items: center;
-  block-size: 40px;
-  gap: 6px;
+  block-size: 2.5rem;
+  gap: 0.375rem;
 }
 
 .wave-dot {
   border-radius: 50%;
   animation: wave 1.5s ease-in-out infinite;
   background-color: rgb(var(--v-theme-primary));
-  block-size: 8px;
-  inline-size: 8px;
+  block-size: 0.5rem;
+  inline-size: 0.5rem;
 }
 
 .wave-dot:nth-child(1) {
@@ -81,7 +81,7 @@ const props = defineProps({
 
 .initial-loading-text {
   color: var(--mp-primary-fg);
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   letter-spacing: 1px;
 }

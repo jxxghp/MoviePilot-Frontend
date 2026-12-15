@@ -800,7 +800,7 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 .classification-rule-order-hint {
   margin: 0;
   color: rgba(var(--v-theme-on-surface), 0.75);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-rule-condition-summary {
@@ -813,7 +813,7 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
   --glass-button-surface-hover: rgba(var(--v-theme-primary), 0.12);
 
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
   min-width: 0;
 }
 
@@ -827,29 +827,29 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 .classification-rule-toolbar,
 .classification-rule-head {
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .classification-rule-count {
   align-items: baseline;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .classification-rule-count strong {
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
 }
 
 .classification-rule-count span {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .classification-rule-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .classification-rule {
@@ -857,7 +857,7 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--classification-border, rgba(var(--v-border-color), var(--v-border-opacity)));
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background-color: var(--classification-panel-raised, rgb(var(--v-theme-surface)));
 }
 
@@ -873,9 +873,9 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 .classification-rule-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-  gap: 4px;
+  gap: 0.25rem;
   min-inline-size: 0;
-  padding: 8px;
+  padding: 0.5rem;
 }
 
 .classification-rule-drag {
@@ -886,9 +886,9 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
   display: grid;
   gap: 3px;
   min-inline-size: 0;
-  padding: 5px 8px;
+  padding: 0.3125rem 0.5rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -913,7 +913,7 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 }
 
 .classification-rule-title {
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 .classification-rule-title strong {
@@ -925,14 +925,14 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 .classification-rule-title > span {
   flex: 0 0 auto;
   color: rgba(var(--v-theme-on-surface), 0.8);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-rule-meta {
   flex-wrap: wrap;
-  gap: 3px 10px;
+  gap: 3px 0.625rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .classification-rule-meta > span {
@@ -951,16 +951,16 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 
 .classification-rule-body {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
   min-inline-size: 0;
-  padding: 12px;
+  padding: 0.75rem;
   border-block-start: 1px solid var(--classification-border, rgba(var(--v-border-color), var(--v-border-opacity)));
 }
 
 .classification-rule-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 0.625rem;
   min-width: 0;
 }
 
@@ -972,25 +972,25 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-self: start;
-  min-width: 144px;
+  min-width: 9rem;
   block-size: auto;
 }
 
 .classification-rule-kind :deep(.v-btn) {
   min-width: 0;
-  min-block-size: 36px;
+  min-block-size: 2.25rem;
 }
 
 .classification-rule-condition,
 .classification-rule-target {
   display: grid;
-  gap: 8px;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .classification-rule-section-title {
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
 }
 
@@ -1001,12 +1001,12 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 .classification-rule-empty {
   display: grid;
   place-items: center;
-  gap: 6px;
-  min-height: 112px;
+  gap: 0.375rem;
+  min-height: 7rem;
   border: 1px dashed rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 6px;
+  border-radius: 0.375rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 @media (min-width: 960px) {
@@ -1055,7 +1055,7 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 @media (max-width: 420px) {
   .classification-rule-head {
     grid-template-columns: minmax(0, 1fr) auto auto auto;
-    padding: 6px;
+    padding: 0.375rem;
   }
 
   .classification-rule-drag {
@@ -1063,7 +1063,7 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
   }
 
   .classification-rule-summary {
-    padding-inline: 6px;
+    padding-inline: 0.375rem;
   }
 
   .classification-rule-title {
@@ -1078,7 +1078,7 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
   }
 
   .classification-rule-body {
-    padding: 10px;
+    padding: 0.625rem;
   }
 }
 </style>

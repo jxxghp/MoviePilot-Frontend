@@ -809,7 +809,7 @@ function dismissBatchSummary() {
 .review-load-error__message {
   flex: 1 1 auto;
   min-inline-size: 0;
-  font-size: 0.84rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .review-toolbar {
@@ -825,7 +825,7 @@ function dismissBatchSummary() {
   display: inline-flex;
   align-items: center;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 10px;
+  border-radius: 0.625rem;
   background: rgba(var(--v-theme-on-surface), 0.03);
   gap: 0.25rem;
   padding: 0.2rem;
@@ -835,11 +835,11 @@ function dismissBatchSummary() {
   display: inline-flex;
   align-items: center;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0.5rem;
   background: transparent;
   color: rgba(var(--v-theme-on-surface), 0.7);
   cursor: pointer;
-  font-size: 0.84rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   gap: 0.45rem;
   padding: 0.35rem 0.75rem;
@@ -912,7 +912,7 @@ function dismissBatchSummary() {
 .review-batch-bar__label {
   color: rgba(var(--v-theme-on-surface), 0.86);
   cursor: pointer;
-  font-size: 0.86rem;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   user-select: none;
 }
@@ -935,7 +935,7 @@ function dismissBatchSummary() {
 
 .review-batch-progress__label {
   color: rgba(var(--v-theme-on-surface), 0.78);
-  font-size: 0.82rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
 }
 
@@ -950,7 +950,7 @@ function dismissBatchSummary() {
 
 .review-batch-result__list {
   margin: 0.4rem 0 0;
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
   padding-inline-start: 1.15rem;
 }
 
@@ -972,7 +972,7 @@ function dismissBatchSummary() {
 }
 
 .review-empty__text {
-  font-size: 0.92rem;
+  font-size: var(--mp-text-body);
 }
 
 .review-list {
@@ -980,7 +980,7 @@ function dismissBatchSummary() {
   flex: 1 1 auto;
   flex-direction: column;
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  border-radius: 12px;
+  border-radius: 0.75rem;
   min-block-size: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -1041,7 +1041,7 @@ function dismissBatchSummary() {
 .review-row__name {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), 0.94);
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.4;
   max-inline-size: 100%;
@@ -1061,7 +1061,7 @@ function dismissBatchSummary() {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), 0.58);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  font-size: 0.74rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1075,7 +1075,7 @@ function dismissBatchSummary() {
   display: flex;
   align-items: flex-start;
   color: var(--mp-destructive-fg);
-  font-size: 0.79rem;
+  font-size: var(--mp-text-subbody);
   gap: 0.35rem;
   line-height: 1.45;
   min-inline-size: 0;
@@ -1097,7 +1097,7 @@ function dismissBatchSummary() {
 
 .review-row__retry-hint {
   color: var(--mp-info-fg);
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.45;
 }
 
@@ -1120,7 +1120,7 @@ function dismissBatchSummary() {
 
 .review-list__summary {
   color: rgba(var(--v-theme-on-surface), 0.6);
-  font-size: 0.8rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .batch-confirm-dialog__title {
@@ -1151,14 +1151,14 @@ function dismissBatchSummary() {
   overflow: hidden;
   color: rgba(var(--v-theme-on-surface), 0.86);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .batch-confirm-dialog__preview-more {
   color: rgba(var(--v-theme-on-surface), 0.56);
-  font-size: 0.76rem;
+  font-size: var(--mp-text-caption);
 }
 
 .batch-confirm-dialog__progress {

@@ -259,31 +259,31 @@ const { loading: schedulerLoading } = useDataRefresh(
   align-items: center;
   justify-content: center;
   color: rgba(var(--v-theme-on-surface), 0.52);
-  gap: 12px;
-  min-block-size: 260px;
+  gap: 0.75rem;
+  min-block-size: 16.25rem;
 }
 
 .desktop-scheduler-empty p {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--mp-text-title);
 }
 
 .scheduler-task-cell {
-  min-inline-size: 220px;
+  min-inline-size: 13.75rem;
 }
 
 .scheduler-progress {
-  margin-block-start: 8px;
-  max-inline-size: 320px;
+  margin-block-start: 0.5rem;
+  max-inline-size: 20rem;
 }
 
 .scheduler-progress-meta {
   display: flex;
   justify-content: space-between;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 11px;
-  gap: 12px;
-  margin-block-start: 4px;
+  font-size: var(--mp-text-micro);
+  gap: 0.75rem;
+  margin-block-start: 0.25rem;
 }
 
 .scheduler-progress-meta span {
@@ -305,27 +305,27 @@ const { loading: schedulerLoading } = useDataRefresh(
 
   background: transparent;
   min-block-size: 100%;
-  padding-block: 12px calc(22px + env(safe-area-inset-bottom));
-  padding-inline: 18px;
+  padding-block: 0.75rem calc(1.375rem + env(safe-area-inset-bottom));
+  padding-inline: 1.125rem;
 }
 
 .mobile-scheduler-list {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 1.125rem;
 }
 
 .mobile-scheduler-card {
   display: grid;
   align-items: center;
-  padding: 18px;
+  padding: 1.125rem;
   border: var(--mobile-scheduler-card-border);
   border-radius: var(--app-surface-radius);
   -webkit-backdrop-filter: var(--mobile-scheduler-card-backdrop-filter);
   backdrop-filter: var(--mobile-scheduler-card-backdrop-filter);
   background: var(--mobile-scheduler-card-background);
   box-shadow: var(--mobile-scheduler-card-shadow);
-  column-gap: 14px;
+  column-gap: 0.875rem;
   grid-template-columns: 62px minmax(0, 1fr) auto;
 }
 
@@ -335,9 +335,9 @@ const { loading: schedulerLoading } = useDataRefresh(
   justify-content: center;
   border-radius: 50%;
   background: rgba(var(--scheduler-accent-rgb), 0.14);
-  block-size: 58px;
+  block-size: 3.625rem;
   color: var(--scheduler-accent);
-  inline-size: 58px;
+  inline-size: 3.625rem;
 }
 
 .mobile-scheduler-content {
@@ -348,7 +348,7 @@ const { loading: schedulerLoading } = useDataRefresh(
   overflow: hidden;
   margin: 0;
   color: rgba(var(--v-theme-on-surface), 0.92);
-  font-size: 18px;
+  font-size: var(--mp-text-heading);
   font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1.35;
@@ -360,7 +360,7 @@ const { loading: schedulerLoading } = useDataRefresh(
   overflow: hidden;
   min-inline-size: 0;
   color: rgba(var(--v-theme-on-surface), 0.58);
-  font-size: 14px;
+  font-size: var(--mp-text-body);
   font-weight: 500;
   line-height: 1;
   margin-block: 0;
@@ -373,8 +373,8 @@ const { loading: schedulerLoading } = useDataRefresh(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-block-start: 6px;
+  gap: 0.5rem;
+  margin-block-start: 0.375rem;
   min-inline-size: 0;
 }
 
@@ -396,11 +396,11 @@ const { loading: schedulerLoading } = useDataRefresh(
   border-radius: 999px;
   background: rgba(var(--v-theme-on-surface), 0.06);
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   line-height: 1;
-  padding-block: 5px;
-  padding-inline: 10px;
+  padding-block: 0.3125rem;
+  padding-inline: 0.625rem;
   white-space: nowrap;
 }
 
@@ -417,10 +417,10 @@ const { loading: schedulerLoading } = useDataRefresh(
 .mobile-scheduler-run-btn {
   border-radius: 50%;
   background: linear-gradient(135deg, #ff4f87, #e91e63) !important;
-  block-size: 46px;
+  block-size: 2.875rem;
   box-shadow: 0 10px 22px rgba(233, 30, 99, 28%);
   color: #fff !important;
-  inline-size: 46px;
+  inline-size: 2.875rem;
 }
 
 .mobile-scheduler-run-btn.v-btn--disabled {
@@ -435,13 +435,13 @@ const { loading: schedulerLoading } = useDataRefresh(
   align-items: center;
   justify-content: center;
   color: rgba(var(--v-theme-on-surface), 0.52);
-  gap: 12px;
+  gap: 0.75rem;
   min-block-size: 42vh;
 }
 
 .mobile-scheduler-empty p {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--mp-text-title);
 }
 
 .mobile-scheduler-footer {
@@ -450,53 +450,53 @@ const { loading: schedulerLoading } = useDataRefresh(
   align-items: center;
   justify-content: center;
   color: rgba(var(--v-theme-on-surface), 0.55);
-  font-size: 14px;
-  gap: 8px;
-  padding-block: 28px 4px;
+  font-size: var(--mp-text-body);
+  gap: 0.5rem;
+  padding-block: 1.75rem 0.25rem;
 }
 
 .mobile-scheduler-loading {
   display: inline-flex;
   align-items: center;
   color: rgba(var(--v-theme-on-surface), 0.72);
-  font-size: 16px;
+  font-size: var(--mp-text-title);
   font-weight: 600;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 @media (width <= 480px) {
   .mobile-scheduler-view {
-    padding-inline: 14px;
+    padding-inline: 0.875rem;
   }
 
   .mobile-scheduler-card {
-    padding: 16px;
-    column-gap: 12px;
+    padding: 1rem;
+    column-gap: 0.75rem;
     grid-template-columns: 54px minmax(0, 1fr) auto;
   }
 
   .mobile-scheduler-icon {
-    block-size: 50px;
-    inline-size: 50px;
+    block-size: 3.125rem;
+    inline-size: 3.125rem;
   }
 
   .mobile-scheduler-content h3 {
-    font-size: 16px;
+    font-size: var(--mp-text-title);
   }
 
   .mobile-scheduler-content p {
-    font-size: 13px;
+    font-size: var(--mp-text-subbody);
   }
 
   .mobile-scheduler-status {
-    font-size: 12px;
-    padding-block: 5px;
-    padding-inline: 9px;
+    font-size: var(--mp-text-caption);
+    padding-block: 0.3125rem;
+    padding-inline: 0.5625rem;
   }
 
   .mobile-scheduler-run-btn {
-    block-size: 42px;
-    inline-size: 42px;
+    block-size: 2.625rem;
+    inline-size: 2.625rem;
   }
 }
 </style>

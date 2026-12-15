@@ -20,24 +20,24 @@
   .fc-toolbar-title {
     display: inline-block;
     color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-    font-size: 1.25rem;
+    font-size: var(--mp-text-page-title);
     font-weight: 500;
     margin-inline-start: 0.25rem;
   }
 
   .fc-col-header-cell-cushion {
     color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
     font-weight: 600;
   }
 
   .fc-event-time {
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
 
   .fc-timegrid-event {
     .fc-event-title {
-      font-size: 0.875rem;
+      font-size: var(--mp-text-body);
     }
   }
 
@@ -62,7 +62,7 @@
   // Removed double border on left in list view
   .fc-list {
     border-inline-start: none;
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
 
     .fc-list-day-cushion.fc-cell-shaded {
       background-color: rgba(var(--v-theme-on-surface), var(--v-hover-opacity));
@@ -83,13 +83,13 @@
 
   .fc-timegrid-axis {
     color: rgba(var(--v-theme-on-surface), var(--v-disabled-opacity));
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
     text-transform: capitalize;
   }
 
   .fc-timegrid-slot-label-frame {
     color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
     text-align: center;
     text-transform: uppercase;
   }
@@ -146,7 +146,7 @@
         border-radius: 0.375rem;
 
         .fc-button {
-          font-size: 0.9rem;
+          font-size: var(--mp-text-body);
           letter-spacing: 0.0187rem;
           padding-inline: 1rem;
           text-transform: uppercase;
@@ -184,7 +184,7 @@
 
   .fc-event-main {
     color: inherit;
-    font-size: 0.75rem;
+    font-size: var(--mp-text-body);
     font-weight: 500;
     padding-inline: 0.25rem;
   }
@@ -221,7 +221,7 @@
   .fc-popover {
     @include mixins.elevation(3);
 
-    border-radius: 6px;
+    border-radius: 0.375rem;
 
     .fc-popover-header,
     .fc-popover-body {
@@ -230,7 +230,7 @@
 
     .fc-popover-title {
       margin: 0;
-      font-size: 1rem;
+      font-size: var(--mp-text-title);
       font-weight: 500;
     }
   }

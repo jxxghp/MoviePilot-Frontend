@@ -622,7 +622,7 @@ useNativePageHeader({
   background: var(--mp-destructive-soft, rgba(220, 38, 38, 0.14));
   color: var(--mp-destructive-fg, rgb(var(--v-theme-error)));
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   gap: 0.375rem;
   line-height: 1;

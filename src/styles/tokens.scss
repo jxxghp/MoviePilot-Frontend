@@ -3,6 +3,34 @@
 // 全局语义设计令牌定义页面画布、卡片层级、前景对比度、状态胶囊与几何间隙
 // 同时驱动平面材质与玻璃透射材质，兼容网页端、独立应用与原生套壳容器
 html {
+  // 根字号跟随浏览器与操作系统缩放偏好，全站字号与可缩放控件统一基于 rem 派生，禁止写死固定 px。
+  font-size: 100%;
+
+  // 全站统一字号序列（默认 16px 根字号下的等效尺寸：11 / 12 / 13 / 14 / 16 / 18 / 20 / 24 / 32px）
+  --mp-text-micro: 0.6875rem; // 11px：最弱角标、微型计数、代码标识（可读文字下限）
+  --mp-text-caption: 0.75rem; // 12px：辅助说明、表头、时间戳、紧凑元信息、标签胶囊、日历卡片副行
+  --mp-text-subbody: 0.8125rem; // 13px：筛选胶囊、卡片简介、高密度列表次要文本、提示标题、日志行
+  --mp-text-body: 0.875rem; // 14px：全站默认正文、表格与列表主文字、按钮、日历卡片主标题
+  --mp-text-title: 1rem; // 16px：卡片主标题、表单项标题、折叠面板标题、弹窗副标题
+  --mp-text-heading: 1.125rem; // 18px：区块/分组标题、弹窗主标题、抽屉子标题、中等统计指标
+  --mp-text-page-title: 1.25rem; // 20px：页面与工具栏主标题、日历月份标题、滑块栏标题（移动）、核心指标
+  --mp-text-display: 1.5rem; // 24px：展示级大标题、滑块栏标题（桌面）、登录欢迎标题、关键大数字
+  --mp-text-hero: 2rem; // 32px：详情页 Hero 主标题、推荐横幅主标题、大号空态展示文字
+
+  // 配套行高序列
+  --mp-leading-none: 1.15;
+  --mp-leading-tight: 1.25;
+  --mp-leading-snug: 1.35;
+  --mp-leading-normal: 1.5;
+  --mp-leading-relaxed: 1.65;
+
+  // 与字号同步缩放的图标尺寸序列（14 / 16 / 20 / 24 / 28px @16px）
+  --mp-icon-xs: 0.875rem;
+  --mp-icon-sm: 1rem;
+  --mp-icon-md: 1.25rem;
+  --mp-icon-lg: 1.5rem;
+  --mp-icon-xl: 1.75rem;
+
   --mp-bg-rgb: 242, 242, 247;
   --mp-surface-rgb: 255, 255, 255;
   --mp-popover-rgb: 255, 255, 255;

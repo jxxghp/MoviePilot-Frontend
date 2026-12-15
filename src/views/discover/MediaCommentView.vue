@@ -253,7 +253,7 @@ const { stop } = useIntersectionObserver(
 .comment-count {
   margin-inline-start: 0.25rem;
   opacity: 0.6;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .comment-window {
@@ -277,7 +277,7 @@ const { stop } = useIntersectionObserver(
 }
 
 .comment-author {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   color: var(--mp-primary-fg);
 }
@@ -289,13 +289,13 @@ const { stop } = useIntersectionObserver(
   white-space: pre-line;
   overflow: visible;
   overflow-wrap: anywhere;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.5;
   opacity: 1;
 }
 
 .comment-meta {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   opacity: 0.6;
 }
 
@@ -309,6 +309,6 @@ const { stop } = useIntersectionObserver(
 
 .comment-empty {
   opacity: 0.6;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 </style>

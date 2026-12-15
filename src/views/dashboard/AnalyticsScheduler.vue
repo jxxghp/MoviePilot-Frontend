@@ -180,8 +180,8 @@ useDataRefresh(
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  max-block-size: 350px;
-  min-block-size: 350px;
+  max-block-size: 21.875rem;
+  min-block-size: 21.875rem;
 }
 
 .card-list {
@@ -220,14 +220,14 @@ useDataRefresh(
 }
 
 .background-task-title {
-  font-size: 0.82rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
 }
 
 .background-task-subtitle,
 .background-task-status {
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.68rem;
+  font-size: var(--mp-text-micro);
 }
 
 .background-task-status {

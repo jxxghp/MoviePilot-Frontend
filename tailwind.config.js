@@ -34,6 +34,17 @@ module.exports = {
         'mp-control': 'var(--app-control-radius)',
         'mp-overlay': 'var(--app-overlay-radius)',
       },
+      fontSize: {
+        'mp-micro': ['var(--mp-text-micro)', { lineHeight: 'var(--mp-leading-tight)' }],
+        'mp-caption': ['var(--mp-text-caption)', { lineHeight: 'var(--mp-leading-snug)' }],
+        'mp-subbody': ['var(--mp-text-subbody)', { lineHeight: 'var(--mp-leading-snug)' }],
+        'mp-body': ['var(--mp-text-body)', { lineHeight: 'var(--mp-leading-normal)' }],
+        'mp-title': ['var(--mp-text-title)', { lineHeight: 'var(--mp-leading-snug)' }],
+        'mp-heading': ['var(--mp-text-heading)', { lineHeight: 'var(--mp-leading-tight)' }],
+        'mp-page-title': ['var(--mp-text-page-title)', { lineHeight: 'var(--mp-leading-tight)' }],
+        'mp-display': ['var(--mp-text-display)', { lineHeight: 'var(--mp-leading-tight)' }],
+        'mp-hero': ['var(--mp-text-hero)', { lineHeight: 'var(--mp-leading-none)' }],
+      },
     },
   },
   future: {

@@ -173,7 +173,7 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
   margin-inline: auto;
   padding: clamp(2rem, 5vw, 2.75rem) clamp(1.5rem, 4vw, 2.25rem);
   border: var(--nd-surface-border, var(--app-surface-border));
-  border-radius: var(--app-surface-radius, 20px);
+  border-radius: var(--app-surface-radius, 1.25rem);
   background: var(--nd-surface-bg, var(--mp-card));
   box-shadow: var(--nd-surface-shadow, var(--app-surface-shadow));
   backdrop-filter: var(--nd-surface-filter, none);
@@ -253,8 +253,8 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
 
 .no-data-frame__corner {
   position: absolute;
-  inline-size: 10px;
-  block-size: 10px;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
   border-color: var(--nd-frame-color, rgba(var(--v-theme-on-surface, var(--mp-fg-rgb)), 0.16));
   border-style: solid;
   border-width: 0;
@@ -297,7 +297,7 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
   inline-size: 4rem;
   block-size: 4rem;
   border: 1px solid var(--nd-accent-border);
-  border-radius: var(--app-control-radius, 14px);
+  border-radius: var(--app-control-radius, 0.875rem);
   background:
     linear-gradient(155deg, rgba(var(--nd-accent-rgb), 0.14), rgba(var(--nd-accent-rgb), 0.04)),
     var(--nd-medallion-bg, var(--mp-muted));
@@ -336,7 +336,7 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
   border-radius: 999px;
   background: var(--nd-accent-soft);
   color: var(--nd-accent-fg);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   letter-spacing: 0.06em;
   line-height: 1.4;
@@ -353,7 +353,7 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
 .error-title {
   margin: 0 0 0.5rem;
   color: var(--mp-fg);
-  font-size: clamp(1.125rem, 2.2vw, 1.375rem);
+  font-size: clamp(var(--mp-text-heading), 2.2vw, var(--mp-text-page-title));
   font-weight: 600;
   line-height: 1.35;
   text-wrap: balance;
@@ -363,7 +363,7 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
   margin: 0;
   max-inline-size: 26rem;
   color: var(--mp-muted-fg);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   line-height: 1.65;
   text-wrap: pretty;
 }

@@ -159,17 +159,17 @@ function goPersonDetail() {
 /* 移动端三列窄卡缩放头像与文字，避免 100px 头像撑出卡片内边距。 */
 @container (width < 136px) {
   .person-card-avatar {
-    block-size: 72px !important;
-    inline-size: 72px !important;
+    block-size: 4.5rem !important;
+    inline-size: 4.5rem !important;
   }
 
   .person-card-name {
-    font-size: 0.8125rem;
+    font-size: var(--mp-text-subbody);
     line-height: 1.25;
   }
 
   .person-card-role {
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
     line-height: 1.25;
   }
 }

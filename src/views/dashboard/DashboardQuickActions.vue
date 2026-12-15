@@ -53,14 +53,16 @@ const actionColors = ['primary', 'success', 'warning', 'info', 'secondary', 'err
   min-inline-size: 0;
   align-items: center;
   border: 0;
-  border-radius: 10px;
+  border-radius: 0.625rem;
   background: transparent;
   color: inherit;
   cursor: pointer;
   flex-direction: column;
   gap: 0.35rem;
   padding: 0.25rem 0.1rem;
-  transition: background-color 0.18s ease, transform 0.18s ease;
+  transition:
+    background-color 0.18s ease,
+    transform 0.18s ease;
 }
 
 .dashboard-quick-action:hover,
@@ -73,13 +75,15 @@ const actionColors = ['primary', 'success', 'warning', 'info', 'secondary', 'err
 .dashboard-quick-action span {
   overflow: hidden;
   inline-size: 100%;
-  font-size: 0.68rem;
+  font-size: var(--mp-text-micro);
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 @media (max-width: 740px) {
-  .dashboard-quick-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dashboard-quick-actions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 </style>

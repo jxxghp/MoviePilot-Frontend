@@ -255,7 +255,7 @@ async function doDelete() {
 }
 
 .workflow-share-detail__metadata dt {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.4;
   text-align: end;
@@ -265,7 +265,7 @@ async function doDelete() {
 .workflow-share-detail__metadata dd {
   min-inline-size: 0;
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   line-height: 1.4;
   overflow-wrap: anywhere;
   text-align: start;
@@ -293,7 +293,7 @@ async function doDelete() {
   justify-content: center;
   gap: 0.3rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.4;
 }
 

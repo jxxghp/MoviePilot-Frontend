@@ -602,7 +602,7 @@ onMounted(() => {
   border-radius: 0.375rem;
   background: rgba(var(--v-theme-info), 0.08);
   color: var(--mp-info-fg);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   gap: 0.5rem;
   min-inline-size: 0;
   padding-block: 0.5rem;
@@ -724,7 +724,7 @@ onMounted(() => {
 .plugin-market-repo-index {
   flex: 0 0 auto;
   color: rgba(var(--v-theme-on-surface), 0.48);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-variant-numeric: tabular-nums;
   inline-size: 1.75rem;
 }
@@ -775,7 +775,7 @@ onMounted(() => {
   block-size: 100%;
   color: rgb(var(--v-theme-on-surface));
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   line-height: 1.6;
   min-block-size: 0;
   outline: none;
@@ -790,7 +790,7 @@ onMounted(() => {
 .plugin-market-text-hint {
   flex: 0 0 auto;
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.4;
   padding-inline: 1rem;
 }
@@ -818,7 +818,7 @@ onMounted(() => {
   }
 
   .plugin-market-header :deep(.v-card-title) {
-    font-size: 1.125rem;
+    font-size: var(--mp-text-heading);
     line-height: 1.35;
   }
 

@@ -604,39 +604,39 @@ onScopeDispose(cancelGlassPreview)
 .glass-settings-dialog__body {
   display: grid;
   align-content: start;
-  gap: 24px;
+  gap: 1.5rem;
   grid-auto-rows: max-content;
-  padding: 20px 24px 24px;
+  padding: 1.25rem 1.5rem 1.5rem;
 }
 
 .glass-settings-dialog__actions {
   flex: none;
-  padding: 16px 24px;
+  padding: 1rem 1.5rem;
 }
 
 .glass-settings-dialog__label {
-  margin: 0 0 10px;
+  margin: 0 0 0.625rem;
   color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   line-height: 1.4;
 }
 
 .glass-settings-dialog__hint {
-  margin: 8px 0 0;
+  margin: 0.5rem 0 0;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.45;
 }
 
 .glass-settings-dialog__sync-hint {
-  margin-block-start: 20px;
+  margin-block-start: 1.25rem;
 }
 
 .glass-settings-dialog__group-label {
-  margin: 0 0 14px;
+  margin: 0 0 0.875rem;
   color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   line-height: 1.4;
 }
@@ -645,7 +645,7 @@ onScopeDispose(cancelGlassPreview)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
 
   .glass-settings-dialog__label {
     margin-block-end: 0;
@@ -653,23 +653,23 @@ onScopeDispose(cancelGlassPreview)
 
   output {
     color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
     font-variant-numeric: tabular-nums;
   }
 }
 
 .glass-settings-dialog__slider-header--spaced,
 .glass-settings-dialog__slider-header + .glass-settings-dialog__slider-header {
-  margin-block-start: 18px;
+  margin-block-start: 1.125rem;
 }
 
 .glass-settings-dialog__live-controls {
   border-block-start: 1px solid rgba(var(--v-theme-on-surface), 0.1);
-  margin-block-start: 24px;
-  padding-block-start: 20px;
+  margin-block-start: 1.5rem;
+  padding-block-start: 1.25rem;
 
   :deep(.v-slider) {
-    margin-block-start: 4px;
+    margin-block-start: 0.25rem;
   }
 }
 
@@ -677,7 +677,7 @@ onScopeDispose(cancelGlassPreview)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 0.75rem;
 
   .glass-settings-dialog__label {
     margin-block-end: 0;
@@ -692,41 +692,41 @@ onScopeDispose(cancelGlassPreview)
   display: grid;
   overflow: hidden;
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
-  border-radius: 10px;
+  border-radius: 0.625rem;
   background: rgba(var(--v-theme-on-surface), 0.035);
-  gap: 4px;
+  gap: 0.25rem;
   inline-size: 100%;
-  padding: 4px;
+  padding: 0.25rem;
 }
 
 .glass-settings-dialog__appearance {
-  block-size: 42px !important;
+  block-size: 2.625rem !important;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .glass-settings-dialog__ui-style {
-  block-size: 42px !important;
+  block-size: 2.625rem !important;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .glass-settings-dialog__dynamics-mode {
-  block-size: 42px !important;
+  block-size: 2.625rem !important;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .glass-settings-dialog__quality {
-  block-size: 42px !important;
+  block-size: 2.625rem !important;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .glass-settings-dialog__preset {
-  block-size: 42px !important;
+  block-size: 2.625rem !important;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-block-start: 10px;
+  margin-block-start: 0.625rem;
 }
 
 .glass-settings-dialog__appearance-option {
-  block-size: 32px !important;
+  block-size: 2rem !important;
   inline-size: 100%;
   letter-spacing: 0;
 }
@@ -737,28 +737,28 @@ onScopeDispose(cancelGlassPreview)
 .glass-settings-dialog__quality-option,
 .glass-settings-dialog__preset-option {
   border: 0 !important;
-  border-radius: 7px !important;
+  border-radius: 0.4375rem !important;
   box-shadow: none !important;
   min-inline-size: 0;
   inline-size: 100%;
   letter-spacing: 0;
-  padding-inline: 8px;
+  padding-inline: 0.5rem;
 }
 
 .glass-settings-dialog__quality-option {
-  block-size: 32px !important;
+  block-size: 2rem !important;
 }
 
 .glass-settings-dialog__ui-style-option {
-  block-size: 32px !important;
+  block-size: 2rem !important;
 }
 
 .glass-settings-dialog__dynamics-mode-option {
-  block-size: 32px !important;
+  block-size: 2rem !important;
 }
 
 .glass-settings-dialog__preset-option {
-  block-size: 32px !important;
+  block-size: 2rem !important;
 }
 
 .glass-settings-dialog__appearance-option:deep(.v-btn--active),

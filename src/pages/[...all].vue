@@ -167,7 +167,7 @@ function goBack() {
 }
 
 .mp-error-page__brand-name {
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -179,7 +179,7 @@ function goBack() {
   inline-size: 100%;
   padding: clamp(0.5rem, 2vw, 1.25rem);
   border: var(--mp-err-card-border, var(--app-surface-border));
-  border-radius: var(--app-surface-radius, 20px);
+  border-radius: var(--app-surface-radius, 1.25rem);
   background: var(--mp-err-card-bg, var(--mp-card));
   box-shadow: var(--mp-err-card-shadow, var(--app-surface-shadow));
   backdrop-filter: var(--mp-err-card-filter, none);
@@ -209,10 +209,10 @@ function goBack() {
   max-inline-size: 100%;
   padding: 0.375rem 0.75rem;
   border: 1px solid var(--mp-border);
-  border-radius: var(--app-control-radius, 12px);
+  border-radius: var(--app-control-radius, 0.75rem);
   background: var(--mp-muted);
   color: var(--mp-muted-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.4;
 }
 
@@ -234,7 +234,7 @@ function goBack() {
 .mp-error-page__footer {
   margin: 0;
   color: var(--mp-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-variant-numeric: tabular-nums;
 }
 

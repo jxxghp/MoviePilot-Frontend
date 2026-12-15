@@ -54,7 +54,7 @@ const progressDialog = ref(false)
 const progressText = ref('')
 
 // 调用API查询列表
-async function loadHistory({ done }: { done: any }) {
+async function loadHistory({ done }: { done: (status: 'ok' | 'empty' | 'error' | 'loading') => void }) {
   // 如果正在加载中，直接返回
   if (loading.value) {
     done('ok')
@@ -296,7 +296,7 @@ function getMediaTypeText(type: string | undefined) {
                               <template #prepend>
                                 <VIcon :icon="menu.props.prependIcon" />
                               </template>
-                              <VListItemTitle v-text="menu.title" />
+                              <VListItemTitle>{{ menu.title }}</VListItemTitle>
                             </VListItem>
                           </VList>
                         </VMenu>
@@ -344,14 +344,14 @@ function getMediaTypeText(type: string | undefined) {
 
 .subscribe-history-empty__headline {
   color: rgba(var(--v-theme-on-surface), 0.9);
-  font-size: 1.15rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
   line-height: 1.4;
 }
 
 .subscribe-history-empty__description {
   color: rgba(var(--v-theme-on-surface), 0.6);
-  font-size: 0.92rem;
+  font-size: var(--mp-text-body);
   line-height: 1.65;
   max-inline-size: 25rem;
 }

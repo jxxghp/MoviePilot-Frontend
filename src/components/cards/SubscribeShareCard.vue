@@ -231,7 +231,7 @@ function doDelete() {
 
 .subscribe-share-card__poster {
   aspect-ratio: 2 / 3;
-  border-radius: calc(var(--app-control-radius, 12px) * 0.75);
+  border-radius: calc(var(--app-control-radius, 0.75rem) * 0.75);
   background: rgba(13, 14, 17, 0.45);
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.16),
@@ -240,7 +240,7 @@ function doDelete() {
 
 .subscribe-share-card__title {
   color: var(--mp-on-media, #f8fafc);
-  font-size: 1.03125rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   line-height: 1.35;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.48);
@@ -248,7 +248,7 @@ function doDelete() {
 
 .subscribe-share-card__comment {
   color: var(--mp-on-media-muted, rgba(248, 250, 252, 0.78));
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 400;
   line-height: 1.45;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.42);

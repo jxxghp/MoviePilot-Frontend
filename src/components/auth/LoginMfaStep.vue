@@ -99,12 +99,12 @@ function updateOtpPassword(event: Event) {
   display: grid;
   align-items: center;
   grid-template-columns: 40px 1fr 40px;
-  margin-block-end: 20px;
+  margin-block-end: 1.25rem;
 }
 
 .mfa-step__title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.3;
@@ -114,7 +114,7 @@ function updateOtpPassword(event: Event) {
 .mfa-step__method {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .mfa-step__field {
@@ -123,8 +123,8 @@ function updateOtpPassword(event: Event) {
   overflow: hidden;
   align-items: center;
   border: 1px solid rgba(var(--v-border-color), 0.38);
-  min-block-size: 52px;
-  border-radius: 12px;
+  min-block-size: 3.25rem;
+  border-radius: 0.75rem;
   background: rgba(var(--v-theme-surface), 0.13);
   transition:
     border-color 150ms ease,
@@ -148,13 +148,13 @@ function updateOtpPassword(event: Event) {
   border: 0;
   appearance: none;
   background: transparent;
-  block-size: 50px;
+  block-size: 3.125rem;
   color: rgb(var(--v-theme-on-surface));
   font: inherit;
   inline-size: 100%;
   outline: none;
   padding-block: 0;
-  padding-inline: 48px 16px;
+  padding-inline: 3rem 1rem;
 }
 
 .mfa-step__input::placeholder {
@@ -169,10 +169,10 @@ function updateOtpPassword(event: Event) {
 
 .mfa-step__submit {
   flex: 0 0 48px !important;
-  block-size: 48px !important;
-  max-block-size: 48px !important;
-  min-block-size: 48px !important;
-  border-radius: 12px;
+  block-size: 3rem !important;
+  max-block-size: 3rem !important;
+  min-block-size: 3rem !important;
+  border-radius: 0.75rem;
   font-weight: 600;
 }
 
@@ -184,8 +184,8 @@ function updateOtpPassword(event: Event) {
 }
 
 .mfa-step__alert {
-  margin-block-start: 18px;
-  border-radius: 8px;
+  margin-block-start: 1.125rem;
+  border-radius: 0.5rem;
 }
 
 .mfa-step--unavailable {
@@ -193,7 +193,7 @@ function updateOtpPassword(event: Event) {
 }
 
 .mfa-step--unavailable .mfa-step__header {
-  margin-block-end: 16px;
+  margin-block-end: 1rem;
 }
 
 .mfa-step--unavailable .mfa-step__alert {

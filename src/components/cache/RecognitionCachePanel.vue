@@ -650,8 +650,8 @@ watch([searchFilter, statusFilter, typeFilter], () => {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  padding: 20px;
-  gap: 16px;
+  padding: 1.25rem;
+  gap: 1rem;
   min-block-size: 0;
   overflow-y: auto;
 }
@@ -660,23 +660,23 @@ watch([searchFilter, statusFilter, typeFilter], () => {
   display: flex;
   align-items: center;
   color: rgba(var(--v-theme-on-surface), 0.72);
-  font-size: 14px;
+  font-size: var(--mp-text-body);
   font-weight: 700;
-  gap: 8px;
-  margin-block-start: 4px;
+  gap: 0.5rem;
+  margin-block-start: 0.25rem;
 }
 
 .cache-panel-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 1rem;
 }
 
 .cache-panel-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .cache-panel-stat {
@@ -686,11 +686,11 @@ watch([searchFilter, statusFilter, typeFilter], () => {
   border-radius: var(--app-surface-radius);
   background: var(--mp-muted);
   box-shadow: none;
-  gap: 10px;
-  min-block-size: 58px;
-  min-inline-size: 126px;
-  padding-block: 10px;
-  padding-inline: 14px;
+  gap: 0.625rem;
+  min-block-size: 3.625rem;
+  min-inline-size: 7.875rem;
+  padding-block: 0.625rem;
+  padding-inline: 0.875rem;
 }
 
 .cache-panel-stat strong,
@@ -700,13 +700,13 @@ watch([searchFilter, statusFilter, typeFilter], () => {
 
 .cache-panel-stat strong {
   color: var(--mp-fg);
-  font-size: 18px;
+  font-size: var(--mp-text-heading);
   line-height: 1.15;
 }
 
 .cache-panel-stat span {
   color: var(--mp-muted-fg);
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
   margin-block-start: 3px;
 }
 
@@ -734,7 +734,7 @@ watch([searchFilter, statusFilter, typeFilter], () => {
 
 .cache-panel-filters {
   display: grid;
-  gap: 12px;
+  gap: 0.75rem;
   grid-template-columns: minmax(0, 1fr) minmax(150px, 0.28fr) minmax(150px, 0.28fr);
 }
 
@@ -745,12 +745,12 @@ watch([searchFilter, statusFilter, typeFilter], () => {
 
 .cache-panel-mobile-actions {
   display: grid;
-  gap: 10px;
+  gap: 0.625rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .cache-panel-mobile-actions :deep(.v-btn) {
-  min-block-size: 44px;
+  min-block-size: 2.75rem;
 }
 
 .recognition-cache-table {
@@ -771,9 +771,9 @@ watch([searchFilter, statusFilter, typeFilter], () => {
 }
 
 .recognition-cache-table__poster {
-  block-size: 62px;
-  inline-size: 44px;
-  margin-block: 4px;
+  block-size: 3.875rem;
+  inline-size: 2.75rem;
+  margin-block: 0.25rem;
 }
 
 .recognition-cache-table__poster :deep(.v-img),
@@ -785,7 +785,7 @@ watch([searchFilter, statusFilter, typeFilter], () => {
 .recognition-cache-table__key {
   color: rgba(var(--v-theme-on-surface), 0.68);
   font-family: monospace;
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
   max-inline-size: 36rem;
   overflow-wrap: anywhere;
 }
@@ -794,7 +794,7 @@ watch([searchFilter, statusFilter, typeFilter], () => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0.375rem;
 }
 
 .recognition-cache-result strong {
@@ -804,7 +804,7 @@ watch([searchFilter, statusFilter, typeFilter], () => {
 
 .recognition-cache-result span {
   color: rgba(var(--v-theme-on-surface), 0.56);
-  font-size: 12px;
+  font-size: var(--mp-text-caption);
 }
 
 .cache-panel-empty {
@@ -812,28 +812,28 @@ watch([searchFilter, statusFilter, typeFilter], () => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 1.5rem;
   color: rgba(var(--v-theme-on-surface), 0.48);
-  gap: 8px;
+  gap: 0.5rem;
   min-block-size: 14rem;
   text-align: center;
 }
 
 .cache-panel-empty strong {
   color: rgba(var(--v-theme-on-surface), 0.78);
-  font-size: 15px;
+  font-size: var(--mp-text-title);
 }
 
 .cache-panel-empty span {
-  font-size: 13px;
+  font-size: var(--mp-text-subbody);
   max-inline-size: 30rem;
 }
 
 @media (width <= 959.98px) {
   .recognition-cache-panel {
     block-size: 100%;
-    padding-block: 14px calc(18px + env(safe-area-inset-bottom));
-    padding-inline: 16px;
+    padding-block: 0.875rem calc(1.125rem + env(safe-area-inset-bottom));
+    padding-inline: 1rem;
   }
 
   .cache-panel-toolbar {
@@ -843,34 +843,34 @@ watch([searchFilter, statusFilter, typeFilter], () => {
   .cache-panel-stats {
     display: grid;
     flex: 1 1 auto;
-    gap: 12px;
+    gap: 0.75rem;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .cache-panel-stat {
     flex-direction: row;
     align-items: center;
-    padding: 18px;
-    gap: 14px;
-    min-block-size: 92px;
+    padding: 1.125rem;
+    gap: 0.875rem;
+    min-block-size: 5.75rem;
     min-inline-size: 0;
   }
 
   .cache-panel-stat strong {
-    font-size: 28px;
+    font-size: var(--mp-text-display);
     font-weight: 800;
     line-height: 1.05;
     white-space: nowrap;
   }
 
   .cache-panel-stat span {
-    font-size: 14px;
+    font-size: var(--mp-text-body);
     font-weight: 600;
-    margin-block-start: 8px;
+    margin-block-start: 0.5rem;
   }
 
   .cache-panel-filters {
-    gap: 10px;
+    gap: 0.625rem;
     grid-template-columns: 1fr;
   }
 
@@ -880,8 +880,8 @@ watch([searchFilter, statusFilter, typeFilter], () => {
 
   .cache-panel-filter :deep(.v-field__input) {
     color: rgba(var(--v-theme-on-surface), 0.72);
-    font-size: 16px;
-    min-block-size: 54px;
+    font-size: var(--mp-text-title);
+    min-block-size: 3.375rem;
   }
 
   .recognition-cache-mobile-scroll {
@@ -896,7 +896,7 @@ watch([searchFilter, statusFilter, typeFilter], () => {
   }
 
   .recognition-cache-mobile-scroll :deep(.v-infinite-scroll__side) {
-    padding-block: 14px 2px;
+    padding-block: 0.875rem 2px;
   }
 
   .cache-panel-load-state {
@@ -905,27 +905,27 @@ watch([searchFilter, statusFilter, typeFilter], () => {
     align-items: center;
     justify-content: center;
     color: rgba(var(--v-theme-on-surface), 0.58);
-    font-size: 15px;
+    font-size: var(--mp-text-title);
     font-weight: 700;
-    gap: 8px;
-    min-block-size: 70px;
+    gap: 0.5rem;
+    min-block-size: 4.375rem;
   }
 
   .recognition-cache-mobile-item {
     display: grid;
     align-items: start;
-    padding: 12px;
+    padding: 0.75rem;
     border: 1px solid var(--mp-border);
     border-radius: var(--app-surface-radius);
     background: var(--mp-muted);
     box-shadow: none;
-    gap: 12px;
+    gap: 0.75rem;
     grid-template-columns: 54px minmax(0, 1fr) 36px;
   }
 
   .recognition-cache-poster {
-    block-size: 78px;
-    inline-size: 54px;
+    block-size: 4.875rem;
+    inline-size: 3.375rem;
   }
 
   .recognition-cache-mobile-item__content {
@@ -934,7 +934,7 @@ watch([searchFilter, statusFilter, typeFilter], () => {
 
   .recognition-cache-mobile-item__title {
     color: rgba(var(--v-theme-on-surface), 0.9);
-    font-size: 15px;
+    font-size: var(--mp-text-title);
     font-weight: 700;
     overflow-wrap: anywhere;
   }
@@ -944,29 +944,29 @@ watch([searchFilter, statusFilter, typeFilter], () => {
     flex-wrap: wrap;
     align-items: center;
     color: rgba(var(--v-theme-on-surface), 0.58);
-    font-size: 12px;
-    gap: 7px;
-    margin-block-start: 7px;
+    font-size: var(--mp-text-caption);
+    gap: 0.4375rem;
+    margin-block-start: 0.4375rem;
   }
 
   .recognition-cache-mobile-item__key {
     color: rgba(var(--v-theme-on-surface), 0.48);
     font-family: monospace;
-    font-size: 11px;
+    font-size: var(--mp-text-micro);
     line-height: 1.35;
-    margin-block-start: 8px;
+    margin-block-start: 0.5rem;
     overflow-wrap: anywhere;
   }
 }
 
 @media (width <= 374.98px) {
   .recognition-cache-panel {
-    padding-inline: 12px;
+    padding-inline: 0.75rem;
   }
 
   .cache-panel-stat {
-    padding: 12px;
-    gap: 10px;
+    padding: 0.75rem;
+    gap: 0.625rem;
   }
 }
 </style>
