@@ -422,17 +422,43 @@ const InfiniteScrollStub = defineComponent({
 const FieldStub = defineComponent({
   name: 'FieldStub',
   inheritAttrs: false,
-  props: { label: String, modelValue: [String, Number], placeholder: String },
+  props: {
+    label: String,
+    modelValue: [String, Number, Array],
+    placeholder: String,
+    items: { type: Array, default: () => [] },
+  },
   emits: ['keyup', 'update:modelValue'],
-  /** 用原生输入框保留过滤字段的双向绑定和键盘事件。 */
+  /** 单值用原生输入框保留过滤字段的双向绑定和键盘事件；多值用按钮保留筛选项的添加移除。 */
   setup(props, { emit }) {
-    return () =>
-      h('input', {
+    return () => {
+      if (Array.isArray(props.modelValue)) {
+        return h('fieldset', { 'aria-label': props.label }, [
+          ...(props.items as string[]).map(item =>
+            h(
+              'button',
+              {
+                onClick: () =>
+                  emit(
+                    'update:modelValue',
+                    (props.modelValue as string[]).includes(item)
+                      ? (props.modelValue as string[]).filter(value => value !== item)
+                      : [...(props.modelValue as string[]), item],
+                  ),
+                type: 'button',
+              },
+              item,
+            ),
+          ),
+        ])
+      }
+      return h('input', {
         'aria-label': props.label || props.placeholder,
         value: props.modelValue,
         onInput: (event: Event) => emit('update:modelValue', (event.target as HTMLInputElement).value),
         onKeyup: (event: KeyboardEvent) => emit('keyup', event),
       })
+    }
   },
 })
 

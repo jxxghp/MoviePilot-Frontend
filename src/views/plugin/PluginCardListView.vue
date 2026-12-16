@@ -2481,11 +2481,12 @@ function onDragStartPlugin(evt: { oldIndex?: number; item?: HTMLElement }) {
             <VList density="compact" class="market-filter-options-list px-2 py-1">
               <VListSubheader>{{ t('common.filter') }}</VListSubheader>
               <div class="market-filter-options-list__controls">
-                <VSelect
+                <VCombobox
                   v-if="authorFilterOptions.length > 0"
                   v-model="filterForm.author"
                   :items="authorFilterOptions"
                   :label="t('plugin.author')"
+                  prepend-inner-icon="mdi-magnify"
                   mobile-control-width="75%"
                   multiple
                   chips
@@ -2495,11 +2496,12 @@ function onDragStartPlugin(evt: { oldIndex?: number; item?: HTMLElement }) {
                   hide-details
                   clearable
                 />
-                <VSelect
+                <VCombobox
                   v-if="labelFilterOptions.length > 0"
                   v-model="filterForm.label"
                   :items="labelFilterOptions"
                   :label="t('plugin.label')"
+                  prepend-inner-icon="mdi-magnify"
                   mobile-control-width="75%"
                   multiple
                   chips
@@ -2509,11 +2511,12 @@ function onDragStartPlugin(evt: { oldIndex?: number; item?: HTMLElement }) {
                   hide-details
                   clearable
                 />
-                <VSelect
+                <VCombobox
                   v-if="repoFilterOptions.length > 0"
                   v-model="filterForm.repo"
                   :items="repoFilterOptions"
                   :label="t('plugin.repository')"
+                  prepend-inner-icon="mdi-magnify"
                   mobile-control-width="75%"
                   multiple
                   chips
