@@ -1344,6 +1344,15 @@ onMounted(() => {
                 persistent-hint
               />
             </VCol>
+            <VCol v-if="editableConnectionFields?.includes('QQ_TASK_RESULT_TO_GROUP')" cols="12" md="6">
+              <VSwitch
+                v-model="notificationInfo.config.QQ_TASK_RESULT_TO_GROUP"
+                :disabled="saving"
+                :label="t('notification.qqbot.taskResultToGroup')"
+                :hint="t('notification.qqbot.taskResultToGroupHint')"
+                persistent-hint
+              />
+            </VCol>
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.QQ_OPENID"

@@ -43,6 +43,31 @@ describe('NotificationChannelInfoDialog', () => {
     })
   })
 
+  it('QQ 连接支持群结果开关时默认关闭，用户开启后提交布尔配置', async () => {
+    const onChange = vi.fn()
+    const notification = { id: 'qq', name: 'QQ 机器人', type: 'qqbot', enabled: true, config: { QQ_APP_ID: 'app' } }
+    const options = { modelValue: true, connectionOnly: true, notification, notifications: [notification], onChange }
+    const label = '群定时任务结果回原群'
+    const view = await renderWithProviders(NotificationChannelInfoDialog, {
+      props: { ...options, editableConnectionFields: ['QQ_APP_SECRET', 'QQ_TASK_RESULT_TO_GROUP'] },
+    })
+    const toggle = await screen.findByLabelText(label)
+    expect(toggle).not.toBeChecked()
+    await userEvent.click(toggle)
+    expect(toggle).toBeChecked()
+    await fireEvent.click(screen.getByRole('button', { name: '确认' }))
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { QQ_APP_ID: 'app', QQ_TASK_RESULT_TO_GROUP: true } }),
+      'qq',
+    )
+    view.unmount()
+
+    await renderWithProviders(NotificationChannelInfoDialog, {
+      props: { ...options, editableConnectionFields: ['QQ_APP_SECRET'] },
+    })
+    expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+  })
+
   it('渠道白名单已移入公共授权，保存旧草稿时保留投递配置并清除授权键', async () => {
     const onChange = vi.fn()
     const notification = {
