@@ -3960,7 +3960,7 @@ function startNewSession() {
   scrollToTop()
 }
 
-// 从历史列表恢复指定会话，同时把它设为当前本地会话。
+/** 从历史列表恢复会话，继续读取仍在运行的任务和待确认输入。 */
 async function loadHistorySession(targetSessionId: string) {
   if (!isAccountActive()) return
 
@@ -3970,12 +3970,15 @@ async function loadHistorySession(targetSessionId: string) {
   let historySession = historySessions.value.find(item => item.sessionId === targetSessionId)
   if (!historySession) return
 
+  const hasCachedHistory = Boolean(historySession.messages.length || historySession.pendingTurns?.length)
+  invalidateProtectedDeliveries()
+  stopGeneration({ stopRemote: false })
+  const request = currentSessionSyncRequest
   try {
-    invalidateProtectedDeliveries()
-    stopGeneration({ stopRemote: false })
-    if (!historySession.messages.length && !historySession.pendingTurns?.length) {
+    if (!hasCachedHistory) {
       historySession = await loadServerHistorySession(targetSessionId, false)
       assertAccountActive()
+      if (request !== currentSessionSyncRequest) return
     }
     newConversation = false
     originalChatId = historySession.originalChatId
@@ -3989,9 +3992,15 @@ async function loadHistorySession(targetSessionId: string) {
     historyMenuOpen.value = false
     clearPendingAttachments()
     persistState({ syncHistory: false })
+    if (hasCachedHistory) {
+      void synchronizeCurrentSession()
+    } else if (historySession.isProcessing) {
+      beginStreamRecovery(historySession.sessionId, historySession.updatedAt || Date.now())
+      scheduleStreamRecovery(1200)
+    }
     scrollToBottom()
   } catch (error) {
-    if (!isAccountActive()) return
+    if (!isAccountActive() || request !== currentSessionSyncRequest) return
     streamError.value = agentErrorField(error, 'message') || t('agentAssistant.historyLoadFailed')
   }
 }
