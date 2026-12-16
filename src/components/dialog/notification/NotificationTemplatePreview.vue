@@ -17,6 +17,8 @@ const props = defineProps<{
   hideImages?: boolean
   /** 无真实记录且无非空覆盖值时展示引导，不将空选择作为预览失败。 */
   needsContext?: boolean
+  /** 可选覆盖空上下文引导文案，用于插件通知示例等非记录场景。 */
+  selectContextHint?: string
   /** 当前格式回退的后端原因，浏览器只展示原文。 */
   fallbackReason?: string | null
   /** 用户点击或 Tab 回到编辑器时递增，只重置遮罩，不重新请求预览或重建图片。 */
@@ -227,7 +229,7 @@ function failInlineImage(event: Event) {
         <VIcon icon="mdi-database-search-outline" size="32" class="text-disabled mb-3" />
         <p class="text-body-2 mb-2">{{ t('setting.notification.templateEditor.selectContextShort') }}</p>
         <p class="text-caption text-medium-emphasis mb-3">
-          {{ t('setting.notification.templateEditor.selectContextHint') }}
+          {{ props.selectContextHint || t('setting.notification.templateEditor.selectContextHint') }}
         </p>
         <VBtn size="small" variant="tonal" @click="emit('select-context')">
           {{ t('setting.notification.templateEditor.selectContext') }}

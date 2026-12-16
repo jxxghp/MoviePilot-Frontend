@@ -8,10 +8,36 @@ export interface NotificationTemplateContent {
 export type NotificationTemplate = NotificationTemplateContent
 /** 系统／插件默认源码仅供展示，其原有格式由后端处理。 */
 export type NotificationTemplateDefaults = NotificationTemplateContent
-/** 固定场景的全局定制，仍存于一个 NotificationTemplates 配置项。 */
-export type NotificationTemplates = Partial<
-  Record<'organizeSuccess' | 'downloadAdded' | 'subscribeAdded' | 'subscribeComplete', NotificationTemplate>
->
+/** 既有系统场景与通用插件模板 pluginMessage。 */
+export type NotificationTemplateScene =
+  'organizeSuccess' | 'downloadAdded' | 'subscribeAdded' | 'subscribeComplete' | 'pluginMessage'
+/** 单个插件的覆盖键，插件 ID 以字母开头，只含 ASCII 字母、数字、下划线，最长 128。 */
+export type PluginNotificationTemplateKey = `pluginMessage:${string}`
+/** 配置映射、上下文路径与预览请求共用的模板键。 */
+export type NotificationTemplateKey = NotificationTemplateScene | PluginNotificationTemplateKey
+/** 全部场景与插件覆盖仍存于一个 NotificationTemplates 配置项；插件覆盖与 pluginMessage 逐字段合并。 */
+export type NotificationTemplates = Partial<Record<NotificationTemplateKey, NotificationTemplate>>
+
+/** 插件声明的一类通知，模板中以 notice.type 区分。 */
+export interface PluginNotificationTypeInfo {
+  type: string
+  name: string
+  description?: string | null
+}
+/** 已加载且声明了通知类型的源插件；configured 表示已保存该插件的覆盖。 */
+export interface PluginNotificationTypesItem {
+  plugin_id: string
+  plugin_name: string
+  /** 与插件列表相同的图标引用，可为网络地址或本地文件名。 */
+  plugin_icon?: string | null
+  types: PluginNotificationTypeInfo[]
+  configured: boolean
+}
+/** 插件通知模板设置所需的插件目录；orphans 是已保存覆盖但插件未加载或未声明类型的插件 ID。 */
+export interface PluginNotificationTypes {
+  plugins: PluginNotificationTypesItem[]
+  orphans: string[]
+}
 
 /** 预览响应保留 JSON 树；业务对象由后端依据记录标识构造。 */
 export type TemplateJsonValue = TemplateContextScalar | TemplateJsonValue[] | TemplateJsonObject

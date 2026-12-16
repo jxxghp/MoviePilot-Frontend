@@ -1,9 +1,14 @@
 import type { NotificationTemplate, NotificationTemplateDefaults } from '@/api/notificationTemplateTypes'
 import {
+  buildPluginTemplateKey,
   createNotificationTemplateDraft,
+  getPluginTemplateOverrideId,
   isNotificationTemplate,
   isNotificationTemplateDefaults,
   isNotificationTemplates,
+  isPluginOverrideTemplateKey,
+  isPluginTemplateKey,
+  isValidPluginTemplateId,
   serializeNotificationTemplateDraft,
 } from '@/utils/notificationTemplateDraft'
 import { describe, expect, expectTypeOf, it } from 'vitest'
@@ -102,11 +107,52 @@ describe('notification template draft', () => {
     },
   )
 
-  it('accepts only fixed scenes and structured content in the single configuration map', () => {
+  it('accepts fixed scenes, pluginMessage and valid plugin overrides in the single configuration map', () => {
+    const maxId = `A${'b1_'.repeat(42)}z`
+    expect(maxId).toHaveLength(128)
     expect(isNotificationTemplates({})).toBe(true)
-    expect(isNotificationTemplates({ organizeSuccess: {}, downloadAdded: { text: '' } })).toBe(true)
+    expect(
+      isNotificationTemplates({
+        organizeSuccess: {},
+        downloadAdded: { text: '' },
+        pluginMessage: { title: '{{ notice.title }}' },
+        'pluginMessage:A': { text: 'short' },
+        [`pluginMessage:${maxId}`]: { rich_message: '<b>{{ notice.title }}</b>' },
+      }),
+    ).toBe(true)
     expect(isNotificationTemplates({ customScene: {} })).toBe(false)
     expect(isNotificationTemplates({ subscribeAdded: null })).toBe(false)
     expect(isNotificationTemplates({ subscribeComplete: '{}' })).toBe(false)
+  })
+
+  it.each([
+    '',
+    '1Plugin',
+    '_Plugin',
+    'demo-plugin',
+    'Demo Plugin',
+    'DemoPlugin ',
+    '插件',
+    'Demo:sub',
+    `A${'x'.repeat(128)}`,
+  ])('rejects invalid plugin template IDs in keys and helpers: %j', pluginId => {
+    expect(isValidPluginTemplateId(pluginId)).toBe(false)
+    const key = `pluginMessage:${pluginId}`
+    expect(isPluginOverrideTemplateKey(key)).toBe(false)
+    expect(isPluginTemplateKey(key)).toBe(false)
+    expect(getPluginTemplateOverrideId(key)).toBeNull()
+    expect(isNotificationTemplates({ [key]: { title: 'x' } })).toBe(false)
+    expect(() => buildPluginTemplateKey(pluginId)).toThrow('Invalid plugin template id')
+  })
+
+  it('distinguishes common plugin template key from single-plugin override keys', () => {
+    expect(isPluginTemplateKey('pluginMessage')).toBe(true)
+    expect(isPluginOverrideTemplateKey('pluginMessage')).toBe(false)
+    expect(getPluginTemplateOverrideId('pluginMessage')).toBeNull()
+    expect(buildPluginTemplateKey('Demo_Plugin1')).toBe('pluginMessage:Demo_Plugin1')
+    expect(isPluginTemplateKey('pluginMessage:Demo_Plugin1')).toBe(true)
+    expect(isPluginOverrideTemplateKey('pluginMessage:Demo_Plugin1')).toBe(true)
+    expect(getPluginTemplateOverrideId('pluginMessage:Demo_Plugin1')).toBe('Demo_Plugin1')
+    expect(isPluginTemplateKey('downloadAdded')).toBe(false)
   })
 })

@@ -5,6 +5,7 @@ import '@/ace-config'
 import { renderNotificationTemplatePlainMarkdown } from '@/utils/notificationTemplateMarkdown'
 import type {
   NotificationTemplate,
+  PluginNotificationTypesItem,
   TemplateContextDescriptor,
   TemplateContextOverrides,
   TemplateDiagnostic,
@@ -214,9 +215,20 @@ const source: NotificationTemplate = {
   text: 'original body',
   rich_message: 'original rich',
 }
-async function renderEditor(content = source, initialContext?: TemplateContextDescriptor) {
+async function renderEditor(
+  content = source,
+  initialContext?: TemplateContextDescriptor,
+  extraProps: { templateType?: string; pluginTypes?: PluginNotificationTypesItem[] } = {},
+) {
   return renderWithProviders(NotificationTemplateEditorDialog, {
-    props: { content, initialContext, modelValue: true, templateType: 'downloadAdded', editorTheme: 'github' },
+    props: {
+      content,
+      initialContext,
+      modelValue: true,
+      templateType: 'downloadAdded',
+      editorTheme: 'github',
+      ...extraProps,
+    },
     global: { stubs: { VAceEditor: AceEditor } },
   })
 }
@@ -1651,4 +1663,147 @@ describe('NotificationTemplateEditorDialog', () => {
     else expect(save()).toBeEnabled()
     expect(preview.sendTest).not.toHaveBeenCalled()
   })
+
+  it('插件覆盖键隐藏媒体类型筛选、改为示例文案、列出插件通知类型并支持插入分支与继承通用模板', async () => {
+    const pluginTypes: PluginNotificationTypesItem[] = [
+      {
+        plugin_id: 'DemoPlugin',
+        plugin_name: '演示插件',
+        plugin_icon: null,
+        types: [
+          { type: 'daily_report', name: '每日摘要', description: '每日定时汇总' },
+          { type: 'media_alert', name: '入库提醒', description: '发现新媒体时推送' },
+        ],
+        configured: true,
+      },
+    ]
+    preview.descriptor.value = {
+      configuration: {
+        value: {
+          pluginMessage: {
+            title: '通用标题 {{ notice.title }}',
+            rich_message: '<b>{{ notice.title }}</b>',
+          },
+        },
+        revision: 'plugin-rev',
+      },
+      defaults: { title: '{{ notice.title }}', text: '{{ notice.text }}' },
+      source_label: '插件通知示例',
+    }
+    await renderEditor({ text: '自定义正文' }, undefined, {
+      templateType: 'pluginMessage:DemoPlugin',
+      pluginTypes,
+    })
+
+    // 未自定义标题时继承已保存的通用插件模板，且类型面板提示需开启自定义模板后可插入
+    expect(editor()).toHaveValue('通用标题 {{ notice.title }}')
+    expect(screen.getByText(key('pluginNoticeTypesDisabledHint'))).toBeVisible()
+
+    // 切到富文本页签时，未自定义富文本同样展示已保存的通用插件富文本并提示继承来源
+    await fireEvent.click(screen.getByRole('tab', { name: key('rich') }))
+    expect(richEditor()).toHaveValue('<b>{{ notice.title }}</b>')
+    expect(screen.getByText(key('inheritedCommonRich'))).toBeVisible()
+    await fireEvent.click(screen.getByRole('tab', { name: key('plain') }))
+    expect(screen.getByRole('button', { name: `${key('insertNoticeTypeBranch')}: daily_report` })).toBeDisabled()
+
+    // 编辑器旁直接列出该插件的通知类型及说明
+    expect(screen.getByText('每日摘要')).toBeVisible()
+    expect(screen.getByText('daily_report')).toBeVisible()
+    expect(screen.getByText('每日定时汇总')).toBeVisible()
+
+    // 聚焦已开启自定义的正文编辑器后，提示切换为点击插入并可插入 notice.type 条件分支
+    await fireEvent.focus(textEditor())
+    expect(screen.getByText(key('pluginNoticeTypesHint'))).toBeVisible()
+    textEditor().setSelectionRange(textEditor().value.length, textEditor().value.length)
+    await fireEvent.click(screen.getByRole('button', { name: `${key('insertNoticeTypeBranch')}: daily_report` }))
+    expect(textEditor().value).toContain("{% if notice.type == 'daily_report' %}\n\n{% endif %}")
+
+    // 上下文弹窗改为示例文案并隐藏媒体类型筛选
+    await openContext()
+    expect(await screen.findByLabelText(key('sample'))).toBeInTheDocument()
+    expect(screen.queryByLabelText(key('mediaType'))).not.toBeInTheDocument()
+    expect(screen.getByText(key('samplesTotal'))).toBeVisible()
+    expect(screen.getByRole('button', { name: key('loadMoreSamples') })).toBeVisible()
+  })
+
+  it('通用插件模板提供全部插件通知类型入口并隐藏媒体类型筛选', async () => {
+    const pluginTypes: PluginNotificationTypesItem[] = [
+      {
+        plugin_id: 'AlphaPlugin',
+        plugin_name: '阿尔法插件',
+        types: [{ type: 'sync_done', name: '同步完成', description: '同步结束通知' }],
+        configured: false,
+      },
+      {
+        plugin_id: 'BetaPlugin',
+        plugin_name: '贝塔插件',
+        types: [{ type: 'warning', name: '告警提醒', description: null }],
+        configured: true,
+      },
+    ]
+    preview.needsContext.value = true
+    preview.result.value = null
+    await renderEditor({ title: '{{ notice.title }}' }, undefined, {
+      templateType: 'pluginMessage',
+      pluginTypes,
+    })
+
+    // 空上下文提示使用示例文案
+    expect(screen.getByText(key('selectSampleContextHint'))).toBeVisible()
+
+    // 工具栏通知类型菜单在未开启自定义字段时展示禁用提示，切换回已自定义标题后可插入分支
+    await fireEvent.focus(textEditor())
+    await fireEvent.click(screen.getByRole('button', { name: key('pluginNoticeTypes') }))
+    expect(await screen.findByText(key('pluginNoticeTypesDisabledHint'))).toBeVisible()
+    expect(screen.getByRole('button', { name: `${key('insertNoticeTypeBranch')}: sync_done` })).toBeDisabled()
+    expect(screen.getByText('阿尔法插件')).toBeVisible()
+    expect(screen.getByText('贝塔插件')).toBeVisible()
+
+    await fireEvent.focus(editor())
+    expect(screen.getByText(key('pluginNoticeTypesHint'))).toBeVisible()
+    editor().setSelectionRange(editor().value.length, editor().value.length)
+    await fireEvent.click(screen.getByRole('button', { name: `${key('insertNoticeTypeBranch')}: sync_done` }))
+    expect(editor().value).toContain("{% if notice.type == 'sync_done' %}{% endif %}")
+
+    // 上下文弹窗隐藏媒体类型筛选
+    await openContext()
+    expect(await screen.findByLabelText(key('sample'))).toBeInTheDocument()
+    expect(screen.queryByLabelText(key('mediaType'))).not.toBeInTheDocument()
+  })
+
+  it.each(['pluginMessage:DemoPlugin', 'pluginMessage'] as const)(
+    '开启正文自定义开关后立即切换插入目标并聚焦正文，可直接插入通知类型分支 (%s)',
+    async templateType => {
+      const pluginTypes: PluginNotificationTypesItem[] = [
+        {
+          plugin_id: 'DemoPlugin',
+          plugin_name: '演示插件',
+          types: [{ type: 'daily_report', name: '每日摘要', description: '每日汇总' }],
+          configured: false,
+        },
+      ]
+      await renderEditor({}, undefined, { templateType, pluginTypes })
+
+      const typeButton = () => screen.getByRole('button', { name: `${key('insertNoticeTypeBranch')}: daily_report` })
+      // 覆盖编辑器的顶部面板初始可见且为禁用态
+      if (templateType !== 'pluginMessage') {
+        expect(typeButton()).toBeDisabled()
+        expect(screen.getByText(key('pluginNoticeTypesDisabledHint'))).toBeVisible()
+      }
+
+      // 直接打开正文自定义开关，无需手动点击正文编辑器即切换插入目标并聚焦正文
+      const textCustomSwitch = screen.getByRole('checkbox', { name: `${key('text')}: ${key('custom')}` })
+      await fireEvent.click(textCustomSwitch)
+      await waitFor(() => expect(textEditor()).toHaveFocus())
+
+      if (templateType === 'pluginMessage') {
+        await fireEvent.click(screen.getByRole('button', { name: key('pluginNoticeTypes') }))
+      }
+      expect(typeButton()).toBeEnabled()
+      expect(screen.getByText(key('pluginNoticeTypesHint'))).toBeVisible()
+
+      await fireEvent.click(typeButton())
+      expect(textEditor().value).toContain("{% if notice.type == 'daily_report' %}\n\n{% endif %}")
+    },
+  )
 })
