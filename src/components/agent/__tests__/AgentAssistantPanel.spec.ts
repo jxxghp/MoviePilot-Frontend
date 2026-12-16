@@ -3783,6 +3783,78 @@ describe('AgentAssistantPanel agent host bridge', () => {
     },
   )
 
+  it('keeps history recovery buttons disabled and shows a visible busy hint while the runner is active', async () => {
+    const now = Date.now()
+    const turnId = '11111111-1111-4111-8111-111111111111'
+    localStorage.setItem(
+      'moviepilot-agent-assistant-state:user:42',
+      JSON.stringify({
+        sessionId: 'web-repro',
+        pendingTurns: [{ id: turnId, sessionId: 'web-repro', anchorId: 'shared' }],
+        messages: [
+          {
+            id: 'local-u',
+            role: 'user',
+            content: '同样文字',
+            status: 'done',
+            createdAt: now - 1000,
+            localTurnId: turnId,
+          },
+          {
+            id: 'local-a',
+            role: 'assistant',
+            content: '尚未确认的回答',
+            status: 'done',
+            createdAt: now - 500,
+            localTurnId: turnId,
+          },
+        ],
+      }),
+    )
+    const stream = createControllableAgentStream()
+    const fetcher = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async (input, init) => {
+      if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') return stream.response
+      if (String(input).includes('/sessions/web-repro'))
+        return createAgentResponse({
+          session_id: 'web-repro',
+          is_processing: false,
+          messages: [
+            {
+              id: 'shared',
+              role: 'assistant',
+              content: '',
+              status: 'done',
+              createdAt: now - 2000,
+              attachments: [],
+              choices: [],
+              tools: [],
+              segments: [],
+            },
+          ],
+        })
+      return createAgentResponse({ history_versions: [] })
+    })
+    stubLegacyAgentFetch(fetcher)
+    const wrapper = mountPanel()
+    await flushPromises()
+    expect(wrapper.text()).toContain('agentAssistant.historyUnconfirmedLegacy')
+    // 触发一次流并保持进行中，使 runnerActive 为 true
+    await wrapper.get('textarea').setValue('触发长推理')
+    await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const readAgain = wrapper
+      .findAll('button')
+      .find(button => button.text().includes('agentAssistant.historyReadAgain'))!
+    const serverOnly = wrapper
+      .findAll('button')
+      .find(button => button.text().includes('agentAssistant.historyServerOnly'))!
+    // 推理进行中时，两个按钮都是 disabled，且提示条给出可见的忙碌说明
+    expect(readAgain.attributes('disabled')).toBeDefined()
+    expect(serverOnly.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('agentAssistant.historyBusyRunning')
+    wrapper.unmount()
+  })
+
   it('uses the actual v2 prepare/send/read consumer and only retires a pending turn after a committed snapshot, ignoring stale revisions atomically', async () => {
     vi.spyOn(crypto, 'randomUUID').mockImplementation(() => {
       throw new Error('randomUUID unavailable over HTTP')

@@ -2,6 +2,7 @@
 import { useDisplay } from 'vuetify'
 import { VDialog, VMenu } from 'vuetify/components'
 import { useI18n } from 'vue-i18n'
+import { useToast } from 'vue-toastification'
 import { useId } from 'vue'
 import { useVisualViewportHeight } from '@/composables/useVisualViewportHeight'
 import api, { isApiResponse } from '@/api'
@@ -335,6 +336,7 @@ interface AgentServerSession {
 }
 
 const { t } = useI18n()
+const $toast = useToast()
 const display = useDisplay()
 const authStore = useAuthStore()
 const userStore = useUserStore()
@@ -1434,7 +1436,10 @@ async function retryHistoryRecovery() {
     if (!matchesStreamRecoverySession(session, target)) throw new AgentHistoryError('Agent session changed', 409)
     acceptServerHistory(session)
   } catch {
-    if (isAccountActive()) historyRecoveryIssue.value = 'conflict'
+    if (isAccountActive()) {
+      historyRecoveryIssue.value = 'conflict'
+      $toast.error(t('agentAssistant.historyReadFailed'))
+    }
   } finally {
     historyReading.value = false
   }
@@ -1478,7 +1483,10 @@ async function showServerHistoryOnly() {
     refreshMessageList()
     persistState()
   } catch {
-    if (isAccountActive()) historyRecoveryIssue.value = 'conflict'
+    if (isAccountActive()) {
+      historyRecoveryIssue.value = 'conflict'
+      $toast.error(t('agentAssistant.historyReadFailed'))
+    }
   } finally {
     historyReading.value = false
   }
@@ -4774,6 +4782,7 @@ onScopeDispose(() => {
                 `agentAssistant.historyUnconfirmed${historyRecoveryIssue === 'legacy' ? 'Legacy' : historyRecoveryIssue === 'conflict' ? 'Conflict' : ''}`,
               )
             }}
+            <span v-if="runnerActive">（{{ t('agentAssistant.historyBusyRunning') }}）</span>
             <VBtn
               size="small"
               variant="text"

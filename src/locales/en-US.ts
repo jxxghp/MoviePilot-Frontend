@@ -1578,6 +1578,8 @@ export default {
     historyUnconfirmedConflict: 'History conflict. Local content kept',
     historyReadAgain: 'Read again',
     historyServerOnly: 'Discard unconfirmed content and show server history',
+    historyBusyRunning: 'Reasoning in progress, available after it completes',
+    historyReadFailed: 'Failed to read history, please try again later',
 
     pet: {
       title: 'Assistant Avatar',
