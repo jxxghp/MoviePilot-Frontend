@@ -83,6 +83,30 @@ describe('NotificationChannelInfoDialog', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('QQ 群聊上下文默认关闭，连接表单保存显式启用状态', async () => {
+    const onChange = vi.fn()
+    const notification = { id: 'qq-channel', name: 'QQ 机器人', type: 'qqbot', enabled: true, config: {} }
+    await renderWithProviders(NotificationChannelInfoDialog, {
+      props: {
+        modelValue: true,
+        connectionOnly: true,
+        editableConnectionFields: ['QQ_GROUP_CONTEXT'],
+        notification,
+        notifications: [notification],
+        onChange,
+      },
+      global: { stubs: { VDialogCloseBtn: true } },
+    })
+
+    const contextSwitch = screen.getByLabelText('QQ 群聊上下文')
+    expect(contextSwitch).not.toBeChecked()
+    await fireEvent.click(contextSwitch)
+    expect(contextSwitch).toBeChecked()
+    await fireEvent.click(screen.getByRole('button', { name: '确认' }))
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ config: { QQ_GROUP_CONTEXT: true } }), 'qq-channel')
+    expect(notification.config).toEqual({})
+  })
+
   it('自动接入不要求填写密钥，修改草稿地址后禁止轮换旧中心的凭据', async () => {
     const notification = { id: 'app-auto', name: '手机通知', type: 'apppush', enabled: true, config: {} }
     await renderWithProviders(NotificationChannelInfoDialog, {

@@ -1484,6 +1484,8 @@ export default {
       groupOpenId: '群組 OpenID',
       groupOpenIdHint: '默認群組 openid（群聊），與用戶 OpenID 二選一',
       groupOpenIdPlaceholder: '群組 openid',
+      groupContext: 'QQ 群組聊天上下文',
+      groupContextHint: "需要 QQ 群組開啟全量訊息權限。一般訊息暫存於記憶體，同群組 {'@'} 機器人時供智慧助理參考。",
       admins: '管理員白名單',
       adminsHint: '可使用管理菜單及命令的用戶ID列表，多個ID使用,分隔',
       adminsPlaceholder: '用戶ID列表，多個ID使用,分隔',
