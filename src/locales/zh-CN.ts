@@ -1486,6 +1486,8 @@ export default {
       groupOpenIdPlaceholder: '群组 openid',
       groupContext: 'QQ 群聊上下文',
       groupContextHint: "需要 QQ 群开启全量消息权限。普通消息暂存于内存，同群 {'@'} 机器人时供智能体参考。",
+      taskResultToGroup: '群定时任务结果回原群',
+      taskResultToGroupHint: '开启后，在群里创建的 Agent 定时任务会把结果发回原群，群成员均可看到。',
       admins: '管理员白名单',
       adminsHint: '可使用管理菜单及命令的用户ID列表，多个ID使用,分隔',
       adminsPlaceholder: '用户ID列表，多个ID使用,分隔',
