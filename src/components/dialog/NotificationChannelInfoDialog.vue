@@ -1335,6 +1335,15 @@ onMounted(() => {
                 prepend-inner-icon="mdi-key"
               />
             </VCol>
+            <VCol v-if="!isConnectionFieldLocked('QQ_GROUP_CONTEXT')" cols="12" md="6">
+              <VSwitch
+                v-model="notificationInfo.config.QQ_GROUP_CONTEXT"
+                :disabled="saving"
+                :label="t('notification.qqbot.groupContext')"
+                :hint="t('notification.qqbot.groupContextHint')"
+                persistent-hint
+              />
+            </VCol>
             <VCol v-if="!connectionOnly" cols="12" md="6">
               <VTextField
                 v-model="notificationInfo.config.QQ_OPENID"
