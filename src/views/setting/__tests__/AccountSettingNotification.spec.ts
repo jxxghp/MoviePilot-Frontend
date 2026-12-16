@@ -1,4 +1,4 @@
-import type { NotificationTemplate } from '@/api/notificationTemplateTypes'
+import type { NotificationTemplate, PluginNotificationTypes } from '@/api/notificationTemplateTypes'
 import { ApiRequestError } from '@/api/client'
 import { AxiosError, type AxiosResponse } from 'axios'
 import vuetify from '@/plugins/vuetify'
@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
+  createConfirm: vi.fn(),
   openSharedDialog: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
@@ -24,6 +25,10 @@ vi.mock('@/api', () => ({
 
 vi.mock('vue-toastification', () => ({
   useToast: () => ({ error: mocks.toastError, success: mocks.toastSuccess }),
+}))
+
+vi.mock('@/composables/useConfirm', () => ({
+  useConfirm: () => mocks.createConfirm,
 }))
 
 vi.mock('@/composables/useSharedDialog', () => ({
@@ -60,13 +65,27 @@ function contextEnvelope(
   }
 }
 
-function mockLoadedSettings() {
+const defaultPluginTypes: PluginNotificationTypes = {
+  plugins: [],
+  orphans: [],
+}
+
+function mockLoadedSettings(
+  pluginTypesData: PluginNotificationTypes = defaultPluginTypes,
+  templatesData: Record<string, NotificationTemplate> = templateFixture,
+) {
   mocks.apiGet.mockImplementation((endpoint: string) => {
     if (endpoint === 'system/setting/NotificationSwitchs') {
       return { success: true, data: { value: [{ type: '资源下载', action: 'user' }] } }
     }
     if (endpoint === 'system/setting/NotificationSendTime') {
       return { success: true, data: { value: { start: '08:30', end: '22:00' } } }
+    }
+    if (endpoint === 'system/setting/NotificationTemplates') {
+      return { success: true, data: { value: structuredClone(templatesData) } }
+    }
+    if (endpoint === 'system/notification/template/plugin/types') {
+      return { success: true, data: structuredClone(pluginTypesData) }
     }
     if (/^system\/notification\/template\/[^/]+\/context$/.test(endpoint)) {
       return contextEnvelope()
@@ -104,6 +123,7 @@ describe('AccountSettingNotification', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mocks.apiGet.mockReset()
     mocks.apiPost.mockReset()
+    mocks.createConfirm.mockReset().mockResolvedValue(true)
     mocks.openSharedDialog.mockReset()
     mocks.toastError.mockReset()
     mocks.toastSuccess.mockReset()
@@ -538,5 +558,213 @@ describe('AccountSettingNotification', () => {
       'system/setting/NotificationSwitchs',
       expect.arrayContaining([{ type: '资源下载', action: 'admin', missing_user: 'skip' }]),
     )
+  })
+
+  it('场景网格保持 4 张卡片，插件通知首行为通用模板入口并展示自定义状态和空状态', async () => {
+    const user = userEvent.setup()
+    await renderNotificationSettings()
+    expect(await screen.findByText('暂无声明通知类型的插件')).toBeInTheDocument()
+
+    // 场景网格只保留 4 个系统场景卡片
+    const templateGrid = document.querySelector('.notification-template-grid') as HTMLElement
+    expect(within(templateGrid).getAllByRole('button')).toHaveLength(4)
+
+    // 首行为通用插件模板入口，初始为默认模板
+    const commonRow = screen.getByText('通用插件模板').closest('.plugin-override-row') as HTMLElement
+    expect(within(commonRow).getByText('默认模板')).toBeInTheDocument()
+    await user.click(within(commonRow).getByRole('button', { name: '编辑模板' }))
+    await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
+    expect(mocks.apiGet).toHaveBeenCalledWith('system/notification/template/pluginMessage/context', expect.any(Object))
+    expect(mocks.openSharedDialog.mock.calls[0]?.[1]).toMatchObject({
+      templateType: 'pluginMessage',
+      subtitle: '插件通知',
+      pluginTypes: [],
+    })
+
+    await getDialogEvents().save({ title: '【{{ notice.plugin_name }}】{{ notice.title }}' })
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        pluginMessage: { title: '【{{ notice.plugin_name }}】{{ notice.title }}' },
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
+    expect(await within(commonRow).findByText('已自定义')).toBeInTheDocument()
+  })
+
+  it('列出声明了通知类型的插件与失效覆盖，通过统一确认弹窗清除覆盖与删除失效覆盖', async () => {
+    const user = userEvent.setup()
+    const pluginCatalog: PluginNotificationTypes = {
+      plugins: [
+        {
+          plugin_id: 'DemoPlugin',
+          plugin_name: '演示插件',
+          plugin_icon: 'demo.png',
+          types: [
+            { type: 'daily_report', name: '每日摘要', description: '每日运行统计' },
+            { type: 'media_alert', name: '入库提醒', description: null },
+          ],
+          configured: true,
+        },
+        {
+          plugin_id: 'HelperPlugin',
+          plugin_name: '助手插件',
+          plugin_icon: null,
+          types: [{ type: 'status', name: '状态变动' }],
+          configured: false,
+        },
+      ],
+      orphans: ['RemovedPlugin'],
+    }
+    const savedTemplates = {
+      ...templateFixture,
+      pluginMessage: { title: '{{ notice.title }}' },
+      'pluginMessage:DemoPlugin': { text: '自定义正文' },
+      'pluginMessage:RemovedPlugin': { title: '旧覆盖' },
+    }
+    mocks.apiGet.mockImplementation((endpoint: string) => {
+      if (endpoint === 'system/setting/NotificationSwitchs') {
+        return { success: true, data: { value: [{ type: '资源下载', action: 'user' }] } }
+      }
+      if (endpoint === 'system/setting/NotificationSendTime') {
+        return { success: true, data: { value: { start: '08:30', end: '22:00' } } }
+      }
+      if (endpoint === 'system/setting/NotificationTemplates') {
+        return { success: true, data: { value: structuredClone(savedTemplates) } }
+      }
+      if (endpoint === 'system/notification/template/plugin/types') {
+        return { success: true, data: structuredClone(pluginCatalog) }
+      }
+      if (/^system\/notification\/template\/[^/]+\/context$/.test(endpoint)) {
+        return contextEnvelope({ value: structuredClone(savedTemplates), revision: templateRevision })
+      }
+      throw new Error(`Unexpected GET ${endpoint}`)
+    })
+
+    await renderNotificationSettings()
+    expect(await screen.findByText('演示插件')).toBeInTheDocument()
+    expect(screen.getByText('已自定义')).toBeInTheDocument()
+    expect(screen.getByText('已覆盖')).toBeInTheDocument()
+    expect(screen.getByText('助手插件')).toBeInTheDocument()
+    expect(screen.getByText('沿用通用模板')).toBeInTheDocument()
+    expect(screen.getByText('RemovedPlugin')).toBeInTheDocument()
+    expect(screen.getByText('已失效')).toBeInTheDocument()
+    expect(screen.getByText('插件未加载或未声明通知类型')).toBeInTheDocument()
+    expect(screen.queryByText('暂无声明通知类型的插件')).not.toBeInTheDocument()
+
+    // 编辑已声明插件的覆盖
+    const demoRow = screen.getByText('演示插件').closest('.plugin-override-row') as HTMLElement
+    await user.click(within(demoRow).getByRole('button', { name: '编辑覆盖' }))
+    await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
+    expect(mocks.apiGet).toHaveBeenCalledWith(
+      'system/notification/template/pluginMessage%3ADemoPlugin/context',
+      expect.any(Object),
+    )
+    expect(mocks.openSharedDialog.mock.calls[0]?.[1]).toMatchObject({
+      templateType: 'pluginMessage:DemoPlugin',
+      content: { text: '自定义正文' },
+      pluginTypes: pluginCatalog.plugins,
+    })
+
+    // 保存空对象时从配置映射移除覆盖键
+    await getDialogEvents().save({})
+    expect(mocks.apiPost).toHaveBeenLastCalledWith(
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        pluginMessage: { title: '{{ notice.title }}' },
+        'pluginMessage:RemovedPlugin': { title: '旧覆盖' },
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
+
+    // 取消清除确认时不发起请求
+    mocks.apiPost.mockClear()
+    mocks.createConfirm.mockResolvedValueOnce(false)
+    await user.click(within(demoRow).getByRole('button', { name: '清除覆盖' }))
+    await waitFor(() => expect(mocks.createConfirm).toHaveBeenCalledOnce())
+    expect(mocks.createConfirm).toHaveBeenLastCalledWith({
+      type: 'error',
+      title: '清除插件模板覆盖',
+      content: '清除后，「演示插件」将恢复使用通用插件模板。',
+      confirmText: '清除覆盖',
+      cancelText: '取消',
+    })
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+
+    // 确认清除已配置插件的覆盖
+    mocks.createConfirm.mockResolvedValueOnce(true)
+    await user.click(within(demoRow).getByRole('button', { name: '清除覆盖' }))
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('插件覆盖已清除'))
+    expect(mocks.apiPost).toHaveBeenLastCalledWith(
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        pluginMessage: { title: '{{ notice.title }}' },
+        'pluginMessage:RemovedPlugin': { title: '旧覆盖' },
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
+
+    // 删除失效覆盖
+    const orphanRow = screen.getByText('RemovedPlugin').closest('.plugin-override-row') as HTMLElement
+    mocks.createConfirm.mockResolvedValueOnce(true)
+    await user.click(within(orphanRow).getByRole('button', { name: '删除' }))
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('失效覆盖已删除'))
+    expect(mocks.createConfirm).toHaveBeenLastCalledWith({
+      type: 'error',
+      title: '删除失效覆盖',
+      content: '将从配置中移除「RemovedPlugin」的模板覆盖。',
+      confirmText: '删除',
+      cancelText: '取消',
+    })
+    expect(mocks.apiPost).toHaveBeenLastCalledWith(
+      'system/setting/NotificationTemplates',
+      {
+        ...templateFixture,
+        pluginMessage: { title: '{{ notice.title }}' },
+        'pluginMessage:DemoPlugin': { text: '自定义正文' },
+      },
+      { timeout: 15_000, params: { expected_revision: templateRevision } },
+    )
+  })
+
+  it('无插件声明类型但存在失效覆盖时同时展示空状态提示和失效项', async () => {
+    mockLoadedSettings({ plugins: [], orphans: ['LegacyPlugin'] })
+    await renderNotificationSettings()
+    expect(await screen.findByText('暂无声明通知类型的插件')).toBeInTheDocument()
+    expect(screen.getByText('LegacyPlugin')).toBeInTheDocument()
+    expect(screen.getByText('已失效')).toBeInTheDocument()
+    expect(screen.getByText('插件未加载或未声明通知类型')).toBeInTheDocument()
+  })
+
+  it('插件目录加载失败时保留通用模板入口，显示错误提示并允许重试', async () => {
+    const user = userEvent.setup()
+    let failOnce = true
+    mocks.apiGet.mockImplementation((endpoint: string) => {
+      if (endpoint === 'system/setting/NotificationSwitchs') {
+        return { success: true, data: { value: [{ type: '资源下载', action: 'user' }] } }
+      }
+      if (endpoint === 'system/setting/NotificationSendTime') {
+        return { success: true, data: { value: { start: '08:30', end: '22:00' } } }
+      }
+      if (endpoint === 'system/setting/NotificationTemplates') {
+        return { success: true, data: { value: {} } }
+      }
+      if (endpoint === 'system/notification/template/plugin/types') {
+        if (failOnce) {
+          failOnce = false
+          throw new Error('network error')
+        }
+        return { success: true, data: { plugins: [], orphans: [] } }
+      }
+      throw new Error(`Unexpected GET ${endpoint}`)
+    })
+    await renderNotificationSettings()
+    expect(await screen.findByText('加载插件通知类型失败')).toBeInTheDocument()
+    expect(screen.getByText('通用插件模板')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '重试' }))
+    expect(await screen.findByText('暂无声明通知类型的插件')).toBeInTheDocument()
   })
 })

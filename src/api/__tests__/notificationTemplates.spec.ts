@@ -1,6 +1,7 @@
 import api from '@/api'
 import { AxiosError, CanceledError } from 'axios'
 import {
+  getPluginNotificationTypes,
   getTemplateContext,
   getTemplateContextOptions,
   previewNotificationTemplate,
@@ -8,6 +9,7 @@ import {
   testNotificationTemplate,
 } from '@/api/notificationTemplates'
 import type {
+  PluginNotificationTypes,
   TemplateContextDescriptor,
   TemplatePreviewRequest,
   TemplatePreviewResponse,
@@ -612,5 +614,100 @@ describe('notification template API adapter', () => {
     await expect(testNotificationTemplate({ ...request, target: 'all' })).rejects.toMatchObject({
       kind: 'invalid-response',
     })
+  })
+
+  it('fetches plugin notification types catalog and validates plugin IDs', async () => {
+    const controller = new AbortController()
+    const catalog: PluginNotificationTypes = {
+      plugins: [
+        {
+          plugin_id: 'DemoPlugin',
+          plugin_name: '演示插件',
+          plugin_icon: 'demo.png',
+          types: [
+            { type: 'daily_report', name: '每日报告', description: '汇总今日状态' },
+            { type: 'media_alert', name: '媒体提醒', description: null },
+          ],
+          configured: true,
+        },
+        {
+          plugin_id: 'Minimal_2',
+          plugin_name: '精简插件',
+          plugin_icon: null,
+          types: [{ type: 'ping', name: '测试通知' }],
+          configured: false,
+        },
+      ],
+      orphans: ['RemovedPlugin'],
+    }
+    server.use(http.get(`${endpoint}/plugin/types`, () => apiJson(catalog)))
+    await expect(getPluginNotificationTypes(controller.signal)).resolves.toEqual(catalog)
+    expectSilentBoundedRequest(controller.signal)
+  })
+
+  it.each([
+    null,
+    {},
+    { plugins: [], orphans: null },
+    { plugins: 'bad', orphans: [] },
+    { plugins: [], orphans: ['1Invalid'] },
+    { plugins: [], orphans: ['bad-id'] },
+    {
+      plugins: [{ plugin_id: 'bad-id', plugin_name: 'Bad', types: [], configured: false }],
+      orphans: [],
+    },
+    {
+      plugins: [{ plugin_id: 'DemoPlugin', plugin_name: 'Demo', types: [], configured: 'yes' }],
+      orphans: [],
+    },
+    {
+      plugins: [{ plugin_id: 'DemoPlugin', plugin_name: 'Demo', plugin_icon: 123, types: [], configured: false }],
+      orphans: [],
+    },
+    {
+      plugins: [
+        { plugin_id: 'DemoPlugin', plugin_name: 'Demo', types: [{ type: '', name: 'Empty' }], configured: false },
+      ],
+      orphans: [],
+    },
+    {
+      plugins: [
+        {
+          plugin_id: 'DemoPlugin',
+          plugin_name: 'Demo',
+          types: [{ type: 'alert', name: 'Alert', description: 42 }],
+          configured: false,
+        },
+      ],
+      orphans: [],
+    },
+  ])('rejects malformed plugin notification types payloads: %j', async value => {
+    server.use(http.get(`${endpoint}/plugin/types`, () => apiJson(value)))
+    await expect(getPluginNotificationTypes()).rejects.toMatchObject({ kind: 'invalid-response' })
+  })
+
+  it('encodes plugin override template keys and accepts plugin template configuration snapshots', async () => {
+    let requestedPath = ''
+    const pluginContext: TemplateContextDescriptor = {
+      configuration: {
+        value: {
+          pluginMessage: { title: '【{{ notice.plugin_name }}】{{ notice.title }}' },
+          'pluginMessage:DemoPlugin': { text: '{{ notice.text }}' },
+        },
+        revision: 'plugin-revision',
+      },
+      defaults: { title: '{{ notice.title }}', text: '{{ notice.text }}' },
+      source_label: '插件通知示例',
+      default_record: { id: 'DemoPlugin:daily_report', label: '演示插件 · 每日报告' },
+      variables: [],
+    }
+    server.use(
+      http.get(`${endpoint}/:type/context`, ({ request }) => {
+        requestedPath = new URL(request.url).pathname
+        return apiJson(pluginContext)
+      }),
+    )
+    await expect(getTemplateContext('pluginMessage:DemoPlugin')).resolves.toEqual(pluginContext)
+    expect(requestedPath).toBe('/api/v1/system/notification/template/pluginMessage%3ADemoPlugin/context')
   })
 })

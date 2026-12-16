@@ -3,6 +3,7 @@ import ace, { type Ace } from 'ace-builds'
 import type {
   NotificationTemplate,
   NotificationTemplateFormat,
+  PluginNotificationTypesItem,
   TemplateDiagnostic,
   TemplateContextDescriptor,
   TemplateContextOption,
@@ -12,6 +13,8 @@ import type {
 import { useNotificationTemplatePreview } from '@/composables/useNotificationTemplatePreview'
 import {
   createNotificationTemplateDraft,
+  getPluginTemplateOverrideId,
+  isPluginTemplateKey,
   notificationTemplateFields,
   serializeNotificationTemplateDraft,
   type NotificationTemplateField,
@@ -36,6 +39,8 @@ const props = withDefaults(
     modelValue?: boolean
     subtitle?: string
     templateType?: string
+    /** 已加载插件的通知类型目录，用于提示和插入 notice.type 条件分支。 */
+    pluginTypes?: PluginNotificationTypesItem[]
     saving?: boolean
     saveError?: string
   }>(),
@@ -45,6 +50,7 @@ const props = withDefaults(
     modelValue: true,
     subtitle: '',
     templateType: '',
+    pluginTypes: () => [],
     saving: false,
     saveError: '',
   },
@@ -127,6 +133,41 @@ async function navigateFormatTabs(event: KeyboardEvent) {
 const contextOpen = ref(false)
 const statusOpen = ref(false)
 const testReceiptOpen = ref(false)
+const isPluginTemplate = computed(() => isPluginTemplateKey(props.templateType))
+const pluginOverrideId = computed(() => getPluginTemplateOverrideId(props.templateType))
+const currentPluginInfo = computed(() =>
+  pluginOverrideId.value ? (props.pluginTypes.find(item => item.plugin_id === pluginOverrideId.value) ?? null) : null,
+)
+const hasPluginNoticeTypesPanel = computed(() => Boolean(currentPluginInfo.value?.types.length))
+const showPluginNoticeTypesMenu = computed(() => isPluginTemplate.value && !pluginOverrideId.value)
+const pluginTypesExpanded = ref(display.mdAndUp.value)
+const pluginTypeSearch = ref('')
+const filteredPluginTypeGroups = computed(() => {
+  const keyword = pluginTypeSearch.value.trim().toLowerCase()
+  if (!keyword) return props.pluginTypes
+  return props.pluginTypes
+    .map(group => {
+      const pluginMatched =
+        group.plugin_name.toLowerCase().includes(keyword) || group.plugin_id.toLowerCase().includes(keyword)
+      if (pluginMatched) return group
+      const types = group.types.filter(
+        item =>
+          item.type.toLowerCase().includes(keyword) ||
+          item.name.toLowerCase().includes(keyword) ||
+          (item.description ?? '').toLowerCase().includes(keyword),
+      )
+      return types.length ? { ...group, types } : null
+    })
+    .filter((group): group is PluginNotificationTypesItem => group !== null)
+})
+const contextHintText = computed(() =>
+  t(`setting.notification.templateEditor.${isPluginTemplate.value ? 'selectSampleContextHint' : 'selectContextHint'}`),
+)
+const pluginNoticeTypesHintText = computed(() =>
+  t(
+    `setting.notification.templateEditor.${isFieldEditable(activeField.value) ? 'pluginNoticeTypesHint' : 'pluginNoticeTypesDisabledHint'}`,
+  ),
+)
 // 三个编辑器保持挂载，格式切换只改变可见性，保留 Ace 的撤销历史、选区与滚动位置。
 const selectedContextLabel = computed(
   () =>
@@ -426,7 +467,11 @@ const statusDetails = computed<StatusDetail[]>(() => {
   if (contextStatus.value === 'error') {
     details.push({ key: 'contextUnavailable', message: contextError.value, retry: refreshContext })
   } else if (contextError.value) {
-    details.push({ key: 'recordSearchFailed', message: contextError.value, selectContext: true })
+    details.push({
+      key: isPluginTemplate.value ? 'sampleSearchFailed' : 'recordSearchFailed',
+      message: contextError.value,
+      selectContext: true,
+    })
   }
   if (status.value === 'error') {
     details.push({ key: 'requestFailed', message: error.value, selectContext: true, retry: refreshPreview })
@@ -443,7 +488,7 @@ const statusKey = computed(() => {
   if (contextStatus.value === 'error') return 'contextFailedShort'
   if (status.value === 'error') return 'previewFailedShort'
   if (diagnostics.value.length || status.value === 'invalid') return 'invalidShort'
-  if (contextError.value) return 'recordSearchFailedShort'
+  if (contextError.value) return isPluginTemplate.value ? 'sampleSearchFailedShort' : 'recordSearchFailedShort'
   if (props.saving) return 'saving'
   if (testing.value) return 'testing'
   if (contextStatus.value === 'loading' || status.value === 'loading') return 'loadingShort'
@@ -454,7 +499,11 @@ const statusKey = computed(() => {
 })
 const statusColor = computed(() => {
   if (statusDetails.value.length) {
-    return statusDetails.value.every(detail => detail.key === 'recordSearchFailed') ? 'warning' : 'error'
+    return statusDetails.value.every(
+      detail => detail.key === 'recordSearchFailed' || detail.key === 'sampleSearchFailed',
+    )
+      ? 'warning'
+      : 'error'
   }
   return canSubmit.value ? 'success' : 'secondary'
 })
@@ -511,6 +560,8 @@ function resetDraft() {
   contextOpen.value = false
   statusOpen.value = false
   testReceiptOpen.value = false
+  pluginTypesExpanded.value = display.mdAndUp.value
+  pluginTypeSearch.value = ''
 }
 
 watch(
@@ -599,6 +650,22 @@ function isFieldEditable(field: NotificationTemplateField) {
   return field === 'rich_message' || draft.value[field].custom
 }
 
+/** 插件覆盖未自定义某字段时优先展示已保存的通用插件模板源码；普通字段再回退系统默认。 */
+function inheritedFieldValue(field: NotificationTemplateField) {
+  if (pluginOverrideId.value) {
+    const common = descriptor.value?.configuration.value?.pluginMessage
+    if (common && Object.hasOwn(common, field)) return common[field] ?? ''
+  }
+  if (field === 'rich_message') return ''
+  return descriptor.value?.defaults?.[field] ?? ''
+}
+
+const isInheritingCommonRich = computed(() => {
+  if (!pluginOverrideId.value || draft.value.rich_message.custom) return false
+  const common = descriptor.value?.configuration.value?.pluginMessage
+  return Boolean(common && Object.hasOwn(common, 'rich_message') && (common.rich_message ?? '').length > 0)
+})
+
 function restoreRichDefault() {
   if (busy.value) return
   draft.value.rich_message.custom = false
@@ -608,6 +675,21 @@ function restoreRichDefault() {
 function updateFieldValue(field: NotificationTemplateField, value: string) {
   draft.value[field].value = value
   draft.value[field].custom = true
+}
+
+/** 开启字段自定义时自动切换插入目标并聚焦该字段编辑器，关闭时优先回退到另一已自定义字段。 */
+async function toggleFieldCustom(field: 'title' | 'text', enabled: boolean) {
+  draft.value[field].custom = enabled
+  if (!enabled) {
+    const other: 'title' | 'text' = field === 'title' ? 'text' : 'title'
+    if (activeField.value === field && draft.value[other].custom) activeField.value = other
+    return
+  }
+  activeField.value = field
+  await nextTick()
+  if (props.modelValue && activeField.value === field && draft.value[field].custom) {
+    editors[field]?.focus()
+  }
 }
 
 function initEditor(value: Ace.Editor, field: NotificationTemplateField) {
@@ -656,6 +738,25 @@ async function insertVariable(path: string) {
   await nextTick()
   if (!isFieldEditable(activeField.value)) return
   if (editor.value) replaceEditorSelection(editor.value, `{{ ${path} }}`)
+}
+
+/** 插入 notice.type 条件分支并将光标停留在分支内容位置。 */
+async function insertNoticeTypeBranch(noticeType: string) {
+  if (busy.value) return
+  mobileView.value = 'editor'
+  await nextTick()
+  if (!isFieldEditable(activeField.value)) return
+  const current = editor.value
+  if (!current) return
+  const escaped = noticeType.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+  if (activeField.value === 'title') {
+    const prefix = `{% if notice.type == '${escaped}' %}`
+    replaceEditorSelection(current, `${prefix}{% endif %}`, prefix.length, 0)
+  } else {
+    const newline = current.session.doc.getNewLineCharacter()
+    const prefix = `{% if notice.type == '${escaped}' %}${newline}`
+    replaceEditorSelection(current, `${prefix}${newline}{% endif %}`, prefix.length, 0)
+  }
 }
 
 async function jumpToDiagnostic(diagnostic: TemplateDiagnostic) {
@@ -793,6 +894,69 @@ async function submitTemplate(action: 'save' | 'test') {
               </VBtn>
             </VBtnToggle>
             <div class="source-tools">
+              <VMenu
+                v-if="showPluginNoticeTypesMenu"
+                :close-on-content-click="false"
+                location="bottom end"
+                max-width="380"
+              >
+                <template #activator="{ props: typeMenuProps }">
+                  <VBtn
+                    v-bind="typeMenuProps"
+                    size="small"
+                    variant="text"
+                    prepend-icon="mdi-tag-multiple-outline"
+                    :disabled="busy"
+                  >
+                    {{ t('setting.notification.templateEditor.pluginNoticeTypes') }}
+                  </VBtn>
+                </template>
+                <VCard class="template-plugin-types-menu pa-3">
+                  <VTextField
+                    v-if="props.pluginTypes.length > 3"
+                    v-model="pluginTypeSearch"
+                    :placeholder="t('setting.notification.templateEditor.searchNoticeTypes')"
+                    prepend-inner-icon="mdi-magnify"
+                    density="compact"
+                    variant="outlined"
+                    hide-details
+                    clearable
+                    class="mb-2"
+                  />
+                  <template v-if="filteredPluginTypeGroups.length">
+                    <div class="plugin-type-menu-hint text-caption text-medium-emphasis mb-2">
+                      {{ pluginNoticeTypesHintText }}
+                    </div>
+                    <div v-for="group in filteredPluginTypeGroups" :key="group.plugin_id" class="plugin-type-group">
+                      <div class="plugin-type-group-header">
+                        <span class="plugin-type-group-name">{{ group.plugin_name }}</span>
+                        <code class="plugin-type-group-id">{{ group.plugin_id }}</code>
+                      </div>
+                      <ul class="plugin-types-list plugin-types-list--menu">
+                        <li v-for="item in group.types" :key="item.type">
+                          <button
+                            type="button"
+                            class="plugin-type-item"
+                            :disabled="busy || !isFieldEditable(activeField)"
+                            :aria-label="`${t('setting.notification.templateEditor.insertNoticeTypeBranch')}: ${item.type}`"
+                            @click="insertNoticeTypeBranch(item.type)"
+                            @keydown.enter.stop
+                          >
+                            <span class="plugin-type-header">
+                              <span class="plugin-type-name">{{ item.name }}</span>
+                              <code class="plugin-type-code">{{ item.type }}</code>
+                            </span>
+                            <span v-if="item.description" class="plugin-type-desc">{{ item.description }}</span>
+                          </button>
+                        </li>
+                      </ul>
+                    </div>
+                  </template>
+                  <p v-else class="text-body-2 text-medium-emphasis mb-0">
+                    {{ t('setting.notification.templateEditor.noPluginNoticeTypes') }}
+                  </p>
+                </VCard>
+              </VMenu>
               <VMenu :close-on-content-click="false" location="bottom end" max-width="360">
                 <template #activator="{ props: menuProps }">
                   <VBtn v-bind="menuProps" size="small" variant="text" prepend-icon="mdi-code-braces" :disabled="busy">
@@ -841,6 +1005,41 @@ async function submitTemplate(action: 'save' | 'test') {
             class="template-source"
             :aria-label="t('setting.notification.templateEditor.editor')"
           >
+            <div v-if="hasPluginNoticeTypesPanel && currentPluginInfo" class="plugin-types-panel">
+              <button
+                type="button"
+                class="plugin-types-toggle"
+                :aria-expanded="pluginTypesExpanded"
+                @click="pluginTypesExpanded = !pluginTypesExpanded"
+              >
+                <VIcon icon="mdi-tag-multiple-outline" size="16" class="plugin-types-toggle-icon" />
+                <span class="plugin-types-toggle-title">
+                  {{ t('setting.notification.templateEditor.pluginNoticeTypes') }}
+                </span>
+                <span class="plugin-types-toggle-count">({{ currentPluginInfo.types.length }})</span>
+                <span class="plugin-types-toggle-hint">
+                  {{ pluginNoticeTypesHintText }}
+                </span>
+                <VIcon :icon="pluginTypesExpanded ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="18" class="ms-auto" />
+              </button>
+              <ul v-if="pluginTypesExpanded" class="plugin-types-list">
+                <li v-for="item in currentPluginInfo.types" :key="item.type">
+                  <button
+                    type="button"
+                    class="plugin-type-item"
+                    :disabled="busy || !isFieldEditable(activeField)"
+                    :aria-label="`${t('setting.notification.templateEditor.insertNoticeTypeBranch')}: ${item.type}`"
+                    @click="insertNoticeTypeBranch(item.type)"
+                  >
+                    <span class="plugin-type-header">
+                      <span class="plugin-type-name">{{ item.name }}</span>
+                      <code class="plugin-type-code">{{ item.type }}</code>
+                    </span>
+                    <span v-if="item.description" class="plugin-type-desc">{{ item.description }}</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
             <div
               v-for="field in notificationTemplateFields"
               v-show="format === 'rich' ? field === 'rich_message' : field !== 'rich_message'"
@@ -897,6 +1096,9 @@ async function submitTemplate(action: 'save' | 'test') {
                   />
                 </div>
 
+                <span v-if="field === 'rich_message' && isInheritingCommonRich" class="field-inherited-hint">
+                  {{ t('setting.notification.templateEditor.inheritedCommonRich') }}
+                </span>
                 <VBtn
                   v-if="field === 'rich_message' && draft.rich_message.custom"
                   size="x-small"
@@ -917,22 +1119,14 @@ async function submitTemplate(action: 'save' | 'test') {
                     density="compact"
                     class="field-custom-switch"
                     hide-details
-                    @update:model-value="draft[field].custom = Boolean($event)"
+                    @update:model-value="toggleFieldCustom(field, Boolean($event))"
                   />
                 </div>
               </div>
               <VAceEditor
                 :id="`template-${field}`"
                 :key="`${props.templateType}-${field}-${field === 'rich_message' ? richEditorRevision : draft[field].custom}`"
-                :value="
-                  field === 'rich_message'
-                    ? draft[field].custom
-                      ? draft[field].value
-                      : ''
-                    : draft[field].custom
-                      ? draft[field].value
-                      : (descriptor?.defaults?.[field] ?? '')
-                "
+                :value="draft[field].custom ? draft[field].value : inheritedFieldValue(field)"
                 lang="jinja2"
                 :theme="props.editorTheme"
                 :options="{
@@ -960,6 +1154,7 @@ async function submitTemplate(action: 'save' | 'test') {
             :stale="previewStale"
             :hide-images="hideImages"
             :needs-context="needsContext"
+            :select-context-hint="contextHintText"
             :spoiler-reset-key="spoilerResetKey"
             @select-context="contextOpen = true"
           >
@@ -1072,7 +1267,7 @@ async function submitTemplate(action: 'save' | 'test') {
             <div v-if="!statusDetails.length" class="status-detail text-body-2">
               {{ t(`setting.notification.templateEditor.${statusKey}`) }}
               <p v-if="needsContext" class="text-caption text-medium-emphasis mt-2 mb-0">
-                {{ t('setting.notification.templateEditor.selectContextHint') }}
+                {{ contextHintText }}
               </p>
               <VBtn v-if="needsContext" size="small" variant="text" class="mt-2" @click="openContextFromStatus">
                 {{ t('setting.notification.templateEditor.selectContext') }}
@@ -1137,13 +1332,14 @@ async function submitTemplate(action: 'save' | 'test') {
           <VAlert v-if="contextError" type="warning" variant="tonal" density="compact" class="mb-4" role="status">
             {{
               t(
-                `setting.notification.templateEditor.${contextStatus === 'error' ? 'contextUnavailable' : 'recordSearchFailed'}`,
+                `setting.notification.templateEditor.${contextStatus === 'error' ? 'contextUnavailable' : isPluginTemplate ? 'sampleSearchFailed' : 'recordSearchFailed'}`,
               )
             }}
             <div class="text-caption">{{ contextError }}</div>
           </VAlert>
-          <div class="context-controls">
+          <div class="context-controls" :class="{ 'context-controls--single': isPluginTemplate }">
             <VSelect
+              v-if="!isPluginTemplate"
               :model-value="mediaType ?? null"
               :items="[
                 { title: t('setting.notification.templateEditor.allMediaTypes'), value: null },
@@ -1163,11 +1359,17 @@ async function submitTemplate(action: 'save' | 'test') {
               item-title="label"
               item-value="id"
               return-object
-              :label="t('setting.notification.templateEditor.record')"
-              :placeholder="t('setting.notification.templateEditor.searchRecords')"
+              :label="t(`setting.notification.templateEditor.${isPluginTemplate ? 'sample' : 'record'}`)"
+              :placeholder="
+                t(`setting.notification.templateEditor.${isPluginTemplate ? 'searchSamples' : 'searchRecords'}`)
+              "
               :disabled="busy || contextStatus !== 'ready'"
               :loading="recordsLoading"
-              :no-data-text="t(`setting.notification.templateEditor.${recordsLoading ? 'searchRecords' : 'noRecords'}`)"
+              :no-data-text="
+                t(
+                  `setting.notification.templateEditor.${recordsLoading ? (isPluginTemplate ? 'searchSamples' : 'searchRecords') : isPluginTemplate ? 'noSamples' : 'noRecords'}`,
+                )
+              "
               no-filter
               clearable
               hide-details
@@ -1180,7 +1382,11 @@ async function submitTemplate(action: 'save' | 'test') {
             />
             <div class="context-overrides">
               <p v-if="recordsPage > 0" class="text-caption text-medium-emphasis mb-2" role="status">
-                {{ t('setting.notification.templateEditor.recordsTotal', { total: recordsTotal }) }}
+                {{
+                  t(`setting.notification.templateEditor.${isPluginTemplate ? 'samplesTotal' : 'recordsTotal'}`, {
+                    total: recordsTotal,
+                  })
+                }}
               </p>
               <VBtn
                 v-if="hasMoreRecords"
@@ -1190,7 +1396,9 @@ async function submitTemplate(action: 'save' | 'test') {
                 :disabled="busy || recordsLoading"
                 @click="loadMoreRecords"
               >
-                {{ t('setting.notification.templateEditor.loadMoreRecords') }}
+                {{
+                  t(`setting.notification.templateEditor.${isPluginTemplate ? 'loadMoreSamples' : 'loadMoreRecords'}`)
+                }}
               </VBtn>
             </div>
             <VTextarea
@@ -1342,6 +1550,10 @@ async function submitTemplate(action: 'save' | 'test') {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.context-controls--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .context-overrides {
   grid-column: 1 / -1;
   font-family: monospace;
@@ -1438,6 +1650,12 @@ async function submitTemplate(action: 'save' | 'test') {
   font-size: var(--mp-text-subbody);
 }
 
+.field-inherited-hint {
+  margin-inline-start: auto;
+  color: rgba(var(--v-theme-on-surface), 0.62);
+  font-size: var(--mp-text-caption);
+}
+
 .field-heading :deep(.v-switch) {
   flex: 0 0 auto;
 }
@@ -1507,9 +1725,149 @@ async function submitTemplate(action: 'save' | 'test') {
   opacity: 0;
 }
 
-.template-variables {
+.template-variables,
+.template-plugin-types-menu {
   overflow: auto;
   max-block-size: 24rem;
+}
+
+.plugin-types-panel {
+  flex: 0 0 auto;
+  border-block-end: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  background: rgba(var(--v-theme-on-surface), 0.025);
+}
+
+.plugin-types-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  inline-size: 100%;
+  padding-block: 0.5rem;
+  padding-inline: 1rem;
+  color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
+  font-size: var(--mp-text-subbody);
+  text-align: start;
+}
+
+.plugin-types-toggle-icon {
+  flex: 0 0 auto;
+  color: var(--mp-primary-fg);
+}
+
+.plugin-types-toggle-title {
+  font-weight: 500;
+}
+
+.plugin-types-toggle-count {
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+}
+
+.plugin-types-toggle-hint {
+  overflow: hidden;
+  color: var(--mp-faint);
+  font-size: var(--mp-text-caption);
+  margin-inline-start: 0.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plugin-types-list {
+  display: grid;
+  overflow: auto;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0;
+  max-block-size: 9.5rem;
+  padding-block: 0 0.5rem;
+  padding-inline: 0.625rem;
+}
+
+.plugin-types-list--menu {
+  max-block-size: none;
+  padding-block: 0.125rem 0.375rem;
+  padding-inline: 0;
+}
+
+.plugin-type-menu-hint {
+  padding-inline: 0.5rem;
+}
+
+.plugin-type-group + .plugin-type-group {
+  border-block-start: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  margin-block-start: 0.375rem;
+  padding-block-start: 0.5rem;
+}
+
+.plugin-type-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.375rem;
+  padding-inline: 0.5rem;
+  margin-block-end: 0.125rem;
+}
+
+.plugin-type-group-name {
+  color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
+  font-size: var(--mp-text-subbody);
+  font-weight: 600;
+}
+
+.plugin-type-group-id {
+  color: var(--mp-muted-fg);
+  font-family: monospace;
+  font-size: var(--mp-text-micro);
+}
+
+.plugin-type-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  inline-size: 100%;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.5rem;
+  text-align: start;
+  transition: background-color 0.15s ease;
+}
+
+.plugin-type-item:hover:not(:disabled) {
+  background: rgba(var(--v-theme-primary), 0.08);
+}
+
+.plugin-type-item:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.plugin-type-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.plugin-type-name {
+  color: var(--mp-fg, rgb(var(--v-theme-on-surface)));
+  font-size: var(--mp-text-subbody);
+  font-weight: 500;
+}
+
+.plugin-type-code {
+  padding: 0.0625rem 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--mp-primary-soft);
+  color: var(--mp-primary-fg);
+  font-family: monospace;
+  font-size: var(--mp-text-micro);
+  overflow-wrap: anywhere;
+}
+
+.plugin-type-desc {
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .template-status-button {

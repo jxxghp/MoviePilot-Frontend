@@ -1,12 +1,16 @@
 import {
   isNotificationTemplateDefaults,
   isNotificationTemplates,
+  isValidPluginTemplateId,
   notificationTemplateFields,
 } from '@/utils/notificationTemplateDraft'
 import api from '@/api'
 import { ApiRequestError, isApiRequestCancellation } from '@/api/client'
 import type {
   NotificationTemplates,
+  PluginNotificationTypeInfo,
+  PluginNotificationTypes,
+  PluginNotificationTypesItem,
   TemplateContextDescriptor,
   TemplateContextOption,
   TemplateContextOptions,
@@ -55,6 +59,39 @@ function hasValidVariables(value: Record<string, unknown>): boolean {
   return (
     value.variables === undefined ||
     (Array.isArray(value.variables) && value.variables.every(path => typeof path === 'string'))
+  )
+}
+
+function isPluginNotificationTypeInfo(value: unknown): value is PluginNotificationTypeInfo {
+  return (
+    isObject(value) &&
+    typeof value.type === 'string' &&
+    value.type.length > 0 &&
+    typeof value.name === 'string' &&
+    (value.description == null || typeof value.description === 'string')
+  )
+}
+
+function isPluginNotificationTypesItem(value: unknown): value is PluginNotificationTypesItem {
+  return (
+    isObject(value) &&
+    typeof value.plugin_id === 'string' &&
+    isValidPluginTemplateId(value.plugin_id) &&
+    typeof value.plugin_name === 'string' &&
+    (value.plugin_icon == null || typeof value.plugin_icon === 'string') &&
+    Array.isArray(value.types) &&
+    value.types.every(isPluginNotificationTypeInfo) &&
+    typeof value.configured === 'boolean'
+  )
+}
+
+function isPluginNotificationTypes(value: unknown): value is PluginNotificationTypes {
+  return (
+    isObject(value) &&
+    Array.isArray(value.plugins) &&
+    value.plugins.every(isPluginNotificationTypesItem) &&
+    Array.isArray(value.orphans) &&
+    value.orphans.every(id => typeof id === 'string' && isValidPluginTemplateId(id))
   )
 }
 
@@ -174,6 +211,19 @@ async function requestTemplateService<T>(request: () => Promise<unknown>, valida
       error instanceof Error ? error.message : 'Notification template request failed',
     )
   }
+}
+
+/** 查询声明了通知类型的源插件目录及未加载插件的孤立覆盖。 */
+export function getPluginNotificationTypes(signal?: AbortSignal): Promise<PluginNotificationTypes> {
+  return requestTemplateService(
+    () =>
+      api.get<unknown>(`${endpoint}/plugin/types`, {
+        feedback: 'silent',
+        timeout: requestTimeout,
+        signal,
+      }),
+    isPluginNotificationTypes,
+  )
 }
 
 /** 查询场景描述及动态变量树，不推断或限制后端模型属性。 */
