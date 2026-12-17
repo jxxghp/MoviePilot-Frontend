@@ -229,6 +229,13 @@ const filterButtonColor = computed(() => {
 
 // 选择筛选选项
 function selectFilter(value: string) {
+  // 「订阅完成」对应的是订阅历史（完成即归档移入历史表），当前订阅列表无已完成记录，
+  // 因此改为打开订阅历史对话框，而不是把 completed 当成普通状态去过滤当前列表。
+  if (value === 'completed') {
+    filterSubscribeDialog.value = false
+    openSubscribeHistoryDialog()
+    return
+  }
   subscribeStatusFilter.value = value
   filterSubscribeDialog.value = false
 }

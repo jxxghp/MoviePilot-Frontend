@@ -335,6 +335,19 @@ describe('subscribe page', () => {
     expect(getListOutput('list sort by')).toHaveTextContent('date')
   })
 
+  it('opens the subscription history dialog instead of filtering when completed is selected', async () => {
+    await renderSubscribe({ subType: '电视剧' })
+    const filterButton = getHeaderButton(button => button.dataAttr === 'filter-btn')
+
+    filterButton.action?.()
+    await nextTick()
+    await fireEvent.click(screen.getByText('订阅完成'))
+
+    // 点「订阅完成」应打开历史对话框，而不是把 completed 当成普通筛选状态写入列表
+    expect(getListOutput('last list command')).toHaveTextContent('open-history')
+    expect(getListOutput('list status filter')).not.toHaveTextContent('completed')
+  })
+
   it('exits batch management before entering drag sorting', async () => {
     await renderSubscribe({ appMode: true })
     const sortButton = getHeaderButton(button => button.icon === 'mdi-sort-variant')
