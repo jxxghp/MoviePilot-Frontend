@@ -1182,7 +1182,7 @@ export default {
     ruleImportFailed:
       'Import failed. Use rules shared from the same channel type and purpose, and check their conditions and permissions.',
     openWarning:
-      'Anyone who can message this bot can search, add subscriptions, and download. In public groups, members could trigger downloads, use storage, or change subscriptions. Check who can reach this bot before enabling.',
+      'Anyone who can message this bot can search, add subscriptions, and download. When the AI assistant is enabled, they can also chat with it and ask about public information. Check who can reach this bot before enabling.',
     dragCard: 'Drag to reorder',
     editProvider: 'Edit platform configuration',
     noRules: 'No rules yet',
