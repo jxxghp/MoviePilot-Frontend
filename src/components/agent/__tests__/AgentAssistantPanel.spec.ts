@@ -3783,7 +3783,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
     },
   )
 
-  it('keeps history recovery buttons disabled and shows a visible busy hint while the runner is active', async () => {
+  it('allows a new chat during a busy history conflict and isolates it from the old stream', async () => {
     const now = Date.now()
     const turnId = '11111111-1111-4111-8111-111111111111'
     localStorage.setItem(
@@ -3812,8 +3812,11 @@ describe('AgentAssistantPanel agent host bridge', () => {
       }),
     )
     const stream = createControllableAgentStream()
+    const nextStream = createControllableAgentStream()
+    let streams = 0
     const fetcher = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async (input, init) => {
-      if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST') return stream.response
+      if (String(input).endsWith('/message/agent/stream') && init?.method === 'POST')
+        return ++streams === 1 ? stream.response : nextStream.response
       if (String(input).includes('/sessions/web-repro'))
         return createAgentResponse({
           session_id: 'web-repro',
@@ -3852,7 +3855,194 @@ describe('AgentAssistantPanel agent host bridge', () => {
     expect(readAgain.attributes('disabled')).toBeDefined()
     expect(serverOnly.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('agentAssistant.historyBusyRunning')
+
+    const newChat = wrapper
+      .get('.agent-assistant-history-recovery')
+      .findAll('button')
+      .find(button => button.text() === 'agentAssistant.newChat')!
+    expect(newChat.attributes('disabled')).toBeUndefined()
+    await newChat.trigger('click')
+    const history = JSON.parse(localStorage.getItem('moviepilot-agent-assistant-history:user:42') || '[]')
+    expect(history).toContainEqual(
+      expect.objectContaining({
+        sessionId: 'web-repro',
+        messages: expect.arrayContaining([expect.objectContaining({ content: '尚未确认的回答' })]),
+      }),
+    )
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
+
+    await wrapper.get('textarea').setValue('新会话可以立即发送')
+    await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    stream.emit(legacySseFrame({ type: 'delta', content: '旧会话的迟到回复' }))
+    stream.close()
+    await flushPromises()
+    expect(streams).toBe(2)
+    expect(wrapper.find('[aria-label="agentAssistant.stop"]').exists()).toBe(true)
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('旧会话的迟到回复')
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/stop'))).toBe(false)
+    nextStream.emit(legacySseFrame({ type: 'done' }))
+    nextStream.close()
+    await flushPromises()
     wrapper.unmount()
+  })
+
+  it.each(['same', 'older', 'new-epoch', 'empty', 'empty-with-pending'])(
+    'uses the server history by default and preserves only pending content (%s)',
+    async scenario => {
+      const sessionId = 'web-agent:recovery'
+      const epoch = '33333333-3333-4333-8333-333333333333'
+      const serverTurnId = '22222222-2222-4222-8222-222222222222'
+      const serverEpoch = scenario === 'new-epoch' ? '44444444-4444-4444-8444-444444444444' : epoch
+      const turnId = '11111111-1111-4111-8111-111111111111'
+      const cachedMeta = { version: 2, display_epoch: epoch, display_revision: '8', turn_receipts: [] }
+      const meta = { ...cachedMeta, display_epoch: serverEpoch, display_revision: scenario === 'older' ? '7' : '8' }
+      const local = { id: 'pending', role: 'assistant', content: '本地待确认内容', createdAt: 2, localTurnId: turnId }
+      const cached = { id: 'cached', role: 'assistant', content: '浏览器里已过期的正文', createdAt: 1, status: 'done' }
+      const remote = { id: 'remote', role: 'assistant', content: '服务器保留的回答', createdAt: 1, status: 'done' }
+      const serverMessages = scenario.startsWith('empty') ? [] : [remote]
+      const turns =
+        scenario === 'same' || scenario === 'empty'
+          ? []
+          : [{ id: turnId, sessionId, epoch, anchorId: cached.id, serverTurnId }]
+      localStorage.setItem(
+        'moviepilot-agent-assistant-state:user:42',
+        JSON.stringify({
+          sessionId,
+          acceptedHistory: { meta: cachedMeta, minimumRevision: '9', signature: 'previous' },
+          pendingTurns: turns,
+          messages: [cached, ...(turns.length ? [local] : [])],
+        }),
+      )
+      const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).includes('/sessions/web-agent%3Arecovery')) return createAgentResponse([])
+        expect(init?.cache).toBe('no-store')
+        const receipts = String(input).includes(`client_turn_id=${turnId}`)
+          ? [{ client_turn_id: turnId, display_state: 'unknown' }]
+          : []
+        return new Response(
+          JSON.stringify({
+            success: true,
+            message: '',
+            data: {
+              session_id: sessionId,
+              is_processing: false,
+              messages: serverMessages,
+              history_meta: { ...meta, turn_receipts: receipts },
+            },
+          }),
+          { headers: { 'X-MoviePilot-Agent-History': '2' } },
+        )
+      })
+      vi.stubGlobal('fetch', fetcher)
+      const wrapper = mountPanel()
+      await flushPromises()
+      const messages = wrapper.get('main')
+      expect(messages.text()).not.toContain(cached.content)
+      if (serverMessages.length) expect(messages.text()).toContain(remote.content)
+      const stored = () => JSON.parse(localStorage.getItem('moviepilot-agent-assistant-state:user:42') || '{}')
+      expect(stored()).toMatchObject({
+        sessionId,
+        pendingTurns: turns,
+        acceptedHistory: { meta: { ...meta, turn_receipts: expect.any(Array) } },
+      })
+      if (!turns.length) {
+        expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
+        expect(JSON.parse(localStorage.getItem('moviepilot-agent-assistant-history:user:42') || '[]')).toMatchObject([
+          { sessionId, messages: serverMessages },
+        ])
+        wrapper.unmount()
+        return
+      }
+      expect(messages.text()).toContain(local.content)
+      await wrapper
+        .findAll('button')
+        .find(button => button.text() === 'agentAssistant.historyReadAgain')!
+        .trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('agentAssistant.historyUnconfirmed')
+      expect(wrapper.text()).not.toContain('agentAssistant.historyUnconfirmedConflict')
+      expect(messages.text()).toContain(local.content)
+      if (serverEpoch !== epoch) expect(String(fetcher.mock.lastCall?.[0])).toMatch(/\/sessions\/web-agent%3Arecovery$/)
+
+      await wrapper
+        .findAll('button')
+        .find(button => button.text() === 'agentAssistant.historyServerOnly')!
+        .trigger('click')
+      await flushPromises()
+      expect(String(fetcher.mock.lastCall?.[0])).toMatch(/\/sessions\/web-agent%3Arecovery$/)
+      if (serverMessages.length) expect(wrapper.text()).toContain(remote.content)
+      else expect(wrapper.text()).toContain('agentAssistant.emptyTitle')
+      expect(wrapper.text()).not.toContain(local.content)
+      expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
+      expect(stored()).toMatchObject({
+        sessionId,
+        pendingTurns: [],
+        acceptedHistory: { meta },
+      })
+      expect(JSON.parse(localStorage.getItem('moviepilot-agent-assistant-history:user:42') || '[]')).toMatchObject([
+        { sessionId, messages: serverMessages },
+      ])
+      expect(fetcher.mock.calls.some(([, init]) => init?.method && init.method !== 'GET')).toBe(false)
+      wrapper.unmount()
+    },
+  )
+
+  it('unlocks a stalled history read and retains the old local history after a new chat and reload', async () => {
+    const sessionId = 'web-stalled-history'
+    const message = { id: 'old', role: 'assistant', content: '旧会话需保留的内容', createdAt: 1, status: 'done' }
+    localStorage.setItem('moviepilot-agent-assistant-state:user:42', JSON.stringify({ sessionId, messages: [message] }))
+    let readSignal: AbortSignal | null | undefined
+    let reads = 0
+    let stall = true
+    stubLegacyAgentFetch(async (input, init) => {
+      if (!String(input).endsWith(`/sessions/${sessionId}`)) return createAgentResponse([])
+      if (++reads === 1 || !stall) return new Response(null, { status: 404 })
+      readSignal = init?.signal
+      return new Promise<Response>((_, reject) => {
+        readSignal?.addEventListener('abort', () => reject(readSignal?.reason), { once: true })
+      })
+    })
+    const wrapper = mountPanel()
+    await flushPromises()
+    const notice = wrapper.get('.agent-assistant-history-recovery')
+    const serverOnly = notice.findAll('button').find(button => button.text() === 'agentAssistant.historyServerOnly')!
+    await serverOnly.trigger('click')
+    await flushPromises()
+    expect(serverOnly.attributes('disabled')).toBeDefined()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(readSignal?.aborted).toBe(true)
+    expect(serverOnly.attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).toContain(message.content)
+
+    await serverOnly.trigger('click')
+    await flushPromises()
+    await notice
+      .findAll('button')
+      .find(button => button.text() === 'agentAssistant.newChat')!
+      .trigger('click')
+    await flushPromises()
+    expect(readSignal?.aborted).toBe(true)
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
+    expect(wrapper.get('main').text()).not.toContain(message.content)
+    expect(JSON.parse(localStorage.getItem('moviepilot-agent-assistant-history:user:42') || '[]')).toContainEqual(
+      expect.objectContaining({ sessionId, messages: [expect.objectContaining(message)], historyConflict: true }),
+    )
+    wrapper.unmount()
+
+    stall = false
+    const reopened = mountPanel()
+    await flushPromises()
+    expect(reopened.find('.agent-assistant-history-recovery').exists()).toBe(false)
+    const oldSession = reopened
+      .findAll('.agent-assistant-history-item')
+      .find(item => item.text().includes(message.content))!
+    await oldSession.trigger('click')
+    await flushPromises()
+    expect(reopened.get('main').text()).toContain(message.content)
+    expect(reopened.text()).toContain('agentAssistant.historyUnconfirmedConflict')
+    reopened.unmount()
   })
 
   it('uses the actual v2 prepare/send/read consumer and only retires a pending turn after a committed snapshot, ignoring stale revisions atomically', async () => {

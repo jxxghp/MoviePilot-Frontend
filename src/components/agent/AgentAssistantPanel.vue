@@ -187,10 +187,9 @@ interface AgentPendingTurn {
   inputMessageId?: string
 }
 
-/** 已验证的展示水位；signature 仅比较同版本的消息内容。 */
+/** 会话实例和已知展示水位，用于判断本页面收到的快照是否过期。 */
 interface AgentAcceptedHistory {
   meta: AgentHistoryMetadata
-  signature: string
   minimumRevision?: string
 }
 
@@ -198,6 +197,8 @@ interface AgentAcceptedHistory {
 interface AgentSessionHistoryItem {
   pendingTurns?: AgentPendingTurn[]
   acceptedHistory?: AgentAcceptedHistory
+  /** 读不到可合并的服务端历史时，保留这份本地正文供用户稍后恢复。 */
+  historyConflict?: boolean
   sessionId: string
   clientSessionId?: string
   originalChatId?: string
@@ -438,8 +439,12 @@ const slashCommandsLoaded = ref(false)
 const pendingStreamRecovery = ref<AgentPendingStreamRecovery | null>(null)
 const pendingTurns = ref<AgentPendingTurn[]>([])
 const acceptedHistory = ref<AgentAcceptedHistory | null>(null)
+// 浏览器缓存仅用于先展示，首次成功读取由服务器重新确立版本水位。
+let historyRestoredFromCache = false
 const historyRecoveryIssue = ref<'legacy' | 'pending' | 'conflict' | null>(null)
-const historyReading = ref(false)
+const historyReadController = shallowRef<AbortController | null>(null)
+const historyReading = computed(() => Boolean(historyReadController.value))
+const historyActionsDisabled = computed(() => historyReading.value || runnerActive.value || sending.value)
 let historyCapability: Promise<boolean> | null = null
 let historyReceiptCursor = 0
 /** 专用请求固定使用组件创建时的认证快照。 */
@@ -497,6 +502,7 @@ const assistantContinuationMessages = new Map<string, AgentChatMessage>()
 const steeringAbortControllers = new Set<AbortController>()
 let sendingRequestId = 0
 let currentSessionSyncRequest = 0
+let conversationGeneration = 0
 
 // 汇总正在运行的 Agent 与后台恢复状态；提交输入单独由 sending 控制。
 const isBusy = computed(
@@ -1032,6 +1038,7 @@ function normalizeHistorySessions(value: unknown) {
           messages,
           pendingTurns: normalizePendingTurns(item?.pendingTurns),
           acceptedHistory: item?.acceptedHistory || undefined,
+          historyConflict: item?.historyConflict === true || undefined,
         }
       })
       .filter(Boolean)
@@ -1062,9 +1069,7 @@ function normalizeServerSession(item: AgentServerSession, withMessages = false):
     createdAt,
     updatedAt,
     messages: withMessages ? messages : [],
-    acceptedHistory: item.history_meta
-      ? { meta: item.history_meta, signature: historySignature(item.messages) }
-      : undefined,
+    acceptedHistory: item.history_meta ? { meta: item.history_meta } : undefined,
   }
 }
 
@@ -1073,21 +1078,24 @@ function getHistoryIdentity(session: AgentSessionHistoryItem) {
   return session.clientSessionId || session.sessionId
 }
 
-// 同身份的未确认记录优先保留唯一正文，其余继续优先采用服务端摘要。
+/** 历史列表合并和容量清理都应保留尚未确认的本地正文。 */
+function hasLocalRecovery(session: AgentSessionHistoryItem) {
+  return Boolean(session.historyConflict || session.pendingTurns?.length)
+}
+
+// 同身份优先保留需要恢复的本地正文，其余继续优先采用服务端摘要。
 function dedupeHistorySessions(sessions: AgentSessionHistoryItem[]) {
   const serverSessions = sessions.filter(item => item.sessionId.startsWith('web-agent:'))
   const serverClientIds = new Set(serverSessions.map(getHistoryIdentity))
   const seen = new Set<string>()
   const deduped: AgentSessionHistoryItem[] = []
 
-  const pendingIdentities = new Set(sessions.filter(session => session.pendingTurns?.length).map(getHistoryIdentity))
-  const ordered = [...sessions].sort(
-    (left, right) => Number(Boolean(right.pendingTurns?.length)) - Number(Boolean(left.pendingTurns?.length)),
-  )
+  const pendingIdentities = new Set(sessions.filter(hasLocalRecovery).map(getHistoryIdentity))
+  const ordered = [...sessions].sort((left, right) => Number(hasLocalRecovery(right)) - Number(hasLocalRecovery(left)))
   for (const session of ordered) {
     const identity = getHistoryIdentity(session)
     if (
-      !session.pendingTurns?.length &&
+      !hasLocalRecovery(session) &&
       !session.sessionId.startsWith('web-agent:') &&
       serverClientIds.has(identity) &&
       !pendingIdentities.has(identity)
@@ -1105,7 +1113,7 @@ function dedupeHistorySessions(sessions: AgentSessionHistoryItem[]) {
 /** 容量只淘汰已确认历史；未确认身份及其唯一消息正文一直保留到用户明确处理。 */
 function retainHistorySessions(sessions: AgentSessionHistoryItem[], confirmedLimit = MAX_LOCAL_HISTORY_SESSIONS) {
   let retainedConfirmed = 0
-  return sessions.filter(session => Boolean(session.pendingTurns?.length) || retainedConfirmed++ < confirmedLimit)
+  return sessions.filter(session => hasLocalRecovery(session) || retainedConfirmed++ < confirmedLimit)
 }
 
 // 从 localStorage 读取历史会话索引，读取失败时回退为空列表。
@@ -1157,7 +1165,7 @@ async function loadServerHistorySessions() {
           .map(item => normalizeServerSession(item as AgentServerSession))
           .filter(Boolean) as AgentSessionHistoryItem[])
       : []
-    const localPendingSessions = historySessions.value.filter(session => session.pendingTurns?.length)
+    const localPendingSessions = historySessions.value.filter(hasLocalRecovery)
     const localPendingById = new Map(localPendingSessions.map(session => [getHistoryIdentity(session), session]))
     historySessions.value = dedupeHistorySessions([
       ...sessions.map(session => localPendingById.get(getHistoryIdentity(session)) || session),
@@ -1273,7 +1281,7 @@ async function handleHistoryInfiniteLoad({
   await loadMoreServerHistorySessions({ done })
 }
 
-/** 稳定序列化只比较消息事实，不把对象字段顺序误判为同版本冲突。 */
+/** 核对选择恢复的请求内容，忽略对象字段的排列顺序。 */
 function historySignature(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(historySignature).join(',')}]`
   if (value && typeof value === 'object') {
@@ -1298,19 +1306,32 @@ function normalizePendingTurns(value: unknown): AgentPendingTurn[] {
 }
 
 /** 加载独立原子快照；超过一百个未确认输入时只查询本批，不拼接不同版本正文。 */
-async function loadServerHistorySession(targetSessionId: string, currentSession = true, focusTurnId?: string) {
+async function loadServerHistorySession(
+  targetSessionId: string,
+  options: { currentSession?: boolean; includeReceipts?: boolean; focusTurnId?: string; signal?: AbortSignal } = {},
+) {
   assertAccountActive()
+  const {
+    currentSession = true,
+    includeReceipts = currentSession,
+    focusTurnId,
+    signal = historyTransport.signal,
+  } = options
   const versioned = (currentSession && Boolean(acceptedHistory.value)) || (await supportsVersionedHistory())
+  const epoch = acceptedHistory.value?.meta.display_epoch
   const candidates =
-    versioned && currentSession
-      ? pendingTurns.value.filter(turn => turn.sessionId === targetSessionId && turn.epoch)
+    versioned && includeReceipts
+      ? pendingTurns.value.filter(
+          turn => turn.sessionId === targetSessionId && turn.epoch && (!epoch || turn.epoch === epoch),
+        )
       : []
   const cursor = candidates.length ? historyReceiptCursor % candidates.length : 0
   const requested = focusTurnId
     ? [focusTurnId]
     : [...candidates.slice(cursor), ...candidates.slice(0, cursor)].slice(0, 100).map(turn => turn.id)
-  if (!focusTurnId) historyReceiptCursor = candidates.length ? (cursor + requested.length) % candidates.length : 0
-  const data = await readAgentHistory(historyTransport, targetSessionId, versioned, requested)
+  if (includeReceipts && !focusTurnId)
+    historyReceiptCursor = candidates.length ? (cursor + requested.length) % candidates.length : 0
+  const data = await readAgentHistory({ ...historyTransport, signal }, targetSessionId, versioned, requested)
   assertAccountActive()
   const session = normalizeServerSession(data as unknown as AgentServerSession, true)
   if (!session) throw new Error(t('agentAssistant.historyLoadFailed'))
@@ -1319,34 +1340,30 @@ async function loadServerHistorySession(targetSessionId: string, currentSession 
   return session
 }
 
-/** 先校验实例、水位和回执，再一次性替换消息与输入索引。旧服务同 wire ID 也完整替换。 */
-function acceptServerHistory(session: AgentSessionHistoryItem) {
+/** 采用服务器正文，同时保留未得到可信提交回执的本地输入。 */
+function acceptServerHistory(session: AgentSessionHistoryItem, keepStreamEpoch = false) {
   const nextHistory = session.acceptedHistory
   const current = acceptedHistory.value
+  const previousSessionId = sessionId.value
   if (nextHistory && current) {
-    if (nextHistory.meta.display_epoch !== current.meta.display_epoch)
-      throw new AgentHistoryError('Agent history epoch changed', 409)
-    if (
-      current.minimumRevision &&
-      compareAgentHistoryRevision(nextHistory.meta.display_revision, current.minimumRevision) < 0
-    )
-      return false
-    const order = compareAgentHistoryRevision(nextHistory.meta.display_revision, current.meta.display_revision)
-    if (order < 0) return false
-    if (order === 0 && nextHistory.signature !== current.signature)
-      throw new AgentHistoryError('Conflicting agent history revision', 409)
+    const sameEpoch = nextHistory.meta.display_epoch === current.meta.display_epoch
+    if (!sameEpoch && keepStreamEpoch) throw new AgentHistoryError('Agent history epoch changed', 409)
+    if (sameEpoch && !historyRestoredFromCache) {
+      const minimumRevision = current.minimumRevision ?? current.meta.display_revision
+      if (compareAgentHistoryRevision(nextHistory.meta.display_revision, minimumRevision) < 0) return false
+    }
   }
   if (current && !nextHistory) throw new AgentHistoryError('Agent history version disappeared')
   const retired = new Set<string>()
   const visible = new Set(session.messages.map(row => row.id))
   for (const receipt of nextHistory?.meta.turn_receipts || []) {
     const turn = pendingTurns.value.find(item => item.id === receipt.client_turn_id)
-    if (!turn || !nextHistory || turn.epoch !== nextHistory.meta.display_epoch)
-      throw new AgentHistoryError('Agent turn scope changed', 409)
-    if (receipt.display_state === 'unknown') {
-      if (turn.serverTurnId) throw new AgentHistoryError('Agent turn binding disappeared', 409)
+    if (!turn || !nextHistory) throw new AgentHistoryError('Agent turn scope changed', 409)
+    if (turn.epoch !== nextHistory.meta.display_epoch) {
+      if (receipt.display_state !== 'unknown') throw new AgentHistoryError('Agent turn scope changed', 409)
       continue
     }
+    if (receipt.display_state === 'unknown') continue
     if (
       (turn.serverTurnId && turn.serverTurnId !== receipt.server_turn_id) ||
       pendingTurns.value.some(item => item.id !== turn.id && item.serverTurnId === receipt.server_turn_id)
@@ -1406,89 +1423,92 @@ function acceptServerHistory(session: AgentSessionHistoryItem) {
   newConversation = false
   originalChatId = session.originalChatId
   acceptedHistory.value = nextHistory || null
+  historyRestoredFromCache = false
   sessionId.value = session.sessionId
   remaining.forEach(turn => {
     turn.sessionId = session.sessionId
   })
-  historyRecoveryIssue.value = remaining.some(turn => turn.anchorId && !serverIds.has(turn.anchorId))
-    ? 'conflict'
-    : remaining.length
-      ? nextHistory
-        ? 'pending'
-        : 'legacy'
-      : null
+  restoreHistoryRecoveryIssue()
   restorePendingSteeringMessages()
   refreshMessageList()
-  persistState()
+  const replaceCache = previousSessionId !== session.sessionId || (!restored.length && !remaining.length)
+  if (replaceCache) cacheServerHistory(session, previousSessionId)
+  persistState({ syncHistory: !replaceCache })
   return true
 }
 
-/** 用户主动重新读取只执行 GET，冲突和未知绝不自动重发输入。 */
-async function retryHistoryRecovery() {
-  if (historyReading.value || runnerActive.value || sending.value) return
-  historyReading.value = true
-  const request = ++currentSessionSyncRequest
-  const target = sessionId.value
-  try {
-    const session = await loadServerHistorySession(target)
-    assertAccountActive()
-    if (request !== currentSessionSyncRequest || sessionId.value !== target || runnerActive.value) return
-    if (!matchesStreamRecoverySession(session, target)) throw new AgentHistoryError('Agent session changed', 409)
-    acceptServerHistory(session)
-  } catch {
-    if (isAccountActive()) {
-      historyRecoveryIssue.value = 'conflict'
-      $toast.error(t('agentAssistant.historyReadFailed'))
-    }
-  } finally {
-    historyReading.value = false
-  }
+/** 切换会话或退出账号时，取消仍在读取的历史，立即释放按钮状态。 */
+function cancelHistoryRead() {
+  historyReadController.value?.abort()
+  historyReadController.value = null
 }
 
-/** 用户明确放弃本地未确认分支后，才采用本次读取的完整服务器记录。 */
-async function showServerHistoryOnly() {
-  if (historyReading.value || runnerActive.value || sending.value) return
-  historyReading.value = true
+/** 替换浏览器中的会话副本，同时清理空快照或规范身份变更留下的旧正文。 */
+function cacheServerHistory(session: AgentSessionHistoryItem, previousSessionId: string) {
+  historySessions.value = [
+    { ...session, messages: messages.value, pendingTurns: pendingTurns.value },
+    ...historySessions.value.filter(
+      item => item.sessionId !== previousSessionId && item.sessionId !== session.sessionId,
+    ),
+  ]
+  persistHistorySessions()
+}
+
+/** 用户明确选择服务器记录后，以已校验的最新响应替换本地缓存和旧版本水位。 */
+function adoptServerHistory(session: AgentSessionHistoryItem) {
+  const previousSessionId = sessionId.value
+  messages.value = normalizeStoredMessages(session.messages)
+  if (!session.isProcessing) finalizeAssistantMessages(messages.value)
+  pendingTurns.value = []
+  newConversation = false
+  originalChatId = session.originalChatId
+  acceptedHistory.value = session.acceptedHistory || null
+  historyRestoredFromCache = false
+  sessionId.value = session.sessionId
+  historyRecoveryIssue.value = null
+  pendingStreamRecovery.value = null
+  restorePendingSteeringMessages()
+  cacheServerHistory(session, previousSessionId)
+  refreshMessageList()
+}
+
+/** 主动恢复只执行 GET。重新读取保留未确认分支，明确放弃时才采用服务器记录。 */
+async function recoverHistory(serverOnly: boolean) {
+  if (!isAccountActive() || historyActionsDisabled.value) return
+  const controller = new AbortController()
+  historyReadController.value = controller
+  clearStreamRecoveryTimer()
   const request = ++currentSessionSyncRequest
   const target = sessionId.value
+  /** 只让仍属于当前会话、且未被发送操作抢占的读取修改界面。 */
+  const current = () =>
+    isAccountActive() &&
+    historyReadController.value === controller &&
+    request === currentSessionSyncRequest &&
+    sessionId.value === target &&
+    !runnerActive.value &&
+    !sending.value
   try {
-    const session = await loadServerHistorySession(target)
-    assertAccountActive()
-    if (request !== currentSessionSyncRequest || sessionId.value !== target || runnerActive.value) return
+    const session = await loadServerHistorySession(target, { includeReceipts: !serverOnly, signal: controller.signal })
+    if (!current()) return
     if (!matchesStreamRecoverySession(session, target)) throw new AgentHistoryError('Agent session changed', 409)
-    const current = acceptedHistory.value
-    const next = session.acceptedHistory
-    if (current && !next) throw new AgentHistoryError('Agent history version disappeared')
-    if (current && next && current.meta.display_epoch === next.meta.display_epoch) {
-      if (
-        current.minimumRevision &&
-        compareAgentHistoryRevision(next.meta.display_revision, current.minimumRevision) < 0
-      )
-        return
-      const order = compareAgentHistoryRevision(next.meta.display_revision, current.meta.display_revision)
-      if (order < 0) return
-      if (order === 0 && next.signature !== current.signature)
-        throw new AgentHistoryError('Conflicting agent history revision', 409)
-    }
-    messages.value = normalizeStoredMessages(session.messages)
-    pendingTurns.value = []
-    newConversation = false
-    originalChatId = session.originalChatId
-    acceptedHistory.value = session.acceptedHistory || null
-    sessionId.value = session.sessionId
-    historyRecoveryIssue.value = null
-    pendingStreamRecovery.value = null
-    clearStreamRecoveryTimer()
-    restorePendingSteeringMessages()
-    refreshMessageList()
-    persistState()
+    if (serverOnly) adoptServerHistory(session)
+    else if (!acceptServerHistory(session)) throw new AgentHistoryError('Stale agent history', 409)
+
+    if (session.isProcessing) beginStreamRecovery(session.sessionId, session.updatedAt || Date.now())
+    else if (!pendingTurns.value.length) pendingStreamRecovery.value = null
+    streamError.value = ''
+    persistState({ syncHistory: false })
   } catch {
-    if (isAccountActive()) {
+    if (current()) {
       historyRecoveryIssue.value = 'conflict'
       $toast.error(t('agentAssistant.historyReadFailed'))
     }
   } finally {
-    historyReading.value = false
+    if (historyReadController.value === controller) {
+      historyReadController.value = null
+      if (pendingStreamRecovery.value && streamRecoveryTimer === null) scheduleStreamRecovery()
+    }
   }
 }
 
@@ -1547,8 +1567,9 @@ async function restoreCurrentSessionFromServer(targetSessionId: string) {
   if (!recovery || recovery.sessionId !== targetSessionId || request !== currentSessionSyncRequest)
     return { restored: false, pending: false }
   if (!matchesStreamRecoverySession(session, targetSessionId)) return { restored: false, pending: false }
-  if (!acceptServerHistory(session)) return { restored: false, pending: true }
-  if (session.isProcessing || (session.acceptedHistory && pendingTurns.value.some(turn => turn.epoch)))
+  if (!acceptServerHistory(session, runnerActive.value)) return { restored: false, pending: true }
+  const epoch = session.acceptedHistory?.meta.display_epoch
+  if (session.isProcessing || (epoch && pendingTurns.value.some(turn => turn.epoch === epoch)))
     return { restored: false, pending: true }
   pendingStreamRecovery.value = null
   clearStreamRecoveryTimer()
@@ -1575,6 +1596,7 @@ async function synchronizeCurrentSession() {
     !isAccountActive() ||
     !sessionId.value ||
     (!messages.value.length && !pendingTurns.value.length) ||
+    historyReading.value ||
     runnerActive.value ||
     sending.value
   )
@@ -1598,13 +1620,14 @@ async function synchronizeCurrentSession() {
     refreshMessageList()
     persistState({ syncHistory: false })
   } catch {
-    if (isAccountActive()) historyRecoveryIssue.value = 'conflict'
+    if (isAccountActive() && requestId === currentSessionSyncRequest && sessionId.value === targetSessionId)
+      historyRecoveryIssue.value = 'conflict'
   }
 }
 
 // WebAgent SSE 断流后，后台任务仍会完成并保存快照；前端回到前台后轮询拉取。
 function scheduleStreamRecovery(delay = 1200) {
-  if (!pendingStreamRecovery.value || typeof window === 'undefined') return
+  if (!pendingStreamRecovery.value || historyReading.value || typeof window === 'undefined') return
 
   clearStreamRecoveryTimer()
   streamRecoveryTimer = window.setTimeout(async () => {
@@ -1613,9 +1636,11 @@ function scheduleStreamRecovery(delay = 1200) {
     if (document.visibilityState === 'hidden') return
 
     const recovery = pendingStreamRecovery.value
+    const request = currentSessionSyncRequest
     try {
       const result = await restoreCurrentSessionFromServer(recovery.sessionId)
       if (result.restored) return
+      if (pendingStreamRecovery.value !== recovery || request !== currentSessionSyncRequest) return
       if (result.pending && ++recovery.attempts <= 8) {
         persistState({ syncHistory: false })
         scheduleStreamRecovery(Math.min(8000, 1200 + Math.max(0, recovery.attempts - 1) * 900))
@@ -1629,7 +1654,7 @@ function scheduleStreamRecovery(delay = 1200) {
       // 会话快照可能还未写入，继续按退避间隔等待。
     }
 
-    if (!pendingStreamRecovery.value || pendingStreamRecovery.value.sessionId !== recovery.sessionId) return
+    if (pendingStreamRecovery.value !== recovery || request !== currentSessionSyncRequest) return
     pendingStreamRecovery.value.attempts += 1
     if (pendingStreamRecovery.value.attempts > 8) {
       failStreamRecovery()
@@ -1681,7 +1706,8 @@ function restoreState() {
         messages.value = normalizeStoredMessages(latestSession.messages)
         pendingTurns.value = latestSession.pendingTurns || []
         acceptedHistory.value = latestSession.acceptedHistory || null
-        historyRecoveryIssue.value = pendingTurns.value.length ? (acceptedHistory.value ? 'pending' : 'legacy') : null
+        historyRestoredFromCache = Boolean(acceptedHistory.value)
+        restoreHistoryRecoveryIssue(latestSession.historyConflict)
       } else {
         sessionId.value = createSessionId()
       }
@@ -1705,9 +1731,8 @@ function restoreState() {
         storedMeta,
         storedMeta.turn_receipts.map((receipt: { client_turn_id: string }) => receipt.client_turn_id),
       )
-      if (typeof state.acceptedHistory.signature !== 'string')
-        throw new AgentHistoryError('Invalid stored agent history')
-      acceptedHistory.value = state.acceptedHistory
+      acceptedHistory.value = { meta: storedMeta }
+      historyRestoredFromCache = true
     }
     // 升级前存量断流没有身份，仅依据已持久化的本轮起点标记本地候选，不据此确认提交。
     if (!pendingTurns.value.length && state.streamRecovery) {
@@ -1720,7 +1745,7 @@ function restoreState() {
         pendingTurns.value = [{ id, sessionId: sessionId.value }]
       }
     }
-    historyRecoveryIssue.value = pendingTurns.value.length ? (acceptedHistory.value ? 'pending' : 'legacy') : null
+    restoreHistoryRecoveryIssue(state.historyConflict === true)
     restorePendingSteeringMessages()
     restorePendingStreamRecovery(state.streamRecovery)
     upsertCurrentSessionHistory()
@@ -1730,6 +1755,17 @@ function restoreState() {
     restorePendingSteeringMessages()
     pendingStreamRecovery.value = null
   }
+}
+
+/** 重新打开本地会话时恢复冲突提示，并兼容只有待确认轮次的旧缓存。 */
+function restoreHistoryRecoveryIssue(conflict?: boolean) {
+  historyRecoveryIssue.value = conflict
+    ? 'conflict'
+    : pendingTurns.value.length
+      ? acceptedHistory.value
+        ? 'pending'
+        : 'legacy'
+      : null
 }
 
 // 写入历史索引；空间不足时只减少已确认缓存，未确认会话不参与淘汰。
@@ -1742,7 +1778,7 @@ function persistHistorySessions() {
   try {
     localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(sessions))
   } catch {
-    const confirmedCount = sessions.filter(session => !session.pendingTurns?.length).length
+    const confirmedCount = sessions.filter(session => !hasLocalRecovery(session)).length
     const retainedCount = Math.floor(confirmedCount / 2)
     historySessions.value = retainHistorySessions(sessions, retainedCount)
 
@@ -1812,6 +1848,7 @@ function upsertCurrentSessionHistory() {
     messages: storedMessages,
     pendingTurns: pendingTurns.value,
     acceptedHistory: acceptedHistory.value || undefined,
+    historyConflict: historyRecoveryIssue.value === 'conflict' || undefined,
   }
 
   historySessions.value = retainHistorySessions(
@@ -1843,6 +1880,7 @@ function persistState(options: { syncHistory?: boolean } = {}) {
         streamRecovery: pendingStreamRecovery.value,
         pendingTurns: pendingTurns.value,
         acceptedHistory: acceptedHistory.value,
+        historyConflict: historyRecoveryIssue.value === 'conflict' || undefined,
       }),
     )
   } catch {
@@ -2841,11 +2879,12 @@ function bindHistoryTurnEvent(event: AgentStreamEvent, requestTurnId: string, co
   pending.serverTurnId = String(turn.server_turn_id)
 }
 
-// 读取并应用智能助手 SSE 响应流。
+// 读取并应用智能助手 SSE 响应流；离开会话后丢弃迟到事件。
 async function readAgentStream(
   response: Response,
   assistantMessage: AgentChatMessage | null,
   streamGeneration: number,
+  signal: AbortSignal,
   versionedTurnId?: string,
   confirmedSelectionId?: string,
 ): Promise<AgentStreamReadResult> {
@@ -2910,6 +2949,7 @@ async function readAgentStream(
     while (true) {
       const { value, done } = await reader.read()
       assertAccountActive()
+      signal.throwIfAborted()
       if (done) break
 
       buffer += decoder.decode(value, { stream: true })
@@ -2926,7 +2966,7 @@ async function readAgentStream(
       consumeBlock(buffer)
     }
   } finally {
-    if (isAccountActive()) flushPendingStreamDelta()
+    if (isAccountActive() && !signal.aborted) flushPendingStreamDelta()
   }
 
   return { receivedTerminalEvent, assistantMessage: activeAssistantMessage }
@@ -3156,6 +3196,9 @@ async function streamAgentMessage(
   }
   const streamStartedAt = Date.now()
   const streamProtectedDeliveryGeneration = protectedDeliveryGeneration
+  const generation = conversationGeneration
+  /** 已切走的会话不能再更新消息、提示或新会话的运行状态。 */
+  const current = () => isAccountActive() && generation === conversationGeneration
   let ownsRunner = !steering
   if (ownsRunner) {
     runnerActive.value = true
@@ -3171,7 +3214,7 @@ async function streamAgentMessage(
   try {
     versioned = Boolean(acceptedHistory.value) || (await supportsVersionedHistory())
     if (requestAbortController.signal.aborted) return
-    if (versioned && !acceptedHistory.value) {
+    if (versioned && (!acceptedHistory.value || historyRestoredFromCache)) {
       const seed = sessionId.value
       const session = newConversation
         ? normalizeServerSession(
@@ -3221,6 +3264,7 @@ async function streamAgentMessage(
     })
 
     assertAccountActive()
+    requestAbortController.signal.throwIfAborted()
     if (versioned && response.headers.get('X-MoviePilot-Agent-History') !== '2')
       throw new AgentHistoryError('Missing agent history acknowledgement')
     const isSecretConfirmation = response.headers.get('X-MoviePilot-Agent-Control') === 'secret-confirmation'
@@ -3255,10 +3299,12 @@ async function streamAgentMessage(
       response,
       assistantMessage,
       streamProtectedDeliveryGeneration,
+      requestAbortController.signal,
       versioned && !isSecretConfirmation ? turnId : undefined,
       streamOptions.confirmedSelectionId,
     )
     assertAccountActive()
+    if (!current()) return
     assistantMessage = streamResult.assistantMessage
     if (!ownsRunner && steeringResponse) {
       return
@@ -3287,7 +3333,7 @@ async function streamAgentMessage(
       refreshMessageList()
     }
   } catch (error) {
-    if (!isAccountActive()) return
+    if (!current()) return
     if (requestAbortController.signal.aborted && !pendingTurn) return
     // 响应分类前失败时将输入还给编辑框；未经确认的控制文本不进入历史存储。
     if (!assistantMessage && echoUser && !inputText.value && !steeringResponse) {
@@ -3354,9 +3400,9 @@ async function streamAgentMessage(
     finalizeAssistantMessages(messages.value)
     refreshMessageList()
   } finally {
-    if (isAccountActive()) {
-      if (abortController === requestAbortController) abortController = null
-      steeringAbortControllers.delete(requestAbortController)
+    if (abortController === requestAbortController) abortController = null
+    steeringAbortControllers.delete(requestAbortController)
+    if (current()) {
       if (ownsRunner) {
         activeStreamStartedAt = 0
         runnerActive.value = false
@@ -3404,7 +3450,7 @@ async function sendMessage() {
       steering,
     })
   } catch (error) {
-    if (!isAccountActive()) return
+    if (!isAccountActive() || requestId !== sendingRequestId) return
     // 附件准备失败同样落到对话消息里，底部提示条只保留给没有消息承载的本地错误。
     if (steering) streamError.value = agentErrorField(error, 'message') || t('agentAssistant.uploadFailed')
     else addMessage('assistant', agentErrorField(error, 'message') || t('agentAssistant.uploadFailed'), 'error')
@@ -3668,7 +3714,7 @@ async function recheckChoice(messageId: string, choiceId: string) {
   clearStreamRecoveryTimer()
   streamError.value = ''
   try {
-    const snapshot = await loadServerHistorySession(target, true, turn.id)
+    const snapshot = await loadServerHistorySession(target, { focusTurnId: turn.id })
     if (!current()) return
     if (snapshot.sessionId !== target || !acceptServerHistory(snapshot))
       throw new AgentHistoryError('Stale choice snapshot', 409)
@@ -3740,7 +3786,7 @@ async function recheckChoice(messageId: string, choiceId: string) {
 async function submitVersionedChoice(messageId: string, choiceId: string, callbackData: string, requestId: number) {
   /** 会话切换、账户失效或新请求都应撤销旧选择。 */
   const current = () => isAccountActive() && sendingRequestId === requestId
-  if (!acceptedHistory.value) {
+  if (!acceptedHistory.value || historyRestoredFromCache) {
     const history = await loadServerHistorySession(sessionId.value)
     if (!current()) return
     if (!acceptServerHistory(history)) throw new AgentHistoryError('Stale choice snapshot', 409)
@@ -3910,6 +3956,7 @@ function stopGeneration(options: { stopRemote?: boolean } = {}) {
   const { stopRemote = true } = options
   sendingRequestId++
   currentSessionSyncRequest++
+  cancelHistoryRead()
   sending.value = false
   userAbortRequested = true
   runnerActive.value = false
@@ -3944,17 +3991,21 @@ function stopGeneration(options: { stopRemote?: boolean } = {}) {
   steeringAbortControllers.forEach(controller => controller.abort())
 }
 
-// 开始新的空白会话。
+// 保留旧会话的本地历史，再切换到空白会话；服务端任务可以继续完成。
 function startNewSession() {
   if (!isAccountActive()) return
 
   petPickerOpen.value = false
+  conversationGeneration++
   invalidateProtectedDeliveries()
+  flushPendingStreamDelta()
   stopGeneration({ stopRemote: false })
+  clearStreamPersistTimer()
   sessionId.value = createSessionId()
   messages.value = []
   pendingTurns.value = []
   acceptedHistory.value = null
+  historyRestoredFromCache = false
   historyRecoveryIssue.value = null
   pendingSteeringDrafts.clear()
   pendingSteeringMessages.clear()
@@ -3979,12 +4030,13 @@ async function loadHistorySession(targetSessionId: string) {
   if (!historySession) return
 
   const hasCachedHistory = Boolean(historySession.messages.length || historySession.pendingTurns?.length)
+  conversationGeneration++
   invalidateProtectedDeliveries()
   stopGeneration({ stopRemote: false })
   const request = currentSessionSyncRequest
   try {
     if (!hasCachedHistory) {
-      historySession = await loadServerHistorySession(targetSessionId, false)
+      historySession = await loadServerHistorySession(targetSessionId, { currentSession: false })
       assertAccountActive()
       if (request !== currentSessionSyncRequest) return
     }
@@ -3994,7 +4046,8 @@ async function loadHistorySession(targetSessionId: string) {
     messages.value = normalizeStoredMessages(historySession.messages)
     pendingTurns.value = historySession.pendingTurns || []
     acceptedHistory.value = historySession.acceptedHistory || null
-    historyRecoveryIssue.value = pendingTurns.value.length ? (acceptedHistory.value ? 'pending' : 'legacy') : null
+    historyRestoredFromCache = hasCachedHistory && Boolean(acceptedHistory.value)
+    restoreHistoryRecoveryIssue(historySession.historyConflict)
     restorePendingSteeringMessages()
     streamError.value = ''
     historyMenuOpen.value = false
@@ -4181,7 +4234,7 @@ async function startDiagnostic(prompt: string) {
   try {
     await streamAgentMessage(content, [], [], [], [])
   } catch (error) {
-    if (!isAccountActive()) return
+    if (!isAccountActive() || requestId !== sendingRequestId) return
     const message = error instanceof Error ? error.message : ''
     addMessage('assistant', message || t('agentAssistant.error'), 'error')
   } finally {
@@ -4210,6 +4263,7 @@ function handleCompositionEnd() {
 function disposeAccountSession() {
   if (accountDisposed) return
   accountDisposed = true
+  cancelHistoryRead()
   accountAbortController.abort()
   abortController?.abort()
   abortController = null
@@ -4510,7 +4564,7 @@ onScopeDispose(() => {
             </IconBtn>
             <IconBtn
               data-native-sheet-action="mdi-message-plus-outline"
-              :disabled="isBusy"
+              :disabled="isBusy && !historyRecoveryIssue"
               :title="t('agentAssistant.newChat')"
               :aria-label="t('agentAssistant.newChat')"
               @click="startNewSession"
@@ -4783,20 +4837,21 @@ onScopeDispose(() => {
               )
             }}
             <span v-if="runnerActive">（{{ t('agentAssistant.historyBusyRunning') }}）</span>
-            <VBtn
-              size="small"
-              variant="text"
-              :disabled="historyReading || runnerActive"
-              @click="retryHistoryRecovery"
-              >{{ t('agentAssistant.historyReadAgain') }}</VBtn
-            >
-            <VBtn
-              size="small"
-              variant="text"
-              :disabled="historyReading || runnerActive"
-              @click="showServerHistoryOnly"
-              >{{ t('agentAssistant.historyServerOnly') }}</VBtn
-            >
+            <div class="d-flex flex-wrap ga-1">
+              <VBtn size="small" variant="text" :disabled="historyActionsDisabled" @click="recoverHistory(false)">
+                {{ t('agentAssistant.historyReadAgain') }}
+              </VBtn>
+              <VBtn
+                class="agent-assistant-history-server-only"
+                size="small"
+                variant="text"
+                :disabled="historyActionsDisabled"
+                @click="recoverHistory(true)"
+              >
+                {{ t('agentAssistant.historyServerOnly') }}
+              </VBtn>
+              <VBtn size="small" variant="text" @click="startNewSession">{{ t('agentAssistant.newChat') }}</VBtn>
+            </div>
           </VAlert>
           <VAlert v-if="streamError" type="error" variant="tonal" density="compact" class="mb-3">
             {{ streamError }}
@@ -5677,6 +5732,17 @@ onScopeDispose(() => {
 
 .agent-assistant-composer > * {
   pointer-events: auto;
+}
+
+.agent-assistant-history-server-only {
+  block-size: auto;
+  max-inline-size: 100%;
+  min-block-size: var(--v-btn-height);
+  padding-block: 0.25rem;
+}
+
+.agent-assistant-history-server-only :deep(.v-btn__content) {
+  white-space: normal;
 }
 
 .agent-assistant-pending-files {

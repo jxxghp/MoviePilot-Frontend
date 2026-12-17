@@ -1,5 +1,8 @@
 import { isApiResponse } from './client'
 
+/** 给历史读取和能力探测设定上限，避免网络挂起时恢复操作一直被锁住。 */
+const HISTORY_READ_TIMEOUT = 15_000
+
 /** 同一数据库快照返回的输入回执，未知不代表允许重发。 */
 export type AgentHistoryReceipt =
   | { client_turn_id: string; display_state: 'unknown' }
@@ -308,23 +311,37 @@ async function requestHistory(
 ): Promise<unknown> {
   const headers = transport.headers(init.headers)
   if (versioned) headers.set('X-MoviePilot-Agent-History', '2')
-  const response = await fetch(transport.url(`message/agent/${path}`), {
-    ...init,
-    headers,
-    credentials: 'include',
-    signal: transport.signal,
-  })
-  if (versioned && response.headers?.get('X-MoviePilot-Agent-History') !== '2')
-    throw new AgentHistoryError('Missing agent history acknowledgement', response.status)
-  if (path === 'history-capabilities' && response.status === 404)
-    throw new AgentHistoryError('Legacy agent service', 404)
-  const envelope: unknown = await readHistoryEnvelope(response, versioned || path === 'history-capabilities')
-  if (!isApiResponse(envelope)) throw new AgentHistoryError('Invalid agent history envelope', response.status)
-  if (path === 'callback' && response.ok && !envelope.success && envelope.data === null && envelope.message.trim())
-    throw new AgentChoiceDeclined(envelope.message)
-  if (!response.ok || !envelope.success)
-    throw new AgentHistoryError(envelope.message || 'Agent history request failed', response.status)
-  return envelope.data
+
+  transport.signal.throwIfAborted()
+  const readController = init.method ? undefined : new AbortController()
+  /** 读取同时受调用方取消和网络超时约束。 */
+  const abortRead = () => readController?.abort()
+  const timeout = readController ? setTimeout(abortRead, HISTORY_READ_TIMEOUT) : undefined
+  if (readController) transport.signal.addEventListener('abort', abortRead, { once: true })
+
+  try {
+    const response = await fetch(transport.url(`message/agent/${path}`), {
+      ...init,
+      headers,
+      credentials: 'include',
+      ...(readController && { cache: 'no-store' }),
+      signal: readController?.signal ?? transport.signal,
+    })
+    if (versioned && response.headers?.get('X-MoviePilot-Agent-History') !== '2')
+      throw new AgentHistoryError('Missing agent history acknowledgement', response.status)
+    if (path === 'history-capabilities' && response.status === 404)
+      throw new AgentHistoryError('Legacy agent service', 404)
+    const envelope: unknown = await readHistoryEnvelope(response, versioned || path === 'history-capabilities')
+    if (!isApiResponse(envelope)) throw new AgentHistoryError('Invalid agent history envelope', response.status)
+    if (path === 'callback' && response.ok && !envelope.success && envelope.data === null && envelope.message.trim())
+      throw new AgentChoiceDeclined(envelope.message)
+    if (!response.ok || !envelope.success)
+      throw new AgentHistoryError(envelope.message || 'Agent history request failed', response.status)
+    return envelope.data
+  } finally {
+    clearTimeout(timeout)
+    if (readController) transport.signal.removeEventListener('abort', abortRead)
+  }
 }
 
 /** 只有明确列出 2 才启用；404 老服务可继续使用 v1，其余异常留给调用方处理。 */
