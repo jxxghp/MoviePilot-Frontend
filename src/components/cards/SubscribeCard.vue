@@ -741,6 +741,9 @@ const showDesktopPoster = computed(() => imageLoaded.value && !!posterUrl.value)
 // 缺失封面时展示媒体占位背景（图标 + 底色），对齐音乐媒体卡片
 const showPlaceholder = computed(() => !backdropUrl.value)
 
+// 桌面端有封面图时由不透明底板铺满整卡，排除玻璃背景采样与实时折射；占位态与移动端底部信息区保留玻璃材质。
+const glassOpticalMode = computed(() => (display.smAndUp.value && !showPlaceholder.value ? 'excluded' : undefined))
+
 // 桌面卡片左侧纯色底取自竖版海报主色；读不到海报像素时保持 null，由样式回退到中性深色。
 const posterTone = ref<PosterTone | null>(null)
 
@@ -805,6 +808,7 @@ function handleCardClick() {
         <!-- Hover 命中区域保持静止，避免卡片上浮后底边反复触发 mouseleave。 -->
         <div v-bind="hover.props" class="subscribe-card-hover-area w-full h-full">
           <div
+            :data-glass-optical-mode="glassOpticalMode"
             class="subscribe-card-shell app-hover-lift-card w-full h-full relative"
             :class="{
               'app-hover-lift-card--hovering': hover.isHovering && !props.sortable,
@@ -814,6 +818,7 @@ function handleCardClick() {
             <VCard
               v-native-card-menu="nativeCardMenu"
               :key="props.media?.id"
+              :data-glass-optical-mode="glassOpticalMode"
               class="subscribe-card flex flex-col h-full overflow-hidden"
               :class="{
                 'subscribe-card--image-loaded': imageLoaded,

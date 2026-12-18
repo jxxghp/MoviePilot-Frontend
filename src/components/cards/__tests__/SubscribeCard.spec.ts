@@ -348,6 +348,32 @@ describe('SubscribeCard display and progress', () => {
     await waitFor(() => expect(container.querySelector('.subscribe-card-placeholder')).toBeInTheDocument())
   })
 
+  it('excludes desktop opaque cover cards from glass optical sampling while keeping placeholder and mobile cards eligible', async () => {
+    const { container } = await renderCard({ backdrop: undefined })
+    const shell = container.querySelector('.subscribe-card-shell') as HTMLElement
+    const card = container.querySelector('.subscribe-card') as HTMLElement
+
+    expect(shell).toHaveAttribute('data-glass-optical-mode', 'excluded')
+    expect(card).toHaveAttribute('data-glass-optical-mode', 'excluded')
+
+    // 封面加载失败退回半透明占位态时，恢复玻璃采样
+    await fireEvent.error(container.querySelector<HTMLImageElement>('img') as HTMLImageElement)
+    await waitFor(() => expect(container.querySelector('.subscribe-card-placeholder')).toBeInTheDocument())
+    expect(shell).not.toHaveAttribute('data-glass-optical-mode')
+    expect(card).not.toHaveAttribute('data-glass-optical-mode')
+
+    // 无封面图占位卡不排除玻璃材质
+    const { container: placeholderOnly } = await renderCard({ backdrop: undefined, poster: undefined })
+    expect(placeholderOnly.querySelector('.subscribe-card-shell')).not.toHaveAttribute('data-glass-optical-mode')
+    expect(placeholderOnly.querySelector('.subscribe-card')).not.toHaveAttribute('data-glass-optical-mode')
+
+    // 移动端底部信息区使用半透玻璃承托，不排除玻璃材质
+    setViewport(480)
+    const { container: mobile } = await renderCard()
+    expect(mobile.querySelector('.subscribe-card-shell')).not.toHaveAttribute('data-glass-optical-mode')
+    expect(mobile.querySelector('.subscribe-card')).not.toHaveAttribute('data-glass-optical-mode')
+  })
+
   it('falls back from backdrop to poster for music subscriptions, then to the album placeholder', async () => {
     // 仅海报：背景图回退到海报
     const { container: posterOnly } = await renderCard(
