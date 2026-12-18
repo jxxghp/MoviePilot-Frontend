@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TemplateJsonObject, TemplateJsonValue } from '@/api/notificationTemplateTypes'
-import { formatTemplateHoverValue } from '@/utils/notificationTemplateHover'
+import { formatTemplateValuePreview } from '@/utils/notificationTemplateHover'
 import { useI18n } from 'vue-i18n'
 
 /** 后端提供完整插入路径；目录只负责展示，不限制手写表达式。 */
@@ -17,7 +17,7 @@ function variableValue(path: string): string {
     value = Array.isArray(value) ? value[Number(key)] : value[key]
     if (value === undefined) return 'null'
   }
-  return formatTemplateHoverValue(value)
+  return formatTemplateValuePreview(value)
 }
 </script>
 
@@ -70,8 +70,12 @@ function variableValue(path: string): string {
 }
 
 .variable-value {
+  display: -webkit-box;
   flex-basis: 100%;
-  white-space: pre-wrap;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 </style>

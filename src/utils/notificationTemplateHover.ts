@@ -115,8 +115,14 @@ export function templateLocalNames(source: string): Set<string> {
   return names
 }
 
-/** 限制浮层文本规模，保留空串和 null 等真实值；只用于纯文本展示。 */
+/** 保留悬浮详情中的完整值；空串和 null 仍显示为可辨识文本。 */
 export function formatTemplateHoverValue(value: TemplateJsonValue): string {
-  const text = typeof value === 'string' ? value || '""' : JSON.stringify(value, null, 2)
-  return text.length > 1200 ? `${text.slice(0, 1200)}…` : text
+  return typeof value === 'string' ? value || '""' : JSON.stringify(value, null, 2)
+}
+
+/** 变量目录保留 JSON 结构的短预览，避免长值撑开列表。 */
+export function formatTemplateValuePreview(value: TemplateJsonValue): string {
+  const text = value !== null && typeof value === 'object' ? JSON.stringify(value) : formatTemplateHoverValue(value)
+  const previewLimit = 160
+  return text.length > previewLimit ? `${text.slice(0, previewLimit)}…` : text
 }
