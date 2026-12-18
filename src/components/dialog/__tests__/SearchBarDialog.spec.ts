@@ -150,6 +150,49 @@ describe('SearchBarDialog media source selection', () => {
     expect(page().sections.find(section => section.id === 'recent')!.items).toEqual([])
   })
 
+  it('原生搜索面板的最近搜索提供清空全部动作并同步持久化', async () => {
+    localStorage.setItem('MP_RecentSearches', JSON.stringify(['星际穿越', '盗梦空间']))
+    const dialog = ref<InstanceType<typeof SearchBarDialog>>()
+    const host = defineComponent({
+      inheritAttrs: false,
+      setup: () => () => h(SearchBarDialog, { ref: dialog, modelValue: false }),
+    })
+    await renderSearchBar({ searchPermission: true }, host)
+    const page = () => dialog.value!.nativeSearchPage()
+    const recentSection = () => page().sections.find(section => section.id === 'recent')!
+
+    expect(recentSection().items.map(item => item.title)).toEqual(['星际穿越', '盗梦空间', '清空历史'])
+
+    recentSection()
+      .items.find(item => item.title === '清空历史')
+      ?.invoke?.()
+
+    expect(localStorage.getItem('MP_RecentSearches')).toBeNull()
+    expect(recentSection().items).toEqual([])
+  })
+
+  it('Web 最近搜索支持单项删除与清空历史，单项删除不回填关键词', async () => {
+    localStorage.setItem('MP_RecentSearches', JSON.stringify(['星际穿越', '盗梦空间']))
+    const user = userEvent.setup()
+    await renderSearchBar({ searchPermission: true })
+
+    expect(await screen.findByRole('button', { name: '清空历史' })).toBeInTheDocument()
+    expect(screen.getByText('星际穿越')).toBeInTheDocument()
+    expect(screen.getByText('盗梦空间')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '删除搜索「星际穿越」' }))
+
+    expect(screen.queryByText('星际穿越')).not.toBeInTheDocument()
+    expect(screen.getByText('盗梦空间')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('MP_RecentSearches') || '[]')).toEqual(['盗梦空间'])
+    const input = screen.getByPlaceholderText('搜索电影、剧集以及更多...') as HTMLInputElement
+    expect(input.value).toBe('')
+
+    await user.click(screen.getByRole('button', { name: '清空历史' }))
+    expect(localStorage.getItem('MP_RecentSearches')).toBeNull()
+    expect(screen.queryByText('盗梦空间')).not.toBeInTheDocument()
+  })
+
   it('原生搜索分类增加媒体库，并跳转到媒体库搜索结果页', async () => {
     nativeLayout.setActive(true)
     window.MoviePilotNative = {
