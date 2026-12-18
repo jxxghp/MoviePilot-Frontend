@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { formatTemplateHoverValue, resolveTemplateHover, templateLocalNames } from '@/utils/notificationTemplateHover'
+import {
+  formatTemplateHoverValue,
+  formatTemplateValuePreview,
+  resolveTemplateHover,
+  templateLocalNames,
+} from '@/utils/notificationTemplateHover'
 import type { Ace } from 'ace-builds'
 
 function tokens(...values: Array<[string, string]>): Ace.Token[] {
@@ -132,7 +137,7 @@ describe('notificationTemplateHover', () => {
     ).toBeNull()
   })
 
-  it('tracks template local names and bounds displayed values', () => {
+  it('tracks template locals and separates full hover values from bounded previews', () => {
     expect([...templateLocalNames('{% for episode in episodes %}{{ episode.title }}{% endfor %}')]).toEqual(['episode'])
     expect([...templateLocalNames('{% macro title_year() %}local{% endmacro %}')]).toEqual(['title_year'])
     expect(
@@ -151,6 +156,14 @@ describe('notificationTemplateHover', () => {
     ).toBeNull()
     expect(formatTemplateHoverValue('')).toBe('""')
     expect(formatTemplateHoverValue(null)).toBe('null')
-    expect(formatTemplateHoverValue('x'.repeat(1201))).toHaveLength(1201)
+    const longValue = 'x'.repeat(1201)
+    expect(formatTemplateHoverValue(longValue)).toBe(longValue)
+    expect(formatTemplateValuePreview(longValue)).toBe(`${'x'.repeat(160)}…`)
+    expect(formatTemplateValuePreview({ blocks: [{ text: 'x'.repeat(300) }] })).toBe(
+      `${JSON.stringify({ blocks: [{ text: 'x'.repeat(300) }] }).slice(0, 160)}…`,
+    )
+    expect(formatTemplateValuePreview([{ title: 'check-in failed', text: 'x'.repeat(300) }])).toBe(
+      `${JSON.stringify([{ title: 'check-in failed', text: 'x'.repeat(300) }]).slice(0, 160)}…`,
+    )
   })
 })

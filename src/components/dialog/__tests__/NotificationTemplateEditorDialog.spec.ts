@@ -614,6 +614,57 @@ describe('NotificationTemplateEditorDialog', () => {
     expect(titleEditor.editor.session.off).toHaveBeenCalledWith('changeScrollTop', expect.any(Function))
   })
 
+  it('长值悬浮窗保留完整内容，并允许移动到窗口后滚动查看', async () => {
+    vi.useFakeTimers()
+    try {
+      const longValue = 'x'.repeat(2000)
+      preview.variableValues.value = { title_year: longValue }
+      await renderEditor({ title: '{{ title_year }}', text: 'body', rich_message: '' }, preview.descriptor.value!)
+      const titleEditor = mocks.editorInstances[0]
+      titleEditor.handlers.mousemove({
+        clientX: 100,
+        clientY: 100,
+        getDocumentPosition: () => ({ row: 0, column: 5 }),
+      })
+      await nextTick()
+      const tooltip = screen.getByRole('tooltip', { name: 'title_year' })
+      expect(tooltip.querySelector('code')).toHaveTextContent(longValue)
+      const initialPosition = { left: tooltip.style.left, top: tooltip.style.top }
+
+      titleEditor.handlers.mousemove({
+        clientX: 300,
+        clientY: 200,
+        getDocumentPosition: () => ({ row: 0, column: 6 }),
+      })
+      await nextTick()
+      expect(tooltip.style.left).toBe(initialPosition.left)
+      expect(tooltip.style.top).toBe(initialPosition.top)
+      expect(titleEditor.editor.session.addMarker).toHaveBeenCalledTimes(1)
+
+      titleEditor.handlers.mousemove({
+        clientX: 300,
+        clientY: 200,
+        getDocumentPosition: () => ({ row: 0, column: 0 }),
+      })
+      vi.advanceTimersByTime(299)
+      await nextTick()
+      expect(screen.getByRole('tooltip', { name: 'title_year' })).toBeInTheDocument()
+
+      await fireEvent.mouseEnter(tooltip)
+      vi.advanceTimersByTime(1000)
+      expect(screen.getByRole('tooltip', { name: 'title_year' })).toBeInTheDocument()
+
+      await fireEvent.mouseLeave(tooltip)
+      vi.advanceTimersByTime(99)
+      expect(screen.getByRole('tooltip', { name: 'title_year' })).toBeInTheDocument()
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(screen.queryByRole('tooltip', { name: 'title_year' })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('切换格式后仍保存三字段及富文本空白', async () => {
     const view = await renderEditor()
     expect(editor()).toHaveAttribute('data-lang', 'jinja2')
@@ -1475,6 +1526,7 @@ describe('NotificationTemplateEditorDialog', () => {
     await fireEvent.click(screen.getByRole('button', { name: key('variables') }))
     const variableButton = (path: string) => screen.getByRole('button', { name: `${key('insertVariable')}: ${path}` })
     await waitFor(() => expect(variableButton('newRoot.items[0].name')).toHaveTextContent('Current name'))
+    expect(variableButton('newRoot')).toHaveTextContent(JSON.stringify(preview.variableValues.value.newRoot))
     expect(variableButton('missing')).toHaveTextContent('null')
     expect(variableButton('zero')).toHaveTextContent('0')
     expect(variableButton('disabled')).toHaveTextContent('false')
@@ -1482,6 +1534,7 @@ describe('NotificationTemplateEditorDialog', () => {
     expect(variableButton('nil')).toHaveTextContent('null')
     preview.variableValues.value = { newRoot: { items: [{ name: 'Updated name' }] } }
     await waitFor(() => expect(variableButton('newRoot.items[0].name')).toHaveTextContent('Updated name'))
+    expect(variableButton('newRoot')).toHaveTextContent(JSON.stringify(preview.variableValues.value.newRoot))
     await fireEvent.click(
       await screen.findByRole('button', { name: `${key('insertVariable')}: newRoot.items[0].name` }),
     )

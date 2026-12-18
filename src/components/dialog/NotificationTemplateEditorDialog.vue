@@ -99,12 +99,20 @@ interface AceHoverMouseEvent {
 interface HoverVariable {
   path: string
   value: TemplateJsonValue
+  row: number
+  start: number
+  end: number
   left: number
   top: number
   markerId: number
   editor: Ace.Editor
 }
+const HOVER_CLOSE_DELAY = 300
+const TOOLTIP_CLOSE_DELAY = 100
 const hoverVariable = shallowRef<HoverVariable | null>(null)
+let hoverCloseTimer: ReturnType<typeof setTimeout> | undefined
+let hoverCloseDelay: number | undefined
+let hoverOnTooltip = false
 const hoverCleanups: Array<() => void> = []
 const format = ref<NotificationTemplateFormat>('plain')
 const mobileView = ref('editor')
@@ -613,29 +621,80 @@ function findHoverVariable(editor: Ace.Editor, event: AceHoverMouseEvent) {
     templateLocalNames(editor.getValue()),
   )
   if (!target) return null
-  const range = new (ace.require('ace/range').Range)(position.row, target.start, position.row, target.end)
-  const markerId = editor.session.addMarker(range, 'template-variable-hover', 'text', true)
-  return { path: target.path, value: target.value, markerId }
+  return {
+    path: target.path,
+    value: target.value,
+    row: position.row,
+    start: target.start,
+    end: target.end,
+  }
+}
+
+function cancelHoverClose() {
+  if (hoverCloseTimer !== undefined) clearTimeout(hoverCloseTimer)
+  hoverCloseTimer = undefined
+  hoverCloseDelay = undefined
+}
+
+function handleTooltipEnter() {
+  hoverOnTooltip = true
+  cancelHoverClose()
+}
+
+function handleTooltipLeave() {
+  hoverOnTooltip = false
+  scheduleHoverClose(TOOLTIP_CLOSE_DELAY)
 }
 
 function clearHover() {
+  cancelHoverClose()
+  hoverOnTooltip = false
   const current = hoverVariable.value
   if (current) current.editor.session.removeMarker(current.markerId)
   hoverVariable.value = null
 }
 
+function scheduleHoverClose(delay = HOVER_CLOSE_DELAY) {
+  if (!hoverVariable.value) return
+  if (hoverCloseDelay !== undefined && hoverCloseDelay <= delay) return
+  cancelHoverClose()
+  hoverCloseDelay = delay
+  hoverCloseTimer = setTimeout(() => {
+    hoverCloseTimer = undefined
+    hoverCloseDelay = undefined
+    clearHover()
+  }, delay)
+}
+
 function handleEditorMouseMove(editor: Ace.Editor, event: AceHoverMouseEvent) {
   const found = findHoverVariable(editor, event)
   if (!found) {
-    clearHover()
+    if (!hoverOnTooltip) scheduleHoverClose()
     return
   }
+
+  const current = hoverVariable.value
+  if (
+    current &&
+    current.editor === editor &&
+    current.row === found.row &&
+    current.start === found.start &&
+    current.end === found.end &&
+    current.path === found.path
+  ) {
+    cancelHoverClose()
+    return
+  }
+
   clearHover()
+  const range = new (ace.require('ace/range').Range)(found.row, found.start, found.row, found.end)
+  const markerId = editor.session.addMarker(range, 'template-variable-hover', 'text', true)
   hoverVariable.value = {
     ...found,
+    markerId,
     editor,
     left: Math.min(event.clientX + 12, Math.max(12, window.innerWidth - 360)),
-    top: Math.min(event.clientY + 16, Math.max(12, window.innerHeight - 150)),
+    top: Math.min(event.clientY + 16, Math.max(12, window.innerHeight - 220)),
   }
 }
 
@@ -697,6 +756,7 @@ function initEditor(value: Ace.Editor, field: NotificationTemplateField) {
   // Ace 初始化输入框早于 options 应用，需要主动刷新首次可访问名称。
   value.textInput?.setAriaLabel()
   const onMove = (event: AceHoverMouseEvent) => handleEditorMouseMove(value, event)
+  const onEditorLeave = () => scheduleHoverClose()
   const onFocus = () => {
     activeField.value = field
   }
@@ -711,7 +771,7 @@ function initEditor(value: Ace.Editor, field: NotificationTemplateField) {
   value.on('change', clearHover)
   value.session.on('changeScrollTop', clearHover)
   value.session.on('changeScrollLeft', clearHover)
-  value.container?.addEventListener('mouseleave', clearHover)
+  value.container?.addEventListener('mouseleave', onEditorLeave)
   const cleanup = () => {
     if (hoverVariable.value?.editor === value) clearHover()
     if (editors[field] === value) delete editors[field]
@@ -725,7 +785,7 @@ function initEditor(value: Ace.Editor, field: NotificationTemplateField) {
     value.off('change', clearHover)
     value.session.off('changeScrollTop', clearHover)
     value.session.off('changeScrollLeft', clearHover)
-    value.container?.removeEventListener('mouseleave', clearHover)
+    value.container?.removeEventListener('mouseleave', onEditorLeave)
   }
   value.on('destroy', cleanup)
   hoverCleanups.push(cleanup)
@@ -1183,6 +1243,9 @@ async function submitTemplate(action: 'save' | 'test') {
           :style="{ left: `${hoverVariable.left}px`, top: `${hoverVariable.top}px` }"
           role="tooltip"
           :aria-label="hoverVariable.path"
+          @mouseenter="handleTooltipEnter"
+          @mouseleave="handleTooltipLeave"
+          @wheel.stop
         >
           <strong>{{ hoverVariable.path }}</strong>
           <code>{{ formatTemplateHoverValue(hoverVariable.value) }}</code>
@@ -1686,15 +1749,15 @@ async function submitTemplate(action: 'save' | 'test') {
   display: grid;
   gap: 0.2rem;
   max-inline-size: min(22rem, calc(100vw - 1.5rem));
-  max-block-size: min(8rem, calc(100vh - 1.5rem));
-  overflow: hidden;
+  max-block-size: min(12rem, calc(100vh - 1.5rem));
+  overflow: auto;
   padding: 0.5rem 0.625rem;
   border: 1px solid rgba(var(--v-theme-primary), 0.22);
   border-radius: 0.45rem;
   background: rgba(var(--v-theme-surface), 0.96);
   box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.16);
   color: rgb(var(--v-theme-on-surface));
-  pointer-events: none;
+  pointer-events: auto;
   backdrop-filter: blur(8px);
 }
 
