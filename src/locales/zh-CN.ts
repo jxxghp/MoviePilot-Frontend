@@ -4750,6 +4750,8 @@ export default {
       searchPlaceholder: '搜索电影、剧集以及更多...',
       recentSearches: '最近搜索',
       noRecentSearches: '没有最近搜索记录',
+      clearRecentSearches: '清空历史',
+      removeRecentSearch: '删除搜索「{keyword}」',
       functions: '功能',
       noFunctionsFound: '没有匹配的功能',
       plugins: '插件',

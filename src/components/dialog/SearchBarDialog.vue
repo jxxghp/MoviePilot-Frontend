@@ -267,6 +267,8 @@ const searchWordInput = ref<HTMLInputElement | null>(null)
 
 // 近期搜索词条
 const recentSearches = ref<string[]>([])
+const RECENT_SEARCHES_STORAGE_KEY = 'MP_RecentSearches'
+const RECENT_SEARCHES_LIMIT = 5
 
 /** 检测操作系统是否为 macOS。 */
 function isMac() {
@@ -276,23 +278,64 @@ function isMac() {
 // 计算属性：根据操作系统显示不同的按键提示
 const metaKey = computed(() => (isMac() ? '⌘+K' : 'Ctrl+K'))
 
-/** 将有效关键词保存到近期搜索记录。 */
-function saveRecentSearches(keyword: string) {
-  if (!keyword) return
-  if (recentSearches.value.includes(keyword)) return
-  recentSearches.value.unshift(keyword)
-  localStorage.setItem('MP_RecentSearches', JSON.stringify(recentSearches.value))
+/** 将近期搜索写入本地存储；隐私模式或配额异常时退化为仅内存。 */
+function persistRecentSearches() {
+  try {
+    localStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(recentSearches.value))
+  } catch (error) {
+    console.warn('[SearchBar] 无法持久化近期搜索记录', error)
+  }
 }
 
-/** 从本地存储加载并裁剪近期搜索记录。 */
+/** 将有效关键词保存到近期搜索记录。 */
+function saveRecentSearches(keyword: string) {
+  const normalized = keyword.trim()
+  if (!normalized) return
+  if (recentSearches.value.includes(normalized)) return
+  recentSearches.value.unshift(normalized)
+  if (recentSearches.value.length > RECENT_SEARCHES_LIMIT) {
+    recentSearches.value = recentSearches.value.slice(0, RECENT_SEARCHES_LIMIT)
+  }
+  persistRecentSearches()
+}
+
+/** 删除单条近期搜索；由标签关闭按钮触发，不应同时回填关键词。 */
+function removeRecentSearch(index: number) {
+  if (index < 0 || index >= recentSearches.value.length) return
+  recentSearches.value = recentSearches.value.filter((_, itemIndex) => itemIndex !== index)
+  persistRecentSearches()
+}
+
+/** 点击标签主体回填关键词；点到内置关闭按钮时只删除，不回填。 */
+function selectRecentSearch(word: string, event?: Event) {
+  const target = event?.target as HTMLElement | null
+  if (target?.closest('.v-chip__close')) return
+  searchWord.value = word
+}
+
+/** 清空全部近期搜索并移除持久化记录。 */
+function clearRecentSearches() {
+  recentSearches.value = []
+  try {
+    localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY)
+  } catch (error) {
+    console.warn('[SearchBar] 无法清除近期搜索记录', error)
+  }
+}
+
+/** 从本地存储加载并裁剪近期搜索记录；损坏数据不应导致弹窗崩溃。 */
 function loadRecentSearches() {
-  const recentSearchesStr = localStorage.getItem('MP_RecentSearches')
-  if (recentSearchesStr) {
-    recentSearches.value = JSON.parse(recentSearchesStr)
-    // 只保留最近的 5 条
-    if (recentSearches.value.length > 5) {
-      recentSearches.value = recentSearches.value.slice(0, 5)
-    }
+  const recentSearchesStr = localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY)
+  if (!recentSearchesStr) return
+  try {
+    const parsed: unknown = JSON.parse(recentSearchesStr)
+    if (!Array.isArray(parsed)) return
+    recentSearches.value = parsed
+      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      .slice(0, RECENT_SEARCHES_LIMIT)
+  } catch (error) {
+    console.warn('[SearchBar] 近期搜索记录解析失败，已忽略', error)
+    recentSearches.value = []
   }
 }
 
@@ -800,15 +843,28 @@ function nativePanel(): NativePanelSource {
         title: t('dialog.searchBar.recentSearches'),
         items: keyword
           ? []
-          : recentSearches.value.slice(0, 5).map(item => ({
-              id: nativePanelId('recent', item),
-              title: item,
-              icon: 'mdi-history',
-              keepOpen: true,
-              invoke: () => {
-                searchWord.value = item
-              },
-            })),
+          : [
+              ...recentSearches.value.slice(0, RECENT_SEARCHES_LIMIT).map(item => ({
+                id: nativePanelId('recent', item),
+                title: item,
+                icon: 'mdi-history',
+                keepOpen: true,
+                invoke: () => {
+                  searchWord.value = item
+                },
+              })),
+              ...(recentSearches.value.length > 0
+                ? [
+                    {
+                      id: nativePanelId('recent', 'clear-all'),
+                      title: t('dialog.searchBar.clearRecentSearches'),
+                      icon: 'mdi-delete-sweep-outline',
+                      keepOpen: true,
+                      invoke: () => clearRecentSearches(),
+                    },
+                  ]
+                : []),
+            ],
       },
     ],
   }
@@ -1344,17 +1400,33 @@ onMounted(() => {
         <div v-else class="search-empty-state">
           <!-- 有最近搜索 -->
           <div v-if="!searchWord && recentSearches.length > 0" class="recent-searches-section">
-            <div class="text-body-2 font-weight-medium text-medium-emphasis mb-3">
-              {{ t('dialog.searchBar.recentSearches') }}
+            <div class="recent-searches-header d-flex align-center justify-space-between mb-3">
+              <span class="text-body-2 font-weight-medium text-medium-emphasis">
+                {{ t('dialog.searchBar.recentSearches') }}
+              </span>
+              <VBtn
+                variant="text"
+                color="medium-emphasis"
+                size="x-small"
+                density="compact"
+                class="recent-searches-clear"
+                @click.stop="clearRecentSearches"
+              >
+                <VIcon icon="mdi-delete-sweep-outline" size="16" start />
+                {{ t('dialog.searchBar.clearRecentSearches') }}
+              </VBtn>
             </div>
             <div class="d-flex flex-wrap gap-2">
               <VChip
                 v-for="(word, index) in recentSearches"
-                :key="index"
+                :key="`${word}-${index}`"
                 variant="flat"
                 color="primary"
                 size="small"
-                @click="searchWord = word"
+                closable
+                :close-label="t('dialog.searchBar.removeRecentSearch', { keyword: word })"
+                @click="selectRecentSearch(word, $event)"
+                @click:close="removeRecentSearch(index)"
               >
                 <VIcon start size="x-small">mdi-history</VIcon>
                 {{ word }}
