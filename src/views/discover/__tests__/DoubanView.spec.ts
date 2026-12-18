@@ -143,4 +143,24 @@ describe('DoubanView', () => {
     await user.click(screen.getByText('仅有封面'))
     await waitFor(() => expect(latestMediaListRequest(mediaList).params.with_cover).toBe(true))
   })
+
+  it('hides music browsing when the instance disables music', async () => {
+    await renderWithProviders(DoubanView, {
+      global: {
+        stubs: {
+          MediaCardListView: mediaList.stub,
+        },
+      },
+      initialState: {
+        globalSettings: {
+          data: { MUSIC_ENABLE: false },
+          initialized: true,
+        },
+      },
+    })
+
+    expect(screen.queryByTestId('douban-type-music')).not.toBeInTheDocument()
+    expect(screen.getByText('电视剧')).toBeInTheDocument()
+    expect(latestMediaListRequest(mediaList).apipath).toBe('discover/douban_movies')
+  })
 })

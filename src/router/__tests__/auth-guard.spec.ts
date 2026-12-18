@@ -4,7 +4,9 @@ import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
 import { createPinia, setActivePinia } from 'pinia'
 import { mediaSourcesHandler } from '@tests/support/msw/handlers/catalog'
+import { apiJson } from '@tests/support/msw/response'
 import { server } from '@tests/support/msw/server'
+import { http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 interface RouteLike {
@@ -240,4 +242,19 @@ describe('authentication route guard', () => {
       expect(routerMocks.next).toHaveBeenCalledWith('/apps')
     },
   )
+
+  it('waits for login settings before deciding on a music deep link', async () => {
+    let requested = 0
+    server.use(
+      http.get('http://localhost/api/v1/system/global/user', () => {
+        requested += 1
+        return apiJson({ MUSIC_ENABLE: false })
+      }),
+    )
+    useAuthStore().setToken('fixture')
+    useUserStore().setSuperUser(true)
+    await runGuard(route({ path: '/subscribe/music', fullPath: '/subscribe/music', meta: { requiresAuth: true } }))
+    expect(requested).toBe(1)
+    expect(routerMocks.next).toHaveBeenCalledWith('/apps')
+  })
 })

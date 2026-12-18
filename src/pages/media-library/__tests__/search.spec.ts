@@ -131,4 +131,20 @@ describe('媒体库全局搜索结果', () => {
     expect(adapter.execute('presentation.dismiss', { id: sheet.id })).toBe(true)
     await waitFor(() => expect(adapter.read('媒体库')).toBeUndefined())
   })
+
+  it('关闭音乐后不显示音乐筛选项且只查询电视剧', async () => {
+    await renderWithProviders(SearchPage, {
+      initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
+      initialState: { globalSettings: { data: { MUSIC_ENABLE: false }, initialized: true } },
+    })
+
+    await screen.findByRole('button', { name: '星际穿越, 电视剧' })
+    expect(screen.queryByRole('button', { name: '音乐' })).not.toBeInTheDocument()
+    expect(mocks.get).toHaveBeenCalledWith(
+      'mediaserver/search',
+      expect.objectContaining({
+        params: { keyword: '星际穿越', type: ['电视剧'], limit: 40 },
+      }),
+    )
+  })
 })

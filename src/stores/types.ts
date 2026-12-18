@@ -29,4 +29,6 @@ export interface globalSettingsState {
   initialized: boolean
   // 是否正在加载
   loading: boolean
+  // 是否已加载登录后用户设置
+  userSettingsLoaded: boolean
 }
