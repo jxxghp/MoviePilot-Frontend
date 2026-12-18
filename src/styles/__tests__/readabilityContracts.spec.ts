@@ -225,6 +225,23 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
     )
   })
 
+  it('深色平面模式关闭玻璃特效时，底部导航栏保留深色磨砂底面与清晰前景对比', () => {
+    const glassScss = readFileSync(resolve(root, 'src/styles/themes/glass.scss'), 'utf8')
+    const plainStart = glassScss.indexOf("html[data-theme='plain']")
+    const glassStart = glassScss.indexOf("html[data-theme='glass']")
+    const plainBlock = glassScss.slice(plainStart, glassStart)
+
+    expect(plainBlock).toMatch(
+      /&\[data-glass-color-scheme='dark'\]\s+body\s+\.footer-nav-card\s*\{[\s\S]*?background:\s*rgba\(var\(--v-theme-surface\),\s*0\.8[0-9]\)\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /&\[data-glass-color-scheme='dark'\][\s\S]*?\.footer-nav-btn\s*\{[\s\S]*?color:\s*rgba\(var\(--v-theme-on-surface\),\s*0\.[0-9]+\)\s*!important;[\s\S]*?opacity:\s*1\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /@media\s*\(prefers-reduced-transparency:\s*reduce\)\s*\{[\s\S]*?&\[data-glass-color-scheme='dark'\]\s+body\s+\.footer-nav-card[\s\S]*?background:\s*rgb\(var\(--v-theme-surface\)\)\s*!important;/u,
+    )
+  })
+
   it('弹出卡片内部嵌套的 VList 清除外层弹层边框与大圆角，避免叠加双层线框', () => {
     const commonScss = readFileSync(resolve(root, 'src/styles/common.scss'), 'utf8')
     expect(commonScss).toMatch(

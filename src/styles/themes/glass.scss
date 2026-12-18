@@ -104,8 +104,35 @@ html[data-theme='plain'] {
     }
   }
 
+  // 深色平面模式关闭玻璃特效后，底栏同样需要足够不透明的深色磨砂衬底，避免压在亮/杂色海报上文字对比度不足。
+  &[data-glass-color-scheme='dark'] body .footer-nav-card {
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    backdrop-filter: blur(18px) saturate(160%) !important;
+    background: rgba(var(--v-theme-surface), 0.84) !important;
+    box-shadow:
+      0 6px 20px rgba(0, 0, 0, 0.42),
+      0 1px 3px rgba(0, 0, 0, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+
+    .footer-nav-btn {
+      color: rgba(var(--v-theme-on-surface), 0.88) !important;
+      opacity: 1 !important;
+
+      &.footer-nav-btn-active {
+        background: rgba(var(--v-theme-primary), 0.2) !important;
+        color: var(--mp-primary-fg) !important;
+      }
+    }
+
+    &.dynamic-btn-card .footer-nav-btn .v-icon {
+      color: inherit !important;
+    }
+  }
+
   @media (prefers-reduced-transparency: reduce) {
-    &[data-glass-color-scheme='light'] body .footer-nav-card {
+    &[data-glass-color-scheme='light'] body .footer-nav-card,
+    &[data-glass-color-scheme='dark'] body .footer-nav-card {
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
       background: rgb(var(--v-theme-surface)) !important;
