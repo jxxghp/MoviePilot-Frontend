@@ -1046,6 +1046,7 @@ export default {
     connectionDescription: '管理連線設定、通知和機器人互動。',
     configurationTitle: '連線設定',
     switchManagement: '切換管理頁面',
+    manage: '管理',
     moreActions: '更多操作 {name}',
     removeConnectionCard: '移除連線 {name}',
     deliveryRules: {

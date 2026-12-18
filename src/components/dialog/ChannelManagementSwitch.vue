@@ -20,12 +20,16 @@ const options = computed(() => [
 </script>
 
 <template>
-  <IconBtn
+  <VBtn
+    variant="tonal"
+    size="small"
     :aria-label="t('channelSettings.switchManagement')"
     :title="t('channelSettings.switchManagement')"
     :disabled="disabled"
+    class="channel-management-switch text-none"
   >
-    <VIcon icon="mdi-swap-horizontal" />
+    <VIcon icon="mdi-swap-horizontal" size="18" start />
+    {{ t('channelSettings.manage') }}
     <VMenu activator="parent">
       <VList>
         <VListItem
@@ -38,5 +42,5 @@ const options = computed(() => [
         />
       </VList>
     </VMenu>
-  </IconBtn>
+  </VBtn>
 </template>

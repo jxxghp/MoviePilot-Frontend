@@ -1046,6 +1046,7 @@ export default {
     connectionDescription: '管理连接配置、通知和机器人交互。',
     configurationTitle: '连接配置',
     switchManagement: '切换管理页面',
+    manage: '管理',
     moreActions: '更多操作 {name}',
     removeConnectionCard: '移除连接 {name}',
     deliveryRules: {

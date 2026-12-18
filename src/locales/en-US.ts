@@ -1075,6 +1075,7 @@ export default {
     connectionDescription: 'Manage connections, notifications, and bot interactions.',
     configurationTitle: 'Connection Settings',
     switchManagement: 'Switch management page',
+    manage: 'Manage',
     moreActions: 'More actions for {name}',
     removeConnectionCard: 'Remove connection {name}',
     deliveryRules: {
