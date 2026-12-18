@@ -1665,4 +1665,41 @@ describe('GlassPanelRefractionDefs', () => {
     expect(wrapper?.findAll('feComposite').length).toBeGreaterThan(0)
     expect(card.style.getPropertyValue('backdrop-filter')).toContain('url(')
   })
+
+  it('skips optical-excluded cards and reacts when data-glass-optical-mode toggles on a card or wrapper', async () => {
+    const content = document.createElement('div')
+    content.className = 'layout-page-content'
+    const wrapperEl = document.createElement('div')
+    wrapperEl.className = 'subscribe-card-shell app-hover-lift-card'
+    wrapperEl.setAttribute('data-glass-optical-mode', 'excluded')
+    const subscribeCard = document.createElement('div')
+    subscribeCard.className = 'v-card subscribe-card'
+    subscribeCard.setAttribute('data-glass-optical-mode', 'excluded')
+    wrapperEl.append(subscribeCard)
+    content.append(wrapperEl)
+    shell.append(content)
+
+    mountPanel()
+    await settle()
+
+    expect(subscribeCard.hasAttribute('data-glass-panel-refraction')).toBe(false)
+    expect(subscribeCard.style.getPropertyValue('backdrop-filter')).toBe('')
+
+    // 退回占位态移除排除标记后，立即纳入玻璃折射
+    wrapperEl.removeAttribute('data-glass-optical-mode')
+    subscribeCard.removeAttribute('data-glass-optical-mode')
+    await flushPromises()
+    await settle()
+
+    expect(subscribeCard.hasAttribute('data-glass-panel-refraction')).toBe(true)
+    expect(subscribeCard.style.getPropertyValue('backdrop-filter')).toContain('url(')
+
+    // 外层容器重新标记 excluded 后，立即释放该卡片的折射滤镜
+    wrapperEl.setAttribute('data-glass-optical-mode', 'excluded')
+    await flushPromises()
+    await settle()
+
+    expect(subscribeCard.hasAttribute('data-glass-panel-refraction')).toBe(false)
+    expect(subscribeCard.style.getPropertyValue('backdrop-filter')).toBe('')
+  })
 })

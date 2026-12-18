@@ -517,6 +517,12 @@ function handleSurfaceTransition(event: TransitionEvent) {
 function handleSurfaceAttribute(record: MutationRecord) {
   if (record.target === shell || record.target === document.documentElement) return true
   if (!(record.target instanceof HTMLElement)) return false
+  // 卡片在实图与占位态之间切换光学排除标记时，需要即时解绑或恢复 SVG 折射滤镜。
+  if (record.attributeName === 'data-glass-optical-mode') {
+    return (
+      surfaces.has(record.target) || record.target.matches('.v-card') || Boolean(record.target.querySelector('.v-card'))
+    )
+  }
   const binding = surfaces.get(record.target)
   if (binding?.kind !== 'card' || !binding.element.matches(DASHBOARD_SHADOW_SELECTOR)) return false
   const transformChanged = record.target.style.transform !== binding.shadowInlineTransform
@@ -575,7 +581,7 @@ onMounted(() => {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class', 'style', 'data-shell-mode'],
+      attributeFilter: ['class', 'style', 'data-shell-mode', 'data-glass-optical-mode'],
     })
   observer.observe(document.documentElement, {
     attributes: true,
