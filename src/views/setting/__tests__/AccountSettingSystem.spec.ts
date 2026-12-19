@@ -1587,6 +1587,7 @@ describe('AccountSettingSystem', () => {
     ]) {
       await fireEvent.click(dialog.getByLabelText(label))
     }
+    await fireEvent.update(dialog.getByLabelText('Fanart 图片代理地址'), 'https://fanart-image.example/?url=')
     const fanartLanguages = dialog.getByLabelText('Fanart语言')
     expect(fanartLanguages).toHaveValue(['zh', 'en'])
     await selectOption('Fanart语言', '日文')
@@ -1604,6 +1605,7 @@ describe('AccountSettingSystem', () => {
         BANGUMI_API_DOMAIN: 'https://bangumi-api.example/base',
         BANGUMI_IMAGE_DOMAIN: 'https://bangumi-image.example/?url=',
         FANART_ENABLE: true,
+        FANART_IMAGE_DOMAIN: 'https://fanart-image.example/?url=',
         FANART_LANG: 'zh,ja',
         MEDIA_RECOGNIZE_SHARE: false,
         META_CACHE_EXPIRE: '48',
@@ -1626,6 +1628,24 @@ describe('AccountSettingSystem', () => {
         THEAUDIODB_API_KEY: 'audiodb-key',
       }),
     )
+  })
+
+  it('shows Fanart image proxy between data source switch and language only when Fanart is enabled', async () => {
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+
+    expect(dialog.queryByLabelText('Fanart 图片代理地址')).not.toBeInTheDocument()
+    const fanartSwitch = dialog.getByLabelText('Fanart图片数据源')
+    await fireEvent.click(fanartSwitch)
+
+    const fanartImageProxy = dialog.getByLabelText('Fanart 图片代理地址')
+    const fanartLanguage = dialog.getByLabelText('Fanart语言')
+    expect(fanartSwitch.compareDocumentPosition(fanartImageProxy) & 4).toBe(4)
+    expect(fanartImageProxy.compareDocumentPosition(fanartLanguage) & 4).toBe(4)
+
+    await fireEvent.click(fanartSwitch)
+    expect(dialog.queryByLabelText('Fanart 图片代理地址')).not.toBeInTheDocument()
+    expect(dialog.queryByLabelText('Fanart语言')).not.toBeInTheDocument()
   })
 
   it.each([false, true])(
