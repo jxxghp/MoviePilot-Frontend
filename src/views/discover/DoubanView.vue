@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppFilterBar from '@/components/filter/AppFilterBar.vue'
 import MediaCardListView from '@/views/discover/MediaCardListView.vue'
-import { isMusicEnabled } from '@/utils/musicFeature'
+import { useGlobalSettingsStore } from '@/stores'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -28,7 +28,8 @@ const musicCategory = ref('流行')
 const musicZone = ref('')
 const musicSort = ref<'U' | 'S' | 'R' | 'O'>('U')
 const isMusic = computed(() => type.value === 'music')
-const musicEnabled = computed(isMusicEnabled)
+const globalSettingsStore = useGlobalSettingsStore()
+const musicEnabled = computed(() => globalSettingsStore.globalSettings.MUSIC_ENABLE !== false)
 
 // 豆瓣风格字典
 const categoryDict = {
