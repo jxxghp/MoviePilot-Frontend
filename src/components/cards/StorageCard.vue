@@ -273,17 +273,39 @@ const clampedUsage = computed(() => Math.min(100, Math.max(0, usage.value)))
       </span>
       <VIcon v-if="storage.type !== 'local'" class="mp-setting-card__chevron" icon="mdi-chevron-right" size="16" />
     </div>
-    <VDialog v-model="renameOpen" max-width="30rem">
-      <VCard :title="t('file.rename')" @click.stop>
-        <VCardText
-          ><VTextField v-model="draftName" :label="t('storage.name')" autofocus @keydown.enter="confirmRename"
-        /></VCardText>
+    <VDialog v-model="renameOpen" max-width="25rem" :aria-label="t('file.rename')">
+      <VCard @click.stop>
+        <VCardItem>
+          <template #prepend>
+            <VIcon icon="mdi-pencil" />
+          </template>
+          <VCardTitle>{{ t('file.rename') }}</VCardTitle>
+        </VCardItem>
+        <VDialogCloseBtn v-model="renameOpen" />
+        <VDivider />
+        <VCardText>
+          <VTextField
+            v-model="draftName"
+            :label="t('storage.name')"
+            :mobile-layout="false"
+            variant="outlined"
+            hide-details
+            autofocus
+            @keydown.enter="confirmRename"
+          />
+        </VCardText>
         <VCardActions class="app-dialog-actions">
-          <VBtn @click="renameOpen = false">{{ t('common.cancel') }}</VBtn>
           <VSpacer />
-          <VBtn color="primary" :disabled="disabled || !draftName.trim()" @click="confirmRename">{{
-            t('common.save')
-          }}</VBtn>
+          <VBtn
+            color="primary"
+            variant="flat"
+            prepend-icon="mdi-content-save"
+            class="px-5"
+            :disabled="disabled || !draftName.trim()"
+            @click="confirmRename"
+          >
+            {{ t('common.save') }}
+          </VBtn>
         </VCardActions>
       </VCard>
     </VDialog>
