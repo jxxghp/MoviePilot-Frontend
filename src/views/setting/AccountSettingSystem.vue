@@ -168,6 +168,7 @@ const systemSettingsDefaults = {
     SCRAP_IMAGE_ALIAS: true,
     SCRAP_4K_BACKGROUND: true,
     FANART_ENABLE: false,
+    FANART_IMAGE_DOMAIN: null,
     FANART_LANG: 'zh,en',
     TMDB_SCRAP_ORIGINAL_IMAGE: null,
     // 网络
@@ -1156,6 +1157,7 @@ async function saveAdvancedSettings() {
       MUSIC_ENABLE: SystemSettings.value.Advanced.MUSIC_ENABLE,
       BANGUMI_PROXY_ENABLE: SystemSettings.value.Advanced.BANGUMI_PROXY_ENABLE,
       BANGUMI_IMAGE_DOMAIN: SystemSettings.value.Advanced.BANGUMI_IMAGE_DOMAIN,
+      FANART_IMAGE_DOMAIN: SystemSettings.value.Advanced.FANART_IMAGE_DOMAIN,
       // 头像菜单的社区勋章入口读这个开关，保存后立即生效，不必重新登录
       COMMUNITY_MEDALS_ENABLED: Boolean(SystemSettings.value.Advanced.COMMUNITY_MEDALS_ENABLE),
     })
@@ -2781,6 +2783,16 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                       :label="t('setting.system.fanartEnable')"
                       :hint="t('setting.system.fanartEnableHint')"
                       persistent-hint
+                    />
+                  </VCol>
+                  <VCol v-if="SystemSettings.Advanced.FANART_ENABLE" cols="12" md="6">
+                    <VTextField
+                      v-model="SystemSettings.Advanced.FANART_IMAGE_DOMAIN"
+                      :label="t('setting.system.fanartImageDomain')"
+                      :hint="t('setting.system.fanartImageDomainHint')"
+                      persistent-hint
+                      :placeholder="t('setting.system.fanartImageDomainPlaceholder')"
+                      prepend-inner-icon="mdi-image"
                     />
                   </VCol>
                   <VCol v-if="SystemSettings.Advanced.FANART_ENABLE" cols="12" md="6">
