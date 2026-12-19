@@ -8,6 +8,7 @@ import { useGlobalSettingsStore } from '@/stores'
 import { useNativePageHeader } from '@/native/page'
 import { getProxyImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 import { getNativePlaybackArtworkURL, playMediaServerLibraryItem } from '@/utils/mediaPlayback'
+import { isMusicEnabled } from '@/utils/musicFeature'
 import { useI18n } from 'vue-i18n'
 
 /** 媒体库搜索支持的结果筛选类型。 */
@@ -22,6 +23,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const settings = useGlobalSettingsStore()
+const musicEnabled = computed(isMusicEnabled)
 
 const searchText = ref('')
 const activeFilter = ref<LibraryFilter>('all')
@@ -112,7 +114,8 @@ async function searchLibrary() {
   loading.value = true
   failed.value = false
   try {
-    const types = activeFilter.value === 'all' ? ['电视剧', '音乐'] : [activeFilter.value]
+    const defaultTypes = musicEnabled.value ? ['电视剧', '音乐'] : ['电视剧']
+    const types = activeFilter.value === 'all' ? defaultTypes : [activeFilter.value]
     const items = await api.get<MediaServerPlayItem[]>('mediaserver/search', {
       params: { keyword: query, type: types, limit: 40 },
       paramsSerializer: { indexes: null },
@@ -239,7 +242,17 @@ watch(
   },
   { immediate: true },
 )
-watch([keyword, activeFilter], searchLibrary, { immediate: true })
+watch(
+  [keyword, activeFilter, musicEnabled],
+  () => {
+    if (!musicEnabled.value && activeFilter.value === '音乐') {
+      activeFilter.value = 'all'
+      return
+    }
+    void searchLibrary()
+  },
+  { immediate: true },
+)
 watch(episodeDialog, visible => {
   if (!visible) episodeGeneration++
 })
@@ -270,7 +283,7 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
         <VBtnToggle v-model="activeFilter" mandatory density="comfortable" divided>
           <VBtn value="all">{{ t('common.all') }}</VBtn>
           <VBtn value="电视剧">{{ t('mediaType.tv') }}</VBtn>
-          <VBtn value="音乐">{{ t('mediaType.music') }}</VBtn>
+          <VBtn v-if="musicEnabled" value="音乐">{{ t('mediaType.music') }}</VBtn>
         </VBtnToggle>
       </div>
     </header>

@@ -23,6 +23,7 @@ export const useGlobalSettingsStore = defineStore('globalSettings', {
     data: {},
     initialized: false,
     loading: false,
+    userSettingsLoaded: false,
   }),
 
   actions: {
@@ -63,9 +64,16 @@ export const useGlobalSettingsStore = defineStore('globalSettings', {
         if (result) {
           Object.assign(this.data, result)
         }
+        this.userSettingsLoaded = true
       } catch (error) {
         console.error('Failed to load user settings', error)
       }
+    },
+
+    /** 在音乐路由门禁判定前按需补齐登录后返回的开关配置。 */
+    async ensureUserSettingsLoaded() {
+      if (this.userSettingsLoaded || this.data.MUSIC_ENABLE !== undefined) return
+      await this.loadUserSettings()
     },
 
     /** 替换全部设置并移除旧键，保持响应式对象引用不变。 */
@@ -84,6 +92,7 @@ export const useGlobalSettingsStore = defineStore('globalSettings', {
       replaceSettingsData(this.data, {})
       this.initialized = false
       this.loading = false
+      this.userSettingsLoaded = false
     },
   },
 

@@ -1,5 +1,6 @@
 import AppCenter from '@/pages/appcenter.vue'
 import type { PluginSidebarNavItem } from '@/api/types'
+import { useGlobalSettingsStore } from '@/stores/global'
 import { usePluginSidebarNavStore } from '@/stores/pluginSidebarNav'
 import { useUserStore } from '@/stores/user'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
@@ -163,6 +164,15 @@ describe('app center plugin navigation', () => {
 
     expect(await screen.findByText('搜索结果')).toBeInTheDocument()
     expect(screen.queryByText('音乐搜索')).not.toBeInTheDocument()
+  })
+
+  it('rebuilds menus after login settings reveal that music is disabled', async () => {
+    await renderAppCenter([])
+    expect(await screen.findByText('音乐订阅')).toBeInTheDocument()
+
+    useGlobalSettingsStore().setData({ MUSIC_ENABLE: false })
+
+    await waitFor(() => expect(screen.queryByText('音乐订阅')).not.toBeInTheDocument())
   })
 
   it('uses the shared category, admin and feature permission semantics', async () => {

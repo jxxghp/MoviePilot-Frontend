@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NavMenu } from '@/@layouts/types'
 import { getNavMenus } from '@/router/i18n-menu'
-import { usePluginSidebarNavStore, useUserStore } from '@/stores'
+import { useGlobalSettingsStore, usePluginSidebarNavStore, useUserStore } from '@/stores'
 import { useI18n } from 'vue-i18n'
 import { filterPluginSidebarNavEntries } from '@/utils/pluginSidebarNav'
 import { buildUserPermissionContext, filterMenusByPermission } from '@/utils/permission'
@@ -13,6 +13,7 @@ import { groupAppMenus } from '@/utils/appNavigation'
 const { t } = useI18n()
 
 const userStore = useUserStore()
+const globalSettingsStore = useGlobalSettingsStore()
 const pluginSidebarNavStore = usePluginSidebarNavStore()
 const { appMode } = usePWA()
 
@@ -84,9 +85,12 @@ useDynamicButton({
 })
 
 let appGroupsMounted = false
-watch([() => pluginSidebarNavStore.items, userPermissions], () => {
-  if (appGroupsMounted) categorizeApps()
-})
+watch(
+  [() => pluginSidebarNavStore.items, userPermissions, () => globalSettingsStore.globalSettings.MUSIC_ENABLE],
+  () => {
+    if (appGroupsMounted) categorizeApps()
+  },
+)
 
 onMounted(async () => {
   await pluginSidebarNavStore.ensureSidebarNav()

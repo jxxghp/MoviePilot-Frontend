@@ -1,7 +1,7 @@
 import { isMusicEnabled, isMusicRoute } from '@/utils/musicFeature'
 import { createRouter, createWebHashHistory, type RouteLocationNormalized } from 'vue-router'
 import { configureNProgress } from '@/api/nprogress'
-import { useAuthStore, usePluginSidebarNavStore, useUserStore } from '@/stores'
+import { useAuthStore, useGlobalSettingsStore, usePluginSidebarNavStore, useUserStore } from '@/stores'
 import { setNavigatingState as setRequestNavigatingState } from '@/utils/requestOptimizer'
 import { getInitializationState } from '@/utils/initialization'
 import { loadMediaSources } from '@/composables/useMediaSources'
@@ -453,10 +453,13 @@ router.beforeEach(async (to, from, next) => {
     setRequestNavigatingState(false)
     next('/login')
   } else if (to.meta.requiresAuth) {
-    if (!isMusicEnabled() && isMusicRoute(to.path, to.query)) {
-      setRequestNavigatingState(false)
-      next('/apps')
-      return
+    if (isMusicRoute(to.path, to.query)) {
+      await useGlobalSettingsStore().ensureUserSettingsLoaded()
+      if (!isMusicEnabled()) {
+        setRequestNavigatingState(false)
+        next('/apps')
+        return
+      }
     }
     if (isMediaSourceRoute(to.path)) {
       await loadMediaSources()

@@ -62,4 +62,18 @@ describe('useGlobalSettingsStore', () => {
     expect(cachedRef.TMDB_IMAGE_DOMAIN).toBe('image.tmdb.org')
     expect(cachedRef.GLOBAL_IMAGE_CACHE).toBe(true)
   })
+
+  it('loads login settings once on demand and resets the loaded marker', async () => {
+    const store = useGlobalSettingsStore()
+    mocks.apiGet.mockResolvedValue({ MUSIC_ENABLE: false })
+
+    await store.ensureUserSettingsLoaded()
+    await store.ensureUserSettingsLoaded()
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1)
+    expect(store.get('MUSIC_ENABLE')).toBe(false)
+
+    store.reset()
+    await store.ensureUserSettingsLoaded()
+    expect(mocks.apiGet).toHaveBeenCalledTimes(2)
+  })
 })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppFilterBar from '@/components/filter/AppFilterBar.vue'
 import MediaCardListView from '@/views/discover/MediaCardListView.vue'
+import { useGlobalSettingsStore } from '@/stores'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -27,6 +28,8 @@ const musicCategory = ref('流行')
 const musicZone = ref('')
 const musicSort = ref<'U' | 'S' | 'R' | 'O'>('U')
 const isMusic = computed(() => type.value === 'music')
+const globalSettingsStore = useGlobalSettingsStore()
+const musicEnabled = computed(() => globalSettingsStore.globalSettings.MUSIC_ENABLE !== false)
 
 // 豆瓣风格字典
 const categoryDict = {
@@ -172,6 +175,17 @@ watch([type, filterParams, coverFilter, musicCategory, musicZone, musicSort], ()
   }
   currentKey.value++
 })
+
+watch(
+  musicEnabled,
+  enabled => {
+    if (!enabled && type.value === 'music') {
+      type.value = 'movies'
+    }
+  },
+  { immediate: true },
+)
+
 // 统计移动端收起态下已激活的次级筛选数量。
 const secondaryFilterCount = computed(() => {
   if (isMusic.value) {
@@ -199,7 +213,7 @@ const secondaryFilterCount = computed(() => {
         <VChipGroup v-model="type" class="app-filter-chips">
           <VChip value="movies">{{ t('mediaType.movie') }}</VChip>
           <VChip value="tvs">{{ t('mediaType.tv') }}</VChip>
-          <VChip data-testid="douban-type-music" value="music">
+          <VChip v-if="musicEnabled" data-testid="douban-type-music" value="music">
             {{ t('mediaType.music') }}
           </VChip>
         </VChipGroup>
