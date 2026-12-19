@@ -1074,6 +1074,12 @@ export interface MediaReviewPage {
   items?: MediaReview[]
 }
 
+// TMDB 来源反查得到的豆瓣评论标的
+export interface MediaCommentTarget {
+  // 豆瓣条目 ID；未命中时为空
+  douban_id?: string | null
+}
+
 /** 全局演员/艺术家搜索返回的影视人物或音乐艺术家。 */
 export type PersonSearchResult = Person | MusicArtistInfo
 

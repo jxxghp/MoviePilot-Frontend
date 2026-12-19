@@ -1746,8 +1746,8 @@ useNativePageHeader({
           :title="t('media.similar')"
         />
       </div>
-      <div v-if="mediaDetail.douban_id">
-        <MediaCommentView :doubanid="mediaDetail.douban_id" :type="mediaProps.type" />
+      <div v-if="mediaDetail.douban_id || mediaDetail.tmdb_id">
+        <MediaCommentView :doubanid="mediaDetail.douban_id" :tmdbid="mediaDetail.tmdb_id" :type="mediaProps.type" />
       </div>
     </div>
   </div>

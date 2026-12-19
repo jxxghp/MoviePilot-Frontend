@@ -1,6 +1,13 @@
 <script lang="ts" setup>
 import api from '@/api'
-import type { MediaComment, MediaCommentAuthor, MediaCommentPage, MediaReview, MediaReviewPage } from '@/api/types'
+import type {
+  MediaComment,
+  MediaCommentAuthor,
+  MediaCommentPage,
+  MediaCommentTarget,
+  MediaReview,
+  MediaReviewPage,
+} from '@/api/types'
 import { useGlobalSettingsStore } from '@/stores'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 
@@ -8,9 +15,14 @@ import { getDisplayImageUrl } from '@/utils/imageUtils'
 const props = defineProps({
   // 豆瓣ID
   doubanid: String,
+  // TMDB ID：豆瓣ID缺失时用于反查豆瓣条目
+  tmdbid: [String, Number],
   // 媒体类型：电影、电视剧
   type: String,
 })
+
+// 实际用于请求的豆瓣 ID：优先用传入的 doubanid，缺失时经 TMDB ID 反查补齐
+const resolvedDoubanId = ref(props.doubanid ?? '')
 
 // 当前标签页：短评或影评
 const activeTab = ref<'interests' | 'reviews'>('interests')
@@ -68,21 +80,38 @@ function handleAvatarError(author?: MediaCommentAuthor) {
   failedAvatarUrls.value = new Set(failedAvatarUrls.value).add(rawAvatar)
 }
 
+/**
+ * 通过 TMDB ID 反查豆瓣条目 ID。
+ * 详情页的 TMDB 来源只带 tmdb_id，缺 douban_id 时无法直接请求豆瓣评论。
+ * @returns 豆瓣条目 ID；未命中、超时或失败时返回空字符串
+ */
+async function resolveDoubanIdByTmdb(): Promise<string> {
+  if (!props.tmdbid) return ''
+  try {
+    const target: MediaCommentTarget = await api.get(`douban/match/${props.tmdbid}/${props.type}`)
+    return target?.douban_id ?? ''
+  } catch (error) {
+    // 反查失败不阻塞页面，保持评论区不展示
+    console.error(error)
+    return ''
+  }
+}
+
 // 拉取当前标签页数据；短评与影评共用分页协议，按已加载条数作为偏移
 async function fetchData() {
   const tab = activeTab.value
-  if (!props.doubanid || tabLoading.value[tab]) return
+  if (!resolvedDoubanId.value || tabLoading.value[tab]) return
   tabLoading.value[tab] = true
   try {
     if (tab === 'interests') {
       const page: MediaCommentPage = await api.get(
-        `douban/interests/${props.doubanid}/${props.type}?start=${interests.value.length}&count=${PAGE_SIZE}`,
+        `douban/interests/${resolvedDoubanId.value}/${props.type}?start=${interests.value.length}&count=${PAGE_SIZE}`,
       )
       interests.value.push(...(page.items ?? []))
       interestsTotal.value = page.total ?? interests.value.length
     } else {
       const page: MediaReviewPage = await api.get(
-        `douban/reviews/${props.doubanid}/${props.type}?start=${reviews.value.length}&count=${PAGE_SIZE}`,
+        `douban/reviews/${resolvedDoubanId.value}/${props.type}?start=${reviews.value.length}&count=${PAGE_SIZE}`,
       )
       reviews.value.push(...(page.items ?? []))
       reviewsTotal.value = page.total ?? reviews.value.length
@@ -133,11 +162,15 @@ function getRatingStars(rating?: number) {
 
 const { stop } = useIntersectionObserver(
   containerRef,
-  ([{ isIntersecting }]) => {
-    if (isIntersecting) {
-      fetchData()
-      stop()
+  async ([{ isIntersecting }]) => {
+    if (!isIntersecting) return
+    stop()
+    if (!resolvedDoubanId.value) {
+      resolvedDoubanId.value = await resolveDoubanIdByTmdb()
     }
+    // 反查不到豆瓣条目时静默放弃，不显示空状态
+    if (!resolvedDoubanId.value) return
+    await fetchData()
   },
   {
     rootMargin: '300px',
