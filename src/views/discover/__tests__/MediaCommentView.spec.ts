@@ -215,6 +215,45 @@ describe('MediaCommentView', () => {
     })
   })
 
+  it('resolves the douban id from the tmdb id before loading comments', async () => {
+    let matchRequested = 0
+    server.use(
+      http.get('*/api/v1/douban/match/*/*', () => {
+        matchRequested += 1
+        return apiJson({ douban_id: '20276229' })
+      }),
+      interestsResponse({
+        start: 0,
+        count: 1,
+        total: 1,
+        items: [{ id: '1', comment: '反查命中后的短评', author: { id: '1', name: '陀螺凡达可' } }],
+      }),
+    )
+
+    await renderWithProviders(MediaCommentView, {
+      props: { tmdbid: 438631, type: '电影' },
+    })
+    triggerIntersection()
+
+    await waitFor(() => {
+      expect(screen.getByText('反查命中后的短评')).toBeTruthy()
+    })
+    expect(matchRequested).toBe(1)
+  })
+
+  it('stays silent when the tmdb id has no douban match', async () => {
+    server.use(http.get('*/api/v1/douban/match/*/*', () => apiJson({ douban_id: null })))
+
+    await renderWithProviders(MediaCommentView, {
+      props: { tmdbid: 438631, type: '电影' },
+    })
+    triggerIntersection()
+
+    await waitFor(() => {
+      expect(screen.queryByText('暂无数据')).toBeNull()
+    })
+  })
+
   it('appends an in-flight page once across rapid tab switches and uses the next real offset', async () => {
     let release!: () => void
     const gate = new Promise<void>(resolve => {
