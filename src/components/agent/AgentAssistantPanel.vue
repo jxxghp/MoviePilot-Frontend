@@ -421,6 +421,8 @@ const historyMenuOpen = ref(false)
 /** 面板内的“更换形象”视图是否打开；打开时替换消息区和输入区，关闭后回到原对话。 */
 const petPickerOpen = ref(false)
 const messageListRef = ref<HTMLElement | null>(null)
+const composerRef = ref<HTMLElement | null>(null)
+const composerHeight = ref(0)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const pendingAttachments = ref<AgentPendingAttachment[]>([])
@@ -3208,11 +3210,10 @@ async function streamAgentMessage(
   let steeringResponse = false
   let assistantMessage: AgentChatMessage | null = null
   const turnId = streamOptions.resumeTurn?.id ?? createClientTurnId()
-  let versioned = false
   let pendingTurn: AgentPendingTurn | null = null
 
   try {
-    versioned = Boolean(acceptedHistory.value) || (await supportsVersionedHistory())
+    const versioned = Boolean(acceptedHistory.value) || (await supportsVersionedHistory())
     if (requestAbortController.signal.aborted) return
     if (versioned && (!acceptedHistory.value || historyRestoredFromCache)) {
       const seed = sessionId.value
@@ -3413,12 +3414,11 @@ async function streamAgentMessage(
       }
       if (ownsRunner) clearStreamPersistTimer()
       persistState()
-      if (pendingTurns.value.some(turn => turn.id === turnId)) {
-        historyRecoveryIssue.value = versioned ? 'pending' : 'legacy'
-        if (!runnerActive.value && !pendingStreamRecovery.value) {
-          beginStreamRecovery(sessionId.value, streamStartedAt, true)
-          scheduleStreamRecovery(1200)
-        }
+      // 仅在主推理已结束后发起静默恢复；未确认提示由恢复快照确认非 committed 或恢复失败后再显示，
+      // 避免 steering 确认返回或正常结束后的短暂窗口弹出无意义的“推理进行中，完成后可操作”。
+      if (!runnerActive.value && pendingTurns.value.length && !pendingStreamRecovery.value) {
+        beginStreamRecovery(sessionId.value, streamStartedAt, true)
+        scheduleStreamRecovery(1200)
       }
       if (shouldFollowBottomAfterStream) scrollToBottom()
     }
@@ -4354,14 +4354,68 @@ onMounted(() => {
   }
   if (pendingStreamRecovery.value && document.visibilityState === 'visible') scheduleStreamRecovery(0)
   syncInputHeight()
+  observeComposerHeight()
   window.addEventListener('keydown', handleGlobalKeydown)
   window.addEventListener('pageshow', handlePageShow)
   document.addEventListener('visibilitychange', handleVisibilityChange)
 })
 
+const composerSpaceStyle = computed(() =>
+  composerHeight.value > 0
+    ? {
+        '--agent-assistant-composer-space': `calc(env(safe-area-inset-bottom, 0px) + ${Math.ceil(composerHeight.value + 28)}px)`,
+      }
+    : undefined,
+)
+
+let composerResizeObserver: ResizeObserver | null = null
+
+/** 清理底部浮层高度监听，避免面板卸载后继续触发滚动调整。 */
+function disconnectComposerResizeObserver() {
+  composerResizeObserver?.disconnect()
+  composerResizeObserver = null
+}
+
+/** 持续同步浮层输入区实际高度，避免提示条或长输入遮挡最后一条消息。 */
+function syncComposerHeight() {
+  const element = composerRef.value
+  if (!element) {
+    composerHeight.value = 0
+    return
+  }
+
+  const nextHeight = element.getBoundingClientRect().height
+  if (nextHeight <= 0 || Math.abs(nextHeight - composerHeight.value) < 1) return
+  const shouldKeepBottom = messageScrollerShouldFollow || isMessageScrollerNearBottom()
+  composerHeight.value = nextHeight
+  if (shouldKeepBottom) scrollToBottom()
+}
+
+/** 监听底部输入区及提示条尺寸变化，兼容无 ResizeObserver 的测试环境。 */
+function observeComposerHeight() {
+  disconnectComposerResizeObserver()
+  const element = composerRef.value
+  if (!element) return
+  syncComposerHeight()
+  if (typeof ResizeObserver === 'undefined') return
+  composerResizeObserver = new ResizeObserver(() => {
+    syncComposerHeight()
+  })
+  composerResizeObserver.observe(element)
+}
+
+watch(
+  [composerRef, isOpen, petPickerOpen, historyRecoveryIssue, streamError],
+  () => {
+    nextTick(syncComposerHeight)
+  },
+  { flush: 'post' },
+)
+
 defineExpose({ setDraft, startDiagnostic })
 
 onScopeDispose(clearAgentAssistantOpenState)
+onScopeDispose(disconnectComposerResizeObserver)
 onScopeDispose(() => {
   if (thinkingTimer !== null) window.clearInterval(thinkingTimer)
 })
@@ -4420,7 +4474,7 @@ onScopeDispose(() => {
       :aria-label="mobileModal ? undefined : assistantTitle"
       @focusin.stop
     >
-      <div class="agent-assistant-shell">
+      <div class="agent-assistant-shell" :style="composerSpaceStyle">
         <header class="agent-assistant-header" data-native-sheet-actions>
           <div class="agent-assistant-title">
             <div class="agent-assistant-title__mark">
@@ -4823,13 +4877,13 @@ onScopeDispose(() => {
           </div>
         </main>
 
-        <footer v-show="!petPickerOpen" class="agent-assistant-composer">
+        <footer v-show="!petPickerOpen" ref="composerRef" class="agent-assistant-composer">
           <VAlert
             v-if="historyRecoveryIssue"
             type="info"
             variant="tonal"
             density="compact"
-            class="mb-3 agent-assistant-history-recovery"
+            class="mb-3 agent-assistant-composer-alert agent-assistant-history-recovery"
           >
             {{
               t(
@@ -4837,7 +4891,7 @@ onScopeDispose(() => {
               )
             }}
             <span v-if="runnerActive">（{{ t('agentAssistant.historyBusyRunning') }}）</span>
-            <div class="d-flex flex-wrap ga-1">
+            <div class="agent-assistant-history-recovery__actions">
               <VBtn size="small" variant="text" :disabled="historyActionsDisabled" @click="recoverHistory(false)">
                 {{ t('agentAssistant.historyReadAgain') }}
               </VBtn>
@@ -4853,7 +4907,13 @@ onScopeDispose(() => {
               <VBtn size="small" variant="text" @click="startNewSession">{{ t('agentAssistant.newChat') }}</VBtn>
             </div>
           </VAlert>
-          <VAlert v-if="streamError" type="error" variant="tonal" density="compact" class="mb-3">
+          <VAlert
+            v-if="streamError"
+            type="error"
+            variant="tonal"
+            density="compact"
+            class="mb-3 agent-assistant-composer-alert"
+          >
             {{ streamError }}
           </VAlert>
           <PerfectScrollbar
@@ -5382,7 +5442,7 @@ onScopeDispose(() => {
 
 /* 只有消息态预留输入框空间，避免 iOS 空态被 padding 撑出不可滚动的滚动条。 */
 .agent-assistant-messages--has-content {
-  padding-block-end: calc(env(safe-area-inset-bottom, 0px) + 8.75rem);
+  padding-block-end: var(--agent-assistant-composer-space, calc(env(safe-area-inset-bottom, 0px) + 8.75rem));
 }
 
 .agent-assistant-empty {
@@ -5734,6 +5794,30 @@ onScopeDispose(() => {
   pointer-events: auto;
 }
 
+/* 底部浮层提示条复用面板实底与模糊层，避免 tonal 透明背景让下方消息透字重叠。 */
+.agent-assistant-composer-alert {
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+  border-radius: var(--app-surface-radius);
+  -webkit-backdrop-filter: var(--agent-assistant-composer-filter);
+  backdrop-filter: var(--agent-assistant-composer-filter);
+  background: var(--agent-assistant-panel-bg);
+  box-shadow: var(--app-surface-shadow);
+}
+
+.agent-assistant-history-recovery__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.5rem;
+  margin-block-start: 0.35rem;
+  margin-inline-start: -0.5rem;
+}
+
+.agent-assistant-history-recovery__actions :deep(.v-btn) {
+  min-inline-size: 0;
+  padding-inline: 0.5rem;
+}
+
 .agent-assistant-history-server-only {
   block-size: auto;
   max-inline-size: 100%;
@@ -5742,6 +5826,7 @@ onScopeDispose(() => {
 }
 
 .agent-assistant-history-server-only :deep(.v-btn__content) {
+  text-align: start;
   white-space: normal;
 }
 
@@ -6168,7 +6253,7 @@ onScopeDispose(() => {
   }
 
   .agent-assistant-messages--has-content {
-    padding-block-end: calc(env(safe-area-inset-bottom, 0px) + 11.8rem);
+    padding-block-end: var(--agent-assistant-composer-space, calc(env(safe-area-inset-bottom, 0px) + 11.8rem));
   }
 
   .agent-assistant-composer {

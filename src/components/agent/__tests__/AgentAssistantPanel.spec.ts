@@ -658,6 +658,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       session_id: expect.any(String),
     })
     expect(wrapper.text()).toContain('agentAssistant.steeringQueued')
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
     const queuedMessage = wrapper
       .findAll('.agent-assistant-message--user')
       .find(message => message.text().includes('补充检查下载目录'))
@@ -687,6 +688,7 @@ describe('AgentAssistantPanel stream recovery', () => {
     )
     await flushPromises()
     expect(wrapper.text()).toContain('agentAssistant.steeringApplied')
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
     expect(
       JSON.parse(localStorage.getItem('moviepilot-agent-assistant-state:user:42') || '{}').messages,
     ).toContainEqual(expect.objectContaining({ content: '补充检查下载目录', steeringStatus: 'applied' }))
@@ -1320,6 +1322,7 @@ describe('AgentAssistantPanel stream recovery', () => {
     )
     await flushPromises()
     expect(wrapper.text()).toContain('agentAssistant.steeringApplied')
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
     expect(
       JSON.parse(localStorage.getItem('moviepilot-agent-assistant-state:user:42') || '{}').messages,
     ).toContainEqual(
@@ -1496,6 +1499,7 @@ describe('AgentAssistantPanel stream recovery', () => {
       .filter(message => message.text().includes('补充检查下载目录'))
     expect(steeringMessages).toHaveLength(1)
     expect(wrapper.text()).toContain('agentAssistant.steeringApplied')
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
 
     primaryStream.close()
     await flushPromises()
@@ -4129,8 +4133,11 @@ describe('AgentAssistantPanel agent host bridge', () => {
     await wrapper.find('textarea').trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(sentTurn).toMatch(/^[0-9a-f-]{36}$/)
+    // 流刚结束时先等待 1200ms 静默确认，未拿到非 committed 快照前不提前弹出待确认提示。
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(1200)
     await flushPromises()
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(true)
     expect(wrapper.text()).toContain('本地已经收到的完整回答')
     expect(wrapper.text()).not.toContain('旧服务器片段')
     expect(
