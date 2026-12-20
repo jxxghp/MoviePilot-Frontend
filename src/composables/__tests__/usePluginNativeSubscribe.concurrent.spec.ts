@@ -34,48 +34,63 @@ const movie = (id: string) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.get.mockImplementation((url: string) => {
-    if (url === 'subscribe/media/1') return { id: 100 }
-    if (url.startsWith('subscribe/media/')) return {}
-    if (url === 'mediaserver/exists') return {}
     if (url.startsWith('system/setting/')) return { value: {} }
     throw new Error(url)
   })
-  mocks.post.mockResolvedValue({ id: 200 })
+  mocks.post.mockImplementation(async (url: string, payload?: unknown) => {
+    if (url === 'media/status') {
+      const items = payload as { media_id: string }[]
+      return items.map(item => ({
+        subscribed: item.media_id === '1',
+        item_id: null,
+        seasons: {},
+      }))
+    }
+    return { id: 200 }
+  })
   mocks.delete.mockResolvedValue({})
 })
 
 describe('independent concurrent plugin subscriptions', () => {
-  it('keeps the subscribed movie identity when an older state lookup finishes after another movie', async () => {
-    let release!: (value: unknown) => void
-    mocks.get.mockImplementation((url: string, options?: { params?: { media_id?: string } }) => {
-      if (url === 'subscribe/media/1') return { id: 100 }
-      if (url.startsWith('subscribe/media/')) return {}
-      if (url === 'mediaserver/exists' && options?.params?.media_id === '1')
-        return new Promise(resolve => {
+  it.each(['same batch', 'first batch finishes last'])('keeps each movie identity with %s', async order => {
+    const subscribe = await renderSubscribe()
+    let release!: () => void
+    if (order === 'first batch finishes last') {
+      mocks.post.mockImplementationOnce(async () => {
+        await new Promise<void>(resolve => {
           release = resolve
         })
-      if (url === 'mediaserver/exists') return {}
-      return { value: {} }
-    })
-    const subscribe = await renderSubscribe()
-    const a = subscribe(movie('1'))
+        return [{ subscribed: true, item_id: null, seasons: {} }]
+      })
+    }
+    const first = subscribe(movie('1'))
+    if (order === 'first batch finishes last') await waitFor(() => expect(release).toBeTypeOf('function'))
     await subscribe(movie('2'))
     await waitFor(() =>
       expect(mocks.post).toHaveBeenCalledWith('subscribe/', expect.objectContaining({ media_id: '2' })),
     )
-    release({})
-    await a
+    const batches = mocks.post.mock.calls.filter(([path]) => path === 'media/status')
+    if (order === 'first batch finishes last') {
+      expect(batches).toHaveLength(2)
+      expect(screen.queryByRole('button', { name: '确认' })).not.toBeInTheDocument()
+      release()
+    } else {
+      expect(batches).toHaveLength(1)
+      expect(batches[0][1]).toHaveLength(2)
+    }
     await fireEvent.click(await screen.findByRole('button', { name: '确认' }))
+    await first
     await waitFor(() => expect(mocks.delete).toHaveBeenCalledWith('subscribe/media/1', expect.anything()))
     expect(mocks.delete).not.toHaveBeenCalledWith('subscribe/media/2', expect.anything())
   })
 
   it('keeps an already-open confirmation bound to its movie while another operation starts', async () => {
     const subscribe = await renderSubscribe()
-    await subscribe(movie('1'))
+    const first = subscribe(movie('1'))
     const confirm = await screen.findByRole('button', { name: '确认' })
     await subscribe(movie('2'))
     await fireEvent.click(confirm)
+    await first
     await waitFor(() => expect(mocks.delete).toHaveBeenCalledWith('subscribe/media/1', expect.anything()))
     expect(mocks.delete).not.toHaveBeenCalledWith('subscribe/media/2', expect.anything())
     expect(mocks.post).toHaveBeenCalledWith('subscribe/', expect.objectContaining({ media_id: '2' }))

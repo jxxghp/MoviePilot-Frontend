@@ -1,10 +1,12 @@
 <script lang="ts" setup>
 import type { MediaInfo } from '@/api/types'
+import { getMediaSubscribeStatusKey, getMediaStatus } from '@/api/mediaStatus'
+import { isApiRequestCancellation } from '@/api'
 import { useGlobalSettingsStore, useUserStore } from '@/stores'
 import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 import { useMediaSubscribe } from '@/composables/useMediaSubscribe'
-import { getCachedMediaSubscribeStatus } from '@/utils/mediaStatusCache'
+import { setCachedMediaSubscribeStatus } from '@/utils/mediaStatusCache'
 import { useMusicSiteSearch } from '@/composables/useMusicSiteSearch'
 import {
   buildMusicAlbumRoute,
@@ -14,7 +16,6 @@ import {
   formatMusicDuration,
   formatMusicAudioSpecs,
   getMusicArtistLinks,
-  getMusicKey,
   getMusicSourceLabel,
 } from '@/utils/music'
 
@@ -37,6 +38,20 @@ const imageLoadError = ref(false)
 
 // 当前订阅状态
 const isSubscribed = ref(false)
+const subscribeStatusLoaded = ref(false)
+const subscribeStatusLoading = ref(false)
+const subscribeStatusError = ref(false)
+let statusRevision = 0
+const subscribeIcon = computed(() => {
+  if (subscribeStatusError.value) return 'mdi-refresh'
+  if (!subscribeStatusLoaded.value) return 'mdi-help-circle-outline'
+  return isSubscribed.value ? 'mdi-heart' : 'mdi-heart-outline'
+})
+const subscribeLabel = computed(() => {
+  if (subscribeStatusError.value) return `${t('music.subscribe')} · ${t('common.retry')}`
+  if (!subscribeStatusLoaded.value) return `${t('music.subscribe')} · ${t('common.unknown')}`
+  return isSubscribed.value ? t('music.unsubscribe') : t('music.subscribe')
+})
 
 // 可点击跳转的艺术家
 const artistLinks = computed(() => getMusicArtistLinks(props.music))
@@ -95,8 +110,8 @@ const coverUrl = computed(() =>
 const showCover = computed(() => Boolean(coverUrl.value) && !imageLoadError.value)
 
 /** 生成订阅状态缓存键。 */
-function getSubscribeStatusKey() {
-  return `${props.music ? getMusicKey(props.music) : ''}::all`
+function getSubscribeStatusKey(season?: number | null) {
+  return getMediaSubscribeStatusKey(props.music, season)
 }
 
 const subscribeActions = useMediaSubscribe({
@@ -113,13 +128,33 @@ const { openMusicSiteSearch } = useMusicSiteSearch(sites =>
 /** 查询当前音乐是否已订阅，用于决定心形图标是实心还是空心。 */
 async function checkSubscribeStatus() {
   if (!isActionableMedia.value || !canSubscribe.value || !props.music?.media_id) return
+  const revision = ++statusRevision
+  subscribeStatusLoading.value = true
+  subscribeStatusError.value = false
   try {
-    isSubscribed.value = await getCachedMediaSubscribeStatus(getSubscribeStatusKey(), () =>
-      subscribeActions.checkSubscribe(null),
-    )
+    const status = await getMediaStatus(props.music)
+    if (revision !== statusRevision) return
+    if (status.legacyFailures?.subscribe) throw new Error(status.legacyFailures.subscribe)
+    isSubscribed.value = status.subscribed
+    setCachedMediaSubscribeStatus(getSubscribeStatusKey(), status.subscribed)
+    subscribeStatusLoaded.value = true
   } catch (error) {
-    console.error(error)
+    if (revision !== statusRevision) return
+    subscribeStatusError.value = true
+    if (!isApiRequestCancellation(error)) console.error(error)
+  } finally {
+    if (revision === statusRevision) subscribeStatusLoading.value = false
   }
+}
+
+/** 状态失败时先重试，成功后再进入订阅交互。 */
+async function handleSubscribeClick() {
+  if (subscribeStatusError.value) {
+    await checkSubscribeStatus()
+    return
+  }
+  if (!subscribeStatusLoaded.value || subscribeStatusLoading.value) return
+  await subscribeActions.handleSubscribe()
 }
 
 /** 打开音乐详情页。 */
@@ -147,9 +182,22 @@ watch(
   },
 )
 
-watch(() => props.music?.media_id, checkSubscribeStatus)
+watch(
+  [() => getSubscribeStatusKey(), canSubscribe],
+  () => {
+    statusRevision++
+    subscribeStatusLoaded.value = false
+    subscribeStatusLoading.value = false
+    subscribeStatusError.value = false
+    isSubscribed.value = false
+    void checkSubscribeStatus()
+  },
+  { immediate: true },
+)
 
-onMounted(checkSubscribeStatus)
+onBeforeUnmount(() => {
+  statusRevision++
+})
 </script>
 
 <template>
@@ -262,13 +310,14 @@ onMounted(checkSubscribeStatus)
                 <div class="music-card-actions">
                   <IconBtn
                     v-if="canSubscribe && isActionableMedia"
-                    :icon="isSubscribed ? 'mdi-heart' : 'mdi-heart-outline'"
+                    :icon="subscribeIcon"
                     :color="isSubscribed ? 'error' : 'medium-emphasis'"
-                    :aria-label="isSubscribed ? t('music.unsubscribe') : t('music.subscribe')"
-                    :title="isSubscribed ? t('music.unsubscribe') : t('music.subscribe')"
+                    :aria-label="subscribeLabel"
+                    :title="subscribeLabel"
+                    :disabled="subscribeStatusLoading || (!subscribeStatusLoaded && !subscribeStatusError)"
                     size="small"
                     variant="tonal"
-                    @click.stop="subscribeActions.handleSubscribe()"
+                    @click.stop="handleSubscribeClick"
                   />
                   <IconBtn
                     v-if="canSearch && isActionableMedia"

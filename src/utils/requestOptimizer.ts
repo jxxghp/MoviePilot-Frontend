@@ -1,13 +1,14 @@
+import type { AxiosInstance, AxiosRequestConfig } from 'axios'
+import { discardPendingMediaStatuses } from '@/utils/mediaStatusCache'
+import { discardPendingSharedData } from '@/utils/sharedDataCache'
+
 // 全局请求优化器
 // 自动管理所有API请求的中断，无需手动注册
 
-let isNavigating = false
 const activeRequests = new Set<AbortController>()
 
 // 监听路由状态
 export function setNavigatingState(navigating: boolean) {
-  isNavigating = navigating
-
   if (navigating) {
     // 路由切换时，中断所有未完成的请求
     console.log('Navigation started - aborting active requests')
@@ -17,6 +18,9 @@ export function setNavigatingState(navigating: boolean) {
 
 // 中断所有活跃的请求
 function abortAllActiveRequests() {
+  // HTTP 取消异步返回，先断开两层状态缓存对旧请求的复用，覆盖尚未发包的卡片。
+  discardPendingSharedData('media-status')
+  discardPendingMediaStatuses()
   for (const controller of activeRequests) {
     if (!controller.signal.aborted) {
       controller.abort()
@@ -31,10 +35,10 @@ function cleanupController(controller: AbortController) {
 }
 
 // 初始化请求优化器
-export function initializeRequestOptimizer(axiosInstance: any) {
+export function initializeRequestOptimizer(axiosInstance: Pick<AxiosInstance, 'interceptors'>) {
   // 拦截请求，自动添加 AbortController
   axiosInstance.interceptors.request.use(
-    (config: any) => {
+    config => {
       // 心跳与轮询不属于页面生命周期，路由切换时应继续完成。
       if (config.signal || config.skipNavigationCancellation) {
         return config
@@ -55,14 +59,14 @@ export function initializeRequestOptimizer(axiosInstance: any) {
 
       return config
     },
-    (error: any) => {
+    (error: unknown) => {
       return Promise.reject(error)
     },
   )
 
   // 拦截响应，清理对应的控制器
   axiosInstance.interceptors.response.use(
-    (response: any) => {
+    response => {
       // 从配置中获取 signal 对应的控制器并清理
       if (response.config?.signal) {
         const controller = Array.from(activeRequests).find(ctrl => ctrl.signal === response.config.signal)
@@ -72,10 +76,11 @@ export function initializeRequestOptimizer(axiosInstance: any) {
       }
       return response
     },
-    (error: any) => {
+    (error: unknown) => {
       // 错误时也要清理控制器
-      if (error.config?.signal) {
-        const controller = Array.from(activeRequests).find(ctrl => ctrl.signal === error.config.signal)
+      const config = (error as { config?: AxiosRequestConfig } | null)?.config
+      if (config?.signal) {
+        const controller = Array.from(activeRequests).find(ctrl => ctrl.signal === config.signal)
         if (controller) {
           cleanupController(controller)
         }

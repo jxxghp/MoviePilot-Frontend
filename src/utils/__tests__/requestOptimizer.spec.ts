@@ -49,7 +49,8 @@ function createAxiosInterceptorFake() {
     },
   }
 
-  initializeRequestOptimizer(axiosInstance)
+  // 测试替身只实现注册拦截器使用的 use，不需要完整客户端。
+  initializeRequestOptimizer(axiosInstance as unknown as Parameters<typeof initializeRequestOptimizer>[0])
 
   return {
     request: {

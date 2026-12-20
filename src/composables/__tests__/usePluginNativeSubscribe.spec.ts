@@ -205,7 +205,9 @@ describe('plugin native subscribe flow', () => {
       nativeSubscribe({ media_id: '500', media_source: 'themoviedb', title: '原生选季', type: 'tv' }),
     ).resolves.toEqual({ success: true })
 
-    expect(mocks.apiPost).toHaveBeenCalledWith('media/status', [expect.objectContaining({ media_id: '500' })])
+    expect(mocks.apiPost).toHaveBeenCalledWith('media/status', [expect.objectContaining({ media_id: '500' })], {
+      timeout: expect.any(Number),
+    })
     expect(mocks.apiGet).not.toHaveBeenCalled()
     expect(mocks.subscribeOptions?.subscribedSeasons.value).toEqual([1, 3])
     expect(mocks.subscribeOptions?.subscribedSeasonModes.value).toEqual({ 1: 'normal', 3: 'best_version' })
@@ -213,8 +215,7 @@ describe('plugin native subscribe flow', () => {
   })
 
   it('restores movie subscribe and exists state before using the native movie flow', async () => {
-    mocks.checkSubscribe.mockResolvedValue(true)
-    mocks.apiGet.mockResolvedValue({ item: { id: 'library-600' } })
+    mocks.apiPost.mockResolvedValueOnce([{ subscribed: true, item_id: 'library-600', seasons: {} }])
     const nativeSubscribe = await renderNativeSubscribeHarness()
 
     await expect(
@@ -226,15 +227,12 @@ describe('plugin native subscribe flow', () => {
       }),
     ).resolves.toEqual({ success: true })
 
-    expect(mocks.checkSubscribe).toHaveBeenCalledWith(null)
-    expect(mocks.apiGet).toHaveBeenCalledWith('mediaserver/exists', {
-      params: expect.objectContaining({
-        media_source: 'themoviedb',
-        media_id: '600',
-        mtype: '电影',
-        title: '原生电影',
-      }),
-    })
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'media/status',
+      [expect.objectContaining({ media_source: 'themoviedb', media_id: '600', mtype: '电影' })],
+      { timeout: expect.any(Number) },
+    )
+    expect(mocks.apiGet).not.toHaveBeenCalled()
     expect(mocks.subscribeOptions?.isSubscribed.value).toBe(true)
     expect(mocks.subscribeOptions?.isExists()).toBe(true)
     expect(mocks.handleSubscribe).toHaveBeenCalledOnce()

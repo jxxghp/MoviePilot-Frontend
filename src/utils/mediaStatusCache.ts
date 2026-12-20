@@ -124,11 +124,21 @@ export function setCachedMediaSubscribeStatus(key: string, value: boolean) {
   setCachedValue(subscribeStatusState, key, value)
 }
 
+function discardRequests(state: StatusCacheState) {
+  state.generation++
+  state.explicitValues.clear()
+  state.requests.clear()
+  state.versions.clear()
+}
+
+/** 路由取消后只分离旧请求，保留已确认的入库和订阅值。 */
+export function discardPendingMediaStatuses() {
+  discardRequests(existsStatusState)
+  discardRequests(subscribeStatusState)
+}
+
 /** 清理当前登录会话拥有的订阅状态，并隔离仍在执行的旧会话请求。 */
 export function clearCachedMediaSubscribeStatuses() {
-  subscribeStatusState.generation += 1
+  discardRequests(subscribeStatusState)
   subscribeStatusState.entries.clear()
-  subscribeStatusState.explicitValues.clear()
-  subscribeStatusState.requests.clear()
-  subscribeStatusState.versions.clear()
 }

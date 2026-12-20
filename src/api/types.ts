@@ -159,7 +159,7 @@ export interface Subscribe {
   // 专辑已累计下载曲目数
   completed_tracks?: number
   // 季号
-  season?: number
+  season?: number | null
   // 海报
   poster?: string
   // 背景图
@@ -323,8 +323,8 @@ export interface SubscribeShare {
   music_type?: MusicEntityType
   // 专辑总曲目数
   total_tracks?: number
-  // 季号
-  season?: number
+  // 季号，未指定时后端可能返回 null
+  season?: number | null
   // 海报
   poster?: string
   // 背景图
@@ -552,8 +552,8 @@ export interface MediaInfo {
   year?: string | number
   // 标题（年）
   title_year?: string
-  // 季号
-  season?: number
+  // 季号，未指定时后端可能返回 null
+  season?: number | null
   // TMDB ID
   tmdb_id?: number
   // IMDB ID

@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import api from '@/api'
+import api, { isApiRequestCancellation } from '@/api'
+import { getMediaSubscribeStatusKey, getMediaStatus } from '@/api/mediaStatus'
 import { useNativePageHeader } from '@/native/page'
 import type { MediaDataSource, MediaInfo, MusicAlbumInfo } from '@/api/types'
 import MediaCardSlideView from '@/views/discover/MediaCardSlideView.vue'
@@ -7,7 +8,7 @@ import MusicArtistSlideView from '@/views/discover/MusicArtistSlideView.vue'
 import MusicDetailLayout from '@/views/discover/MusicDetailLayout.vue'
 import MusicTrackList from '@/components/music/MusicTrackList.vue'
 import NoDataFound from '@/components/states/NoDataFound.vue'
-import { getMediaSubscribeId, useMediaSubscribe } from '@/composables/useMediaSubscribe'
+import { useMediaSubscribe } from '@/composables/useMediaSubscribe'
 import { useMusicSiteSearch } from '@/composables/useMusicSiteSearch'
 import { useUserStore } from '@/stores'
 import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
@@ -42,6 +43,8 @@ const isRefreshed = ref(false)
 const music = ref<MediaInfo>()
 const album = ref<MusicAlbumInfo>()
 const isSubscribed = ref(false)
+// 同一详情组件可被连续路由复用，识别、所属专辑和订阅结果只属于发起它们的那次加载。
+let detailRevision = 0
 const isStartingPlayback = ref(false)
 const canPlayInApp = computed(
   () => canUseNativeMediaPlayback() && Boolean(music.value?.media_id) && music.value?.music_type !== 'album',
@@ -69,8 +72,8 @@ const albumTracks = computed(() => album.value?.tracks ?? [])
 const sourceLabel = computed(() => getMusicSourceLabel(props.mediaSource, t))
 const encodedMediaSource = computed(() => (props.mediaSource ? encodeURIComponent(props.mediaSource) : ''))
 
-function getSubscribeStatusKey() {
-  return `${getMediaSubscribeId(music.value)}::all`
+function getSubscribeStatusKey(season?: number | null) {
+  return getMediaSubscribeStatusKey(music.value, season)
 }
 
 const subscribeActions = useMediaSubscribe({
@@ -86,52 +89,62 @@ const { openMusicSiteSearch } = useMusicSiteSearch(sites =>
 
 /** 加载单曲详情，并按所属专辑补全曲目列表。 */
 async function loadMusicDetail() {
+  const revision = ++detailRevision
+  isSubscribed.value = false
+  music.value = undefined
+  album.value = undefined
   if (!props.mediaSource || !props.mediaId) {
-    music.value = undefined
-    album.value = undefined
     isRefreshed.value = true
     return
   }
   isRefreshed.value = false
-  album.value = undefined
   try {
-    music.value = await api.post('music/recognize', {
+    const detail = await api.post<MediaInfo>('music/recognize', {
       media_source: props.mediaSource,
       media_id: props.mediaId,
       music_type: 'recording',
     })
+    if (revision !== detailRevision) return
+    music.value = detail
   } catch (error) {
-    console.error(error)
-    music.value = undefined
+    if (revision !== detailRevision) return
+    if (!isApiRequestCancellation(error)) console.error(error)
+    return
   } finally {
-    isRefreshed.value = true
+    if (revision === detailRevision) isRefreshed.value = true
   }
   // 订阅只保存来源和 ID，专辑订阅同样会进入本页，识别为专辑后改由专辑详情页承载
   if (music.value?.music_type === 'album' && music.value.media_id) {
     router.replace(buildMusicAlbumRoute(music.value.media_id, music.value.title, props.mediaSource))
     return
   }
-  await Promise.all([loadAlbum(), checkSubscribeStatus()])
+  await Promise.all([loadAlbum(revision), checkSubscribeStatus(revision)])
 }
 
 /** 加载所属专辑，用于展示专辑信息和专辑内的其它音乐。 */
-async function loadAlbum() {
+async function loadAlbum(revision: number) {
   const albumId = music.value?.album_id
   if (!albumId) return
   try {
-    album.value = await api.get(`music/album/${albumId}`, { params: { media_source: props.mediaSource } })
+    const result = await api.get<MusicAlbumInfo>(`music/album/${albumId}`, {
+      params: { media_source: props.mediaSource },
+    })
+    if (revision === detailRevision) album.value = result
   } catch (error) {
-    console.error(error)
+    if (revision === detailRevision && !isApiRequestCancellation(error)) console.error(error)
   }
 }
 
 /** 查询订阅状态，决定心形图标是实心还是空心。 */
-async function checkSubscribeStatus() {
+async function checkSubscribeStatus(revision: number) {
   if (!canSubscribe.value || !music.value?.media_id) return
   try {
-    isSubscribed.value = await subscribeActions.checkSubscribe(null)
+    const status = await getMediaStatus(music.value)
+    if (revision !== detailRevision) return
+    if (status.legacyFailures?.subscribe) throw new Error(status.legacyFailures.subscribe)
+    isSubscribed.value = status.subscribed
   } catch (error) {
-    console.error(error)
+    if (revision === detailRevision && !isApiRequestCancellation(error)) console.error(error)
   }
 }
 
@@ -162,6 +175,9 @@ function goArtist(artistId?: string, name?: string) {
 }
 
 watch(() => [props.mediaSource, props.mediaId], loadMusicDetail, { immediate: true })
+onBeforeUnmount(() => {
+  detailRevision++
+})
 useNativePageHeader({
   actions: computed(() => [
     {

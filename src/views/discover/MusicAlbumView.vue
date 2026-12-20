@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import api from '@/api'
+import api, { isApiRequestCancellation } from '@/api'
+import { getMediaSubscribeStatusKey, getMediaStatus } from '@/api/mediaStatus'
 import { useNativePageHeader } from '@/native/page'
 import type { MediaDataSource, MediaInfo, MusicAlbumInfo } from '@/api/types'
 import MediaCardSlideView from '@/views/discover/MediaCardSlideView.vue'
@@ -7,7 +8,7 @@ import MusicArtistSlideView from '@/views/discover/MusicArtistSlideView.vue'
 import MusicDetailLayout from '@/views/discover/MusicDetailLayout.vue'
 import MusicTrackList from '@/components/music/MusicTrackList.vue'
 import NoDataFound from '@/components/states/NoDataFound.vue'
-import { getMediaSubscribeId, useMediaSubscribe } from '@/composables/useMediaSubscribe'
+import { useMediaSubscribe } from '@/composables/useMediaSubscribe'
 import { useMusicSiteSearch } from '@/composables/useMusicSiteSearch'
 import { useUserStore } from '@/stores'
 import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
@@ -37,6 +38,8 @@ const canSubscribe = computed(() => hasPermission(userPermissions.value, 'subscr
 const isRefreshed = ref(false)
 const album = ref<MusicAlbumInfo>()
 const isSubscribed = ref(false)
+// 防止上一个专辑的迟到响应启动额外状态请求或覆盖当前订阅图标。
+let detailRevision = 0
 
 // 可点击跳转的艺术家
 const artistLinks = computed(() => getMusicArtistLinks(album.value))
@@ -55,6 +58,7 @@ const albumMedia = computed<MediaInfo | undefined>(() => {
   return {
     ...album.value,
     type: '音乐',
+    music_type: 'album',
     year: album.value.year?.toString(),
   } as MediaInfo
 })
@@ -69,8 +73,8 @@ const attributes = computed(() => {
   return values
 })
 
-function getSubscribeStatusKey() {
-  return `${getMediaSubscribeId(albumMedia.value)}::all`
+function getSubscribeStatusKey(season?: number | null) {
+  return getMediaSubscribeStatusKey(albumMedia.value, season)
 }
 
 const subscribeActions = useMediaSubscribe({
@@ -86,30 +90,40 @@ const { openMusicSiteSearch } = useMusicSiteSearch(sites =>
 
 /** 加载专辑详情、曲目列表和发行版本。 */
 async function loadAlbumDetail() {
+  const revision = ++detailRevision
+  isSubscribed.value = false
+  album.value = undefined
   if (!props.mediaSource || !props.mediaId) {
-    album.value = undefined
     isRefreshed.value = true
     return
   }
   isRefreshed.value = false
   try {
-    album.value = await api.get(`music/album/${props.mediaId}`, { params: { media_source: props.mediaSource } })
+    const result = await api.get<MusicAlbumInfo>(`music/album/${props.mediaId}`, {
+      params: { media_source: props.mediaSource },
+    })
+    if (revision !== detailRevision) return
+    album.value = result
   } catch (error) {
-    console.error(error)
-    album.value = undefined
+    if (revision !== detailRevision) return
+    if (!isApiRequestCancellation(error)) console.error(error)
+    return
   } finally {
-    isRefreshed.value = true
+    if (revision === detailRevision) isRefreshed.value = true
   }
-  await checkSubscribeStatus()
+  await checkSubscribeStatus(revision)
 }
 
 /** 查询订阅状态，决定心形图标是实心还是空心。 */
-async function checkSubscribeStatus() {
-  if (!canSubscribe.value || !album.value?.media_id) return
+async function checkSubscribeStatus(revision: number) {
+  if (!canSubscribe.value || !albumMedia.value?.media_id) return
   try {
-    isSubscribed.value = await subscribeActions.checkSubscribe(null)
+    const status = await getMediaStatus(albumMedia.value)
+    if (revision !== detailRevision) return
+    if (status.legacyFailures?.subscribe) throw new Error(status.legacyFailures.subscribe)
+    isSubscribed.value = status.subscribed
   } catch (error) {
-    console.error(error)
+    if (revision === detailRevision && !isApiRequestCancellation(error)) console.error(error)
   }
 }
 
@@ -125,6 +139,9 @@ function getReleaseSubtitle(release: NonNullable<MusicAlbumInfo['releases']>[num
 }
 
 watch(() => [props.mediaSource, props.mediaId], loadAlbumDetail, { immediate: true })
+onBeforeUnmount(() => {
+  detailRevision++
+})
 useNativePageHeader({
   actions: computed(() => [
     {
