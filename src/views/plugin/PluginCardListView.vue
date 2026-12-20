@@ -24,6 +24,7 @@ import type {
   PluginRating,
   PluginSourceOptions,
   PluginSourceTransition,
+  ScheduleInfo,
 } from '@/api/types'
 import NoDataFound from '@/components/states/NoDataFound.vue'
 import { getPluginTabs } from '@/router/i18n-menu'
@@ -314,6 +315,7 @@ const PluginRatings = ref<{ [key: string]: PluginRating }>({})
 
 // 插件市场刷新状态
 const isMarketRefreshing = ref(false)
+const isUpstreamMarketRefreshing = ref(false)
 
 const pluginRuntimeSummary = computed(() => pluginRuntimeStore.summary)
 const installingPluginIds = ref(new Set<string>())
@@ -1732,6 +1734,59 @@ async function refreshMarket() {
   }
 }
 
+/** 请求服务端立即刷新上游插件仓库。 */
+async function refreshUpstreamPluginMarket() {
+  if (isUpstreamMarketRefreshing.value || isMarketRefreshing.value) return
+
+  isUpstreamMarketRefreshing.value = true
+  isMarketRefreshing.value = true
+  try {
+    const beforeSchedules = await api.get<ScheduleInfo[]>('dashboard/schedule', { feedback: 'silent' })
+    const previousFinishedAt = beforeSchedules.find(schedule => schedule.id === 'plugin_market_refresh')
+      ?.progress_detail?.finished_at
+    await api.get('system/runscheduler', {
+      params: { jobid: 'plugin_market_refresh' },
+    })
+    let taskStarted = false
+    let taskFinished = false
+    for (let attempt = 0; attempt < 300; attempt += 1) {
+      await new Promise<void>(resolve => window.setTimeout(resolve, 1000))
+      const schedules = await api.get<ScheduleInfo[]>('dashboard/schedule', { feedback: 'silent' })
+      const task = schedules.find(schedule => schedule.id === 'plugin_market_refresh')
+      const running =
+        task !== undefined &&
+        (task.status === '正在运行' ||
+          task.progress_enable === true ||
+          task.progress_detail?.enable === true ||
+          task.progress_detail?.status === 'running' ||
+          task.status_i18n?.toLowerCase().includes('running'))
+      if (running) taskStarted = true
+      const finishedAt = task?.progress_detail?.finished_at
+      const completedSinceRequest = Boolean(finishedAt && finishedAt !== previousFinishedAt)
+      if ((taskStarted && !running) || completedSinceRequest) {
+        if (task?.progress_detail?.success === false) {
+          throw new Error(task.progress_detail.error_i18n || task.progress_detail.error || '插件市场刷新任务失败')
+        }
+        taskFinished = true
+        break
+      }
+    }
+    if (!taskFinished) throw new Error('插件市场刷新任务未能在等待时间内完成')
+
+    const installedRefreshed = await fetchInstalledPlugins({ silent: true, source: 'manual' })
+    if (!installedRefreshed) throw new Error('已安装插件列表刷新失败')
+    const refreshed = await refreshMarketData(true, { silent: false, source: 'manual' }, true)
+    if (!refreshed) throw new Error('插件市场列表刷新失败')
+    $toast.success(t('plugin.upstreamRefreshSuccess'))
+  } catch (error) {
+    console.error(error)
+    $toast.error(t('plugin.upstreamRefreshFailed'))
+  } finally {
+    isUpstreamMarketRefreshing.value = false
+    isMarketRefreshing.value = false
+  }
+}
+
 async function refreshActiveTabData(context: KeepAliveRefreshContext = {}) {
   if (sortMode.value || isDraggingSortMode.value) return
 
@@ -2523,6 +2578,17 @@ function onDragStartPlugin(evt: { oldIndex?: number; item?: HTMLElement }) {
                   hide-details
                   clearable
                 />
+                <VBtn
+                  class="align-self-end"
+                  color="primary"
+                  variant="tonal"
+                  prepend-icon="mdi-cloud-refresh-outline"
+                  :loading="isUpstreamMarketRefreshing"
+                  :disabled="isUpstreamMarketRefreshing"
+                  @click="refreshUpstreamPluginMarket"
+                >
+                  {{ t('plugin.refreshUpstreamMarket') }}
+                </VBtn>
               </div>
             </VList>
           </template>
