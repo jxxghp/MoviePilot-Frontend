@@ -290,6 +290,48 @@ describe('MediaCard', () => {
     })
   })
 
+  it('restores the heart and library badge together on one retry after a batch failure', async () => {
+    let attempts = 0
+    server.use(
+      http.post(`${API_BASE_URL}media/status`, () => {
+        attempts += 1
+        if (attempts === 1) return new HttpResponse(null, { status: 503 })
+        return apiJson([{ item_id: 'retry-library', server: 'Emby', subscribed: true, seasons: {} }])
+      }),
+    )
+
+    const { container } = await renderCard(createMediaInfo({ tmdb_id: 9590, title: '状态失败后重试' }))
+    getStatusObservers()[0]?.trigger()
+    await fireEvent.mouseEnter(getHoverArea(container))
+
+    await waitFor(() => expect(getActionButtons(container)[1]).toHaveAccessibleName('订阅 · 重试'))
+    expect(getActionButtons(container)[1]).not.toBeDisabled()
+    await fireEvent.click(getActionButtons(container)[1])
+
+    await waitFor(() => expect(getActionButtons(container)[1]).toHaveClass('text-error'))
+    await fireEvent.mouseLeave(getHoverArea(container))
+    await waitFor(() => expect(container.querySelector('.exist-icon-badge')).not.toBeNull())
+    expect(attempts).toBe(2)
+  })
+
+  it('isolates subscription cache entries for movies and series with the same source id', async () => {
+    server.use(
+      http.post(`${API_BASE_URL}media/status`, async ({ request }) => {
+        const items = (await request.json()) as { mtype: string }[]
+        return apiJson(items.map(item => ({ subscribed: item.mtype === '电影', seasons: {} })))
+      }),
+    )
+    const movie = createMediaInfo({ tmdb_id: 9797, type: '电影' })
+    const { container, rerender } = await renderCard(movie)
+    getStatusObservers()[0].trigger()
+    await fireEvent.mouseEnter(getHoverArea(container))
+    await waitFor(() => expect(getActionButtons(container)[1]).toHaveClass('text-error'))
+    await rerender({ media: { ...movie, type: '电视剧' } })
+    getStatusObservers().at(-1)!.trigger()
+    await waitFor(() => expect(getActionButtons(container)[1]).toBeEnabled())
+    expect(getActionButtons(container)[1]).not.toHaveClass('text-error')
+  })
+
   it('adds playback to a native long-press menu only for an existing movie', async () => {
     const adapter = new NativeLayoutAdapter(document, window)
     adapter.setActive(true)

@@ -1,4 +1,5 @@
 import MusicAlbumPage from '@/pages/music/album.vue'
+import { flushPromises } from '@vue/test-utils'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
 import { defineComponent } from 'vue'
@@ -28,6 +29,7 @@ vi.mock('@/api', () => ({
     post: (...args: unknown[]) => mocks.apiPost(...args),
     delete: (...args: unknown[]) => mocks.apiDelete(...args),
   }),
+  isApiRequestCancellation: () => false,
 }))
 
 vi.mock('vue-toastification', () => ({
@@ -111,7 +113,13 @@ function mockAlbumRequests(subscribed = false) {
     }
     return Promise.resolve([])
   })
-  mocks.apiPost.mockResolvedValue({ data: { id: 1 }, success: true })
+  mocks.apiPost.mockImplementation((path: string, payload?: { length?: number }) => {
+    if (path === 'media/status')
+      return Promise.resolve(
+        Array.from({ length: payload?.length ?? 0 }, () => ({ subscribed, item_id: null, seasons: {} })),
+      )
+    return Promise.resolve({ data: { id: 1 }, success: true })
+  })
 }
 
 /** 渲染专辑详情页，统一提供超级用户权限与路由身份。 */
@@ -133,6 +141,27 @@ describe('music album page', () => {
     mocks.openSharedDialog.mockReset()
     mocks.openSharedDialog.mockReturnValue({ close: vi.fn(), id: 1, updateProps: vi.fn() })
     mockAlbumRequests()
+  })
+
+  it('discards an old album load without scheduling its status after navigation', async () => {
+    let release!: () => void
+    const slow = new Promise<void>(resolve => {
+      release = resolve
+    })
+    mocks.apiGet
+      .mockImplementationOnce(async () => {
+        await slow
+        return album
+      })
+      .mockResolvedValueOnce({ ...album, media_id: '1401853', media_source: 'doubanmusic', title: '新专辑' })
+    const { router } = await renderAlbumPage()
+    await router.push('/music/album?media_source=doubanmusic&media_id=1401853')
+    await screen.findByRole('heading', { name: '新专辑' })
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledOnce())
+    release()
+    await flushPromises()
+    expect(screen.getByRole('heading', { name: '新专辑' })).toBeInTheDocument()
+    expect(mocks.apiPost).toHaveBeenCalledOnce()
   })
 
   it('loads the album with its tracks and release variants', async () => {

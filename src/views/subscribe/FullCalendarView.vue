@@ -633,7 +633,7 @@ function buildCalendarEventInfo(
     allDay: false,
     posterPath: subscribe.poster,
     mediaType: subscribe.type || '',
-    season: subscribe.season,
+    season: subscribe.season ?? undefined,
     year: subscribe.year,
     totalEpisode,
     startEpisode,

@@ -16,7 +16,8 @@ const scopeGenerations = new Map<string, number>()
 /** 合并并发读取并短暂复用成功快照；失败允许重试，会话或写入变化后拒绝旧响应。 */
 export async function getSharedData<T>(
   key: string,
-  loader: () => Promise<T>,
+  // 排队或分段请求在真正发包前可再次检查所属会话和缓存键。
+  loader: (isCurrent: () => boolean) => Promise<T>,
   shouldCache: (value: T) => boolean = () => true,
   refresh = false,
 ): Promise<T> {
@@ -28,15 +29,12 @@ export async function getSharedData<T>(
   const scopeGeneration = scopeGenerations.get(scope) ?? 0
   let request = pending.get(key)
   if (!request) {
-    request = loader().then(value => {
-      // 在途表已不是本次请求，说明该键已被单独失效或替换，旧响应不能写回快照。
-      if (
-        generation !== activeGeneration ||
-        (scopeGenerations.get(scope) ?? 0) !== scopeGeneration ||
-        pending.get(key) !== request
-      ) {
-        throw new CanceledError('共享数据已失效')
-      }
+    const isCurrent = () =>
+      generation === activeGeneration &&
+      (scopeGenerations.get(scope) ?? 0) === scopeGeneration &&
+      pending.get(key) === request
+    request = loader(isCurrent).then(value => {
+      if (!isCurrent()) throw new CanceledError('共享数据已失效')
       if (shouldCache(value)) {
         values.delete(key)
         values.set(key, { value, expiresAt: Date.now() + SHARED_DATA_TTL })
@@ -53,6 +51,11 @@ export async function getSharedData<T>(
   }
 }
 
+/** 中断请求时同步解除在途复用，下一页可以立即重读同一个键，已完成的快照仍然有效。 */
+export function discardPendingSharedData(scope: 'media-status' | 'configuration') {
+  for (const key of pending.keys()) if (key.startsWith(`${scope}:`)) pending.delete(key)
+}
+
 /** 登录身份变化或相关写操作成功后，清空快照并隔离仍在途的旧读取。 */
 export function invalidateSharedData(scope?: 'configuration' | 'media-status') {
   if (!scope) {
@@ -64,7 +67,7 @@ export function invalidateSharedData(scope?: 'configuration' | 'media-status') {
   }
   scopeGenerations.set(scope, (scopeGenerations.get(scope) ?? 0) + 1)
   for (const key of values.keys()) if (key.startsWith(`${scope}:`)) values.delete(key)
-  for (const key of pending.keys()) if (key.startsWith(`${scope}:`)) pending.delete(key)
+  discardPendingSharedData(scope)
 }
 
 /**

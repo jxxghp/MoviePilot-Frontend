@@ -1,4 +1,5 @@
 import { useAuthStore } from '@/stores/auth'
+import { setNavigatingState } from '@/utils/requestOptimizer'
 import {
   getCachedMediaExistsStatus,
   getCachedMediaSubscribeStatus,
@@ -123,6 +124,22 @@ describe('media status cache', () => {
     await expect(getCachedMediaSubscribeStatus(key, accountBLoader)).resolves.toBe(false)
     expect(accountBLoader).toHaveBeenCalledOnce()
     await expect(getCachedMediaSubscribeStatus(key, vi.fn().mockResolvedValue(true))).resolves.toBe(false)
+  })
+
+  it('detaches canceled reads on navigation while retaining finished snapshots', async () => {
+    const key = nextKey('navigation')
+    const old = deferred<boolean>()
+    const first = getCachedMediaSubscribeStatus(key, () => old.promise)
+    await getCachedMediaExistsStatus(key, async () => true)
+    setNavigatingState(true)
+    setNavigatingState(false)
+    const load = vi.fn().mockResolvedValue(false)
+    const second = getCachedMediaSubscribeStatus(key, load)
+    old.resolve(true)
+    await Promise.all([first, second])
+    expect(load).toHaveBeenCalledOnce()
+    await expect(getCachedMediaSubscribeStatus(key, vi.fn())).resolves.toBe(false)
+    await expect(getCachedMediaExistsStatus(key, vi.fn())).resolves.toBe(true)
   })
 
   it('does not reuse a previous account subscription request or value after logout and login', async () => {

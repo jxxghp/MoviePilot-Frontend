@@ -1,4 +1,5 @@
 import MusicDetailPage from '@/pages/music/detail.vue'
+import { flushPromises } from '@vue/test-utils'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,6 +34,7 @@ vi.mock('@/api', () => ({
     post: (...args: unknown[]) => mocks.apiPost(...args),
     delete: (...args: unknown[]) => mocks.apiDelete(...args),
   }),
+  isApiRequestCancellation: () => false,
 }))
 
 vi.mock('vue-toastification', () => ({
@@ -99,8 +101,12 @@ const musicSite = { id: 12, is_active: true, name: '音乐详情站点', url: 'h
 
 /** 按请求路径分派单曲详情、专辑详情和订阅状态查询。 */
 function mockDetailRequests(subscribed = false) {
-  mocks.apiPost.mockImplementation((path: string) => {
+  mocks.apiPost.mockImplementation((path: string, payload?: { length?: number }) => {
     if (path === 'music/recognize') return Promise.resolve(recording)
+    if (path === 'media/status')
+      return Promise.resolve(
+        Array.from({ length: payload?.length ?? 0 }, () => ({ subscribed, item_id: null, seasons: {} })),
+      )
     return Promise.resolve({ data: { id: 1 }, success: true })
   })
   mocks.apiGet.mockImplementation((path: string) => {
@@ -195,6 +201,25 @@ describe('music detail page', () => {
     await renderMusicDetailPage()
 
     expect(await screen.findByRole('button', { name: '取消订阅' })).toBeInTheDocument()
+  })
+
+  it('keeps the new recording status when the previous response arrives last', async () => {
+    let release!: () => void
+    const slow = new Promise<void>(resolve => {
+      release = resolve
+    })
+    mocks.apiPost.mockImplementation(async (path, data) => {
+      if (path === 'music/recognize') return { ...recording, media_id: data.media_id }
+      if (data[0].media_id === recordingId) await slow
+      return [{ subscribed: data[0].media_id === secondRecordingId, seasons: {} }]
+    })
+    const { router } = await renderMusicDetailPage()
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledTimes(2))
+    await router.push(`/music/detail?media_source=musicbrainz&media_id=${secondRecordingId}`)
+    await screen.findByRole('button', { name: '取消订阅' })
+    release()
+    await flushPromises()
+    expect(screen.getByRole('button', { name: '取消订阅' })).toBeInTheDocument()
   })
 
   it('redirects an album identity to the album page', async () => {

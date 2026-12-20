@@ -1,4 +1,6 @@
 import MusicPage from '@/pages/music/index.vue'
+import MusicCard from '@/components/cards/MusicCard.vue'
+import { flushPromises } from '@vue/test-utils'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,6 +31,7 @@ vi.mock('@/api', () => ({
     post: (...args: unknown[]) => mocks.apiPost(...args),
     delete: (...args: unknown[]) => mocks.apiDelete(...args),
   }),
+  isApiRequestCancellation: () => false,
 }))
 
 vi.mock('vue-toastification', () => ({
@@ -105,6 +108,12 @@ function mockSearchAndSubscribeState(subscribed: boolean, result: Record<string,
     }
     return Promise.resolve([])
   })
+  mocks.apiPost.mockImplementation(async (path: string, payload?: { length?: number }) => {
+    if (path === 'media/status') {
+      return Array.from({ length: payload?.length ?? 1 }, () => ({ subscribed, item_id: null, seasons: {} }))
+    }
+    return { id: 1 }
+  })
 }
 
 /** 渲染音乐搜索结果页，统一提供超级用户权限与路由关键词。 */
@@ -124,7 +133,6 @@ describe('music page', () => {
     mocks.openSharedDialog.mockReset()
     mocks.openSharedDialog.mockReturnValue({ close: vi.fn(), id: 1, updateProps: vi.fn() })
     mockSearchAndSubscribeState(false)
-    mocks.apiPost.mockResolvedValue({ data: { id: 1 }, success: true })
   })
 
   it('searches from the route keyword without an in-page search box', async () => {
@@ -235,6 +243,27 @@ describe('music page', () => {
 
     await fireEvent.mouseLeave(hoverArea!)
     await waitFor(() => expect(card).not.toHaveClass('app-hover-lift-card--hovering'))
+  })
+
+  it('ignores a late recording response after the card switches to an album with the same id', async () => {
+    let release!: () => void
+    const slow = new Promise<void>(resolve => {
+      release = resolve
+    })
+    mocks.apiPost.mockImplementationOnce(async () => {
+      await slow
+      return [{ subscribed: true, seasons: {} }]
+    })
+    const { rerender } = await renderWithProviders(MusicCard, {
+      props: { music: musicResult },
+      initialState: { user: { superUser: true } },
+    })
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledOnce())
+    await rerender({ music: { ...albumResult, media_id: recordingId } })
+    expect(await screen.findByRole('button', { name: '订阅' })).toBeEnabled()
+    release()
+    await flushPromises()
+    expect(screen.getByRole('button', { name: '订阅' })).toBeEnabled()
   })
 
   it('offers a subscribe action when the music is not subscribed yet', async () => {
@@ -356,7 +385,7 @@ describe('music page', () => {
     const { router } = await renderMusicPage(`/music?query=${encodeURIComponent(title)}&media_source=${source}`)
 
     expect(await screen.findByTestId('music-source')).toHaveTextContent(label)
-    await fireEvent.click(screen.getByRole('button', { name: '订阅' }))
+    await fireEvent.click(await screen.findByRole('button', { name: '订阅' }))
     await waitFor(() =>
       expect(mocks.apiPost).toHaveBeenCalledWith(
         'subscribe/',

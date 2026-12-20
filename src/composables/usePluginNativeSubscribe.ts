@@ -1,6 +1,5 @@
 import { isMediaTypeEnabled } from '@/utils/musicFeature'
-import api from '@/api'
-import { getMediaSubscribedSeasons } from '@/api/mediaStatus'
+import { getMediaSubscribeStatusKey, getMediaStatus, getMediaSubscribedSeasons } from '@/api/mediaStatus'
 import type { MediaInfo } from '@/api/types'
 import type { NativeSubscribe, NativeSubscribeMediaInfo, NativeSubscribeResult } from '@/sdk/plugin'
 export type { NativeSubscribe, NativeSubscribeMediaInfo, NativeSubscribeResult } from '@/sdk/plugin'
@@ -119,30 +118,16 @@ export function usePluginNativeSubscribe(capture?: () => () => void, musicOnly =
       subscribedSeasons,
       subscribedSeasonModes,
       primarySeason: () => currentMedia.season ?? null,
+      getSubscribeStatusKey: season => getMediaSubscribeStatusKey(currentMedia, season),
     })
 
     /** 查询电影订阅和入库状态，使插件入口与原生媒体卡片保持相同行为。 */
     async function loadMovieState(currentMedia: MediaInfo) {
-      const [subscribeResult, existsResult] = await Promise.allSettled([
-        subscribeActions.checkSubscribe(null),
-        api.get('mediaserver/exists', {
-          feedback: 'silent',
-          params: {
-            mtype: currentMedia.type,
-            media_source: currentMedia.media_source,
-            media_id: currentMedia.media_id,
-            season: currentMedia.season,
-            title: currentMedia.title,
-            year: currentMedia.year,
-          },
-        }) as Promise<{ item?: { id?: string } }>,
-      ])
-
-      if (subscribeResult.status === 'fulfilled') isSubscribed.value = subscribeResult.value
-      else console.error(subscribeResult.reason)
-
-      if (existsResult.status === 'fulfilled') isExists.value = Boolean(existsResult.value?.item?.id)
-      else console.error(existsResult.reason)
+      const status = await getMediaStatus(currentMedia)
+      if (status.legacyFailures?.subscribe) throw new Error(status.legacyFailures.subscribe)
+      if (status.legacyFailures?.exists) throw new Error(status.legacyFailures.exists)
+      isSubscribed.value = status.subscribed
+      isExists.value = Boolean(status.item_id)
     }
 
     /** 查询电视剧全部订阅记录，让选季弹窗正确展示已订阅季和订阅模式。 */
