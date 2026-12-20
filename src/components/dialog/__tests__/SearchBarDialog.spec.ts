@@ -176,7 +176,11 @@ describe('SearchBarDialog media source selection', () => {
     const user = userEvent.setup()
     await renderSearchBar({ searchPermission: true })
 
-    expect(await screen.findByRole('button', { name: '清空历史' })).toBeInTheDocument()
+    const clearBtn = await screen.findByRole('button', { name: '清空历史' })
+    expect(clearBtn).toBeInTheDocument()
+    // 避免 x-small 与 density="compact" 叠加将按钮高度压到 0.5rem，导致悬停背景只覆盖文字上方。
+    expect(clearBtn).not.toHaveClass('v-btn--density-compact')
+    expect(clearBtn).toHaveClass('v-btn--size-small')
     expect(screen.getByText('星际穿越')).toBeInTheDocument()
     expect(screen.getByText('盗梦空间')).toBeInTheDocument()
 
