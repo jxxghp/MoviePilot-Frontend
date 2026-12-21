@@ -7,21 +7,28 @@ import { waitFor } from '@testing-library/vue'
 import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const confettiMocks = vi.hoisted(() => {
-  const fire = vi.fn().mockResolvedValue(undefined)
-  const reset = vi.fn()
-  const instance = Object.assign(fire, { reset })
-  const create = vi.fn(() => instance)
-  const shapeFromText = vi.fn(({ text }: { text: string }) => ({ type: 'text', text }))
-  return { create, fire, reset, shapeFromText }
-})
-
-vi.mock('canvas-confetti', () => ({
-  default: {
-    create: confettiMocks.create,
-    shapeFromText: confettiMocks.shapeFromText,
-  },
-}))
+function createMockContext2D() {
+  return {
+    arc: vi.fn(),
+    beginPath: vi.fn(),
+    clearRect: vi.fn(),
+    fill: vi.fn(),
+    fillRect: vi.fn(),
+    lineTo: vi.fn(),
+    moveTo: vi.fn(),
+    restore: vi.fn(),
+    rotate: vi.fn(),
+    save: vi.fn(),
+    setTransform: vi.fn(),
+    stroke: vi.fn(),
+    translate: vi.fn(),
+    fillStyle: '',
+    globalAlpha: 1,
+    lineCap: 'butt',
+    lineWidth: 1,
+    strokeStyle: '',
+  } as unknown as CanvasRenderingContext2D
+}
 
 vi.mock('@/utils/themeSettingsPersistence', () => ({
   readRemoteUserConfig: vi.fn().mockResolvedValue(null),
@@ -30,59 +37,84 @@ vi.mock('@/utils/themeSettingsPersistence', () => ({
 }))
 
 describe('HolidayEffectLayer', () => {
+  let mockCtx: CanvasRenderingContext2D
+  let rafQueue: FrameRequestCallback[]
+  let rafSpy: { mock: { calls: unknown[][] }; mockClear: () => void }
+  let cancelRafSpy: { mock: { calls: unknown[][] } }
+
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
     resetHolidayEffectState()
+    mockCtx = createMockContext2D()
+    rafQueue = []
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(mockCtx)
+    rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+      rafQueue.push(callback)
+      return rafQueue.length
+    })
+    cancelRafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
     persistPartialThemeCustomizerSettings({ holidayEffectsEnabled: true })
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     resetHolidayEffectState()
     localStorage.clear()
   })
 
-  it('plays once for automatic holiday bursts and records playback', async () => {
+  function flushFrame(timestamp: number) {
+    const callbacks = rafQueue.splice(0)
+    for (const callback of callbacks) callback(timestamp)
+  }
+
+  it('plays once for automatic holiday fireworks and clears buffer each frame', async () => {
     refreshActiveHoliday(new Date(2026, 0, 1), null)
     const { unmount } = await renderWithProviders(HolidayEffectLayer)
 
-    await waitFor(() => expect(confettiMocks.create).toHaveBeenCalledTimes(1))
-    expect(confettiMocks.fire).toHaveBeenCalled()
+    await waitFor(() => expect(rafSpy).toHaveBeenCalled())
+    flushFrame(16)
+    expect(mockCtx.clearRect).toHaveBeenCalled()
     expect(hasHolidayEffectPlayed(createHolidayPlayedStorageKey('new-year', 2026))).toBe(true)
 
     unmount()
-    confettiMocks.create.mockClear()
-    confettiMocks.fire.mockClear()
+    rafSpy.mockClear()
+    rafQueue = []
 
     // 同一自然年再次挂载不再自动播放烟花。
     refreshActiveHoliday(new Date(2026, 0, 1), null)
     await renderWithProviders(HolidayEffectLayer)
     await nextTick()
-    expect(confettiMocks.fire).not.toHaveBeenCalled()
+    expect(rafSpy).not.toHaveBeenCalled()
   })
 
   it('always replays in URL preview mode without writing played marker', async () => {
-    refreshActiveHoliday(new Date(2026, 11, 21), 'mid-autumn')
+    refreshActiveHoliday(new Date(2026, 11, 21), 'spring-festival')
     await renderWithProviders(HolidayEffectLayer)
 
-    await waitFor(() => expect(confettiMocks.fire).toHaveBeenCalled())
-    expect(hasHolidayEffectPlayed(createHolidayPlayedStorageKey('mid-autumn', 2026))).toBe(false)
+    await waitFor(() => expect(rafSpy).toHaveBeenCalled())
+    flushFrame(16)
+    expect(mockCtx.clearRect).toHaveBeenCalled()
+    expect(hasHolidayEffectPlayed(createHolidayPlayedStorageKey('spring-festival', 2026))).toBe(false)
   })
 
-  it('fires double-cannon burst on manual trigger and respects toggle off', async () => {
+  it('runs confetti on manual trigger and stops cleanly when disabled', async () => {
     refreshActiveHoliday(new Date(2026, 11, 21), null)
-    await renderWithProviders(HolidayEffectLayer)
-    expect(confettiMocks.fire).not.toHaveBeenCalled()
+    const { container } = await renderWithProviders(HolidayEffectLayer)
+    expect(rafSpy).not.toHaveBeenCalled()
 
     triggerEasterEggBurst()
-    await waitFor(() => expect(confettiMocks.fire).toHaveBeenCalledTimes(2))
-
-    // 连续触发应复用同一 canvas 实例并再次喷射。
-    triggerEasterEggBurst()
-    await waitFor(() => expect(confettiMocks.fire).toHaveBeenCalledTimes(4))
-    expect(confettiMocks.create).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(rafSpy).toHaveBeenCalled())
+    flushFrame(16)
+    const drawCount =
+      (mockCtx.fillRect as unknown as ReturnType<typeof vi.fn>).mock.calls.length +
+      (mockCtx.arc as unknown as ReturnType<typeof vi.fn>).mock.calls.length
+    expect(drawCount).toBeGreaterThan(0)
 
     persistPartialThemeCustomizerSettings({ holidayEffectsEnabled: false })
-    await waitFor(() => expect(confettiMocks.reset).toHaveBeenCalled())
+    await waitFor(() => expect(cancelRafSpy).toHaveBeenCalled())
+    const canvas = container.querySelector('canvas')!
+    expect(canvas.width).toBe(0)
+    expect(canvas.height).toBe(0)
   })
 })
