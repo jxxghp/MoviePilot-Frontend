@@ -28,6 +28,7 @@ const {
   updateSettings,
   setGlassAppearance,
   setGlassEnabled,
+  setHolidayEffectsEnabled,
   setGlassQuality,
   setLayout,
   setPrimaryColor,
@@ -153,6 +154,7 @@ const hasAppModeCustomization = computed(() => {
   return (
     settings.value.primaryColor !== defaultPrimaryColor ||
     !settings.value.glassEnabled ||
+    !settings.value.holidayEffectsEnabled ||
     settings.value.glassAppearance !== defaultAppModeGlassSettings.glassAppearance ||
     settings.value.glassUIStyle !== defaultAppModeGlassSettings.glassUIStyle ||
     settings.value.glassDeformationStrength !== defaultAppModeGlassSettings.glassDeformationStrength ||
@@ -219,6 +221,7 @@ async function handleResetSettings() {
   await updateSettings({
     ...defaultAppModeGlassSettings,
     glassEnabled: true,
+    holidayEffectsEnabled: true,
     primaryColor: defaultPrimaryColor,
     radius: 'default',
     theme: 'auto',
@@ -377,6 +380,17 @@ async function handleResetSettings() {
               <VIcon class="theme-customizer-glass-tuning-btn__chevron" icon="mdi-chevron-right" size="18" />
             </button>
           </div>
+
+          <VSwitch
+            v-if="!nativeChromeActive"
+            class="theme-customizer-glass-toggle theme-customizer-holiday-toggle"
+            :model-value="settings.holidayEffectsEnabled"
+            :label="t('theme.customizer.enableHolidayEffects')"
+            color="primary"
+            inset
+            hide-details
+            @update:model-value="setHolidayEffectsEnabled($event === true)"
+          />
 
           <template v-if="!nativeChromeActive">
             <VDivider class="mt-7" />

@@ -641,6 +641,7 @@ export default {
       usePrimaryColor: 'Use {color} primary color',
       chooseCustomColor: 'Choose custom primary color',
       enableGlassEffects: 'Enable glass effects',
+      enableHolidayEffects: 'Holiday Easter eggs',
 
       radius: 'Corners',
       radiusNone: 'Square',

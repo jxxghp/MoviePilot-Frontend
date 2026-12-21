@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import * as Mousetrap from 'mousetrap'
 import { usePreferredReducedMotion } from '@vueuse/core'
 import { useTheme } from 'vuetify'
 import { useToast } from 'vue-toastification'
@@ -22,6 +23,8 @@ import {
   themeCustomizerPrimaryColors,
   useEffectiveGlassSettings,
 } from '@/composables/useThemeCustomizer'
+import { useHolidayEffect } from '@/composables/useHolidayEffect'
+import { printConsoleEasterEgg } from '@/utils/holiday'
 import { completeLaunchLoading } from '@/composables/useLaunchLoading'
 import { usePWA } from '@/composables/usePWA'
 import '@/styles/themes/glass.scss'
@@ -304,6 +307,9 @@ const shouldRenderGlassOpticalLayer = computed(
 )
 const loadGlassOpticalLayer = () => import('@/components/theme/GlassOpticalLayer.vue')
 const GlassOpticalLayer = defineAsyncComponent(loadGlassOpticalLayer)
+const HolidayEffectLayer = defineAsyncComponent(() => import('@/components/theme/HolidayEffectLayer.vue'))
+const KONAMI_SEQUENCE = 'up up down down left right left right b a'
+const { shouldRenderHolidayLayer, triggerEasterEggBurst } = useHolidayEffect()
 
 // 组件与 Three 并行预载；非 CSS 玻璃档位在深浅色下均启用光学动态层，保持交互参数完整生效。
 watch(
@@ -1028,6 +1034,11 @@ onMounted(async () => {
   ensureRenderComplete(() => {
     nextTick(removeLoadingWithStateCheck)
   })
+  // 控制台彩蛋问候与 Konami 秘籍礼花。
+  printConsoleEasterEgg()
+  Mousetrap.bind(KONAMI_SEQUENCE, () => {
+    triggerEasterEggBurst()
+  })
   // 启动心跳
   if (isLogin.value) {
     serverConnectionProbe.startHeartbeat()
@@ -1050,6 +1061,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  Mousetrap.unbind(KONAMI_SEQUENCE)
   window.removeEventListener(BROWSER_PUSH_REVOKE_WARNING_EVENT, showBrowserPushRevocationWarning)
   // 清除背景轮换定时器
   stopBackgroundLoading()
@@ -1147,6 +1159,8 @@ onUnmounted(() => {
       <PWAInstallPrompt v-if="!nativeTransportAvailable" />
       <!-- GitHub Token 一次性设置提示 -->
       <GithubTokenPrompt />
+      <!-- 节日彩蛋与 Konami 礼花层，仅在命中节日或主动触发时按需加载 -->
+      <HolidayEffectLayer v-if="shouldRenderHolidayLayer" :allows-motion="allowsDecorativeMotion" />
     </VApp>
   </div>
 </template>

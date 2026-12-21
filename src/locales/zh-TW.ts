@@ -618,6 +618,7 @@ export default {
       usePrimaryColor: '使用 {color} 色調',
       chooseCustomColor: '選擇自定義色調',
       enableGlassEffects: '啟用玻璃特效',
+      enableHolidayEffects: '節日彩蛋',
 
       radius: '圓角',
       radiusNone: '無圓角',
