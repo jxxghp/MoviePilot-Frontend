@@ -28,10 +28,18 @@ describe('holiday detection and playback guard', () => {
     expect(eve?.year).toBe(2026)
 
     expect(detectActiveHoliday(new Date(2026, 1, 17, 12))?.holiday.id).toBe('spring-festival')
+    expect(detectActiveHoliday(new Date(2026, 1, 17, 12))?.holiday.logoAccessory).toBe('firecracker')
     expect(detectActiveHoliday(new Date(2026, 2, 3, 12))?.holiday.id).toBe('lantern-festival')
+    expect(detectActiveHoliday(new Date(2026, 2, 3, 12))?.holiday.logoAccessory).toBe('lantern')
     expect(detectActiveHoliday(new Date(2026, 5, 19, 12))?.holiday.id).toBe('dragon-boat')
+    expect(detectActiveHoliday(new Date(2026, 5, 19, 12))?.holiday.logoAccessory).toBe('zongzi')
     expect(detectActiveHoliday(new Date(2026, 7, 19, 12))?.holiday.id).toBe('qixi')
+    expect(detectActiveHoliday(new Date(2026, 7, 19, 12))?.holiday.logoAccessory).toBe('heart')
     expect(detectActiveHoliday(new Date(2026, 8, 25, 12))?.holiday.id).toBe('mid-autumn')
+    expect(detectActiveHoliday(new Date(2026, 8, 25, 12))?.holiday.logoAccessory).toBe('full-moon')
+    expect(detectActiveHoliday(new Date(2026, 9, 24))?.holiday.logoAccessory).toBe('code')
+    expect(detectActiveHoliday(new Date(2026, 9, 31))?.holiday.logoAccessory).toBe('pumpkin')
+    expect(detectActiveHoliday(new Date(2026, 0, 1))?.holiday.logoAccessory).toBe('sparkle')
   })
 
   it('supports URL override for previewing or forcing off', () => {

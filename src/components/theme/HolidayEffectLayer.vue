@@ -185,26 +185,47 @@ function createSnowflake(randomY: boolean): Snowflake {
   }
 }
 
-/** 将烟花弹绽放为径向火花，尾迹由自身历史坐标绘制而非依赖保留画布帧。 */
+/** 将烟花弹绽放为径向火花（含内外双层），尾迹由自身历史坐标绘制而非依赖保留画布帧。 */
 function explodeRocket(rocket: FireworkRocket) {
   const isMobile = viewportWidth < MOBILE_BREAKPOINT_PX
-  const count = isMobile ? 28 : 42
+  const outerCount = isMobile ? 36 : 56
 
-  for (let index = 0; index < count; index += 1) {
-    const angle = (Math.PI * 2 * index) / count + (Math.random() - 0.5) * 0.14
-    const speed = 90 + Math.random() * (isMobile ? 120 : 175)
-    const color = Math.random() < 0.7 ? rocket.color : rocket.palette[Math.floor(Math.random() * rocket.palette.length)]
+  for (let index = 0; index < outerCount; index += 1) {
+    const angle = (Math.PI * 2 * index) / outerCount + (Math.random() - 0.5) * 0.12
+    const speed = 125 + Math.random() * (isMobile ? 140 : 210)
+    const color =
+      Math.random() < 0.65 ? rocket.color : rocket.palette[Math.floor(Math.random() * rocket.palette.length)]
     sparks.push({
       x: rocket.x,
       y: rocket.y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       color,
-      radius: 1.6 + Math.random() * 1.4,
+      radius: 2 + Math.random() * 1.6,
       alpha: 1,
-      decay: 0.68 + Math.random() * 0.42,
-      drag: 0.96,
-      gravity: 115,
+      decay: 0.56 + Math.random() * 0.34,
+      drag: 0.962,
+      gravity: 120,
+      trail: [{ x: rocket.x, y: rocket.y }],
+    })
+  }
+
+  // 内层亮芯让每次绽放更有层次感。
+  const innerCount = isMobile ? 14 : 22
+  for (let index = 0; index < innerCount; index += 1) {
+    const angle = (Math.PI * 2 * index) / innerCount + Math.random() * 0.25
+    const speed = 55 + Math.random() * (isMobile ? 65 : 95)
+    sparks.push({
+      x: rocket.x,
+      y: rocket.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color: rocket.palette[Math.floor(Math.random() * rocket.palette.length)] || '#FFF8E1',
+      radius: 1.6 + Math.random() * 1.1,
+      alpha: 1,
+      decay: 0.72 + Math.random() * 0.36,
+      drag: 0.95,
+      gravity: 105,
       trail: [{ x: rocket.x, y: rocket.y }],
     })
   }
@@ -215,41 +236,53 @@ function spawnFireworkRocket(palette: readonly string[], xRatio?: number) {
   if (!canAnimate.value) return
   if (!ensureCanvasReady()) return
 
-  const x = viewportWidth * (xRatio ?? 0.18 + Math.random() * 0.64)
-  const targetY = viewportHeight * (0.18 + Math.random() * 0.24)
+  const x = viewportWidth * (xRatio ?? 0.16 + Math.random() * 0.68)
+  const targetY = viewportHeight * (0.16 + Math.random() * 0.26)
   const color = palette[Math.floor(Math.random() * palette.length)] || '#FFD54F'
 
   rockets.push({
     x,
-    y: viewportHeight * 0.88,
-    vx: (Math.random() - 0.5) * 44,
-    vy: -(390 + Math.random() * 130),
+    y: viewportHeight * 0.9,
+    vx: (Math.random() - 0.5) * 48,
+    vy: -(430 + Math.random() * 150),
     targetY,
     color,
     palette,
-    trail: [{ x, y: viewportHeight * 0.88 }],
+    trail: [{ x, y: viewportHeight * 0.9 }],
   })
   ensureLoopRunning()
 }
 
-/** 安排一组错落升空的节日烟花（元旦 / 春节 / 元宵），播放完毕自动清空。 */
+/** 安排 3 轮错落升空的节日烟花（元旦 / 春节 / 元宵），播放完毕自动清空。 */
 function playFireworksSequence(palette: readonly string[]) {
   const isMobile = (typeof window !== 'undefined' ? window.innerWidth : 1024) < MOBILE_BREAKPOINT_PX
   const schedule = isMobile
     ? [
-        { delay: 0, x: 0.3 },
-        { delay: 380, x: 0.72 },
-        { delay: 860, x: 0.5 },
-        { delay: 1380, x: 0.28 },
-        { delay: 1760, x: 0.68 },
+        // 第一轮
+        { delay: 0, x: 0.26 },
+        { delay: 220, x: 0.74 },
+        // 第二轮
+        { delay: 1050, x: 0.5 },
+        { delay: 1280, x: 0.22 },
+        // 第三轮
+        { delay: 2100, x: 0.72 },
+        { delay: 2320, x: 0.34 },
+        { delay: 2560, x: 0.56 },
       ]
     : [
-        { delay: 0, x: 0.24 },
-        { delay: 260, x: 0.76 },
-        { delay: 620, x: 0.5 },
-        { delay: 1020, x: 0.36 },
-        { delay: 1280, x: 0.66 },
-        { delay: 1720, x: 0.52 },
+        // 第一轮
+        { delay: 0, x: 0.2 },
+        { delay: 200, x: 0.8 },
+        { delay: 420, x: 0.5 },
+        // 第二轮
+        { delay: 1120, x: 0.32 },
+        { delay: 1320, x: 0.68 },
+        { delay: 1560, x: 0.16 },
+        // 第三轮
+        { delay: 2280, x: 0.82 },
+        { delay: 2480, x: 0.42 },
+        { delay: 2680, x: 0.6 },
+        { delay: 2920, x: 0.5 },
       ]
 
   for (const shot of schedule) {
@@ -281,33 +314,55 @@ function spawnConfettiBurst(
 
   for (let index = 0; index < count; index += 1) {
     const angle = -baseRad + (Math.random() - 0.5) * spreadRad
-    const speed = 220 + Math.random() * 290
+    const speed = 300 + Math.random() * 420
     const isCircle = Math.random() < 0.28
     confettiPieces.push({
       x: originX,
       y: originY,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      width: isCircle ? 6 : 6 + Math.random() * 5,
-      height: isCircle ? 6 : 4 + Math.random() * 4,
+      width: isCircle ? 7 + Math.random() * 2 : 8 + Math.random() * 5,
+      height: isCircle ? 7 + Math.random() * 2 : 5 + Math.random() * 4,
       rotation: Math.random() * Math.PI * 2,
-      rotationSpeed: (Math.random() - 0.5) * 9,
+      rotationSpeed: (Math.random() - 0.5) * 10,
       color: palette[index % palette.length] || '#FFD54F',
       shape: isCircle ? 'circle' : 'rect',
       life: 0,
-      maxLife: 1.9 + Math.random() * 1.1,
+      maxLife: 2.3 + Math.random() * 1.2,
       wobblePhase: Math.random() * Math.PI * 2,
-      wobbleSpeed: 4 + Math.random() * 3,
+      wobbleSpeed: 4 + Math.random() * 3.5,
     })
   }
   ensureLoopRunning()
 }
 
-/** 播放轻快礼花效果（端午 / 七夕 / 中秋 / 程序员节 / 万圣节）。 */
+/** 播放 3 轮双/三炮齐发礼花（端午 / 七夕 / 中秋 / 程序员节 / 万圣节），明显又不遮挡。 */
 function playConfettiSequence(palette: readonly string[]) {
   const isMobile = (typeof window !== 'undefined' ? window.innerWidth : 1024) < MOBILE_BREAKPOINT_PX
-  const count = isMobile ? 34 : 58
-  spawnConfettiBurst(palette, 0.5, 0.3, 90, 120, count)
+  const count = isMobile ? 34 : 56
+  const schedule = [
+    // 第 1 轮：左右双炮
+    { delay: 0, x: 0.14, y: 0.68, angle: 62, spread: 56 },
+    { delay: 0, x: 0.86, y: 0.68, angle: 118, spread: 56 },
+    // 第 2 轮：中高双炮
+    { delay: 1050, x: 0.24, y: 0.62, angle: 68, spread: 60 },
+    { delay: 1050, x: 0.76, y: 0.62, angle: 112, spread: 60 },
+    // 第 3 轮：三炮收尾
+    { delay: 2100, x: 0.18, y: 0.66, angle: 64, spread: 58 },
+    { delay: 2100, x: 0.5, y: 0.6, angle: 90, spread: 96 },
+    { delay: 2100, x: 0.82, y: 0.66, angle: 116, spread: 58 },
+  ]
+
+  for (const cannon of schedule) {
+    if (cannon.delay === 0) {
+      spawnConfettiBurst(palette, cannon.x, cannon.y, cannon.angle, cannon.spread, count)
+    } else {
+      const timer = window.setTimeout(() => {
+        spawnConfettiBurst(palette, cannon.x, cannon.y, cannon.angle, cannon.spread, count)
+      }, cannon.delay)
+      launchTimers.push(timer)
+    }
+  }
 }
 
 /** 播放 Konami 秘籍触发的双侧礼花彩蛋。 */
@@ -505,6 +560,24 @@ function stopAllEffects() {
   clearCanvas(true)
 }
 
+/** 启动当前节日爆发动画，如启动屏尚未退场则稍候再放，避免前几波被遮挡。 */
+function launchHolidayBurstWhenReady(effect: 'fireworks' | 'confetti', colors: readonly string[], waitedMs = 0) {
+  if (!canAnimate.value) return
+  if (typeof document !== 'undefined' && document.getElementById('loading-bg') && waitedMs < 1800) {
+    const timer = window.setTimeout(() => {
+      launchHolidayBurstWhenReady(effect, colors, waitedMs + 120)
+    }, 120)
+    launchTimers.push(timer)
+    return
+  }
+
+  if (effect === 'fireworks') {
+    playFireworksSequence(colors)
+  } else {
+    playConfettiSequence(colors)
+  }
+}
+
 /** 按当前命中的节日执行一次自动动画（每年仅播一次，预览模式除外）。 */
 function maybePlayActiveHolidayBurst() {
   const match = activeHoliday.value
@@ -517,10 +590,8 @@ function maybePlayActiveHolidayBurst() {
   playedMatchKey = matchKey
   recordHolidayBurstPlayed(match)
 
-  if (match.holiday.effect === 'fireworks') {
-    playFireworksSequence(match.holiday.colors)
-  } else if (match.holiday.effect === 'confetti') {
-    playConfettiSequence(match.holiday.colors)
+  if (match.holiday.effect === 'fireworks' || match.holiday.effect === 'confetti') {
+    launchHolidayBurstWhenReady(match.holiday.effect, match.holiday.colors)
   }
 }
 

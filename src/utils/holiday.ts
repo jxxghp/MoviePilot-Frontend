@@ -11,7 +11,8 @@ export type HolidayId =
   | 'christmas'
 
 /** 品牌 Logo 右上角叠加的轻量节日挂件类型。 */
-export type HolidayLogoAccessory = 'santa-hat' | 'lantern' | 'moon' | 'pumpkin' | 'sparkle'
+export type HolidayLogoAccessory =
+  'santa-hat' | 'firecracker' | 'lantern' | 'zongzi' | 'heart' | 'full-moon' | 'code' | 'pumpkin' | 'sparkle'
 
 /** 节日动效播放方式。 */
 export type HolidayEffectKind = 'snow' | 'fireworks' | 'confetti' | 'none'
@@ -85,7 +86,7 @@ export const HOLIDAY_DEFINITIONS: Readonly<Record<HolidayId, HolidayDefinition>>
   'spring-festival': {
     id: 'spring-festival',
     effect: 'fireworks',
-    logoAccessory: 'lantern',
+    logoAccessory: 'firecracker',
     colors: ['#E53935', '#FF5252', '#FFD54F', '#FFB300', '#FFF8E1'],
     glyphs: ['🧧', '✨'],
   },
@@ -99,28 +100,28 @@ export const HOLIDAY_DEFINITIONS: Readonly<Record<HolidayId, HolidayDefinition>>
   'dragon-boat': {
     id: 'dragon-boat',
     effect: 'confetti',
-    logoAccessory: 'sparkle',
+    logoAccessory: 'zongzi',
     colors: ['#26A69A', '#66BB6A', '#FFD54F', '#43A047'],
     glyphs: ['粽', '🌿'],
   },
   'qixi': {
     id: 'qixi',
     effect: 'confetti',
-    logoAccessory: 'sparkle',
+    logoAccessory: 'heart',
     colors: ['#F48FB1', '#CE93D8', '#FFD54F', '#F06292'],
     glyphs: ['✨', '💗'],
   },
   'mid-autumn': {
     id: 'mid-autumn',
     effect: 'confetti',
-    logoAccessory: 'moon',
+    logoAccessory: 'full-moon',
     colors: ['#FFD54F', '#FFB74D', '#FFF59D', '#81D4FA'],
     glyphs: ['🌙', '✨'],
   },
   'programmer-day': {
     id: 'programmer-day',
     effect: 'confetti',
-    logoAccessory: 'sparkle',
+    logoAccessory: 'code',
     colors: ['#7C4DFF', '#00E5FF', '#69F0AE', '#FFFFFF'],
     glyphs: ['</>', '0', '1'],
   },
@@ -128,7 +129,7 @@ export const HOLIDAY_DEFINITIONS: Readonly<Record<HolidayId, HolidayDefinition>>
     id: 'halloween',
     effect: 'confetti',
     logoAccessory: 'pumpkin',
-    colors: ['#FF6D00', '#FFAB00', '#7C4DFF', '#212121'],
+    colors: ['#FF6D00', '#FFAB00', '#7C4DFF', '#FFB74D'],
     glyphs: ['🎃', '✨'],
   },
   'christmas': {
