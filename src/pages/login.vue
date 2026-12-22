@@ -660,6 +660,9 @@ async function handleLoginSuccess(response: PassKeyFinishResponse) {
 
   authStore.login(authPayLoad)
   userStore.loginUser(userPayload)
+  // 登录后立即同步落盘，避免移动端跳转或页面挂起时 auth 与 user 快照不同步。
+  authStore.$persist?.()
+  userStore.$persist?.()
 
   await afterLogin(filteredMenus)
 }

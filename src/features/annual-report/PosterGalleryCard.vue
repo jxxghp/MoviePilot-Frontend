@@ -47,7 +47,14 @@ const kicker = computed(() => {
 <template>
   <article class="mp-ar-poster-card" :class="{ 'mp-ar-poster-card--compact': compact }">
     <div class="mp-ar-poster-frame">
-      <img v-if="imageUrl" :src="imageUrl" :alt="item.title" class="mp-ar-poster-img" draggable="false" />
+      <img
+        v-if="imageUrl"
+        :src="imageUrl"
+        :alt="item.title"
+        class="mp-ar-poster-img"
+        decoding="sync"
+        draggable="false"
+      />
       <div
         v-else
         class="mp-ar-poster-fallback"

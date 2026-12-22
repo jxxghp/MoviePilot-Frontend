@@ -4,6 +4,8 @@ import { fetchGlobalSettings } from '@/utils/globalSetting'
 import { useVersionChecker } from '@/composables/useVersionChecker'
 import api from '@/api'
 
+let pendingUserSettingsLoad: Promise<void> | null = null
+
 /**
  * 原地替换全局设置对象的键值，保持 `state.data` 引用不变，
  * 避免组件在 setup 阶段缓存 `globalSettingsStore.globalSettings` 后因异步初始化而读到旧空对象。
@@ -57,17 +59,26 @@ export const useGlobalSettingsStore = defineStore('globalSettings', {
       }
     },
 
-    /** 登录后合并用户配置，保留已加载的全局设置。 */
+    /** 登录后合并用户配置，保留已加载的全局设置，且不受并发路由切换中止。 */
     async loadUserSettings() {
-      try {
-        const result = await api.get<Record<string, unknown>>('system/global/user')
-        if (result) {
-          Object.assign(this.data, result)
+      if (pendingUserSettingsLoad) return pendingUserSettingsLoad
+      pendingUserSettingsLoad = (async () => {
+        try {
+          const result = await api.get<Record<string, unknown>>('system/global/user', {
+            feedback: 'silent',
+            skipNavigationCancellation: true,
+          })
+          if (result) {
+            Object.assign(this.data, result)
+          }
+          this.userSettingsLoaded = true
+        } catch (error) {
+          console.error('Failed to load user settings', error)
+        } finally {
+          pendingUserSettingsLoad = null
         }
-        this.userSettingsLoaded = true
-      } catch (error) {
-        console.error('Failed to load user settings', error)
-      }
+      })()
+      return pendingUserSettingsLoad
     },
 
     /** 在音乐路由门禁判定前按需补齐登录后返回的开关配置。 */
@@ -89,6 +100,7 @@ export const useGlobalSettingsStore = defineStore('globalSettings', {
 
     /** 清空配置和加载状态，让已挂载组件同步回到未初始化状态。 */
     reset() {
+      pendingUserSettingsLoad = null
       replaceSettingsData(this.data, {})
       this.initialized = false
       this.loading = false

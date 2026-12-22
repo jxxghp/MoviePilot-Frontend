@@ -82,8 +82,9 @@ describe('annual-report 2D Canvas exporter', () => {
     expect(storyCanvas.width).toBe(2160)
     expect(storyCanvas.height).toBe(3840)
     expect(ctx.scale).toHaveBeenCalledWith(2, 2)
-    // 验证所有勋章均严格落在同一水平中轴线上（前 2 次或末尾 2 次为页眉/页脚官方 Logo）
-    const medalCalls = ctx.drawImage.mock.calls.filter(call => [132, 96, 78].includes(call[4] as number))
+    // 验证 Hero 右栏所有勋章均严格落在同一水平中轴线上
+    const medalSizes = new Set([122, 114, 106, 78, 74, 62, 58, 48])
+    const medalCalls = ctx.drawImage.mock.calls.filter(call => medalSizes.has(call[4] as number))
     const medalCentersY = medalCalls.map(call => (call[2] as number) + (call[4] as number) / 2)
     expect(medalCentersY.length).toBe(3)
     expect(new Set(medalCentersY).size).toBe(1)
@@ -97,6 +98,20 @@ describe('annual-report 2D Canvas exporter', () => {
     // 底部包含 2026 共建里程碑摘要
     expect(fillTextCalls.some(text => text.includes('8,500+ 提交'))).toBe(true)
 
+    // 零勋章时 Hero 右栏呈现纯排版陪伴天数大数字锚点，无伪徽印
+    fillTextCalls.length = 0
+    await renderAnnualReportCanvas({
+      report,
+      format: 'story',
+      theme: 'nebula',
+      medals: [],
+      loadPosterImage,
+      loadMedalImage,
+    })
+    expect(fillTextCalls).toContain('与 MoviePilot 相伴')
+    expect(fillTextCalls.some(text => text.includes('始于'))).toBe(true)
+    expect(fillTextCalls.some(text => text.includes('V3 · 2026 EDITION'))).toBe(false)
+
     fillTextCalls.length = 0
     const posterCanvas = await renderAnnualReportCanvas({
       report,
@@ -109,13 +124,14 @@ describe('annual-report 2D Canvas exporter', () => {
     })
 
     expect(posterCanvas.width).toBe(2160)
-    expect(posterCanvas.height).toBeGreaterThan(3000)
+    expect(posterCanvas.height).toBeGreaterThan(2800)
     expect(loadPosterImage).toHaveBeenCalledWith('https://media.example.test/top1.jpg')
     expect(fillTextCalls.some(text => text.includes('热播示例剧集'))).toBe(true)
     expect(fillTextCalls.some(text => text.includes('主创等 2 枚社区勋章'))).toBe(true)
 
-    // 满载场景（同行天数 + 5 枚勋章 + 3 张海报 + 彩蛋 + 6 条亮点）下 9:16 分享卡页脚绝不越出外框底线（1886）
+    // 满载场景（同行天数 + 全部 7 枚勋章 + 3 张海报 + 彩蛋 + 6 条亮点）下 9:16 分享卡全部 7 枚同轴且页脚绝不越界
     fillTextYs.length = 0
+    ctx.drawImage.mockClear()
     const fullStoryReport = buildPopulatedAnnualReport({
       verdict: {
         ...report.verdict,
@@ -136,14 +152,19 @@ describe('annual-report 2D Canvas exporter', () => {
       hideTitles: false,
       medals: [
         { key: 'maintainer' },
+        { key: 'pioneer' },
         { key: 'security' },
         { key: 'code', tier: 4 },
         { key: 'plugin', tier: 4 },
+        { key: 'helper' },
         { key: 'tester' },
       ],
       loadPosterImage,
       loadMedalImage,
     })
+    const sevenMedalCalls = ctx.drawImage.mock.calls.filter(call => medalSizes.has(call[4] as number))
+    expect(sevenMedalCalls).toHaveLength(7)
+    expect(new Set(sevenMedalCalls.map(call => (call[2] as number) + (call[4] as number) / 2)).size).toBe(1)
     const maxBaselineY = Math.max(...fillTextYs)
     expect(maxBaselineY).toBeLessThanOrEqual(1860)
   })

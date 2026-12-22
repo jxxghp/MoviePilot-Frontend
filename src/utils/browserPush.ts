@@ -18,6 +18,14 @@ export const BROWSER_PUSH_OWNER_KEY = 'moviepilot:webpush-owner:v1'
 export const BROWSER_PUSH_LOGIN_EVENT = 'moviepilot:webpush-login'
 export const BROWSER_PUSH_REVOKE_WARNING_EVENT = 'moviepilot:webpush-revocation-unconfirmed'
 
+/** 生成同源标签页协调代次，兼容非 HTTPS 局域网环境缺失 `crypto.randomUUID` 的情况。 */
+function createBrowserPushEpoch(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID()
+  }
+  return `push-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
 /** 标记真实登录选择；恢复持久化会话和刷新令牌不自动夺回其他标签页的通知。 */
 export function notifyBrowserPushLogin() {
   window.dispatchEvent(new Event(BROWSER_PUSH_LOGIN_EVENT))
@@ -49,7 +57,7 @@ export function claimBrowserPushOwner(account: string): BrowserPushOwner | null 
   const previous = readBrowserPushOwner()
   if (previous === undefined) return null
   if (previous?.account === account) return previous
-  const owner = { account, epoch: crypto.randomUUID(), rotate: previous !== null }
+  const owner = { account, epoch: createBrowserPushEpoch(), rotate: previous !== null }
   try {
     localStorage.setItem(BROWSER_PUSH_OWNER_KEY, JSON.stringify(owner))
     return owner
@@ -119,7 +127,7 @@ export async function revokeBrowserPushBinding(token: string | null, account: st
   if (!token || !('serviceWorker' in navigator)) return true
   const previous = readBrowserPushOwner()
   if (previous === undefined || (previous && previous.account !== account)) return true
-  const revoked: BrowserPushOwner = { account: null, epoch: crypto.randomUUID(), rotate: true }
+  const revoked: BrowserPushOwner = { account: null, epoch: createBrowserPushEpoch(), rotate: true }
   try {
     localStorage.setItem(BROWSER_PUSH_OWNER_KEY, JSON.stringify(revoked))
     return await withBrowserPushLock(async () => {

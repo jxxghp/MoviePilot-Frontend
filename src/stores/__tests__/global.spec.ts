@@ -75,5 +75,9 @@ describe('useGlobalSettingsStore', () => {
     store.reset()
     await store.ensureUserSettingsLoaded()
     expect(mocks.apiGet).toHaveBeenCalledTimes(2)
+    expect(mocks.apiGet).toHaveBeenLastCalledWith('system/global/user', {
+      feedback: 'silent',
+      skipNavigationCancellation: true,
+    })
   })
 })

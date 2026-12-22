@@ -40,7 +40,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
     </div>
 
     <div class="mp-ar-eco-grid">
-      <!-- 左侧主叙事：Top 3 海报、Top 5 分类、整理模式与存储流向 -->
+      <!-- 左侧主叙事：Top 3 海报与 Top 5 偏爱分类 -->
       <div class="mp-ar-eco-main">
         <div v-if="topTitles.length > 0" class="mp-ar-block">
           <div class="mp-ar-block-head">
@@ -81,43 +81,11 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
             </div>
           </div>
         </div>
-
-        <div v-if="topModes.length > 0 || storageFlows.length > 0" class="mp-ar-flow-strip">
-          <div v-if="topModes.length > 0" class="mp-ar-flow-col">
-            <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.transferModes') }}</p>
-            <div class="mp-ar-pill-list">
-              <span
-                v-for="(mode, idx) in topModes"
-                :key="mode.code"
-                class="mp-ar-pill"
-                :class="{ 'is-lead': idx === 0 }"
-              >
-                <span>{{ mode.label }}</span>
-                <span class="mp-ar-num mp-ar-pill-pct">{{ ratioToPercent(mode.ratio) }}%</span>
-              </span>
-            </div>
-          </div>
-
-          <div v-if="storageFlows.length > 0" class="mp-ar-flow-col">
-            <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.storageFlows') }}</p>
-            <div class="mp-ar-pill-list">
-              <span
-                v-for="(flow, idx) in storageFlows"
-                :key="`${flow.from_storage}-${flow.to_storage}`"
-                class="mp-ar-pill"
-                :class="{ 'is-lead': idx === 0 }"
-              >
-                <span>{{ flow.label }}</span>
-                <span class="mp-ar-num mp-ar-pill-pct">{{ ratioToPercent(flow.ratio) }}%</span>
-              </span>
-            </div>
-          </div>
-        </div>
       </div>
 
-      <!-- 右侧生态栏：AI 助手搭档卡 + 基础设施生态明细 + 媒体库在库家底 -->
+      <!-- 右侧生态栏：AI 助手搭档 + 基础设施生态明细 + 媒体库在库家底 + 整理模式与存储流向（桌面端左右等高均衡） -->
       <div class="mp-ar-eco-side">
-        <div v-if="activeAgent" class="mp-ar-agent-card mp-ar-glass-panel" data-testid="annual-report-agent-card">
+        <div v-if="activeAgent" class="mp-ar-agent-block" data-testid="annual-report-agent-card">
           <div class="mp-ar-agent-head">
             <span class="mp-ar-agent-badge">
               <VIcon icon="mdi-sparkles" size="14" :color="theme.accentSoft" />
@@ -228,6 +196,38 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
               <strong>{{ formatCount(taste.library_inventory.episodes) }}</strong>
               {{ t('annualReport.ecosystem.inventoryEpisodes') }}
             </span>
+          </div>
+        </div>
+
+        <div v-if="topModes.length > 0 || storageFlows.length > 0" class="mp-ar-flow-strip">
+          <div v-if="topModes.length > 0" class="mp-ar-flow-col">
+            <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.transferModes') }}</p>
+            <div class="mp-ar-pill-list">
+              <span
+                v-for="(mode, idx) in topModes"
+                :key="mode.code"
+                class="mp-ar-pill"
+                :class="{ 'is-lead': idx === 0 }"
+              >
+                <span>{{ mode.label }}</span>
+                <span class="mp-ar-num mp-ar-pill-pct">{{ ratioToPercent(mode.ratio) }}%</span>
+              </span>
+            </div>
+          </div>
+
+          <div v-if="storageFlows.length > 0" class="mp-ar-flow-col">
+            <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.storageFlows') }}</p>
+            <div class="mp-ar-pill-list">
+              <span
+                v-for="(flow, idx) in storageFlows"
+                :key="`${flow.from_storage}-${flow.to_storage}`"
+                class="mp-ar-pill"
+                :class="{ 'is-lead': idx === 0 }"
+              >
+                <span>{{ flow.label }}</span>
+                <span class="mp-ar-num mp-ar-pill-pct">{{ ratioToPercent(flow.ratio) }}%</span>
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -353,7 +353,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 
 .mp-ar-flow-strip {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   padding-block-start: 0.75rem;
   border-block-start: 1px solid var(--mp-ar-border);
@@ -404,10 +404,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid var(--mp-ar-border);
-  border-radius: 0.9rem;
-  background: rgba(255, 255, 255, 0.03);
+  padding-block: 0.25rem;
 }
 
 .mp-ar-inventory-head {
@@ -437,12 +434,12 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   font-weight: 600;
 }
 
-.mp-ar-agent-card {
+.mp-ar-agent-block {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  padding: 1rem 1.1rem;
-  border-color: color-mix(in oklab, var(--mp-ar-accent) 34%, transparent);
+  gap: 0.7rem;
+  padding-block: 0.75rem 0.25rem;
+  border-block-start: 2px solid color-mix(in oklab, var(--mp-ar-accent) 48%, transparent);
 }
 
 .mp-ar-agent-head {
@@ -472,8 +469,8 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 
 .mp-ar-agent-kpis {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.7rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
 }
 
 .mp-ar-agent-kpi {
@@ -484,14 +481,14 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 
 .mp-ar-agent-kpi-val {
   color: var(--mp-ar-ink);
-  font-size: var(--mp-text-page-title);
+  font-size: var(--mp-text-heading);
   font-weight: 650;
   line-height: 1.1;
 }
 
 .mp-ar-agent-kpi-label {
   color: var(--mp-ar-muted);
-  font-size: var(--mp-text-caption);
+  font-size: var(--mp-text-micro);
 }
 
 .mp-ar-agent-tools {
@@ -551,13 +548,19 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 
 @media (min-width: 960px) {
   .mp-ar-eco-grid {
-    grid-template-columns: 1.24fr 0.96fr;
-    gap: 1.75rem;
+    grid-template-columns: 1.18fr 1fr;
+    align-items: stretch;
+    gap: 2rem;
+  }
+
+  .mp-ar-eco-main,
+  .mp-ar-eco-side {
+    justify-content: space-between;
   }
 
   /* 桌面一屏约束海报最大高度，保证整幕稳稳落于底部翻页栏上方 */
   .mp-ar-poster-grid :deep(.mp-ar-poster-frame) {
-    max-block-size: 13.25rem;
+    max-block-size: 13.75rem;
   }
 }
 </style>

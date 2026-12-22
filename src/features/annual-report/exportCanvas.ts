@@ -492,8 +492,8 @@ function drawDownsampledImage(
   }
 }
 
-/** 绘制居中对称多勋章陈列带，全部勋章严格对齐同一水平中轴且相邻净距一致。 */
-function drawMedalShowcaseBand(
+/** 绘制 Hero 右侧居中对称多勋章叠扇（支持 1–7 枚），全部勋章严格对齐同一水平中轴。 */
+function drawHeroMedalCluster(
   ctx: CanvasRenderingContext2D,
   loadedMedals: Array<{ record: CommunityMedalRecord; image: HTMLImageElement; offset: number; depth: number }>,
   x: number,
@@ -504,48 +504,117 @@ function drawMedalShowcaseBand(
   pixelRatio: number,
 ) {
   const cx = x + w / 2
-  const cy = y + 72
+  const cy = y + h * 0.44
+  const total = loadedMedals.length
 
   ctx.save()
-  const halo = ctx.createRadialGradient(cx, cy, 12, cx, cy, 132)
+  const halo = ctx.createRadialGradient(cx, cy, 10, cx, cy, 118)
   halo.addColorStop(0, theme.beam1Rgba)
   halo.addColorStop(1, 'rgba(13, 14, 17, 0)')
   ctx.fillStyle = halo
-  ctx.fillRect(x, y, w, h)
+  ctx.fillRect(x - 16, y - 16, w + 32, h + 32)
 
-  // 按从左到右槽位顺序逐枚累加中心坐标，确保任意数量（含偶数枚）整体居中、相邻净距严格相等。
-  const orderedLeftToRight = [...loadedMedals].sort((a, b) => a.offset - b.offset)
-  const gap = 16
-  const sized = orderedLeftToRight.map(item => ({
-    ...item,
-    size: item.depth === 0 ? 132 : item.depth === 1 ? 96 : 78,
-  }))
-  const totalWidth = sized.reduce((sum, item) => sum + item.size, 0) + Math.max(0, sized.length - 1) * gap
-  let cursorX = cx - totalWidth / 2
-  const positioned = sized.map(item => {
-    const mx = cursorX
-    const my = cy - item.size / 2
-    cursorX += item.size + gap
-    return { ...item, mx, my }
+  // 根据勋章数量收敛中心偏移与尺寸，确保 1–7 枚均居中容纳在 Hero 右栏内且不裁切。
+  const isDense = total >= 6
+  const step1 = isDense ? 58 : 66
+  const step2 = isDense ? 104 : 114
+  const step3 = 144
+
+  const positioned = loadedMedals.map(item => {
+    const size =
+      total === 1
+        ? 122
+        : item.depth === 0
+          ? isDense
+            ? 106
+            : 114
+          : item.depth === 1
+            ? isDense
+              ? 74
+              : 78
+            : item.depth === 2
+              ? isDense
+                ? 58
+                : 62
+              : 48
+    const absOff = Math.abs(item.offset)
+    const dist = absOff === 0 ? 0 : absOff === 1 ? step1 : absOff === 2 ? step2 : step3
+    const mx = cx + (item.offset < 0 ? -dist : dist) - size / 2
+    const my = cy - size / 2
+    return { ...item, size, mx, my }
   })
 
-  // 先绘外侧勋章，最后绘正中核心勋章，保持清晰层级。
+  // 先绘外侧勋章，最后绘正中核心勋章，保持自然叠层景深。
   const orderedForPaint = [...positioned].sort((a, b) => b.depth - a.depth)
   for (const item of orderedForPaint) {
-    ctx.globalAlpha = item.depth === 0 ? 1 : item.depth === 1 ? 0.92 : 0.82
+    ctx.globalAlpha = item.depth === 0 ? 1 : item.depth === 1 ? 0.94 : item.depth === 2 ? 0.86 : 0.78
     drawDownsampledImage(ctx, item.image, item.mx, item.my, item.size, item.size, pixelRatio)
   }
   ctx.globalAlpha = 1
 
   const centerMedal = loadedMedals.find(item => item.offset === 0) ?? loadedMedals[0]
   const label =
-    loadedMedals.length > 1
-      ? `COMMUNITY MEDALS · ${medalName(centerMedal.record.key, 'zh-CN')}等 ${loadedMedals.length} 枚社区勋章`
+    total > 1
+      ? `${medalName(centerMedal.record.key, 'zh-CN')}等 ${total} 枚社区勋章`
       : `COMMUNITY MEDAL · ${medalName(centerMedal.record.key, 'zh-CN')}`
   ctx.textAlign = 'center'
   ctx.fillStyle = theme.accentSoft
-  ctx.font = `600 16px ${FONT_SANS}`
-  ctx.fillText(label, cx, y + h - 8)
+  ctx.font = `600 15px ${FONT_SANS}`
+  ctx.fillText(truncateText(ctx, label, w), cx, y + h - 4)
+  ctx.restore()
+}
+
+/** 零勋章时在 Hero 右栏绘制纯排版时间印记（相伴天数 / 年度活跃天数），无框无装饰图形，保持年报左右重心平衡。 */
+function drawHeroCompanionStat(
+  ctx: CanvasRenderingContext2D,
+  report: AnnualReportData,
+  rightEdgeX: number,
+  y: number,
+  maxW: number,
+  theme: AnnualReportThemeSpec,
+) {
+  const hasCompanion = Boolean(report.companion?.since_date && report.companion.days > 0)
+  const activeDays = report.overview.active_days
+  const kicker = hasCompanion ? '与 MoviePilot 相伴' : activeDays > 0 ? '年度活跃运行' : '年度纪念版'
+  const bigNum = hasCompanion
+    ? formatCount(report.companion!.days)
+    : activeDays > 0
+      ? formatCount(activeDays)
+      : String(report.year)
+  const unit = hasCompanion || activeDays > 0 ? '天' : ''
+  const sub = hasCompanion
+    ? `始于 ${report.companion!.since_date}`
+    : activeDays > 0
+      ? `${report.year} 全年静默值守`
+      : '自动化片库已就绪'
+
+  ctx.save()
+  ctx.textAlign = 'right'
+
+  // 顶部细微标签
+  ctx.fillStyle = theme.muted
+  ctx.font = `500 15px ${FONT_SANS}`
+  ctx.fillText(kicker, rightEdgeX, y + 60)
+
+  // 右对齐巨幅等宽数字 + 单位
+  const unitGap = unit ? 8 : 0
+  ctx.font = `500 22px ${FONT_SANS}`
+  const unitW = unit ? ctx.measureText(unit).width : 0
+  ctx.font = `700 72px ${FONT_MONO}`
+  const safeNum = truncateText(ctx, bigNum, Math.max(120, maxW - unitW - unitGap))
+  if (unit) {
+    ctx.fillStyle = theme.muted
+    ctx.font = `500 22px ${FONT_SANS}`
+    ctx.fillText(unit, rightEdgeX, y + 132)
+  }
+  ctx.fillStyle = theme.accentSoft
+  ctx.font = `700 72px ${FONT_MONO}`
+  ctx.fillText(safeNum, rightEdgeX - unitW - unitGap, y + 134)
+
+  // 底部溯源日期 / 副标
+  ctx.fillStyle = theme.faint
+  ctx.font = `500 16px ${FONT_MONO}`
+  ctx.fillText(truncateText(ctx, sub, maxW), rightEdgeX, y + 168)
   ctx.restore()
 }
 
@@ -613,10 +682,10 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
     medalLoader(buildThemedBrandLogoSrc(theme.accent)).catch(() => null),
   ])
 
-  // 解析对称陈列的社区勋章（最多 5 枚，核心荣誉居正中）
+  // 解析对称陈列的社区勋章（支持全部 7 枚，核心荣誉居正中）
   const rawMedals: readonly CommunityMedalRecord[] =
     options.medals !== undefined ? options.medals : options.medal ? [options.medal] : []
-  const prioritizedMedals = sortMedalsByShowcasePriority(rawMedals).slice(0, 5)
+  const prioritizedMedals = sortMedalsByShowcasePriority(rawMedals).slice(0, 7)
   const { slots: medalSlots } = arrangeSymmetricalMedals(prioritizedMedals)
   const loadedMedals = (
     await Promise.all(
@@ -640,20 +709,19 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
   const hasCategories = maskedReport.taste.top_categories.length > 0
   const hasCompanion = Boolean(maskedReport.companion?.since_date && maskedReport.companion.days > 0)
 
-  // 精确测算每个区块高度；9:16 分享卡在满载（勋章+海报+彩蛋+多条亮点）时自动压缩海报纵比与亮点数，确保绝不越过外框底线。
-  const heroH = hasCompanion ? 236 : 196
-  const medalBandH = loadedMedals.length > 0 ? 168 : 0
+  // 有勋章时 Hero 呈左右双栏（右栏对称叠扇）；零勋章时右栏以纯排版陪伴天数大数字平衡重心。
+  const hasHeroMedals = loadedMedals.length > 0
+  const heroH = hasHeroMedals ? (hasCompanion ? 248 : 216) : 220
   const kpiH = 158
   const posterGap = 24
   const posterW = (contentW - posterGap * 2) / 3
-  const compactStory = format === 'story' && medalBandH > 0 && hasPostersFocal
-  const posterH = Math.round(posterW * (compactStory ? 1.24 : 1.4))
+  const posterH = Math.round(posterW * 1.4)
   const postersFocalH = hasPostersFocal ? 36 + posterH + 44 : 0
   const monthlyH = 224
   const categoriesH = hasCategories ? 210 : 0
   // 隐藏片名或无海报时，主视觉焦槽由 12 月曲线 + 分类进度条无缝承接，彻底避免空洞。
   const privacyFocalH = !hasPostersFocal ? monthlyH + (hasCategories ? 20 + categoriesH : 0) : 0
-  const nightH = compactStory ? 228 : 248
+  const nightH = 248
   const agentH = format === 'poster' && activeAgent ? 186 : 0
   const posterCategoriesExtraH = format === 'poster' && hasPostersFocal && hasCategories ? categoriesH : 0
   const posterMonthlyExtraH = format === 'poster' && hasPostersFocal ? monthlyH : 0
@@ -670,7 +738,6 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
     const creditsHeight = creditCount > 0 ? 50 + creditCount * 38 : 0
     return [
       heroH,
-      ...(medalBandH > 0 ? [medalBandH] : []),
       kpiH,
       ...(postersFocalH > 0 ? [postersFocalH] : []),
       ...(privacyFocalH > 0 ? [privacyFocalH] : []),
@@ -726,7 +793,11 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
 
   let y = topStart
 
-  // 1. 电影节编辑风 Hero 区
+  // 1. 电影节编辑风双栏 Hero 区（有勋章时右栏对称叠扇；零勋章时右栏纯排版相伴天数大数字）
+  const heroLeftW = hasHeroMedals ? 536 : 600
+  const heroRightX = padX + heroLeftW + 24
+  const heroRightW = contentW - heroLeftW - 24
+
   ctx.save()
   drawBrandLogo(ctx, brandLogoImg, padX, y - 3, 36)
   ctx.fillStyle = theme.ink
@@ -738,29 +809,29 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
   ctx.fillText(maskedReport.period_label, width - padX, y + 21)
   ctx.textAlign = 'left'
 
-  const headlineY = y + 104
+  const headlineY = y + 106
   ctx.fillStyle = theme.accent
-  ctx.font = `700 78px ${FONT_MONO}`
+  ctx.font = `700 ${hasHeroMedals ? 66 : 70}px ${FONT_MONO}`
   const yearText = String(maskedReport.year)
   ctx.fillText(yearText, padX, headlineY)
   const yearW = ctx.measureText(yearText).width
   ctx.fillStyle = theme.ink
-  ctx.font = `700 44px ${FONT_SANS}`
-  ctx.fillText('年度自动化报告', padX + yearW + 20, headlineY - 8)
+  ctx.font = `700 ${hasHeroMedals ? 38 : 42}px ${FONT_SANS}`
+  ctx.fillText(truncateText(ctx, '年度自动化报告', heroLeftW - yearW - 14), padX + yearW + 16, headlineY - 6)
 
   // 主角化人格称号 + 副标题
   ctx.fillStyle = theme.accentSoft
-  ctx.font = `700 34px ${FONT_SANS}`
-  ctx.fillText(truncateText(ctx, maskedReport.verdict.persona_title, contentW), padX, headlineY + 50)
+  ctx.font = `700 32px ${FONT_SANS}`
+  ctx.fillText(truncateText(ctx, maskedReport.verdict.persona_title, heroLeftW), padX, headlineY + 52)
   ctx.fillStyle = theme.muted
-  ctx.font = `400 19px ${FONT_SANS}`
-  ctx.fillText(truncateText(ctx, maskedReport.verdict.persona_subtitle, contentW), padX, headlineY + 84)
+  ctx.font = `400 ${hasHeroMedals ? 18 : 19}px ${FONT_SANS}`
+  ctx.fillText(truncateText(ctx, maskedReport.verdict.persona_subtitle, heroLeftW), padX, headlineY + 88)
 
-  if (hasCompanion && maskedReport.companion) {
+  if (hasHeroMedals && hasCompanion && maskedReport.companion) {
     const pillText = `已相伴 ${formatCount(maskedReport.companion.days)} 天 · 最早可溯 ${maskedReport.companion.since_date}`
     ctx.font = `500 16px ${FONT_SANS}`
-    const pillW = Math.min(contentW, ctx.measureText(pillText).width + 36)
-    const pillY = headlineY + 100
+    const pillW = Math.min(heroLeftW, ctx.measureText(pillText).width + 34)
+    const pillY = headlineY + 104
     ctx.beginPath()
     ctx.roundRect(padX, pillY, pillW, 34, 17)
     ctx.fillStyle = 'rgba(255, 255, 255, 0.05)'
@@ -769,16 +840,18 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
     ctx.lineWidth = 1
     ctx.stroke()
     ctx.fillStyle = theme.ink
-    ctx.fillText(truncateText(ctx, pillText, pillW - 28), padX + 18, pillY + 23)
+    ctx.fillText(truncateText(ctx, pillText, pillW - 26), padX + 17, pillY + 23)
   }
   ctx.restore()
-  y += heroH + sectionGap
 
-  // 2. 居中对称多勋章陈列带（仅持有且勾选展示时出现）
-  if (medalBandH > 0) {
-    drawMedalShowcaseBand(ctx, loadedMedals, padX, y, contentW, medalBandH, theme, pixelRatio)
-    y += medalBandH + sectionGap
+  if (hasHeroMedals) {
+    const heroRightY = y + 48
+    const heroRightH = heroH - 48
+    drawHeroMedalCluster(ctx, loadedMedals, heroRightX, heroRightY, heroRightW, heroRightH, theme, pixelRatio)
+  } else {
+    drawHeroCompanionStat(ctx, maskedReport, width - padX, y + 36, heroRightW, theme)
   }
+  y += heroH + sectionGap
 
   // 3. 无框发丝线 3 列巨幅 KPI 条
   ctx.save()
@@ -1120,11 +1193,23 @@ export function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 /** 判断当前是否处于移动端或触控 PWA 环境（桌面端直接下载文件，不唤起系统分享面板）。 */
-function isMobileOrPwaSaveSurface(): boolean {
+export function isMobileOrPwaSaveSurface(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
   const coarsePointer = Boolean(window.matchMedia?.('(pointer: coarse)').matches)
   const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
   return coarsePointer || mobileUa
+}
+
+/** 判断当前环境能否通过系统分享面板直接存图进相册（浏览器安全限制：仅 HTTPS / localhost 安全上下文可用）。 */
+export function canSharePngFile(filename = 'moviepilot-annual-report.png'): boolean {
+  if (!isMobileOrPwaSaveSurface()) return false
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined
+  if (!nav || typeof nav.canShare !== 'function' || typeof nav.share !== 'function') return false
+  try {
+    return nav.canShare({ files: [new File([new Uint8Array(1)], filename, { type: 'image/png' })] })
+  } catch {
+    return false
+  }
 }
 
 /** 释放临时下载对象 URL 前的等待时长（iOS Safari 先弹确认框，用户点击确认后才读取 Blob，释放过早会导致存图失败）。 */

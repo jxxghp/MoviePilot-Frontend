@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import * as Mousetrap from 'mousetrap'
+import Mousetrap from 'mousetrap'
 import SearchBarDialog from '@/components/dialog/SearchBarDialog.vue'
 import { useI18n } from 'vue-i18n'
 import { useNativeGlobalAction } from '@/native/registry'

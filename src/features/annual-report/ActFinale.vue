@@ -226,22 +226,30 @@ const { t } = useI18n()
 .mp-ar-mp-events {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.42rem;
+  gap: 0;
+  padding-block-start: 0.15rem;
 }
 
 .mp-ar-mp-event {
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.22rem;
+  padding-block: 0.58rem;
+}
+
+.mp-ar-mp-event:not(:first-child) {
+  border-block-start: 1px solid color-mix(in oklab, var(--mp-ar-border) 55%, transparent);
 }
 
 .mp-ar-mp-event-head {
   display: flex;
   align-items: baseline;
-  gap: 0.45rem;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .mp-ar-mp-event-date {
+  order: 2;
   flex-shrink: 0;
   color: var(--mp-ar-accent);
   font-size: var(--mp-text-micro);
@@ -249,6 +257,7 @@ const { t } = useI18n()
 }
 
 .mp-ar-mp-event-title {
+  order: 1;
   color: var(--mp-ar-ink);
   font-size: var(--mp-text-subbody);
   font-weight: 600;
@@ -258,17 +267,17 @@ const { t } = useI18n()
   margin: 0;
   color: var(--mp-ar-muted);
   font-size: var(--mp-text-caption);
-  line-height: 1.38;
+  line-height: 1.42;
 }
 
 .mp-ar-finale-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.55rem;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
   inline-size: 100%;
-  max-inline-size: 26rem;
+  max-inline-size: 20rem;
   margin-inline: auto;
-  padding-block-start: 0.15rem;
+  padding-block-start: 0.25rem;
 }
 
 .mp-ar-export-primary,
@@ -276,12 +285,13 @@ const { t } = useI18n()
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.38rem;
-  min-block-size: 2.55rem;
-  padding-inline: 0.75rem;
+  gap: 0.45rem;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding-inline: 1.25rem;
   border-radius: 999px;
   cursor: pointer;
-  font-size: var(--mp-text-subbody);
+  font-size: var(--mp-text-body);
   font-weight: 600;
   white-space: nowrap;
   transition:
@@ -321,8 +331,8 @@ const { t } = useI18n()
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.4rem;
-  padding-block-start: 0.25rem;
+  gap: 0.45rem;
+  padding-block-start: 0.35rem;
 }
 
 .mp-ar-signoff-brand {
@@ -352,6 +362,26 @@ const { t } = useI18n()
   .mp-ar-mp-events {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
+    padding-block-start: 0.15rem;
+  }
+
+  .mp-ar-mp-event {
+    gap: 0.14rem;
+    padding-block: 0;
+  }
+
+  .mp-ar-mp-event:not(:first-child) {
+    border-block-start: 0;
+  }
+
+  .mp-ar-mp-event-head {
+    justify-content: flex-start;
+    gap: 0.45rem;
+  }
+
+  .mp-ar-mp-event-date,
+  .mp-ar-mp-event-title {
+    order: 0;
   }
 
   .mp-ar-finale-actions {
@@ -364,6 +394,8 @@ const { t } = useI18n()
 
   .mp-ar-export-primary,
   .mp-ar-export-secondary {
+    inline-size: auto;
+    min-block-size: 2.55rem;
     padding-inline: 1.6rem;
     font-size: var(--mp-text-body);
   }

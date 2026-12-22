@@ -219,6 +219,112 @@ describe('AnnualReportPage', () => {
     await swipe(600, 420)
     expect(screen.getByText('ACT 01')).toBeVisible()
   })
+
+  it('loads user settings on direct entry when COMMUNITY_MEDALS_ENABLED is unset so owned medals render', async () => {
+    mocks.apiGet.mockImplementation((url: string) => {
+      if (url === 'annual-report') return Promise.resolve(buildPopulatedAnnualReport())
+      if (url === 'system/global/user') return Promise.resolve({ COMMUNITY_MEDALS_ENABLED: true })
+      if (url === 'github/community') {
+        return Promise.resolve({
+          state: 'ready',
+          login: 'pilot',
+          user_id: 42,
+          medals: [{ key: 'maintainer' }],
+          generated_at: null,
+          checked_at: null,
+          stale: false,
+        })
+      }
+      return Promise.resolve(null)
+    })
+
+    await renderWithProviders(AnnualReportPage, {
+      initialRoute: '/annual-report',
+      initialState: {
+        user: { superUser: true, userID: 1, userName: 'admin', level: 2 },
+        globalSettings: { data: {}, userSettingsLoaded: false },
+      },
+      stubActions: false,
+    })
+
+    expect(await screen.findByTestId('annual-report-medals')).toBeVisible()
+    expect(mocks.apiGet).toHaveBeenCalledWith(
+      'system/global/user',
+      expect.objectContaining({ skipNavigationCancellation: true }),
+    )
+    expect(mocks.apiGet).toHaveBeenCalledWith('github/community', expect.anything())
+  })
+
+  it('preloads posters on ACT 01, reuses cached blob URLs across act switches without refetching, and revokes on unmount', async () => {
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    let seq = 0
+    const createdUrls: string[] = []
+    const createObjectURL = vi.fn(() => {
+      const next = `blob:poster-${++seq}`
+      createdUrls.push(next)
+      return next
+    })
+    const revokeObjectURL = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL, writable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL, writable: true })
+
+    try {
+      const posterFetches: string[] = []
+      mocks.apiGet.mockImplementation((url: string, config?: { params?: { url?: string } }) => {
+        if (url === 'annual-report') return Promise.resolve(buildPopulatedAnnualReport())
+        if (url === 'system/cache/image') {
+          if (config?.params?.url) posterFetches.push(config.params.url)
+          return Promise.resolve(new Blob(['img'], { type: 'image/jpeg' }))
+        }
+        return Promise.resolve(null)
+      })
+
+      const { unmount } = await renderWithProviders(AnnualReportPage, {
+        initialRoute: '/annual-report',
+        initialState: {
+          user: { superUser: true, userID: 1, userName: 'admin', level: 2 },
+          globalSettings: { data: { COMMUNITY_MEDALS_ENABLED: false }, userSettingsLoaded: true },
+        },
+      })
+
+      // 停留在第 1 幕时即已在后台预加载第 3/4 幕的全部非空海报（midnight + top1，自动跳过 null）
+      await waitFor(() => expect(posterFetches).toHaveLength(2))
+      expect(new Set(posterFetches)).toEqual(
+        new Set(['https://media.example.test/midnight.jpg', 'https://media.example.test/top1.jpg']),
+      )
+
+      // 切到第 4 幕时直接同步复用已缓存 blob URL，不产生任何新的海报请求
+      await fireEvent.click(screen.getByRole('button', { name: /04 / }))
+      const posterImg = await screen.findByAltText('热播示例剧集')
+      const firstSrc = posterImg.getAttribute('src')
+      expect(firstSrc).toMatch(/^blob:poster-/)
+
+      // 切离再切回第 4 幕，保持同一稳定 blob URL 且零重复请求
+      await fireEvent.click(screen.getByRole('button', { name: /02 / }))
+      await fireEvent.click(screen.getByRole('button', { name: /04 / }))
+      const revisitedImg = await screen.findByAltText('热播示例剧集')
+      expect(revisitedImg.getAttribute('src')).toBe(firstSrc)
+      expect(posterFetches).toHaveLength(2)
+
+      // 离开年度报告页时统一回收全部会话级 ObjectURL
+      unmount()
+      for (const created of createdUrls) {
+        expect(revokeObjectURL).toHaveBeenCalledWith(created)
+      }
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        value: originalCreateObjectURL,
+        writable: true,
+      })
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        value: originalRevokeObjectURL,
+        writable: true,
+      })
+    }
+  })
 })
 
 describe('ExportReportDrawer privacy race & theme isolation', () => {

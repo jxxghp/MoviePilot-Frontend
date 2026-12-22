@@ -13,6 +13,7 @@ import ActOpening from './ActOpening.vue'
 import ActVerdict from './ActVerdict.vue'
 import BrandBackdrop from './BrandBackdrop.vue'
 import ExportReportDrawer from './ExportReportDrawer.vue'
+import { preloadAnnualPosters, releaseAnnualPosterCache } from './posterLoader'
 import { ANNUAL_REPORT_THEME_LIST, ANNUAL_REPORT_THEMES, DEFAULT_ANNUAL_REPORT_THEME, themeCssVars } from './themes'
 import type { AnnualReportData, AnnualReportExportFormat, AnnualReportThemeId, AnnualReportViewMode } from './types'
 import { ACT_META, ANNUAL_REPORT_YEAR } from './visibility'
@@ -20,8 +21,7 @@ import './styles.css'
 
 /**
  * MoviePilot 2026 年度报告全屏暗棚舞台。
- * 采用三段式弹性文档流外壳（顶栏 / 独立滚动主舞台 / 底部停靠翻页栏），
- * 彻底消除桌面与移动端竖屏（390×844 / PWA）的悬浮底栏遮挡问题。
+ * 采用悬浮透明顶栏与底部胶囊导航 + 全视口独立滚动舞台，并按幕间切换平滑衔接。
  */
 const router = useRouter()
 const { t } = useI18n()
@@ -117,10 +117,16 @@ async function fetchReport() {
   loading.value = true
   loadError.value = null
   try {
-    report.value = await api.get<AnnualReportData>('annual-report', {
+    const data = await api.get<AnnualReportData>('annual-report', {
       params: { year: ANNUAL_REPORT_YEAR },
       feedback: 'silent',
     })
+    report.value = data
+    // 首屏拿到报告数据后立即后台预加载并预解码第 3/4 幕海报，翻页往返零闪屏、零重复请求。
+    void preloadAnnualPosters([
+      data.night_guard.latest_event?.poster_url,
+      ...data.taste.top_titles.slice(0, 3).map(item => item.poster_url),
+    ])
   } catch {
     loadError.value = t('annualReport.loadFailed')
   } finally {
@@ -129,9 +135,14 @@ async function fetchReport() {
 }
 
 function goBack() {
-  if (typeof window !== 'undefined' && window.history.length > 1) {
-    router.back()
-    return
+  if (typeof window !== 'undefined') {
+    const backState = (window.history.state as { back?: unknown } | null)?.back
+    const backPath = typeof backState === 'string' ? backState.split('?')[0].split('#')[0] : ''
+    // 仅当上一条应用内历史不是登录/初始化/本页时才回退，避免直达登录后退回登录页或跳出应用。
+    if (backPath && !['/login', '/initialize', '/service-status', '/annual-report'].includes(backPath)) {
+      router.back()
+      return
+    }
   }
   void router.push('/dashboard')
 }
@@ -350,6 +361,14 @@ onMounted(() => {
   bodyStyle.overscrollBehaviorY = 'none'
   rootStyle.overscrollBehaviorY = 'none'
   scheduleHudAutoHide()
+  // 登录后直达年度报告时确保社区勋章开关已加载，避免首访或导图遗漏已持有勋章。
+  if (
+    userStore.superUser &&
+    !globalSettingsStore.userSettingsLoaded &&
+    globalSettingsStore.globalSettings.COMMUNITY_MEDALS_ENABLED === undefined
+  ) {
+    void globalSettingsStore.loadUserSettings()
+  }
   void fetchReport()
   window.addEventListener('keydown', handleKeyDown)
 })
@@ -361,6 +380,7 @@ onBeforeUnmount(() => {
   document.documentElement.style.overscrollBehaviorY = rootOverscroll
   if (hudTimer !== null) clearTimeout(hudTimer)
   if (scrollLockTimer !== null) clearTimeout(scrollLockTimer)
+  releaseAnnualPosterCache()
   window.removeEventListener('keydown', handleKeyDown)
 })
 </script>
@@ -573,8 +593,6 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 40;
   inset: 0;
-  display: flex;
-  flex-direction: column;
   inline-size: 100vw;
   block-size: 100dvh;
   overflow: hidden;
@@ -604,9 +622,10 @@ onBeforeUnmount(() => {
 }
 
 .mp-ar-topbar {
-  position: relative;
-  z-index: 20;
-  flex: 0 0 auto;
+  position: fixed;
+  z-index: 30;
+  inset-block-start: 0;
+  inset-inline: 0;
   padding-block-start: calc(env(safe-area-inset-top, 0px) + 0.75rem);
   padding-block-end: 0.6rem;
   padding-inline: 1rem;
@@ -717,29 +736,36 @@ onBeforeUnmount(() => {
 .mp-ar-scroll-pane {
   position: relative;
   z-index: 10;
-  flex: 1 1 auto;
-  min-block-size: 0;
+  inline-size: 100%;
+  block-size: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   contain: layout style;
+  scrollbar-width: none;
+}
+
+.mp-ar-scroll-pane::-webkit-scrollbar {
+  display: none;
 }
 
 .mp-ar-main {
   inline-size: 100%;
   max-inline-size: 72rem;
   margin-inline: auto;
-  padding-block: 0.55rem 1.75rem;
+  padding-block-start: calc(env(safe-area-inset-top, 0px) + 3.75rem);
+  padding-block-end: calc(env(safe-area-inset-bottom, 0px) + 4.75rem);
   padding-inline: 1rem;
 }
 
 .mp-ar-main--immersive {
   display: flex;
   flex-direction: column;
-  min-block-size: 100%;
+  min-block-size: 100dvh;
 }
 
+/* 与 Cirvel 一致：顶栏与底栏悬浮不占位，沉浸单幕在安全区之间自然垂直居中，超长幕自动贴顶滚动。 */
 .mp-ar-act-frame {
   inline-size: 100%;
   margin-block: auto;
@@ -774,16 +800,14 @@ onBeforeUnmount(() => {
 }
 
 .mp-ar-bottom-nav {
-  position: relative;
-  z-index: 20;
-  flex: 0 0 auto;
+  position: fixed;
+  z-index: 30;
+  inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 0.9rem);
+  inset-inline: 0;
   display: flex;
   justify-content: center;
-  padding-block-start: 0.5rem;
-  padding-block-end: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
   padding-inline: 1rem;
-  border-block-start: 1px solid color-mix(in oklab, var(--mp-ar-border) 55%, transparent);
-  background: linear-gradient(180deg, rgba(13, 14, 17, 0.28) 0%, rgba(13, 14, 17, 0.88) 100%);
+  pointer-events: none;
   transition:
     opacity 280ms ease,
     transform 280ms ease;
@@ -796,13 +820,14 @@ onBeforeUnmount(() => {
 }
 
 .mp-ar-bottom-pill {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 0.65rem;
   padding: 0.3rem 0.55rem;
   border: 1px solid var(--mp-ar-border);
   border-radius: 999px;
-  background: rgba(13, 14, 17, 0.82);
+  background: rgba(13, 14, 17, 0.84);
 }
 
 .mp-ar-step-btn {
@@ -875,7 +900,8 @@ onBeforeUnmount(() => {
   }
 
   .mp-ar-main {
-    padding-block: 1rem 1.5rem;
+    padding-block-start: calc(env(safe-area-inset-top, 0px) + 3.5rem);
+    padding-block-end: calc(env(safe-area-inset-bottom, 0px) + 4.5rem);
     padding-inline: 1.75rem;
   }
 }

@@ -91,16 +91,20 @@
 }
 
 .mp-ar-headline-sheen {
-  background: linear-gradient(
-    120deg,
+  background-image: linear-gradient(
+    112deg,
     var(--mp-ar-ink) 0%,
-    var(--mp-ar-ink) 44%,
-    var(--mp-ar-accent-soft) 72%,
+    var(--mp-ar-ink) 36%,
+    var(--mp-ar-accent-soft) 50%,
+    var(--mp-ar-ink) 64%,
     var(--mp-ar-ink) 100%
   );
+  background-size: 220% 100%;
+  background-repeat: repeat;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  animation: mp-ar-headline-glint 2.4s cubic-bezier(0.25, 0.8, 0.25, 1) infinite;
 }
 
 /* 极细胶片颗粒叠层（160px 静态 SVG 噪点瓦片，零滚动重绘开销）。 */
@@ -129,7 +133,15 @@
 }
 
 .mp-ar-halo-breath {
-  animation: mp-ar-halo 5.4s ease-in-out infinite;
+  animation: mp-ar-halo 3.6s ease-in-out infinite;
+}
+
+.mp-ar-beam-drift {
+  animation: mp-ar-beam-drift 15s ease-in-out infinite;
+}
+
+.mp-ar-beam-drift-alt {
+  animation: mp-ar-beam-drift-alt 19s ease-in-out infinite;
 }
 
 .mp-ar-pulse-ring {
@@ -215,6 +227,38 @@
   }
 }
 
+@keyframes mp-ar-headline-glint {
+  0% {
+    background-position: 100% 0;
+  }
+  72%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+@keyframes mp-ar-beam-drift {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate3d(3%, 2%, 0) scale(1.04);
+  }
+}
+
+@keyframes mp-ar-beam-drift-alt {
+  0%,
+  100% {
+    opacity: 0.68;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
 @keyframes mp-ar-spoke {
   to {
     stroke-dashoffset: 0;
@@ -227,6 +271,9 @@
   .mp-ar-act-enter-down,
   .mp-ar-act-enter-up,
   .mp-ar-halo-breath,
+  .mp-ar-beam-drift,
+  .mp-ar-beam-drift-alt,
+  .mp-ar-headline-sheen,
   .mp-ar-pulse-ring,
   .mp-ar-ring-sweep,
   .mp-ar-spoke-bloom {
@@ -234,5 +281,10 @@
     opacity: 1 !important;
     transform: none !important;
     stroke-dashoffset: 0 !important;
+  }
+
+  .mp-ar-headline-sheen {
+    background-image: none;
+    color: var(--mp-ar-ink);
   }
 }
