@@ -146,7 +146,7 @@ const kicker = computed(() => {
   position: relative;
   z-index: 1;
   overflow: hidden;
-  font-size: 0.625rem;
+  font-size: var(--mp-text-micro);
   letter-spacing: 0.14em;
   text-align: center;
   text-overflow: ellipsis;
@@ -174,7 +174,7 @@ const kicker = computed(() => {
 .mp-ar-poster-fallback-title {
   margin: 0;
   color: var(--mp-ar-ink);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.3;
   display: -webkit-box;
@@ -199,7 +199,7 @@ const kicker = computed(() => {
 .mp-ar-poster-rank {
   flex-shrink: 0;
   color: var(--mp-ar-accent-soft);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
 }
 
@@ -207,7 +207,7 @@ const kicker = computed(() => {
   overflow: hidden;
   margin: 0;
   color: var(--mp-ar-ink);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -217,7 +217,7 @@ const kicker = computed(() => {
   overflow: hidden;
   margin: 0.15rem 0 0;
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

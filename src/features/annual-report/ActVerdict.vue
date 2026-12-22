@@ -169,7 +169,7 @@ const summaryPills = computed(() => {
   border-radius: 999px;
   background: color-mix(in oklab, var(--mp-ar-accent) 14%, transparent);
   color: var(--mp-ar-accent-soft);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -177,7 +177,7 @@ const summaryPills = computed(() => {
 
 .mp-ar-verdict-title {
   margin: 0.15rem 0 0;
-  font-size: clamp(2rem, 5.2vw, 3.5rem);
+  font-size: var(--app-annual-report-hero-size);
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.12;
@@ -187,7 +187,7 @@ const summaryPills = computed(() => {
   max-inline-size: 38rem;
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: clamp(0.9375rem, 1.5vw, 1.0625rem);
+  font-size: clamp(var(--mp-text-body), 1.5vw, var(--mp-text-heading));
   line-height: 1.65;
 }
 
@@ -205,7 +205,7 @@ const summaryPills = computed(() => {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--mp-ar-ink);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
 }
 
@@ -247,7 +247,7 @@ const summaryPills = computed(() => {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--mp-ar-ink);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
 }
 
@@ -259,7 +259,7 @@ const summaryPills = computed(() => {
 
 .mp-ar-egg-kicker {
   color: var(--mp-ar-faint);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -268,7 +268,7 @@ const summaryPills = computed(() => {
 .mp-ar-egg-line,
 .mp-ar-egg-thank {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.55;
 }
 

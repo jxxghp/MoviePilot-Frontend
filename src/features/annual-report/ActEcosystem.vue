@@ -277,14 +277,14 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 .mp-ar-block-title {
   margin: 0;
   color: var(--mp-ar-ink);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 
 .mp-ar-block-hint {
   color: var(--mp-ar-faint);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   letter-spacing: 0.14em;
 }
 
@@ -321,7 +321,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .mp-ar-cat-name {
@@ -335,7 +335,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 .mp-ar-cat-val {
   flex-shrink: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-bar-track {
@@ -368,7 +368,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 .mp-ar-flow-label {
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-pill-list {
@@ -386,7 +386,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
   color: var(--mp-ar-ink);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-pill.is-lead {
@@ -420,7 +420,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 
 .mp-ar-inventory-servers {
   color: var(--mp-ar-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-inventory-nums {
@@ -428,7 +428,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   flex-wrap: wrap;
   gap: 0.4rem 1.1rem;
   color: var(--mp-ar-muted);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .mp-ar-inventory-nums strong {
@@ -457,7 +457,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   align-items: center;
   gap: 0.35rem;
   color: var(--mp-ar-accent-soft);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   letter-spacing: 0.06em;
 }
@@ -467,7 +467,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   border: 1px solid var(--mp-ar-border);
   border-radius: 999px;
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
 }
 
 .mp-ar-agent-kpis {
@@ -484,14 +484,14 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 
 .mp-ar-agent-kpi-val {
   color: var(--mp-ar-ink);
-  font-size: 1.25rem;
+  font-size: var(--mp-text-page-title);
   font-weight: 650;
   line-height: 1.1;
 }
 
 .mp-ar-agent-kpi-label {
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-agent-tools {
@@ -515,7 +515,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   justify-content: space-between;
   gap: 0.75rem;
   padding-block: 0.6rem;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .mp-ar-eco-row:not(:first-child) {

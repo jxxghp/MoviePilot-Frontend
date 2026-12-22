@@ -264,7 +264,7 @@ const strokeId = computed(() => `mp-ar-trend-stroke-${props.theme.id}`)
   align-items: center;
   gap: 0.4rem;
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   letter-spacing: 0.08em;
 }
 
@@ -273,7 +273,7 @@ const strokeId = computed(() => `mp-ar-trend-stroke-${props.theme.id}`)
   flex-wrap: wrap;
   align-items: center;
   gap: 0.65rem;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-trend-month {

@@ -278,7 +278,7 @@ function slotStyle(offset: number, depth: number) {
 
 .mp-ar-edition-brand {
   color: var(--mp-ar-ink);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
@@ -291,7 +291,7 @@ function slotStyle(offset: number, depth: number) {
 
 .mp-ar-edition-year {
   color: var(--mp-ar-accent-soft);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   letter-spacing: 0.14em;
 }
@@ -308,7 +308,7 @@ function slotStyle(offset: number, depth: number) {
   justify-content: center;
   gap: 0.45rem;
   margin: 0;
-  font-size: clamp(2rem, 5.5vw, 3.75rem);
+  font-size: var(--app-annual-report-title-size);
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.08;
@@ -322,7 +322,7 @@ function slotStyle(offset: number, depth: number) {
   max-inline-size: 34rem;
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: clamp(0.9375rem, 1.5vw, 1.0625rem);
+  font-size: clamp(var(--mp-text-body), 1.5vw, var(--mp-text-heading));
   line-height: 1.65;
 }
 
@@ -341,14 +341,14 @@ function slotStyle(offset: number, depth: number) {
 .mp-ar-companion-label {
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   letter-spacing: 0.06em;
 }
 
 .mp-ar-companion-date {
   margin: 0.25rem 0 0;
   color: var(--mp-ar-ink);
-  font-size: 1.0625rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
 }
 
@@ -367,14 +367,14 @@ function slotStyle(offset: number, depth: number) {
 
 .mp-ar-companion-number {
   color: var(--mp-ar-accent-soft);
-  font-size: 1.625rem;
+  font-size: var(--mp-text-display);
   font-weight: 650;
   line-height: 1.1;
 }
 
 .mp-ar-companion-unit {
   color: var(--mp-ar-muted);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .mp-ar-primary-btn {
@@ -389,7 +389,7 @@ function slotStyle(offset: number, depth: number) {
   background: var(--mp-ar-accent);
   color: var(--mp-ar-accent-fg);
   cursor: pointer;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   transition:
     filter 180ms ease,
@@ -504,7 +504,7 @@ function slotStyle(offset: number, depth: number) {
 
 .mp-ar-emblem-year {
   color: var(--mp-ar-ink);
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
   letter-spacing: 0.16em;
 }
@@ -518,7 +518,7 @@ function slotStyle(offset: number, depth: number) {
 
 .mp-ar-medal-kicker {
   color: var(--mp-ar-accent);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   letter-spacing: 0.22em;
   text-transform: uppercase;
@@ -527,7 +527,7 @@ function slotStyle(offset: number, depth: number) {
 .mp-ar-medal-name {
   margin: 0;
   color: var(--mp-ar-ink);
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
 }
 
@@ -536,7 +536,7 @@ function slotStyle(offset: number, depth: number) {
   max-inline-size: 20rem;
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   line-height: 1.5;
 }
 
@@ -570,7 +570,7 @@ function slotStyle(offset: number, depth: number) {
   background: transparent;
   color: var(--mp-ar-muted);
   cursor: pointer;
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   white-space: nowrap;
   transition:
     background-color 160ms ease,
@@ -613,7 +613,7 @@ function slotStyle(offset: number, depth: number) {
   .mp-ar-medal-chip {
     gap: 0.3rem;
     padding: 0.22rem 0.6rem;
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
 }
 

@@ -175,7 +175,7 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 .mp-ar-night-kicker {
   margin: 0;
   color: var(--mp-ar-moon-soft);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -185,7 +185,7 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
   margin-block-start: 0.35rem;
   color: var(--mp-ar-ink);
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  font-size: var(--app-annual-report-night-size);
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1;
@@ -194,14 +194,14 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 .mp-ar-night-calm-title {
   margin: 0.45rem 0 0;
   color: var(--mp-ar-ink);
-  font-size: 1.375rem;
+  font-size: var(--mp-text-display);
   font-weight: 600;
 }
 
 .mp-ar-night-desc {
   margin: 0.55rem 0 0;
   color: var(--mp-ar-muted);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   line-height: 1.6;
 }
 
@@ -216,7 +216,7 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 .mp-ar-night-stat-label {
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-night-total-row {
@@ -228,20 +228,20 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 
 .mp-ar-night-total-num {
   color: var(--mp-ar-accent-soft);
-  font-size: 2rem;
+  font-size: var(--mp-text-hero);
   font-weight: 650;
   line-height: 1.1;
 }
 
 .mp-ar-night-total-unit {
   color: var(--mp-ar-muted);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
 }
 
 .mp-ar-night-total-sub {
   margin: 0.3rem 0 0;
   color: var(--mp-ar-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-night-breakdown {
@@ -261,12 +261,12 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 
 .mp-ar-night-substat-label {
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-night-substat-val {
   color: var(--mp-ar-ink);
-  font-size: 1.125rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
 }
 

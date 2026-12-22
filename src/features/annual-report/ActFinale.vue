@@ -133,7 +133,7 @@ const { t } = useI18n()
 .mp-ar-credits-heading {
   margin: 0 0 0.55rem;
   color: var(--mp-ar-faint);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   letter-spacing: 0.26em;
   text-align: center;
@@ -153,7 +153,7 @@ const { t } = useI18n()
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 .mp-ar-credits-role {
@@ -173,7 +173,7 @@ const { t } = useI18n()
   flex-shrink: 0;
   margin: 0;
   color: var(--mp-ar-ink);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -214,13 +214,13 @@ const { t } = useI18n()
 
 .mp-ar-mp-stat-val {
   color: var(--mp-ar-accent-soft);
-  font-size: 1.0625rem;
+  font-size: var(--mp-text-heading);
   font-weight: 650;
 }
 
 .mp-ar-mp-stat-label {
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
 }
 
 .mp-ar-mp-events {
@@ -244,20 +244,20 @@ const { t } = useI18n()
 .mp-ar-mp-event-date {
   flex-shrink: 0;
   color: var(--mp-ar-accent);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 600;
 }
 
 .mp-ar-mp-event-title {
   color: var(--mp-ar-ink);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
 }
 
 .mp-ar-mp-event-desc {
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   line-height: 1.38;
 }
 
@@ -281,7 +281,7 @@ const { t } = useI18n()
   padding-inline: 0.75rem;
   border-radius: 999px;
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   white-space: nowrap;
   transition:
@@ -330,7 +330,7 @@ const { t } = useI18n()
   align-items: center;
   gap: 0.45rem;
   color: var(--mp-ar-ink);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   letter-spacing: 0.08em;
 }
@@ -344,7 +344,7 @@ const { t } = useI18n()
 .mp-ar-signoff-copy {
   margin: 0;
   color: var(--mp-ar-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   text-align: center;
 }
 
@@ -365,7 +365,7 @@ const { t } = useI18n()
   .mp-ar-export-primary,
   .mp-ar-export-secondary {
     padding-inline: 1.6rem;
-    font-size: 0.875rem;
+    font-size: var(--mp-text-body);
   }
 }
 </style>
