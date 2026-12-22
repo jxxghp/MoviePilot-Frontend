@@ -172,7 +172,7 @@ describe('ChannelAuthorizationDialog', () => {
       expect(changed).toHaveBeenCalledWith({
         status: 'approved',
         role: 'admin',
-        scopes: ['search', 'subscribe', 'download', 'schedule'],
+        scopes: ['search', 'subscribe', 'download', 'schedule', 'agent_chat'],
       }),
     )
   })

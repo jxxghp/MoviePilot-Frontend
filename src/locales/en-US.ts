@@ -73,6 +73,7 @@ export default {
       'subscribe': 'Subscriptions',
       'download': 'Downloads',
       'schedule': 'Scheduled tasks',
+      'agent_chat': 'Agent chat',
     },
   },
   community: {
@@ -3479,6 +3480,9 @@ export default {
       aiAgent: 'Enable AI Assistant',
       aiAgentEnable: 'Enable AI Assistant',
       aiAgentEnableHint: 'Enable AI assistant functionality, requires LLM configuration',
+      aiAgentAdminOnly: 'Admin Only',
+      aiAgentAdminOnlyHint:
+        'When enabled, only super administrators can use the AI assistant. When disabled, regular web users can use it; channel members are granted by the agent chat scope in channel authorization.',
       aiAgentSectionTitle: 'AI Assistant Configuration',
       aiAgentSectionDesc:
         'After enabling it, you can use the Agent in message conversations and optionally turn on transfer-failure takeover and AI recommendations.',

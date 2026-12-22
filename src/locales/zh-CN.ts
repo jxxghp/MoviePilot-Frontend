@@ -70,6 +70,7 @@ export default {
       'subscribe': '订阅',
       'download': '下载',
       'schedule': '定时任务',
+      'agent_chat': '助手对话',
     },
   },
   community: {
@@ -3403,6 +3404,8 @@ export default {
       aiAgent: '启用智能助手',
       aiAgentEnable: '启用智能助手',
       aiAgentEnableHint: '启用后可使用智能助手功能，需要配置LLM相关参数',
+      aiAgentAdminOnly: '仅管理员可用',
+      aiAgentAdminOnlyHint: '开启后仅超级管理员可使用智能助手；关闭后普通网页用户也可使用，消息渠道成员按渠道授权中的助手对话能力放行',
       aiAgentSectionTitle: '智能助手配置',
       aiAgentSectionDesc: '启用后可在消息会话中使用 Agent 能力，也可开启失败整理接管和智能推荐。',
       aiAgentStatusDisabled: '未启用',
