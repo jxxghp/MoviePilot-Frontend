@@ -2,7 +2,13 @@
 import type { CommunityMedalRecord } from '@/utils/communityMedals'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { canvasToPngBlob, renderAnnualReportCanvas, savePngBlob } from './exportCanvas'
+import {
+  canSharePngFile,
+  canvasToPngBlob,
+  isMobileOrPwaSaveSurface,
+  renderAnnualReportCanvas,
+  savePngBlob,
+} from './exportCanvas'
 import { DEFAULT_DISPLAY_NAME, MAX_DISPLAY_NAME_LENGTH, sanitizeDisplayName } from './format'
 import { ANNUAL_REPORT_THEMES, themeCssVars } from './themes'
 import type { AnnualReportData, AnnualReportExportFormat, AnnualReportThemeId } from './types'
@@ -37,6 +43,7 @@ const errorText = ref<string | null>(null)
 const statusText = ref<string | null>(null)
 const previewUrl = ref<string | null>(null)
 const hasReadyBlob = ref(false)
+const lightboxOpen = ref(false)
 let currentBlob: Blob | null = null
 let renderGeneration = 0
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
@@ -46,6 +53,8 @@ const hasMedals = computed(() => props.medals.length > 0)
 const selectedMedals = computed(() => (hasMedals.value && includeMedal.value ? props.medals : []))
 const activeTheme = computed(() => ANNUAL_REPORT_THEMES[props.themeId])
 const drawerThemeVars = computed(() => themeCssVars(activeTheme.value))
+// 触屏设备经局域网 HTTP 访问时系统分享不可用，优先全屏展示大图供长按存入相册（与 Cirvel ExportPreview 一致）。
+const prefersLightboxSave = computed(() => isMobileOrPwaSaveSurface() && !canSharePngFile())
 
 function clearPreviewUrl() {
   if (previewUrl.value) {
@@ -128,6 +137,7 @@ watch(
         debounceTimer = null
       }
       renderGeneration += 1
+      lightboxOpen.value = false
       clearPreviewUrl()
     }
   },
@@ -138,7 +148,7 @@ watch([format, displayName, hideTitles, includeMedal, () => props.themeId, () =>
   if (props.modelValue && !syncingFormatOnOpen) schedulePreview()
 })
 
-async function handleSave() {
+async function performFileSave() {
   if (saving.value || rendering.value || !currentBlob) return
   saving.value = true
   statusText.value = null
@@ -157,6 +167,15 @@ async function handleSave() {
   } finally {
     saving.value = false
   }
+}
+
+async function handleSave() {
+  if (saving.value || rendering.value || !currentBlob) return
+  if (prefersLightboxSave.value) {
+    lightboxOpen.value = true
+    return
+  }
+  await performFileSave()
 }
 
 function closeDrawer() {
@@ -279,11 +298,49 @@ onBeforeUnmount(() => {
             :src="previewUrl"
             :alt="t('annualReport.export.previewAlt')"
             class="mp-ar-preview-img"
+            @click="lightboxOpen = true"
           />
           <div v-else class="mp-ar-preview-loading">
             <span>{{ t('annualReport.export.renderFailed') }}</span>
           </div>
         </div>
+      </div>
+    </div>
+  </VDialog>
+
+  <!-- 移动端大图保存预览层：长按图片可直接存入系统相册（对齐 Cirvel ExportPreview） -->
+  <VDialog v-model="lightboxOpen" fullscreen transition="dialog-bottom-transition">
+    <div
+      class="mp-ar-lightbox"
+      :style="drawerThemeVars"
+      role="dialog"
+      :aria-label="t('annualReport.export.previewAlt')"
+    >
+      <div class="mp-ar-lightbox-bar">
+        <span class="mp-ar-lightbox-tip">长按下方图片可直接保存到相册</span>
+        <button type="button" class="mp-ar-icon-close" :aria-label="t('common.close')" @click="lightboxOpen = false">
+          <VIcon icon="mdi-close" size="18" />
+        </button>
+      </div>
+      <div class="mp-ar-lightbox-body" @click.self="lightboxOpen = false">
+        <img
+          v-if="previewUrl"
+          :src="previewUrl"
+          :alt="t('annualReport.export.previewAlt')"
+          class="mp-ar-lightbox-img"
+        />
+      </div>
+      <div class="mp-ar-lightbox-foot">
+        <p class="mp-ar-lightbox-note">局域网 HTTP 下浏览器限制无法唤起系统分享，HTTPS 部署后可一键存相册</p>
+        <button
+          type="button"
+          class="mp-ar-lightbox-download"
+          :disabled="saving || !hasReadyBlob"
+          @click="performFileSave"
+        >
+          <VIcon icon="mdi-download" size="16" />
+          <span>{{ saving ? t('annualReport.export.saving') : '仍以文件方式下载' }}</span>
+        </button>
       </div>
     </div>
   </VDialog>
@@ -577,8 +634,88 @@ onBeforeUnmount(() => {
   max-inline-size: 100%;
   max-block-size: 26rem;
   border-radius: 0.5rem;
+  cursor: zoom-in;
   object-fit: contain;
   -webkit-touch-callout: default;
+}
+
+.mp-ar-lightbox {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  block-size: 100dvh;
+  padding-block-start: env(safe-area-inset-top, 0px);
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  background: rgba(9, 10, 13, 0.96);
+  color: var(--mp-ar-ink);
+}
+
+.mp-ar-lightbox-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.15rem;
+}
+
+.mp-ar-lightbox-tip {
+  color: var(--mp-ar-accent-soft);
+  font-size: var(--mp-text-subbody);
+  font-weight: 500;
+}
+
+.mp-ar-lightbox-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 0.25rem 1.25rem;
+}
+
+.mp-ar-lightbox-img {
+  display: block;
+  max-inline-size: min(100%, 26rem);
+  max-block-size: 100%;
+  border-radius: 0.75rem;
+  object-fit: contain;
+  -webkit-touch-callout: default;
+  user-select: auto;
+}
+
+.mp-ar-lightbox-foot {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.85rem 1.25rem 1.15rem;
+  text-align: center;
+}
+
+.mp-ar-lightbox-note {
+  margin: 0;
+  color: var(--mp-ar-muted);
+  font-size: var(--mp-text-micro);
+  line-height: 1.45;
+}
+
+.mp-ar-lightbox-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-block-size: 2.4rem;
+  padding-inline: 1.2rem;
+  border: 1px solid var(--mp-ar-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mp-ar-ink);
+  cursor: pointer;
+  font-size: var(--mp-text-caption);
+  font-weight: 500;
 }
 
 @media (min-width: 720px) {

@@ -1,11 +1,22 @@
 import { useUserStore } from '@/stores/user'
 import { DEFAULT_PERMISSIONS } from '@/utils/permission'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({
+  apiGet: vi.fn(),
+}))
+
+vi.mock('@/api', () => ({
+  default: {
+    get: (...args: unknown[]) => mocks.apiGet(...args),
+  },
+}))
 
 describe('user store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    mocks.apiGet.mockReset()
   })
 
   it('starts with an anonymous user and matching getters', () => {
@@ -80,5 +91,31 @@ describe('user store', () => {
 
     setActivePinia(createPinia())
     expect(useUserStore().permissions.features).toEqual({})
+  })
+
+  it('hydrates missing local user snapshot from user/current once and skips when already loaded', async () => {
+    const store = useUserStore()
+    mocks.apiGet.mockResolvedValue({
+      avatar: '/admin.png',
+      id: 1,
+      is_superuser: true,
+      name: 'admin',
+      permissions: { discovery: true, manage: true },
+    })
+
+    const [first, second] = await Promise.all([store.ensureCurrentUserLoaded(), store.ensureCurrentUserLoaded()])
+    expect(first).toBe(true)
+    expect(second).toBe(true)
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1)
+    expect(mocks.apiGet).toHaveBeenCalledWith('user/current', {
+      feedback: 'silent',
+      skipNavigationCancellation: true,
+    })
+    expect(store.superUser).toBe(true)
+    expect(store.userID).toBe(1)
+    expect(store.userName).toBe('admin')
+
+    await store.ensureCurrentUserLoaded()
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1)
   })
 })

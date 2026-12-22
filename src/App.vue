@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import * as Mousetrap from 'mousetrap'
+import Mousetrap from 'mousetrap'
 import { usePreferredReducedMotion } from '@vueuse/core'
 import { useTheme } from 'vuetify'
 import { useToast } from 'vue-toastification'
@@ -804,8 +804,24 @@ async function initializeAuthenticatedState() {
 
   try {
     globalLoadingStateManager.setLoadingState('global-settings', true)
+    // 本地会话仅保留了 token 而缺失 user 持久化快照时，先从服务端恢复账号与权限，避免管理员被长期困在 /apps。
+    const recoveredUser = userStore.userID < 0 ? await userStore.ensureCurrentUserLoaded() : false
     await globalSettingsStore.initialize()
     await globalSettingsStore.loadUserSettings()
+    if (recoveredUser && userStore.superUser && route.path === '/apps') {
+      const savedTarget = authStore.originalPath
+      if (
+        savedTarget &&
+        savedTarget !== '/' &&
+        savedTarget !== '/apps' &&
+        router.resolve(savedTarget).path !== '/login'
+      ) {
+        authStore.setOriginalPath(null)
+        void router.replace(savedTarget)
+      } else if (route.redirectedFrom?.path === '/') {
+        void router.replace('/dashboard')
+      }
+    }
     // 清理站点数据后本地外观设置会丢失，这里用服务端副本恢复用户选择；
     // 本地已有设置时该调用直接返回，不会覆盖当前会话外观。
     await Promise.all([restoreThemeCustomizerSettingsFromServer(vuetifyTheme)]).catch(error => {

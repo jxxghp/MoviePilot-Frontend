@@ -57,12 +57,12 @@ const summaryPills = computed(() => {
       <span class="mp-ar-act-right mp-ar-num">{{ report.period_label }}</span>
     </div>
 
-    <!-- 主角化年度人格卡片 -->
-    <div class="mp-ar-verdict-card mp-ar-glass-panel mp-ar-stagger" style="--mp-ar-d: 40ms">
+    <!-- 主角化年度人格（无边框暗棚聚光排版 + 上下极细发丝线，去大框框） -->
+    <div class="mp-ar-verdict-stage mp-ar-stagger" style="--mp-ar-d: 40ms">
       <div
         class="mp-ar-verdict-glow"
         :style="{
-          background: `radial-gradient(circle, ${theme.beam1Rgba} 0%, transparent 72%)`,
+          background: `radial-gradient(ellipse 64% 58% at 50% 44%, ${theme.beam1Rgba} 0%, transparent 74%)`,
         }"
         aria-hidden="true"
       />
@@ -86,11 +86,11 @@ const summaryPills = computed(() => {
       </div>
     </div>
 
-    <!-- 彩蛋区：按真实触发条件静默呈现（行为彩蛋 + 共建者彩蛋），无触发时完全省略 -->
+    <!-- 彩蛋区：开放式发丝线分栏排版，消除重框盒子与单行卡片内部空洞 -->
     <div v-if="behaviorEgg || contributorEgg" class="mp-ar-eggs-grid" :class="{ 'is-dual': hasBothEggs }">
       <div
         v-if="behaviorEgg"
-        class="mp-ar-egg-card mp-ar-stagger"
+        class="mp-ar-egg-section mp-ar-stagger"
         style="--mp-ar-d: 110ms"
         data-testid="annual-report-behavior-egg"
       >
@@ -103,7 +103,7 @@ const summaryPills = computed(() => {
 
       <div
         v-if="contributorEgg"
-        class="mp-ar-egg-card mp-ar-egg-card--contributor mp-ar-stagger"
+        class="mp-ar-egg-section mp-ar-egg-section--contributor mp-ar-stagger"
         style="--mp-ar-d: 160ms"
         data-testid="annual-report-contributor-egg"
       >
@@ -126,27 +126,22 @@ const summaryPills = computed(() => {
 .mp-ar-verdict {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.35rem;
   inline-size: 100%;
   max-inline-size: 58rem;
   margin-inline: auto;
-  padding-block: 0.5rem;
+  padding-block: 0.25rem;
 }
 
-.mp-ar-verdict-card {
+.mp-ar-verdict-stage {
   position: relative;
-  overflow: hidden;
-  padding: 1.75rem 1.35rem;
-  border-color: color-mix(in oklab, var(--mp-ar-accent) 34%, transparent);
+  padding-block: 2rem 2.1rem;
+  border-block: 1px solid var(--mp-ar-border);
 }
 
 .mp-ar-verdict-glow {
   position: absolute;
-  inset-block-start: -5rem;
-  inset-inline-end: -5rem;
-  inline-size: 18rem;
-  block-size: 18rem;
-  border-radius: 999px;
+  inset: -2.5rem -1rem;
   pointer-events: none;
 }
 
@@ -156,7 +151,7 @@ const summaryPills = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.8rem;
   text-align: center;
 }
 
@@ -164,7 +159,7 @@ const summaryPills = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.25rem 0.75rem;
+  padding: 0.25rem 0.78rem;
   border: 1px solid color-mix(in oklab, var(--mp-ar-accent) 42%, transparent);
   border-radius: 999px;
   background: color-mix(in oklab, var(--mp-ar-accent) 14%, transparent);
@@ -196,14 +191,14 @@ const summaryPills = computed(() => {
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.5rem;
-  margin-block-start: 0.4rem;
+  margin-block-start: 0.35rem;
 }
 
 .mp-ar-summary-pill {
-  padding: 0.3rem 0.8rem;
+  padding: 0.3rem 0.85rem;
   border: 1px solid var(--mp-ar-border);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--mp-ar-ink);
   font-size: var(--mp-text-caption);
   font-weight: 500;
@@ -212,23 +207,22 @@ const summaryPills = computed(() => {
 .mp-ar-eggs-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.85rem;
+  gap: 1.25rem;
   inline-size: 100%;
+  padding-block-start: 0.25rem;
 }
 
-.mp-ar-egg-card {
+.mp-ar-egg-section {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 0.65rem;
-  padding: 1.05rem 1.2rem;
-  border: 1px solid var(--mp-ar-border);
-  border-radius: 1rem;
-  background: var(--mp-ar-glass);
+  justify-content: flex-start;
+  gap: 0.7rem;
+  padding-block: 0.25rem;
 }
 
-.mp-ar-egg-card--contributor {
-  border-color: color-mix(in oklab, var(--mp-ar-accent) 36%, transparent);
+.mp-ar-egg-section + .mp-ar-egg-section {
+  padding-block-start: 1.15rem;
+  border-block-start: 1px solid var(--mp-ar-border);
 }
 
 .mp-ar-egg-head {
@@ -242,10 +236,10 @@ const summaryPills = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.16rem 0.6rem;
+  padding: 0.16rem 0.62rem;
   border: 1px solid var(--mp-ar-border);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--mp-ar-ink);
   font-size: var(--mp-text-caption);
   font-weight: 600;
@@ -269,7 +263,7 @@ const summaryPills = computed(() => {
 .mp-ar-egg-thank {
   margin: 0;
   font-size: var(--mp-text-body);
-  line-height: 1.55;
+  line-height: 1.6;
 }
 
 .mp-ar-egg-text,
@@ -284,16 +278,33 @@ const summaryPills = computed(() => {
 .mp-ar-egg-lines {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.3rem;
 }
 
 @media (min-width: 640px) {
-  .mp-ar-verdict-card {
-    padding: 2.5rem 2.25rem;
+  .mp-ar-verdict {
+    gap: 1.75rem;
+    padding-block: 0.5rem;
+  }
+
+  .mp-ar-verdict-stage {
+    padding-block: 3rem 3.1rem;
   }
 
   .mp-ar-eggs-grid.is-dual {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .mp-ar-eggs-grid.is-dual .mp-ar-egg-section:first-child {
+    padding-inline-end: 2rem;
+  }
+
+  .mp-ar-eggs-grid.is-dual .mp-ar-egg-section + .mp-ar-egg-section {
+    padding-block-start: 0.25rem;
+    padding-inline-start: 2rem;
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--mp-ar-border);
   }
 }
 </style>
