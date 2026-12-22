@@ -1,0 +1,234 @@
+/* MoviePilot 2026 年度报告专属暗棚舞台样式，完全隔离在 .mp-ar-stage 作用域内。 */
+
+.mp-ar-stage {
+  color: var(--mp-ar-ink);
+  background-color: var(--mp-ar-bg);
+  font-family:
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mp-ar-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.mp-ar-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mp-ar-eyebrow-left {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.mp-ar-act-chip {
+  flex-shrink: 0;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid color-mix(in oklab, var(--mp-ar-accent) 42%, transparent);
+  border-radius: 0.375rem;
+  background: color-mix(in oklab, var(--mp-ar-accent) 14%, transparent);
+  color: var(--mp-ar-accent-soft);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.mp-ar-act-label {
+  overflow: hidden;
+  color: var(--mp-ar-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.mp-ar-act-right {
+  flex-shrink: 0;
+  color: var(--mp-ar-faint);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.mp-ar-hairline {
+  border-color: var(--mp-ar-border);
+}
+
+.mp-ar-divider {
+  inline-size: 100%;
+  block-size: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--mp-ar-border) 24%,
+    var(--mp-ar-border) 76%,
+    transparent 100%
+  );
+}
+
+.mp-ar-glass-panel {
+  border: 1px solid var(--mp-ar-border);
+  border-radius: 1.25rem;
+  background: var(--mp-ar-glass);
+}
+
+.mp-ar-headline-sheen {
+  background: linear-gradient(
+    120deg,
+    var(--mp-ar-ink) 0%,
+    var(--mp-ar-ink) 44%,
+    var(--mp-ar-accent-soft) 72%,
+    var(--mp-ar-ink) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 极细胶片颗粒叠层（160px 静态 SVG 噪点瓦片，零滚动重绘开销）。 */
+.mp-ar-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  opacity: 0.04;
+}
+
+.mp-ar-stagger {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  animation: mp-ar-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation-delay: var(--mp-ar-d, 0ms);
+  will-change: transform, opacity;
+}
+
+.mp-ar-act-enter-down {
+  animation: mp-ar-enter-down 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.mp-ar-act-enter-up {
+  animation: mp-ar-enter-up 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.mp-ar-halo-breath {
+  animation: mp-ar-halo 5.4s ease-in-out infinite;
+}
+
+.mp-ar-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mp-ar-pulse 2.6s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+
+.mp-ar-ring-sweep {
+  stroke-dashoffset: var(--mp-ar-circ, 830);
+  animation: mp-ar-sweep 920ms cubic-bezier(0.22, 1, 0.36, 1) 140ms forwards;
+}
+
+.mp-ar-spoke-bloom {
+  stroke-dashoffset: 100;
+  opacity: 0;
+  animation: mp-ar-spoke 560ms cubic-bezier(0.22, 1, 0.36, 1) var(--mp-ar-spoke-d, 180ms) forwards;
+}
+
+@keyframes mp-ar-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes mp-ar-enter-down {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(1.008);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mp-ar-enter-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -26px, 0) scale(1.008);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mp-ar-halo {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes mp-ar-pulse {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.85);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+@keyframes mp-ar-sweep {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes mp-ar-spoke {
+  to {
+    stroke-dashoffset: 0;
+    opacity: var(--mp-ar-spoke-op, 0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-ar-stagger,
+  .mp-ar-act-enter-down,
+  .mp-ar-act-enter-up,
+  .mp-ar-halo-breath,
+  .mp-ar-pulse-ring,
+  .mp-ar-ring-sweep,
+  .mp-ar-spoke-bloom {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}

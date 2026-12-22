@@ -15,7 +15,13 @@ import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
 import { globalLoadingStateManager } from '@/utils/loadingStateManager'
 import { useDisplay, useTheme } from 'vuetify'
 import { onBeforeRouteLeave } from 'vue-router'
+import {
+  dismissAnnualReportBanner,
+  isAnnualReportBannerDismissed,
+  isAnnualReportEntryVisible,
+} from '@/features/annual-report/visibility'
 
+const AnnualReportBanner = defineAsyncComponent(() => import('@/features/annual-report/AnnualReportBanner.vue'))
 const ContentToggleSettingsDialog = defineAsyncComponent(
   () => import('@/components/dialog/ContentToggleSettingsDialog.vue'),
 )
@@ -32,6 +38,17 @@ const pluginRuntimeStore = usePluginRuntimeStore()
 const userPermissionContext = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canAdmin = computed(() => hasPermission(userPermissionContext.value, 'admin'))
 const canDiscovery = computed(() => hasPermission(userPermissionContext.value, 'discovery'))
+
+// 2026 年度报告仪表盘顶部轻横幅：仅超管在活动窗口内且未手动关闭时展示。
+const annualReportBannerDismissed = ref(isAnnualReportBannerDismissed())
+const showAnnualReportBanner = computed(
+  () => isAnnualReportEntryVisible(userStore.superUser) && !annualReportBannerDismissed.value,
+)
+
+function handleDismissAnnualReportBanner() {
+  annualReportBannerDismissed.value = true
+  dismissAnnualReportBanner()
+}
 
 // 路由
 const route = useRoute()
@@ -1986,6 +2003,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <AnnualReportBanner v-if="showAnnualReportBanner" @dismiss="handleDismissAnnualReportBanner" />
+
   <!-- 仪表板 -->
   <div ref="dashboardGridRef" class="grid-stack dashboard-grid" :class="{ 'is-editing': isLayoutEditing }">
     <div

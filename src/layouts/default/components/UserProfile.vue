@@ -30,6 +30,7 @@ import { isMedalKey, unseenMedalKeys } from '@/utils/communityMedals'
 import { useNativeGlobalAction, type NativePanelEntry, type NativePanelSource } from '@/native/registry'
 import { nativeChromeActive } from '@/native/layout'
 import { nativeProfileAvatar } from '@/native/profile'
+import { isAnnualReportEntryVisible } from '@/features/annual-report/visibility'
 import { NAVBAR_ACTION_TRAY_KEY } from './navbarActionTray'
 
 const AboutDialog = defineAsyncComponent(() => import('@/components/dialog/AboutDialog.vue'))
@@ -262,6 +263,7 @@ function siteAuthDone() {
 
 // 从用户 Store中获取信息
 const superUser = computed(() => userStore.superUser)
+const showAnnualReportEntry = computed(() => isAnnualReportEntryVisible(superUser.value))
 const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canAdmin = computed(() => hasPermission(userPermissions.value, 'admin'))
 const userName = computed(() => userStore.userName)
@@ -1004,6 +1006,19 @@ onUnmounted(() => {
             <template v-if="hasUnseenMedals" #append>
               <span class="user-profile__unseen" role="status" :aria-label="t('community.unseen')" />
             </template>
+          </VListItem>
+
+          <VListItem
+            v-if="showAnnualReportEntry"
+            link
+            class="mb-1 rounded-lg"
+            hover
+            @click="router.push('/annual-report')"
+          >
+            <template #prepend>
+              <VIcon icon="mdi-sparkles" />
+            </template>
+            <VListItemTitle>{{ t('annualReport.entryLabel') }}</VListItemTitle>
           </VListItem>
 
           <!-- 👉 About -->

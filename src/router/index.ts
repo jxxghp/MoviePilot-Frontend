@@ -349,6 +349,14 @@ const router = createRouter({
           component: () => import('../pages/service-status.vue'),
         },
         {
+          path: 'annual-report',
+          component: () => import('@/features/annual-report/AnnualReportPage.vue'),
+          meta: {
+            requiresAuth: true,
+            permission: 'admin',
+          },
+        },
+        {
           path: '/:pathMatch(.*)*',
           component: () => import('../pages/[...all].vue'),
         },
