@@ -650,7 +650,7 @@ onBeforeUnmount(() => {
   background: rgba(13, 14, 17, 0.72);
   color: var(--mp-ar-ink);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
   white-space: nowrap;
   transition:
@@ -765,7 +765,7 @@ onBeforeUnmount(() => {
 .mp-ar-status-text {
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
 }
 
 .mp-ar-status-actions {
@@ -857,7 +857,7 @@ onBeforeUnmount(() => {
 
 .mp-ar-step-label {
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-step-cur {

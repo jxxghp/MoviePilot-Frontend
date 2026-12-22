@@ -281,7 +281,7 @@ const moonSectorId = computed(() => `mp-ar-moon-sector-${props.theme.id}`)
   gap: 0.85rem;
   margin-block-start: 0.35rem;
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
 }
 
 .mp-ar-legend-item {

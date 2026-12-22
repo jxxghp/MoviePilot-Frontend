@@ -311,14 +311,14 @@ onBeforeUnmount(() => {
 .mp-ar-drawer-title {
   margin: 0;
   color: var(--mp-ar-ink);
-  font-size: 1.0625rem;
+  font-size: var(--mp-text-heading);
   font-weight: 600;
 }
 
 .mp-ar-drawer-sub {
   margin: 0.25rem 0 0;
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-icon-close {
@@ -361,7 +361,7 @@ onBeforeUnmount(() => {
 
 .mp-ar-field-label {
   color: var(--mp-ar-ink);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
 }
 
@@ -382,7 +382,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--mp-ar-muted);
   cursor: pointer;
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
   transition:
     background-color 150ms ease,
@@ -403,7 +403,7 @@ onBeforeUnmount(() => {
   border-radius: 0.65rem;
   background: var(--mp-ar-bg);
   color: var(--mp-ar-ink);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   outline: none;
 }
 
@@ -435,13 +435,13 @@ onBeforeUnmount(() => {
 
 .mp-ar-toggle-title {
   color: var(--mp-ar-ink);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 500;
 }
 
 .mp-ar-toggle-hint {
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   line-height: 1.4;
 }
 
@@ -516,7 +516,7 @@ onBeforeUnmount(() => {
   background: var(--mp-ar-accent);
   color: var(--mp-ar-accent-fg);
   cursor: pointer;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   transition: filter 160ms ease;
 }
@@ -533,21 +533,21 @@ onBeforeUnmount(() => {
 .mp-ar-pwa-hint {
   margin: 0;
   color: var(--mp-ar-faint);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   text-align: center;
 }
 
 .mp-ar-status-ok {
   margin: 0;
   color: #34d399;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   text-align: center;
 }
 
 .mp-ar-status-err {
   margin: 0;
   color: #f87171;
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   text-align: center;
 }
 
@@ -569,7 +569,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.65rem;
   color: var(--mp-ar-muted);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
 }
 
 .mp-ar-preview-img {

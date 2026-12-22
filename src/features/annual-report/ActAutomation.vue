@@ -218,14 +218,14 @@ const yearSpanHint = computed(() => {
 .mp-ar-empty-title {
   margin: 0;
   color: var(--mp-ar-ink);
-  font-size: 1.5rem;
+  font-size: var(--mp-text-display);
   font-weight: 600;
 }
 
 .mp-ar-empty-desc {
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   line-height: 1.65;
 }
 
@@ -257,7 +257,7 @@ const yearSpanHint = computed(() => {
   overflow: hidden;
   margin: 0;
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   letter-spacing: 0.03em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -273,7 +273,7 @@ const yearSpanHint = computed(() => {
 
 .mp-ar-kpi-value {
   color: var(--mp-ar-ink);
-  font-size: clamp(1.375rem, 6vw, 3.15rem);
+  font-size: var(--app-annual-report-metric-size);
   font-weight: 650;
   line-height: 1.05;
 }
@@ -284,14 +284,14 @@ const yearSpanHint = computed(() => {
 
 .mp-ar-kpi-unit {
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
 }
 
 .mp-ar-kpi-sub {
   overflow: hidden;
   margin: 0.35rem 0 0;
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -314,7 +314,7 @@ const yearSpanHint = computed(() => {
   gap: 0.35rem;
   max-inline-size: 100%;
   color: var(--mp-ar-muted);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
 }
 
 .mp-ar-milestone-head span {
@@ -327,7 +327,7 @@ const yearSpanHint = computed(() => {
   overflow: hidden;
   margin: 0.3rem 0 0;
   color: var(--mp-ar-ink);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -337,7 +337,7 @@ const yearSpanHint = computed(() => {
   overflow: hidden;
   margin: 0.15rem 0 0;
   color: var(--mp-ar-faint);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -354,11 +354,11 @@ const yearSpanHint = computed(() => {
 
   .mp-ar-kpi-label,
   .mp-ar-kpi-sub {
-    font-size: 0.75rem;
+    font-size: var(--mp-text-caption);
   }
 
   .mp-ar-kpi-unit {
-    font-size: 0.8125rem;
+    font-size: var(--mp-text-subbody);
   }
 }
 
