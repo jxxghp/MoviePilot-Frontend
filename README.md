@@ -4,7 +4,7 @@ _中文 | [English](README_EN.md)_
 
 [MoviePilot](https://github.com/jxxghp/MoviePilot) 的前端项目，最低支持 Node.js `20.19`，推荐使用 Node.js `24`。
 
-配套后端 `lite` 分支和 `moviepilot-lite` 镜像。保留音乐、社区勋章、插件、SMB、115 等存储。移除 Agent、内置浏览器、FFmpeg、Rclone 相关入口及玻璃主题和 3D Logo。参见 [安装指引](https://wiki.movie-pilot.org/zh/lite)。
+配套后端 `lite` 分支和 `moviepilot-lite` 镜像。保留音乐、社区勋章、插件、SMB、115 等存储。移除 Agent、内置浏览器、FFmpeg、Rclone 相关入口及玻璃主题和 3D Logo。参见 [安装指引](https://wiki.movie-pilot.org/zh/install)。
 
 ## 特性
 

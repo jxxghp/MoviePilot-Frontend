@@ -5,7 +5,7 @@ _[中文](README.md) | English_
 Frontend project for [MoviePilot](https://github.com/jxxghp/MoviePilot). The minimum supported Node.js version is
 `20.19`; Node.js `24` is recommended.
 
-Pair this branch with the Lite backend and the `moviepilot-lite` image. Music, community medals, plugins, SMB and cloud storage remain available. Agent, embedded browser controls, FFmpeg, Rclone, glass and the 3D logo are omitted. Publish a new `lite-v…` tag with `dist-lite.zip` for each release. [Installation](https://wiki.movie-pilot.org/zh/lite).
+Pair this branch with the Lite backend and the `moviepilot-lite` image. Music, community medals, plugins, SMB and cloud storage remain available. Agent, embedded browser controls, FFmpeg, Rclone, glass and the 3D logo are omitted. Publish a new `lite-v…` tag with `dist-lite.zip` for each release. [Installation](https://wiki.movie-pilot.org/zh/install).
 
 ## Features
 
