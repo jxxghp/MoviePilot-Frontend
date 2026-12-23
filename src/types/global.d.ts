@@ -2,6 +2,8 @@
 declare global {
   const __APP_VERSION__: string
   const __BUILD_TIME__: string
+  /** 构建期生成的插件图标内容版本，开发或无图标产物时不附加版本。 */
+  const __PLUGIN_ICON_REVISION__: string
   const __PWA_DEVELOPMENT__: boolean
 
   interface Navigator {

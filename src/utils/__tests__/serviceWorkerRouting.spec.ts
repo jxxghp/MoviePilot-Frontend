@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PLUGIN_ICON_CACHE_NAME, PLUGIN_ICON_MAX_AGE_SECONDS, PLUGIN_ICON_MAX_ENTRIES } from '../serviceWorkerCache'
 
 type RouteContext = { request: Request; url: URL }
-type StrategyOptions = { cacheName?: string; fetchOptions?: RequestInit }
+type StrategyOptions = { cacheName?: string; fetchOptions?: RequestInit; plugins?: unknown[] }
 type Strategy = { options: StrategyOptions }
 type LifecycleEvent = { waitUntil: (promise: Promise<unknown>) => void }
 const state = vi.hoisted(() => ({
@@ -31,12 +32,18 @@ vi.mock('workbox-strategies', () => {
     StaleWhileRevalidate: class extends Strategy {},
   }
 })
-vi.mock('workbox-expiration', () => ({ ExpirationPlugin: class {} }))
+vi.mock('workbox-expiration', () => ({
+  /** 保留实际传入的缓存预算，验证图标没有落到普通图片策略。 */
+  ExpirationPlugin: class {
+    /** 保存生产路由指定的过期与条数配置。 */
+    constructor(public options: Record<string, unknown>) {}
+  },
+}))
 vi.mock('workbox-cacheable-response', () => ({ CacheableResponsePlugin: class {} }))
 vi.mock('workbox-navigation-preload', () => ({ enable: vi.fn() }))
 
 /** 隔离 Worker 全局状态，加载实际的路由注册代码。 */
-async function loadWorker() {
+async function loadWorker(workerUrl = 'https://moviepilot.test/service-worker.js') {
   state.routes = []
   state.listeners = {}
   vi.stubGlobal('self', {
@@ -46,7 +53,7 @@ async function loadWorker() {
     },
     skipWaiting: vi.fn(),
     clients: { claim: vi.fn() },
-    location: { origin: 'https://moviepilot.test' },
+    location: new URL(workerUrl),
   })
   vi.resetModules()
   await import('@/service-worker')
@@ -96,6 +103,7 @@ describe('Service Worker private API boundary', () => {
     vi.stubGlobal('caches', {
       keys: async () => ['api-cache-old', currentApiCache, 'image-cache-V2', 'unrelated-cache'],
       delete: deleteCache,
+      open: async () => ({ keys: async () => [] }),
     })
     let completed!: Promise<unknown>
     state.listeners.activate({
@@ -109,5 +117,66 @@ describe('Service Worker private API boundary', () => {
     )
     expect(deleteCache).not.toHaveBeenCalledWith('image-cache-V2')
     expect(deleteCache).not.toHaveBeenCalledWith('unrelated-cache')
+  })
+})
+
+describe('Service Worker plugin icon routing', () => {
+  it.each([
+    ['image', 'no-cors'],
+    ['document', 'navigate'],
+    ['', 'cors'],
+  ])('uses the bounded icon cache before image and navigation caches for %s requests', async (destination, mode) => {
+    await loadWorker('https://moviepilot.test/mp/service-worker.js')
+    const request = new Request('https://moviepilot.test/mp/plugin_icon/demo.png?v=2')
+    Object.defineProperties(request, { destination: { value: destination }, mode: { value: mode } })
+    const route = state.routes.find(({ match }) => match({ request, url: new URL(request.url) }))
+
+    expect(route?.strategy.constructor.name).toBe('CacheFirst')
+    expect(route?.strategy.options.cacheName).toBe(PLUGIN_ICON_CACHE_NAME)
+    expect(route?.strategy.options.plugins).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          options: {
+            maxEntries: PLUGIN_ICON_MAX_ENTRIES,
+            maxAgeSeconds: PLUGIN_ICON_MAX_AGE_SECONDS,
+            purgeOnQuotaError: true,
+          },
+        }),
+      ]),
+    )
+  })
+
+  it('keeps ordinary images on their existing cache strategy', async () => {
+    await loadWorker()
+    const request = new Request('https://moviepilot.test/assets/poster.png')
+    Object.defineProperty(request, 'destination', { value: 'image' })
+    const route = state.routes.find(({ match }) => match({ request, url: new URL(request.url) }))
+
+    expect(route?.strategy.options.cacheName).toBe('image-cache-V2')
+  })
+
+  it('cleans legacy icon entries on activation without deleting the new icon cache', async () => {
+    await loadWorker()
+    const deleteEntry = vi.fn(async (request: Request) => request.method === 'GET')
+    const deleteCache = vi.fn(async (name: string) => name.length > 0)
+    vi.stubGlobal('caches', {
+      keys: async () => [PLUGIN_ICON_CACHE_NAME, 'image-cache-V2'],
+      delete: deleteCache,
+      open: async () => ({
+        keys: async () => [new Request('https://moviepilot.test/plugin_icon/old.png')],
+        delete: deleteEntry,
+      }),
+    })
+    let completed!: Promise<unknown>
+
+    state.listeners.activate({
+      waitUntil: promise => {
+        completed = promise
+      },
+    })
+    await completed
+
+    expect(deleteEntry).toHaveBeenCalledTimes(1)
+    expect(deleteCache).not.toHaveBeenCalledWith(PLUGIN_ICON_CACHE_NAME)
   })
 })

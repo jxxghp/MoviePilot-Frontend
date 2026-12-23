@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { getPluginIconUrl } from '@/utils/pluginIcon'
 import draggable from 'vuedraggable'
 import api from '@/api'
 import type { Plugin, Subscribe, SubscriptionBatchStatus, SubscribeDeletionResult, User } from '@/api/types'
@@ -249,7 +250,7 @@ function getPluginLogoUrl(plugin: Plugin) {
       useCache: globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE,
     })
   }
-  return `./plugin_icon/${plugin.plugin_icon}`
+  return getPluginIconUrl(plugin.plugin_icon)
 }
 
 /** 读取账号昵称头像和已安装插件名与 Logo；两个接口都只对管理员开放，普通用户不会出现多个来源。 */

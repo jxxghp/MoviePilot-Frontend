@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { getPluginIconUrl } from '@/utils/pluginIcon'
 import { vNativeCardMenu, nativeCardAction, type NativeCardMenuBinding } from '@/native/card'
 import api from '@/api'
 import { getApiBusinessErrorMessage } from '@/api/client'
@@ -126,6 +127,7 @@ async function imageLoaded() {
   await updateAccentColor()
 }
 
+/** 图标失败时恢复默认图片和配色，避免继续使用失效资源。 */
 function imageFailed() {
   imageLoadError.value = true
   resetAccentColor()
@@ -141,7 +143,7 @@ const iconPath: Ref<string> = computed(() => {
       useCache: globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE,
     })
 
-  return `./plugin_icon/${props.plugin?.plugin_icon}`
+  return getPluginIconUrl(props.plugin?.plugin_icon)
 })
 
 // 插件作者头像路径（与已安装插件卡片共用同一联合署名解析规则）

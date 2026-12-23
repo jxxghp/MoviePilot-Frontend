@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { getPluginIconUrl } from '@/utils/pluginIcon'
 import { useToast } from 'vue-toastification'
 import api from '@/api'
 import type { NotificationSwitchConf } from '@/api/types'
@@ -186,9 +187,10 @@ function resolvePluginIcon(plugin: PluginNotificationTypesItem): string | null {
   if (icon.startsWith('http://') || icon.startsWith('https://')) {
     return getProxyImageUrl(icon, { proxy: true, useCache: true })
   }
-  return `./plugin_icon/${icon}`
+  return getPluginIconUrl(icon)
 }
 
+/** 记录当前插件图标的失败状态，停止重复请求失效图片。 */
 function markPluginIconError(plugin: PluginNotificationTypesItem) {
   const icon = plugin.plugin_icon?.trim()
   if (icon) failedPluginIcons[`${plugin.plugin_id}:${icon}`] = true

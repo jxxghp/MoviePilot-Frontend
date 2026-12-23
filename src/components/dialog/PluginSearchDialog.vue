@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { getPluginIconUrl } from '@/utils/pluginIcon'
 import { getLogoUrl } from '@/utils/imageUtils'
 import type { Plugin } from '@/api/types'
 import { useDisplay } from 'vuetify'
@@ -50,7 +51,7 @@ function pluginIcon(item: Plugin) {
     return `${import.meta.env.VITE_API_BASE_URL}system/img/1?imgurl=${encodeURIComponent(item?.plugin_icon)}&cache=true`
   }
 
-  return `./plugin_icon/${item?.plugin_icon}`
+  return getPluginIconUrl(item?.plugin_icon)
 }
 
 // 标记指定插件图标加载失败。
