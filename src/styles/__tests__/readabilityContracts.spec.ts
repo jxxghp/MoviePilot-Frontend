@@ -222,7 +222,7 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
     )
   })
 
-  it('平面模式下，顶部导航未滚动时保持透明不遮挡海报，离顶后恢复页面背景色', () => {
+  it('平面模式下，顶部导航未滚动时透明不遮挡海报，移动端离顶与收起时使用渐进模糊渐变', () => {
     const plainScss = readFileSync(resolve(root, 'src/styles/themes/plain.scss'), 'utf8')
     const plainStart = plainScss.indexOf("html[data-theme='plain']")
     expect(plainStart).toBeGreaterThanOrEqual(0)
@@ -233,6 +233,12 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
     )
     expect(plainBlock).toMatch(
       /\.layout-navbar-fixed:is\(\s*\.window-scrolled,\s*\.layout-navbar-away-from-top,\s*\.layout-horizontal-nav-scrolled\s*\)\s+\.layout-navbar\s*\{[\s\S]*?background:\s*rgb\(var\(--v-theme-background\)\)\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /:is\(\s*\.layout-app-shell,\s*\.layout-mobile-drawer-shell\s*\)\.layout-navbar-away-from-top\s+\.layout-navbar\s*\{[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?&::after\s*\{[\s\S]*?backdrop-filter:\s*blur\(20px\)\s+saturate\(160%\)\s*!important;[\s\S]*?mask-image:\s*linear-gradient\(/u,
+    )
+    expect(plainBlock).toMatch(
+      /\.layout-standalone-pwa-shell,\s*\.layout-window-controls-overlay-shell\s*\)\.layout-navbar-compact\s+\.layout-navbar\s*\{[\s\S]*?overflow:\s*visible\s*!important;[\s\S]*?&::after\s*\{[\s\S]*?block-size:\s*calc\(var\(--layout-navbar-safe-area-top\)\s*\+\s*1\.75rem\);[\s\S]*?mask-image:\s*linear-gradient\(/u,
     )
   })
 
