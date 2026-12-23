@@ -275,20 +275,6 @@
       "count": 1
     }
   },
-  "src/service-worker.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "no-useless-assignment": {
-      "count": 1
-    },
-    "sonarjs/no-ignored-exceptions": {
-      "count": 2
-    }
-  },
   "src/stores/types.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2

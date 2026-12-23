@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { getPluginIconUrl } from '@/utils/pluginIcon'
 import { vNativeCardMenu, nativeCardAction, type NativeCardMenuBinding } from '@/native/card'
 import type { NativeMenuEntry } from '@/native/menu'
 import { useToast } from 'vue-toastification'
@@ -258,6 +259,7 @@ async function imageLoaded() {
   await updateAccentColor()
 }
 
+/** 图标失败时恢复默认图片和配色，避免继续使用失效资源。 */
 function imageFailed() {
   imageLoadError.value = true
   resetAccentColor()
@@ -396,7 +398,7 @@ const iconPath: Ref<string> = computed(() => {
       useCache: globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE,
     })
 
-  return `./plugin_icon/${props.plugin?.plugin_icon}`
+  return getPluginIconUrl(props.plugin?.plugin_icon)
 })
 
 // 插件作者头像路径（兼容逗号分隔联合署名与仓库链接）

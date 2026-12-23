@@ -4,7 +4,17 @@ import { CacheFirst, NetworkFirst, NetworkOnly, StaleWhileRevalidate } from 'wor
 import { ExpirationPlugin } from 'workbox-expiration'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
 import * as navigationPreload from 'workbox-navigation-preload'
-import { corsSafeCachePlugin, shouldCacheStaticResource, usesHttpResourceCache } from '@/utils/serviceWorkerCache'
+import {
+  cleanupLegacyPluginIcons,
+  corsSafeCachePlugin,
+  isLocalPluginIcon,
+  PLUGIN_ICON_CACHE_NAME,
+  PLUGIN_ICON_MAX_AGE_SECONDS,
+  PLUGIN_ICON_MAX_ENTRIES,
+  pluginIconCachePlugin,
+  shouldCacheStaticResource,
+  usesHttpResourceCache,
+} from '@/utils/serviceWorkerCache'
 
 // Service Worker 类型声明
 declare let self: ServiceWorkerGlobalScope & {
@@ -49,6 +59,7 @@ self.addEventListener('activate', event => {
       await self.clients.claim()
       // 清理旧版本的运行时缓存
       await cleanupRuntimeCaches(true)
+      await cleanupLegacyPluginIcons(caches, self.location.href)
     })(),
   )
 })
@@ -71,6 +82,22 @@ registerRoute(({ url }) => usesHttpResourceCache(url), new NetworkOnly())
 // 业务 API 可能携带会话身份或资源 Cookie，不按 URL 共享离线数据。
 // 放在图片、脚本等资源路由之前，防止私有 API 文件被其他缓存策略截获。
 registerRoute(({ url }) => url.pathname.includes('/api/v1/'), new NetworkOnly({ fetchOptions: { cache: 'no-store' } }))
+
+// 插件图标先命中独立缓存，直接打开图片时也不会进入 App Shell 缓存。
+registerRoute(
+  ({ url }) => isLocalPluginIcon(url, self.location.href),
+  new CacheFirst({
+    cacheName: PLUGIN_ICON_CACHE_NAME,
+    plugins: [
+      pluginIconCachePlugin,
+      new ExpirationPlugin({
+        maxEntries: PLUGIN_ICON_MAX_ENTRIES,
+        maxAgeSeconds: PLUGIN_ICON_MAX_AGE_SECONDS,
+        purgeOnQuotaError: true,
+      }),
+    ],
+  }),
+)
 
 // 导航请求与 App Shell - 优先网络
 registerRoute(
@@ -162,7 +189,7 @@ setCatchHandler(async ({ request }) => {
 
 // --- 辅助函数 (通知与徽章) ---
 
-// 清理运行时缓存
+/** 按既有版本规则清理运行时缓存，手动清理同时覆盖新的插件图标缓存。 */
 async function cleanupRuntimeCaches(onlyOld: boolean = false) {
   const cacheNames = await caches.keys()
   const runtimeCachePrefixes = [
@@ -172,10 +199,12 @@ async function cleanupRuntimeCaches(onlyOld: boolean = false) {
     'font-cache',
     'api-cache',
     'tmdb-image-cache',
+    'plugin-icons-',
   ]
 
   // 当前版本的缓存全名
   const currentCacheNames = [
+    PLUGIN_ICON_CACHE_NAME,
     `app-shell-${CACHE_VERSION}`,
     `static-resources-${CACHE_VERSION}`,
     `image-cache-${RESOURCE_VERSION}`,
@@ -197,14 +226,14 @@ async function cleanupRuntimeCaches(onlyOld: boolean = false) {
   )
 }
 
-// 简单的 IndexedDB 包装器 (用于未读计数)
+/** 打开未读计数数据库，缺少对象仓库时按现有版本创建。 */
 async function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('mp_badge_db', 2)
     request.onerror = () => reject(request.error)
     request.onsuccess = () => resolve(request.result)
-    request.onupgradeneeded = event => {
-      const db = (event.target as IDBOpenDBRequest).result
+    request.onupgradeneeded = () => {
+      const db = request.result
       if (!db.objectStoreNames.contains('badge')) {
         db.createObjectStore('badge')
       }
@@ -212,7 +241,8 @@ async function openDB(): Promise<IDBDatabase> {
   })
 }
 
-async function get(key: string, storeName: string = 'badge'): Promise<any> {
+/** 读取未读计数原始值，数据库不可用时交由调用方采用默认值。 */
+async function get(key: string, storeName: string = 'badge'): Promise<unknown> {
   try {
     const db = await openDB()
     return new Promise((resolve, reject) => {
@@ -226,12 +256,14 @@ async function get(key: string, storeName: string = 'badge'): Promise<any> {
       request.onerror = () => reject(request.error)
       request.onsuccess = () => resolve(request.result)
     })
-  } catch (e) {
+  } catch (error) {
+    console.warn('[SW] Failed to read unread count:', error)
     return null
   }
 }
 
-async function set(key: string, value: any, storeName: string = 'badge'): Promise<void> {
+/** 写入未读计数并等待事务完成，保留现有失败日志。 */
+async function set(key: string, value: unknown, storeName: string = 'badge'): Promise<void> {
   try {
     const db = await openDB()
     return new Promise((resolve, reject) => {
@@ -251,16 +283,18 @@ async function set(key: string, value: any, storeName: string = 'badge'): Promis
   }
 }
 
+/** 将数据库中未知类型的计数规范化为数字。 */
 async function getStoredUnreadCount(): Promise<number> {
   const count = await get(UNREAD_COUNT_KEY)
   return typeof count === 'number' ? count : 0
 }
 
+/** 持久化规范化后的未读计数。 */
 async function setStoredUnreadCount(count: number): Promise<void> {
   await set(UNREAD_COUNT_KEY, count)
 }
 
-// 通知已打开的页面同步未读计数，保证前台通知中心能感知 PWA badge 的变化。
+/** 通知已打开页面同步未读计数，保持通知中心与 PWA badge 一致。 */
 async function broadcastUnreadCount(count: number) {
   const clients = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' })
   clients.forEach(client => {
@@ -271,6 +305,7 @@ async function broadcastUnreadCount(count: number) {
   })
 }
 
+/** 通过受支持的 Badge API 更新系统角标。 */
 async function updateBadge(count: number) {
   if ('setAppBadge' in self.navigator) {
     try {
@@ -285,7 +320,7 @@ async function updateBadge(count: number) {
   }
 }
 
-// 清除桌面角标和本地未读计数，确保不支持 Badge API 时也能归零。
+/** 清除桌面角标和本地计数，保持不支持 Badge API 时也能归零。 */
 async function clearBadge() {
   if ('clearAppBadge' in self.navigator) {
     try {
@@ -303,10 +338,9 @@ async function clearBadge() {
   }
 }
 
-// 监控缓存大小
+/** 汇总现有缓存大小并通知页面，不在统计时改变缓存内容。 */
 async function monitorCacheSize() {
   const cacheSizes: Record<string, number> = {}
-  let calculatedTotalSize = 0
 
   try {
     const cacheNames = await caches.keys()
@@ -332,7 +366,7 @@ async function monitorCacheSize() {
       }),
     )
 
-    calculatedTotalSize = Object.values(cacheSizes).reduce((acc, size) => acc + size, 0)
+    const calculatedTotalSize = Object.values(cacheSizes).reduce((acc, size) => acc + size, 0)
 
     // 获取系统级存储估算
     let quota = 0
@@ -391,7 +425,8 @@ self.addEventListener('push', function (event) {
   let payload
   try {
     payload = event.data?.json()
-  } catch (err) {
+  } catch {
+    // 推送协议允许纯文本，JSON 解析失败时沿用文本通知。
     payload = {
       title: event.data?.text(),
     }
@@ -418,8 +453,8 @@ self.addEventListener('push', function (event) {
         ])
       })(),
     )
-  } catch (e) {
-    // 忽略错误
+  } catch (error) {
+    console.warn('[SW] Failed to prepare push notification:', error)
   }
 })
 

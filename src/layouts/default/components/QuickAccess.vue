@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getPluginIconUrl } from '@/utils/pluginIcon'
 import api from '@/api'
 import type { Plugin } from '@/api/types'
 import { getLogoUrl } from '@/utils/imageUtils'
@@ -132,7 +133,7 @@ function getPluginIcon(plugin: Plugin): string {
     )}&cache=true`
   }
 
-  return `./plugin_icon/${plugin.plugin_icon}`
+  return getPluginIconUrl(plugin.plugin_icon)
 }
 
 /** 判断插件是否匹配当前搜索关键词。 */

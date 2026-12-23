@@ -37,6 +37,7 @@ package-lock.json
 # iconify dist files
 src/@iconify/*.js
 public/plugin_icon/**
+/public/plugin-icons-version.json
 docs-lock/
 .trae/
 output/

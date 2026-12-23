@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { getPluginIconUrl } from '@/utils/pluginIcon'
 import api from '@/api'
 import { getApiBusinessErrorMessage, isApiBusinessFailure } from '@/api/client'
 import { getPluginDocumentationUrl, normalizePluginDocumentationUrl } from '@/api/pluginDocumentation'
@@ -376,7 +377,7 @@ function pluginIconPath() {
       props.plugin?.plugin_icon,
     )}&cache=true`
 
-  return `./plugin_icon/${props.plugin?.plugin_icon}`
+  return getPluginIconUrl(props.plugin?.plugin_icon)
 }
 
 /** 访问插件项目或作者页面。 */
