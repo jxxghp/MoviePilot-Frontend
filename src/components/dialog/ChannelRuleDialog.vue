@@ -39,7 +39,7 @@ const importOpen = ref(false)
 let importDialog: SharedDialogController | undefined
 onBeforeUnmount(() => importDialog?.close())
 
-const scopeValues = computed<InteractionScope[]>(() => props.scopes?.length ? props.scopes : LEGACY_CHANNEL_SCOPES)
+const scopeValues = computed<InteractionScope[]>(() => (props.scopes?.length ? props.scopes : LEGACY_CHANNEL_SCOPES))
 
 /** 勾选定时任务时补齐助手对话，依赖项在定时任务取消前不可单独取消。 */
 function updateDraftScopes(value: InteractionScope[]) {

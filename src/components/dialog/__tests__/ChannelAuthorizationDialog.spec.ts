@@ -122,14 +122,7 @@ describe('ChannelAuthorizationDialog', () => {
     const member = createChannelMember()
     const changed = vi.fn()
     server.use(
-      authorizationListHandler([member]),
-      http.get(authorizationApiUrls.list, () =>
-        apiJson({
-          members: [member],
-          channels: [],
-          scopes: ['search', 'subscribe', 'download', 'schedule', 'agent_chat'],
-        }),
-      ),
+      authorizationListHandler([member], [], ['search', 'subscribe', 'download', 'schedule', 'agent_chat']),
       http.put(authorizationApiUrls.member(member.id), async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberUpdate
         changed(payload)
@@ -160,7 +153,7 @@ describe('ChannelAuthorizationDialog', () => {
     const member = createChannelMember()
     const changed = vi.fn()
     server.use(
-      authorizationListHandler([member]),
+      authorizationListHandler([member], undefined, ['search', 'subscribe', 'download', 'schedule', 'agent_chat']),
       http.put(authorizationApiUrls.member(member.id), async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberUpdate
         changed(payload)
@@ -420,7 +413,7 @@ describe('渠道授权删除与批量操作', () => {
     ]
     const changed = vi.fn()
     server.use(
-      authorizationListHandler(members),
+      authorizationListHandler(members, undefined, ['search', 'subscribe', 'download', 'schedule', 'agent_chat']),
       http.post(authorizationApiUrls.list + 'batch', async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberBatchRequest
         changed(payload)
