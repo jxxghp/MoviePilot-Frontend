@@ -532,8 +532,8 @@ async function expandLlmSettings() {
 
 describe('AccountSettingSystem', () => {
   beforeEach(() => {
-    vuetify.theme.global.name.value = 'glass'
-    vuetify.theme.themes.value.glass.dark = true
+    vuetify.theme.global.name.value = 'plain'
+    vuetify.theme.themes.value.plain.dark = true
     vi.spyOn(console, 'log').mockImplementation(() => {})
     mocks.apiGet.mockReset()
     mocks.apiPost.mockReset()
@@ -989,7 +989,7 @@ describe('AccountSettingSystem', () => {
 
   it('keeps wallpaper controls visible and editable in effective light mode', async () => {
     systemEnv = { ...systemEnv, WALLPAPER: 'static', WALLPAPER_IMAGE_URL: '/local/existing.jpg' }
-    vuetify.theme.themes.value.glass.dark = false
+    vuetify.theme.themes.value.plain.dark = false
     await renderSettings()
     await screen.findByDisplayValue('https://moviepilot.example')
 

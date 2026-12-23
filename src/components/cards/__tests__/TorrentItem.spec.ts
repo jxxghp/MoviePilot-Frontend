@@ -351,7 +351,7 @@ describe('TorrentItem display and interactions', () => {
     expect(mocks.getCachedSiteIcon).toHaveBeenCalledOnce()
   })
 
-  it('uses flat non-glass list rows on desktop while keeping hover-lift cards on mobile', async () => {
+  it('uses flat list rows on desktop while keeping hover-lift cards on mobile', async () => {
     const setViewport = (width: number) => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: width, writable: true })
       window.dispatchEvent(new Event('resize'))

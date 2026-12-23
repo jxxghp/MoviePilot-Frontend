@@ -1,18 +1,10 @@
 import ProgressDialog from '../ProgressDialog.vue'
-import vuetify from '@/plugins/vuetify'
 import { renderWithProviders } from '@tests/support/render'
 import { screen } from '@testing-library/vue'
-import { afterEach, describe, expect, it } from 'vitest'
-
-const originalTheme = vuetify.theme.global.name.value
-
-afterEach(() => {
-  vuetify.theme.global.name.value = originalTheme
-})
+import { describe, expect, it } from 'vitest'
 
 describe('进度弹窗的表面对比度', () => {
-  it.each(['glass', 'plain'])('%s 材质使用表面文字与主色进度条', async theme => {
-    vuetify.theme.global.name.value = theme
+  it('使用表面文字与主色进度条', async () => {
     await renderWithProviders(ProgressDialog, {
       props: { modelValue: true, text: '正在整理演示电影（1/3）', value: 35 },
     })

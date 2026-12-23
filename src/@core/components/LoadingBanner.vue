@@ -87,21 +87,4 @@ const props = defineProps({
 }
 </style>
 
-<style>
-/* 仅在携带说明文案的独立加载态浮于玻璃壁纸之上时给予轻量静态阅读衬底，纯波浪点加载保持无框悬浮。 */
-html[data-theme='glass'] .initial-loading-content--with-text {
-  padding: 1rem 1.75rem;
-  border: 1px solid var(--mp-reading-border);
-  border-radius: var(--app-surface-radius);
-  background: var(--mp-reading-surface);
-}
-
-html[data-theme='glass']
-  :where(.v-card, .app-surface, .app-surface-static, .v-dialog)
-  .initial-loading-content--with-text {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-</style>
+<style></style>

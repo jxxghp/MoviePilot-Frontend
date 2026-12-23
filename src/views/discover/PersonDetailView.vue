@@ -246,15 +246,4 @@ onBeforeMount(() => {
 }
 </style>
 
-<style>
-html[data-theme='glass'] .person-overview-card {
-  padding: 1.5rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--app-surface-radius);
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  background-color: var(--glass-surface);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-shadow);
-}
-</style>
+<style></style>

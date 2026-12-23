@@ -135,7 +135,7 @@ onActivated(() => {
     </template>
   </DashboardMediaState>
 
-  <VCard v-else class="dashboard-media-card dashboard-grid-fill" data-glass-optical-boundary>
+  <VCard v-else class="dashboard-media-card dashboard-grid-fill">
     <VCardItem class="dashboard-media-header">
       <VCardTitle>{{ t('dashboard.library') }}</VCardTitle>
       <template v-if="loadFailed" #append>

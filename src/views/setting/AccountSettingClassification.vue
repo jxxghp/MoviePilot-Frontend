@@ -1143,29 +1143,6 @@ watch(analysisTab, tab => {
   padding: 0.75rem 1.25rem;
 }
 
-:global(html[data-theme='glass'] .classification-settings) {
-  --classification-border: var(--mp-border);
-  --classification-panel: var(--mp-muted);
-  --classification-panel-raised: var(--glass-surface);
-  --classification-control: var(--glass-control);
-
-  border-color: var(--glass-border);
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  background: var(--glass-surface) !important;
-  background-image: var(--glass-sheen) !important;
-  box-shadow: var(--glass-shadow);
-}
-
-/* 玻璃主题下工作区内部面板位于外层玻璃卡片之中，保持单层静默底托且不叠加二次模糊与外投影。 */
-:global(html[data-theme='glass'] .classification-settings__panel) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  background: var(--classification-panel);
-  background-image: none;
-  box-shadow: none;
-}
-
 :global(.classification-category-menu),
 :global(.classification-preview-menu),
 :global(.classification-condition-menu),
@@ -1187,19 +1164,6 @@ watch(analysisTab, tab => {
 :global(.classification-rule-menu .v-list) {
   background: transparent;
   padding-block: 0.25rem;
-}
-
-:global(html[data-theme='glass'] .classification-category-menu),
-:global(html[data-theme='glass'] .classification-preview-menu),
-:global(html[data-theme='glass'] .classification-condition-menu),
-:global(html[data-theme='glass'] .classification-field-menu),
-:global(html[data-theme='glass'] .classification-rule-menu) {
-  border-color: var(--glass-border-raised) !important;
-  -webkit-backdrop-filter: var(--glass-overlay-backdrop-filter) !important;
-  backdrop-filter: var(--glass-overlay-backdrop-filter) !important;
-  background-color: var(--glass-overlay-surface) !important;
-  background-image: var(--glass-sheen) !important;
-  box-shadow: var(--glass-shadow-raised) !important;
 }
 
 @media (max-width: 599px) {

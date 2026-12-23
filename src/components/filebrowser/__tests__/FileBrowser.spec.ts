@@ -240,13 +240,13 @@ describe('FileBrowser state and child contracts', () => {
     mocks.openNewFolderDialog.mockReset()
   })
 
-  it('keeps the shared page title and refresh action outside the glass material, leaving sorting to the list headers', async () => {
+  it('keeps the shared page title and refresh action outside the file list, leaving sorting to the list headers', async () => {
     const wrapper = mountBrowser()
     const header = wrapper.get('.file-workspace__header')
     const title = header.get('[data-testid="page-header"]')
     expect(title.text()).toBe(i18n.global.t('navItems.fileManager'))
-    expect(title.element.closest('[data-glass-optical-surface]')).toBeNull()
-    expect(wrapper.get('[data-glass-optical-surface]').find('.file-workspace__header').exists()).toBe(false)
+    expect(title.element.closest('.file-workspace__inner')).toBeNull()
+    expect(wrapper.get('.file-workspace__inner').find('.file-workspace__header').exists()).toBe(false)
     expect(header.find(`[aria-label="${i18n.global.t('file.sort')}"]`).exists()).toBe(false)
     await header.get(`[aria-label="${i18n.global.t('common.refresh')}"]`).trigger('click')
     expect(wrapper.getComponent(FileListStub).props('refreshpending')).toBe(true)

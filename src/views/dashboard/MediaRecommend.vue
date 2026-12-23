@@ -52,7 +52,7 @@ const selectedSource = computed(
 )
 
 const activeMedia = computed(() => mediaItems.value[activeIndex.value])
-// 仅在真实推荐剧照可见时切换为深色沉浸态并退出玻璃光学采样，空态和加载态遵循当前主题语义表面。
+// 仅在真实推荐剧照可见时切换为深色沉浸态，空态和加载态遵循当前主题语义表面。
 const hasMedia = computed(() => !loading.value && mediaItems.value.length > 0)
 
 /** 根据推荐来源返回便于快速识别的媒体类别图标。 */
@@ -266,7 +266,6 @@ const nativeSourceMenu = computed<NativeStandaloneMenuBinding>(() => ({
 
 <template>
   <VCard
-    :data-glass-optical-mode="hasMedia ? 'excluded' : undefined"
     class="dashboard-recommend dashboard-grid-adaptive-size dashboard-grid-fill dashboard-grid-no-drag"
     :class="{ 'is-loading': loading, 'dashboard-recommend--has-media': hasMedia }"
     @mouseenter="isHovered = true"

@@ -130,20 +130,6 @@ function close(): void {
   line-height: 1.65;
 }
 
-:global(html[data-theme='glass'] .classification-help-dialog .v-card) {
-  overflow: hidden;
-  border: 1px solid var(--glass-border-raised) !important;
-  -webkit-backdrop-filter: var(--glass-overlay-backdrop-filter) !important;
-  backdrop-filter: var(--glass-overlay-backdrop-filter) !important;
-  background-color: var(--glass-overlay-surface) !important;
-  background-image: var(--glass-sheen) !important;
-  box-shadow: var(--glass-shadow-raised) !important;
-}
-
-:global(html[data-theme='glass'] .classification-help-dialog .v-card-actions) {
-  border-block-start: 1px solid var(--glass-border);
-}
-
 @media (max-width: 599px) {
   .classification-help-dialog__actions {
     padding-inline: 0.875rem;

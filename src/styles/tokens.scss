@@ -1,7 +1,6 @@
 /* stylelint-disable no-descending-specificity */
 
 // 全局语义设计令牌定义页面画布、卡片层级、前景对比度、状态胶囊与几何间隙
-// 同时驱动平面材质与玻璃透射材质，兼容网页端、独立应用与原生套壳容器
 html {
   // 根字号跟随浏览器与操作系统缩放偏好，全站字号与可缩放控件统一基于 rem 派生，禁止写死固定 px。
   font-size: 100%;
@@ -137,8 +136,7 @@ html {
   --mp-list-row-hover: rgba(24, 24, 27, 0.035);
 }
 
-// 深色配色切换中性炭黑表面明度阶梯、细线对比度与柔和胶囊透明度；使用 :where 保持零属性权重，避免压过下方玻璃材质覆盖
-html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glass-color-scheme='light'])) {
+html[data-color-scheme='dark'] {
   --mp-bg-rgb: 13, 14, 17;
   --mp-surface-rgb: 23, 24, 28;
   --mp-popover-rgb: 33, 35, 41;
@@ -166,42 +164,8 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
   --mp-list-row-hover: rgba(255, 255, 255, 0.065);
 }
 
-// 玻璃材质透出底层壁纸，次级子面板采用半透明吸收层而非实色底，长列表内部行保持透明与轻量交互
-html[data-theme='glass'] {
-  --mp-bg: transparent;
-  --mp-surface: var(--glass-surface);
-  --mp-card: var(--glass-surface);
-  --mp-faint-alpha: 0.6;
-  --mp-muted: rgba(255, 255, 255, 0.055);
-  --mp-reading-surface: rgba(13, 14, 17, 0.62);
-  --mp-reading-border: rgba(255, 255, 255, 0.14);
-  --mp-filter-pill-bg: rgba(23, 24, 28, 0.62);
-  --mp-filter-pill-border: rgba(255, 255, 255, 0.11);
-  --mp-filter-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.24);
-  --mp-filter-pill-fg: rgba(244, 244, 246, 0.88);
-  --mp-popover: var(--glass-popup-surface, var(--glass-overlay-surface));
-  --mp-border: var(--glass-border);
-  --mp-list-group-bg: rgba(255, 255, 255, 0.035);
-  --mp-list-row-divider: rgba(255, 255, 255, 0.09);
-  --mp-list-row-hover: rgba(255, 255, 255, 0.085);
-}
-
-html[data-theme='glass'][data-glass-color-scheme='light'] {
-  --mp-faint-alpha: 0.72;
-  --mp-muted: rgba(15, 23, 42, 0.055);
-  --mp-reading-surface: rgba(255, 255, 255, 0.78);
-  --mp-reading-border: rgba(15, 23, 42, 0.1);
-  --mp-filter-pill-bg: rgba(255, 255, 255, 0.66);
-  --mp-filter-pill-border: rgba(15, 23, 42, 0.1);
-  --mp-filter-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 2px rgba(15, 23, 42, 0.06);
-  --mp-filter-pill-fg: #18181b;
-  --mp-list-group-bg: rgba(15, 23, 42, 0.03);
-  --mp-list-row-divider: rgba(15, 23, 42, 0.09);
-  --mp-list-row-hover: rgba(15, 23, 42, 0.065);
-}
-
 // 在 Vuetify 实际挂载主题变量的节点重新求值依赖动态主色与强调度的语义令牌
-:where(.v-theme--glass, .v-theme--plain) {
+:where(.v-theme--plain) {
   --mp-fg: rgb(var(--v-theme-on-surface));
   --mp-muted-fg: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
   --mp-faint: rgba(var(--v-theme-on-surface), var(--mp-faint-alpha));

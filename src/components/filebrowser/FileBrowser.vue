@@ -379,7 +379,7 @@ onUnmounted(cleanupDrag)
         </IconBtn>
       </div>
     </header>
-    <div v-if="item" class="file-workspace__inner file-browser-view app-surface-static" data-glass-optical-surface>
+    <div v-if="item" class="file-workspace__inner file-browser-view app-surface-static">
       <FileToolbar
         ref="toolbarRef"
         :item="item"

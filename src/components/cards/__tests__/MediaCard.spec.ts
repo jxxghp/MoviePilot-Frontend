@@ -1082,13 +1082,11 @@ describe('MediaCard', () => {
       global: { stubs: { VImg: VImgStub } },
     })
 
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
     requests[0].load()
     await waitFor(() => expect(container.querySelector('.media-card')).toHaveClass('media-card--image-loaded'))
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
 
     requests[0].reveal()
-    await waitFor(() => expect(getCard(container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(wasMediaPosterRevealed(requests[0].src)).toBe(true))
     expect(container).toHaveTextContent('TV')
     expect(container).toHaveTextContent('8.6')
 
@@ -1097,12 +1095,11 @@ describe('MediaCard', () => {
       expect(container.querySelector('.media-card-title')?.parentElement).not.toHaveStyle({ display: 'none' }),
     )
     await waitFor(() => expect(container.querySelector('.media-card-placeholder')).not.toBeNull())
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
     expect(getCard(container)).not.toHaveClass('media-card--image-loaded')
     expect(requests.some(request => request.src.includes('no-image'))).toBe(false)
   })
 
-  it('keeps placeholder-only cards inside the renderer without issuing an image request', async () => {
+  it('keeps placeholder-only cards without issuing an image request', async () => {
     const requests: ControlledImageRequest[] = []
     const { container } = await renderWithProviders(MediaCard, {
       props: { media: createMediaInfo({ poster_path: undefined, tmdb_id: 9553 }), width: '9rem' },
@@ -1113,7 +1110,6 @@ describe('MediaCard', () => {
     expect(requests).toHaveLength(0)
     expect(container.querySelector('.media-card-placeholder')).not.toBeNull()
     expect(getCard(container)).not.toHaveClass('media-card--image-loaded')
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
   })
 
   it('reuses a revealed poster without replaying either fade but still waits for its own load', async () => {
@@ -1128,7 +1124,7 @@ describe('MediaCard', () => {
     expect(requests[0]).toMatchObject({ eager: false, transition: 'fade-transition' })
     requests[0].load()
     requests[0].reveal()
-    await waitFor(() => expect(getCard(first.container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(wasMediaPosterRevealed(requests[0].src)).toBe(true))
     first.unmount()
 
     const second = await renderWithProviders(MediaCard, options)
@@ -1136,12 +1132,11 @@ describe('MediaCard', () => {
     expect(request).toMatchObject({ eager: true, transition: { css: false } })
     expect(getCard(second.container)).toHaveClass('media-card--poster-revisit')
     expect(getCard(second.container)).not.toHaveClass('media-card--image-loaded')
-    expect(getCard(second.container)).not.toHaveAttribute('data-glass-optical-mode')
     request.load()
-    await waitFor(() => expect(getCard(second.container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(getCard(second.container)).toHaveClass('media-card--image-loaded'))
 
     request.fail()
-    await waitFor(() => expect(getCard(second.container)).not.toHaveAttribute('data-glass-optical-mode'))
+    await waitFor(() => expect(getCard(second.container)).not.toHaveClass('media-card--image-loaded'))
     expect(wasMediaPosterRevealed(request.src)).toBe(false)
     expect(second.container.querySelector('.media-card-placeholder')).not.toBeNull()
   })
@@ -1171,7 +1166,7 @@ describe('MediaCard', () => {
     })
     requests[0].load()
     requests[0].reveal()
-    await waitFor(() => expect(getCard(first.container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(wasMediaPosterRevealed(requests[0].src)).toBe(true))
     first.unmount()
 
     // 使用真实 VImg 和 Vue Transition，不能只断言传入的 transition 参数。
@@ -1183,7 +1178,6 @@ describe('MediaCard', () => {
     expect(image).not.toBeNull()
     expect(image).toHaveStyle({ display: 'none' })
     expect(second.container.querySelector('.v-img__placeholder')).not.toBeNull()
-    expect(getCard(second.container)).not.toHaveAttribute('data-glass-optical-mode')
 
     const forcedLayout = vi.spyOn(document.body, 'offsetHeight', 'get')
     await fireEvent.load(image)
@@ -1191,7 +1185,7 @@ describe('MediaCard', () => {
     expect(image).not.toHaveStyle({ display: 'none' })
     expect(second.container.querySelector('.v-img__placeholder')).toBeNull()
     expect(second.container.querySelector('[class*="-enter-"], [class*="-leave-"]')).toBeNull()
-    expect(getCard(second.container)).toHaveAttribute('data-glass-optical-mode', 'excluded')
+    expect(getCard(second.container)).toHaveClass('media-card--image-loaded')
 
     const badgeObserver = intersectionObservers.find(observer =>
       observer.observe.mock.calls.some(
@@ -1246,14 +1240,12 @@ describe('MediaCard', () => {
     const firstImage = first.container.querySelector<HTMLImageElement>('.v-img__img')!
     expect(firstImage).toHaveStyle({ display: 'none' })
     expect(first.container.querySelector('.v-img__placeholder')).not.toBeNull()
-    expect(getCard(first.container)).not.toHaveAttribute('data-glass-optical-mode')
     await fireEvent.load(firstImage)
     expect(getCard(first.container)).toHaveClass('media-card--image-loaded')
-    expect(getCard(first.container)).not.toHaveAttribute('data-glass-optical-mode')
     const revealed = new Event('transitionend', { bubbles: true })
     Object.defineProperty(revealed, 'propertyName', { value: 'opacity' })
     await fireEvent(firstImage, revealed)
-    await waitFor(() => expect(getCard(first.container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(getCard(first.container)).toHaveClass('media-card--image-loaded'))
     first.unmount()
 
     // 不触发任何 IntersectionObserver，真实 VImg 在重挂载时即进入 loading。
@@ -1262,11 +1254,10 @@ describe('MediaCard', () => {
     const secondImage = second.container.querySelector<HTMLImageElement>('.v-img__img')!
     expect(secondImage).toHaveStyle({ display: 'none' })
     expect(second.container.querySelector('.v-img__placeholder')).not.toBeNull()
-    expect(getCard(second.container)).not.toHaveAttribute('data-glass-optical-mode')
     await fireEvent.load(secondImage)
     expect(secondImage).not.toHaveStyle({ display: 'none' })
     expect(second.container.querySelector('.v-img__placeholder')).toBeNull()
-    expect(getCard(second.container)).toHaveAttribute('data-glass-optical-mode', 'excluded')
+    expect(getCard(second.container)).toHaveClass('media-card--image-loaded')
   })
 
   it('resets poster presentation when the same media object changes its effective image source', async () => {
@@ -1287,28 +1278,25 @@ describe('MediaCard', () => {
     const movieRequest = requests[0]
     movieRequest.load()
     movieRequest.reveal()
-    await waitFor(() => expect(getCard(container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(wasMediaPosterRevealed(movieRequest.src)).toBe(true))
 
     media.type = '音乐'
     await waitFor(() => expect(requests.some(request => request.src.includes('music-cover.jpg'))).toBe(true))
     const musicRequest = requests.find(request => request.src.includes('music-cover.jpg'))!
     expect(musicRequest.src).not.toBe(movieRequest.src)
     expect(getCard(container)).not.toHaveClass('media-card--image-loaded')
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
     movieRequest.load()
     movieRequest.reveal()
     movieRequest.fail()
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
     expect(container.querySelector('.media-card-placeholder')).toBeNull()
 
     musicRequest.load()
     await waitFor(() => expect(getCard(container)).toHaveClass('media-card--image-loaded'))
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
     musicRequest.reveal()
-    await waitFor(() => expect(getCard(container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(wasMediaPosterRevealed(musicRequest.src)).toBe(true))
   })
 
-  it('excludes music cards from the renderer after the cover finishes revealing', async () => {
+  it('shows music cards after the cover finishes loading', async () => {
     const requests: ControlledImageRequest[] = []
     const { container } = await renderWithProviders(MediaCard, {
       props: {
@@ -1323,7 +1311,7 @@ describe('MediaCard', () => {
     requests[0].load()
     requests[0].reveal()
 
-    await waitFor(() => expect(getCard(container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(getCard(container)).toHaveClass('media-card--image-loaded'))
   })
 
   it('ignores a previous poster load after the card is reused for another media item', async () => {
@@ -1338,23 +1326,20 @@ describe('MediaCard', () => {
 
     requests[0].load()
     await waitFor(() => expect(getCard(container)).toHaveClass('media-card--image-loaded'))
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
 
     await rerender({ media: mediaB, width: '9rem' })
     await waitFor(() => expect(requests.some(request => request.src.includes('/w500/b.jpg'))).toBe(true))
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
 
     requests[0].reveal()
     await Promise.resolve()
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
+    expect(getCard(container)).not.toHaveClass('media-card--image-loaded')
 
     const currentRequest = requests.find(request => request.src.includes('/w500/b.jpg'))
     currentRequest?.load()
     await waitFor(() => expect(getCard(container)).toHaveClass('media-card--image-loaded'))
-    expect(getCard(container)).not.toHaveAttribute('data-glass-optical-mode')
 
     currentRequest?.reveal()
-    await waitFor(() => expect(getCard(container)).toHaveAttribute('data-glass-optical-mode', 'excluded'))
+    await waitFor(() => expect(wasMediaPosterRevealed(currentRequest!.src)).toBe(true))
   })
 
   it.each([

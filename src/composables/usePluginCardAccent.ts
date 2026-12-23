@@ -1,5 +1,5 @@
 import { extractDominantColor } from '@/@core/utils/image'
-import { normalizePluginAccentColor } from '@/utils/glassColor'
+import { normalizePluginAccentColor } from '@/utils/pluginAccentColor'
 
 const GITHUB_OWNER_PATTERN = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i
 

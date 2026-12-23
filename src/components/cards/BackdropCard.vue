@@ -81,9 +81,6 @@ const getImgUrl = computed(() => {
           :style="cardStyle"
           :role="nativeChromeActive ? 'group' : undefined"
           :aria-label="nativeChromeActive ? props.media?.title : undefined"
-          :data-glass-optical-mode="
-            Boolean(props.media?.image) && imageLoaded && !imageLoadError ? 'excluded' : undefined
-          "
           class="backdrop-card app-hover-lift-card"
           :class="{
             'app-hover-lift-card--hovering': hover.isHovering && !nativeChromeActive,

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { getGlassThemePalette } from '@/utils/themePalette'
+import { getThemePalette } from '@/utils/themePalette'
 import appleSplashSpecs from '../../scripts/pwa-splash-specs.json'
 
 const projectRoot = process.cwd()
@@ -46,7 +46,7 @@ describe('PWA 启动屏资源', () => {
 
   it('保持启动层背景、可见回退和动效降级配置一致', () => {
     expect(indexHtml.toLowerCase()).toContain(
-      `--initial-loader-bg: ${getGlassThemePalette('dark').colors.background.toLowerCase()}`,
+      `--initial-loader-bg: ${getThemePalette('dark').colors.background.toLowerCase()}`,
     )
     expect(indexHtml).toContain('prefers-reduced-motion: reduce')
     expect(indexHtml).toContain('inset: 0;')

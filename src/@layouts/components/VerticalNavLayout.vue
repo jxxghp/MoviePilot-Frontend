@@ -1,21 +1,15 @@
 <script lang="ts">
 import { useDisplay } from 'vuetify'
 import VerticalNav from '@layouts/components/VerticalNav.vue'
-import GlassFixedShellBackplate from '@/components/theme/GlassFixedShellBackplate.vue'
-import GlassNavbarRefractionDefs from '@/components/theme/GlassNavbarRefractionDefs.vue'
-import GlassPanelRefractionDefs from '@/components/theme/GlassPanelRefractionDefs.vue'
 import {
   readThemeCustomizerSettings,
-  useGlassEffectsEnabled,
   THEME_CUSTOMIZER_CHANGE_EVENT,
   type ThemeCustomizerSettings,
 } from '@/composables/useThemeCustomizer'
-import { useGlassFixedShellBackplate } from '@/composables/useGlassFixedShellBackplate'
 import { usePWA } from '@/composables/usePWA'
 import { useShellScrollState } from '@/composables/useShellScrollState'
 import { useFooterDockHeight } from '@/composables/useFooterDockHeight'
 import { nativeChromeActive } from '@/native/layout'
-import { supportsGlassNavbarLiveRefraction } from '@/utils/glassNavbarRefraction'
 import {
   FLOATING_NAVBAR_INSET_PX,
   getHorizontalNavbarGeometry,
@@ -33,9 +27,6 @@ export default defineComponent({
     const { appMode, displayEnvironment, isStandaloneMode, isWindowControlsOverlayMode } = usePWA()
     // App Dock 通过 Teleport 挂载到 body，不参与内容流；将实际高度交给布局用于末尾避让。
     const { footerDockHeight } = useFooterDockHeight()
-    const fixedShellBackplate = useGlassFixedShellBackplate()
-    const glassEnabled = useGlassEffectsEnabled()
-    const navbarRefractionMode = supportsGlassNavbarLiveRefraction() ? 'chromium' : 'goal1'
     const initialThemeSettings = readThemeCustomizerSettings()
     const themeLayout = ref(initialThemeSettings.layout)
     const canUseDesktopLayout = computed(() => !mdAndDown.value && !appMode.value)
@@ -77,7 +68,7 @@ export default defineComponent({
     let dialogObserver: MutationObserver | null = null
     let contentResizeObserver: ResizeObserver | null = null
     const shellScroll = useShellScrollState({ scrollLocked: isDialogOpen })
-    const isGlassFloatingAway = ref(false)
+    const isDesktopNavbarAway = ref(false)
     const navbarExpandProgress = computed(() =>
       isFloatingNavbarEligible.value
         ? getHorizontalNavbarProgress(shellScroll.scrollY.value, navbarGeometry.value.scrollDistance)
@@ -95,8 +86,8 @@ export default defineComponent({
     watch(
       () => [shellScroll.scrollY.value, canUseDesktopLayout.value] as const,
       ([scrollY, eligible]) => {
-        if (!eligible || scrollY <= 4) isGlassFloatingAway.value = false
-        else if (scrollY >= 12) isGlassFloatingAway.value = true
+        if (!eligible || scrollY <= 4) isDesktopNavbarAway.value = false
+        else if (scrollY >= 12) isDesktopNavbarAway.value = true
       },
       { immediate: true },
     )
@@ -144,8 +135,6 @@ export default defineComponent({
     })
 
     return () => {
-      const hasFixedShellBackplate = fixedShellBackplate.layers.value.length > 0
-
       // 👉 Vertical nav
       const verticalNav = appMode.value
         ? null
@@ -159,15 +148,6 @@ export default defineComponent({
               'after-nav-items': () => slots['after-vertical-nav-items']?.(),
             },
           )
-
-      const fixedShellBackplateNode = hasFixedShellBackplate
-        ? h(GlassFixedShellBackplate, {
-            isOverlayNav: isOverlayShell.value,
-            isOverlayNavActive: isOverlayNavActive.value,
-            layers: fixedShellBackplate.layers.value,
-            transitionDurationMs: fixedShellBackplate.transitionDurationMs,
-          })
-        : null
 
       // 👉 Navbar
       const navbar = h(
@@ -205,7 +185,7 @@ export default defineComponent({
       // 👉 根据路由 meta 决定 footer 高度
       const shouldShowFooter = !route.meta.hideFooter
       const isNavbarAwayFromTop = canUseDesktopLayout.value
-        ? isGlassFloatingAway.value
+        ? isDesktopNavbarAway.value
         : shellScroll.state.value !== 'expanded'
       // compact/revealed 是 App 上下文顶栏的呈现状态；其他 Shell 只消费 away-from-top 材质状态。
       const isNavbarCompact = appMode.value && shellScroll.state.value === 'compact'
@@ -253,7 +233,6 @@ export default defineComponent({
             isNavbarAwayFromTop && 'layout-navbar-away-from-top',
             isNavbarCompact && 'layout-navbar-compact',
             isNavbarRevealed && 'layout-navbar-revealed',
-            hasFixedShellBackplate && 'layout-fixed-shell-backplate-active',
             route.meta.layoutWrapperClasses,
             !isHorizontalLayout.value && isNavbarAwayFromTop && 'window-scrolled',
           ],
@@ -265,8 +244,6 @@ export default defineComponent({
               ? 'theme-qualified'
               : 'connected',
           'data-shell-scroll-direction': shellScroll.direction.value,
-          'data-glass-navigation-refraction': navbarRefractionMode,
-          'data-glass-navbar-refraction': navbarRefractionMode,
           style: {
             '--layout-footer-dock-height': `${footerDockHeight.value ?? 0}px`,
             '--shell-floating-navbar-scale-x': floatingNavbarScale.value,
@@ -275,14 +252,7 @@ export default defineComponent({
             '--shell-navbar-content-floating-gutter': `${navbarGeometry.value.floatingGutter}px`,
           },
         },
-        [
-          glassEnabled.value && navbarRefractionMode === 'chromium' ? h(GlassNavbarRefractionDefs) : null,
-          glassEnabled.value && navbarRefractionMode === 'chromium' ? h(GlassPanelRefractionDefs) : null,
-          fixedShellBackplateNode,
-          verticalNav,
-          h('div', { class: 'layout-content-wrapper' }, [navbar, main, footer]),
-          layoutOverlay,
-        ],
+        [verticalNav, h('div', { class: 'layout-content-wrapper' }, [navbar, main, footer]), layoutOverlay],
       )
     }
   },
@@ -366,46 +336,6 @@ export default defineComponent({
             @include mixins.boxed-content;
           }
         }
-      }
-    }
-  }
-
-  @at-root {
-    // 只有具备连续透射背景的特殊主题可解释顶栏四周的空间；WCO 与连接式导航保持附着。
-    html[data-theme='glass'] .layout-wrapper.layout-nav-type-vertical.layout-navbar-floating-eligible .layout-navbar {
-      inset-block-start: 0;
-      inset-inline: 0;
-      transform: translate3d(0, 0, 0) scaleX(1);
-      transform-origin: center top;
-      transition:
-        background-color var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing),
-        border-color var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing),
-        border-radius var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing),
-        box-shadow var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing),
-        transform var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing);
-
-      .navbar-content-container {
-        transform: scaleX(1);
-        transform-origin: center top;
-        transition:
-          background-color var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing),
-          border-color var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing),
-          border-radius var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing),
-          box-shadow var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing),
-          opacity 180ms var(--mp-motion-ease-standard),
-          transform var(--shell-floating-navbar-motion-duration) var(--shell-floating-navbar-motion-easing);
-      }
-    }
-
-    html[data-theme='glass']
-      .layout-wrapper.layout-nav-type-vertical.layout-navbar-floating-eligible.layout-navbar-away-from-top
-      .layout-navbar {
-      border-radius: var(--shell-floating-navbar-radius);
-      overflow: clip;
-      transform: translate3d(0, var(--shell-floating-navbar-inset), 0) scaleX(var(--shell-floating-navbar-scale-x));
-
-      .navbar-content-container {
-        transform: scaleX(var(--shell-floating-navbar-content-scale-x));
       }
     }
   }

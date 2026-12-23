@@ -45,11 +45,11 @@ code {
       pointer-events: none;
       transition: padding 0.3s ease-in-out;
 
-      [data-glass-color-scheme='light'] & {
+      [data-color-scheme='light'] & {
         background: rgba(var(--v-theme-surface), 0.6);
       }
 
-      [data-glass-color-scheme='dark'] & {
+      [data-color-scheme='dark'] & {
         background: rgba(var(--v-theme-background), 0.5);
       }
     }

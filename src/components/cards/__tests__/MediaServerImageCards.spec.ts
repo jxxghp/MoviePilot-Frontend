@@ -113,31 +113,6 @@ describe('BackdropCard image request mode', () => {
   })
 })
 
-describe.each([
-  ['PosterCard', PosterCard],
-  ['BackdropCard', BackdropCard],
-  ['PlayingBackdropCard', PlayingBackdropCard],
-])('%s glass optical exclusion lifecycle', (_name, component) => {
-  it('excludes glass backdrop sampling only after the real image loads cleanly', async () => {
-    const { container } = await renderWithProviders(component, {
-      global: { stubs: { VImg: VImgStub } },
-      props: { media },
-    })
-    const card = container.querySelector('.v-card')!
-    const image = container.querySelector('img')!
-
-    expect(card).not.toHaveAttribute('data-glass-optical-mode')
-
-    image.dispatchEvent(new Event('load'))
-    await nextTick()
-    expect(card).toHaveAttribute('data-glass-optical-mode', 'excluded')
-
-    image.dispatchEvent(new Event('error'))
-    await nextTick()
-    expect(card).not.toHaveAttribute('data-glass-optical-mode')
-  })
-})
-
 describe('PlayingBackdropCard no-image fallback', () => {
   it('renders semantic card fallback without scrims when cover image is absent or fails', async () => {
     const { container } = await renderWithProviders(PlayingBackdropCard, {

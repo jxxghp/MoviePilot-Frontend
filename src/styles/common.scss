@@ -135,7 +135,7 @@ html {
   --mp-motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
-// 平面与玻璃共用同一套五档几何尺度，切换玻璃开关不产生圆角跳变；
+// 主题共用五档圆角尺度；
 // 同步在 html[data-theme-radius] 绑定 --app-surface-radius，避免第三方插件的 :root 覆盖劫持全局圆角。
 html[data-theme-radius] {
   --app-surface-radius: var(--app-theme-surface-radius);
@@ -348,7 +348,7 @@ html[data-theme-radius='extra'] {
 }
 
 @media (width <= 768px) {
-  // iOS 式分组菜单的共享表面，主题只需覆盖 token 即可适配实色或玻璃背景。
+  // iOS 式分组菜单的共享表面，主题只需覆盖 token 即可适配页面背景。
   .app-grouped-list.v-card {
     --app-surface-radius: var(--app-grouped-list-radius);
 
@@ -664,7 +664,7 @@ html[data-theme-radius='extra'] {
   }
 }
 
-html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-color-scheme='dark']) .app-card-colorful {
+html:where([data-color-scheme='dark'], [data-theme='plain'][data-color-scheme='dark']) .app-card-colorful {
   --app-card-accent-start-opacity: 0.125;
   --app-card-accent-end-opacity: 0.04;
   --app-card-bg: rgba(255, 255, 255, 0.036);
@@ -952,8 +952,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='plain'][data-glass-col
   color: color-mix(in srgb, rgb(var(--app-card-accent-rgb)) 74%, var(--mp-fg, #18181b));
 }
 
-html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glass-color-scheme='light']))
-  :is(.mp-setting-card__icon--tinted, .mp-setting-card__badge--accent) {
+html[data-color-scheme='dark'] :is(.mp-setting-card__icon--tinted, .mp-setting-card__badge--accent) {
   color: color-mix(in srgb, rgb(var(--app-card-accent-rgb)) 88%, #fff);
 }
 
@@ -1324,10 +1323,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
   background-image: var(--plugin-card-banner-scrim), var(--plugin-card-banner-tint);
   transition: background-image 0.2s ease;
 
-  --plugin-card-effective-accent-rgb: var(
-    --plugin-card-accent-rgb,
-    var(--glass-material-accent-rgb, var(--v-theme-primary))
-  );
+  --plugin-card-effective-accent-rgb: var(--plugin-card-accent-rgb, var(--v-theme-primary));
   --plugin-card-banner-scrim: linear-gradient(180deg, rgba(23, 24, 28, 0.18) 0%, rgba(23, 24, 28, 0.44) 100%);
   --plugin-card-banner-tint: linear-gradient(
     135deg,
@@ -1336,7 +1332,7 @@ html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glas
   );
 }
 
-html[data-theme='plain'][data-glass-color-scheme='light'] .plugin-card__banner {
+html[data-theme='plain'][data-color-scheme='light'] .plugin-card__banner {
   --plugin-card-banner-scrim: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0) 100%);
   --plugin-card-banner-tint: radial-gradient(
     136px circle at calc(100% - 2.25rem) 2.75rem,
@@ -1396,7 +1392,7 @@ html[data-theme='plain'][data-glass-color-scheme='light'] .plugin-card__banner {
   grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
 }
 
-// 工作流卡片与工作流分享卡片横幅染色层：平面深浅随主题切换柔和微光，玻璃主题仅在卡片根部替换透射色层变量
+// 工作流卡片与工作流分享卡片横幅染色层：平面深浅随主题切换柔和微光
 .workflow-task-card,
 .workflow-share-card {
   --workflow-banner-scrim: linear-gradient(180deg, rgba(23, 24, 28, 0.2) 0%, rgba(23, 24, 28, 0.54) 100%);
@@ -1415,7 +1411,7 @@ html[data-theme='plain'][data-glass-color-scheme='light'] .plugin-card__banner {
   transition: background-image 0.2s ease;
 }
 
-html[data-theme='plain'][data-glass-color-scheme='light'] :is(.workflow-task-card, .workflow-share-card) {
+html[data-theme='plain'][data-color-scheme='light'] :is(.workflow-task-card, .workflow-share-card) {
   --workflow-banner-scrim: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.82) 100%);
   --workflow-banner-tint: linear-gradient(
     135deg,
@@ -2127,27 +2123,6 @@ html .app-table-flush-top > .v-card > .v-table {
   opacity: 1;
 }
 
-// 浅色玻璃下分组标签采用无阴影 0.375rem 轻量小标牌，既在深色/高反差壁纸上清晰可读，又与右侧 2rem 可点圆胶囊拉开形状层级。
-html[data-theme='glass'][data-glass-color-scheme='light'] .app-filter-label {
-  justify-content: center;
-  block-size: 1.5rem;
-  margin-block-start: 0.375rem;
-  padding-inline: 0.4375rem;
-  border-radius: 0.375rem;
-  background: rgba(255, 255, 255, 0.56);
-  box-shadow: none;
-  color: rgba(24, 24, 27, 0.78);
-  font-size: var(--mp-text-caption);
-  text-shadow: none;
-}
-
-html[data-theme='glass']:not([data-glass-color-scheme='light']) .app-filter-label {
-  color: rgba(244, 244, 246, 0.92);
-  text-shadow:
-    0 1px 3px rgba(7, 8, 10, 0.92),
-    0 0 10px rgba(7, 8, 10, 0.72);
-}
-
 .app-filter-chips {
   flex: 1 1 0%;
   min-inline-size: 0;
@@ -2163,7 +2138,7 @@ html[data-theme='glass']:not([data-glass-color-scheme='light']) .app-filter-labe
   display: none !important;
 }
 
-// 筛选胶囊采用高权重作用域覆盖，屏蔽 glass.scss 的镜面 sheen 与 34% 降透规则，不波及全站其他 Chip。
+// 筛选胶囊采用高权重作用域覆盖，不波及全站其他 Chip。
 html[data-theme] .app-filter-bar .app-filter-chips .v-chip {
   margin: 0 !important;
   block-size: 2rem;
@@ -2194,7 +2169,7 @@ html[data-theme] .app-filter-bar .app-filter-chips .v-chip:focus-visible {
   outline-offset: 2px;
 }
 
-// 选中筛选胶囊克制降饱和：平面与浅色玻璃用饱满柔染衬底配语义前景，深色玻璃用暗底叠半透主色配中性亮字，避免荧光色块抢海报主角。
+// 选中筛选胶囊克制降饱和：使用柔染衬底配语义前景，避免荧光色块抢海报主角。
 html[data-theme] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected {
   border-color: rgba(var(--v-theme-primary), 0.42) !important;
   background-color: color-mix(in oklab, rgb(var(--v-theme-primary)) 16%, var(--mp-surface)) !important;
@@ -2202,32 +2177,6 @@ html[data-theme] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected {
   box-shadow: 0 1px 3px rgba(var(--v-theme-primary), 0.14) !important;
   color: var(--mp-primary-fg) !important;
   font-weight: 600;
-}
-
-html[data-theme='glass'][data-glass-color-scheme='light'] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected {
-  border-color: rgba(var(--v-theme-primary), 0.56) !important;
-  background-color: color-mix(in oklab, rgb(var(--v-theme-primary)) 26%, rgba(255, 255, 255, 0.92)) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.76),
-    0 1px 4px rgba(var(--v-theme-primary), 0.18) !important;
-  color: var(--mp-primary-fg) !important;
-}
-
-html[data-theme='glass']:not([data-glass-color-scheme='light'])
-  .app-filter-bar
-  .app-filter-chips
-  .v-chip.v-chip--selected {
-  border-color: rgba(var(--v-theme-primary), 0.62) !important;
-  background-color: rgba(var(--glass-material-rgb), 0.6) !important;
-  background-image: linear-gradient(
-    180deg,
-    rgba(var(--v-theme-primary), 0.46),
-    rgba(var(--v-theme-primary), 0.34)
-  ) !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 1px 4px rgba(0, 0, 0, 0.24) !important;
-  color: rgb(var(--v-theme-on-surface)) !important;
 }
 
 html[data-theme] .app-filter-bar .app-filter-chips .v-chip.v-chip--selected .v-chip__overlay {
@@ -2341,12 +2290,6 @@ html[data-theme-radius='none'] .app-filter-toggle-pill {
   white-space: nowrap;
 }
 
-html[data-theme='glass'][data-glass-color-scheme='light'] .mp-canvas-pill {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
-    0 1px 2px rgba(15, 23, 42, 0.05);
-}
-
 // 桌面宽屏自动换行呈现全部筛选项，零箭头遮挡；窄屏保持贴边横滑与右缘柔和渐隐。
 @media (width >= 960px) {
   .app-filter-chips .v-slide-group__container {
@@ -2418,22 +2361,11 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .mp-canvas-pill {
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  html[data-theme='glass'],
-  html[data-theme='glass'][data-glass-color-scheme='light'] {
-    --mp-filter-pill-bg: rgb(var(--mp-surface-rgb));
-  }
-
-  html[data-theme='glass'][data-glass-color-scheme='light'] .app-filter-label {
-    background: rgb(var(--mp-surface-rgb));
-  }
-}
-
 .v-menu .v-overlay__content {
   box-shadow: none;
 }
 
-// 种子促销条与资源属性标签共用语义柔和胶囊，避免高饱和纯色块在深浅平面与玻璃卡面上割裂抢眼。
+// 种子促销条与资源属性标签共用语义柔和胶囊，避免高饱和纯色块在深浅卡面上割裂抢眼。
 .torrent-promo {
   border-inline-start: 1px solid var(--mp-border);
   border-block-end: 1px solid var(--mp-border);

@@ -5,7 +5,6 @@ import type { MediaInfo } from '@/api/types'
 import MediaCard from '@/components/cards/MediaCard.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import NoDataFound from '@/components/states/NoDataFound.vue'
-import GlassMediaBackdrop from '@/components/theme/GlassMediaBackdrop.vue'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { useI18n } from 'vue-i18n'
 
@@ -179,7 +178,7 @@ async function fetchData({ done }: { done: (status: 'empty' | 'error' | 'loading
         </VBtn>
       </div>
     </template>
-    <GlassMediaBackdrop v-if="dataList.length > 0">
+    <template v-if="dataList.length > 0">
       <ProgressiveCardGrid
         :items="dataList"
         :min-item-width="gridMinItemWidth"
@@ -192,7 +191,7 @@ async function fetchData({ done }: { done: (status: 'empty' | 'error' | 'loading
           <MediaCard :media="item" :hide-type-badge="props.hideTypeBadge" />
         </template>
       </ProgressiveCardGrid>
-    </GlassMediaBackdrop>
+    </template>
     <NoDataFound v-if="dataList.length === 0 && isRefreshed" error-code="404" :error-title="t('common.noData')" />
   </VInfiniteScroll>
 </template>

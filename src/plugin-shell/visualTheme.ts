@@ -1,5 +1,5 @@
 import type { ThemeInstance } from 'vuetify'
-import { getGlassThemePalette } from '@/utils/themePalette'
+import { getThemePalette } from '@/utils/themePalette'
 import type { NativeVisualTokens, SafeAreaInsets } from './types'
 
 const DEFAULT_DARK_TOKENS: NativeVisualTokens = {
@@ -69,8 +69,8 @@ function hexToRgbTriplet(hex: string | undefined, fallback: string): string {
  */
 export function applyNativeVisualTokens(theme: ThemeInstance, tokens: NativeVisualTokens): void {
   const mode = tokens.mode === 'light' ? 'light' : 'dark'
-  const basePalette = getGlassThemePalette(mode)
-  const themeKey = 'glass'
+  const basePalette = getThemePalette(mode)
+  const themeKey = 'plain'
   const targetTheme = theme.themes.value[themeKey]
 
   if (targetTheme) {
@@ -101,8 +101,8 @@ export function applyNativeVisualTokens(theme: ThemeInstance, tokens: NativeVisu
 
   if (typeof document === 'undefined') return
   const root = document.documentElement
-  root.setAttribute('data-theme', 'glass')
-  root.setAttribute('data-glass-color-scheme', mode)
+  root.setAttribute('data-theme', 'plain')
+  root.setAttribute('data-color-scheme', mode)
   root.dataset.mpShellTheme = mode
   root.dataset.mpShellPlatform = tokens.platform || 'ios'
   root.dataset.mpShellAmoled = tokens.isAmoledBlack ? 'true' : 'false'

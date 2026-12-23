@@ -13,8 +13,6 @@ const mocks = vi.hoisted(() => ({
   isStandaloneMode: false,
   isWindowControlsOverlayMode: false,
   mdAndDown: false,
-  navbarRefractionSupported: false,
-  glassEnabled: true,
   scrollY: 0,
   scrollRevision: undefined as { value: number } | undefined,
   revision: undefined as { value: number } | undefined,
@@ -83,45 +81,12 @@ vi.mock('@/composables/usePWA', async () => {
   }
 })
 
-vi.mock('@/composables/useGlassFixedShellBackplate', async () => {
-  const { ref } = await import('vue')
-
-  return {
-    useGlassFixedShellBackplate: () => ({
-      layers: ref([]),
-      transitionDurationMs: 0,
-    }),
-  }
-})
-
-vi.mock('@/utils/glassNavbarRefraction', () => ({
-  supportsGlassNavbarLiveRefraction: () => mocks.navbarRefractionSupported,
-}))
-
 vi.mock('@/composables/useThemeCustomizer', async () => {
-  const { computed } = await import('vue')
   return {
     readThemeCustomizerSettings: () => ({ layout: 'vertical' }),
-    useGlassEffectsEnabled: () =>
-      computed(() => {
-        void mocks.revision!.value
-        return mocks.glassEnabled
-      }),
     THEME_CUSTOMIZER_CHANGE_EVENT: 'moviepilot:theme-customizer-change',
   }
 })
-
-vi.mock('@/components/theme/GlassFixedShellBackplate.vue', () => ({
-  default: { template: '<div data-testid="fixed-shell-backplate" />' },
-}))
-
-vi.mock('@/components/theme/GlassNavbarRefractionDefs.vue', () => ({
-  default: { template: '<svg data-testid="navbar-refraction-defs" />' },
-}))
-
-vi.mock('@/components/theme/GlassPanelRefractionDefs.vue', () => ({
-  default: { template: '<svg data-testid="panel-refraction-defs" />' },
-}))
 
 vi.mock('@layouts/components/VerticalNav.vue', () => ({
   default: { template: '<aside data-testid="vertical-nav"><slot /></aside>' },
@@ -182,8 +147,6 @@ describe('VerticalNavLayout shell states', () => {
     mocks.isStandaloneMode = false
     mocks.isWindowControlsOverlayMode = false
     mocks.mdAndDown = false
-    mocks.navbarRefractionSupported = false
-    mocks.glassEnabled = true
     mocks.scrollY = 0
     mocks.state = 'expanded'
   })
@@ -220,41 +183,8 @@ describe('VerticalNavLayout shell states', () => {
     expect(revealedWrapper.get('.layout-navbar').attributes('data-shell-navbar-state')).toBe('revealed')
   })
 
-  it('mounts live backdrop definitions only for the verified Chromium path', () => {
-    const goal1Wrapper = mountLayout()
-
-    expect(goal1Wrapper.get('.layout-wrapper').attributes('data-glass-navbar-refraction')).toBe('goal1')
-    expect(goal1Wrapper.find('[data-testid="navbar-refraction-defs"]').exists()).toBe(false)
-    expect(goal1Wrapper.find('[data-testid="panel-refraction-defs"]').exists()).toBe(false)
-    goal1Wrapper.unmount()
-
-    mocks.navbarRefractionSupported = true
-    const chromiumWrapper = mountLayout()
-
-    expect(chromiumWrapper.get('.layout-wrapper').attributes('data-glass-navbar-refraction')).toBe('chromium')
-    expect(chromiumWrapper.find('[data-testid="navbar-refraction-defs"]').exists()).toBe(true)
-    expect(chromiumWrapper.find('[data-testid="panel-refraction-defs"]').exists()).toBe(true)
-  })
-
-  it('unmounts both refraction engines when glass is disabled and remounts on enable', async () => {
-    mocks.navbarRefractionSupported = true
-    mocks.glassEnabled = false
-    const wrapper = mountLayout()
-    expect(wrapper.find('[data-testid="navbar-refraction-defs"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="panel-refraction-defs"]').exists()).toBe(false)
-    mocks.glassEnabled = true
-    await refreshShell()
-    expect(wrapper.find('[data-testid="navbar-refraction-defs"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="panel-refraction-defs"]').exists()).toBe(true)
-    mocks.glassEnabled = false
-    await refreshShell()
-    expect(wrapper.find('[data-testid="navbar-refraction-defs"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="panel-refraction-defs"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it.each(['vertical', 'collapsed', 'horizontal'])(
-    'protects glass %s navigation before the App collapse threshold',
+    'protects desktop %s navigation before the App collapse threshold',
     async layout => {
       const wrapper = mountLayout()
       window.dispatchEvent(new CustomEvent('moviepilot:theme-customizer-change', { detail: { theme: 'auto', layout } }))
@@ -277,7 +207,7 @@ describe('VerticalNavLayout shell states', () => {
     },
   )
 
-  it('does not apply desktop glass material thresholds to the contextual App header', async () => {
+  it('does not apply desktop scroll thresholds to the contextual App header', async () => {
     mocks.appMode = true
     const wrapper = mountLayout()
     window.dispatchEvent(
@@ -476,7 +406,7 @@ describe('VerticalNavLayout shell states', () => {
     expect(appWrapper.get('.layout-navbar').attributes()).toHaveProperty('inert')
   })
 
-  it('responds to glass floating early with hysteresis without compacting App controls', async () => {
+  it('responds to desktop scrolling early with hysteresis without compacting App controls', async () => {
     const wrapper = mountLayout()
     window.dispatchEvent(
       new CustomEvent('moviepilot:theme-customizer-change', { detail: { layout: 'horizontal', theme: 'auto' } }),

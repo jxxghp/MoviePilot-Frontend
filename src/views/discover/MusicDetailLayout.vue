@@ -1,7 +1,6 @@
 <script lang="ts" setup>
 import { useGlobalSettingsStore } from '@/stores'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
-import { useTheme } from 'vuetify'
 import { useNativePageHeader } from '@/native/page'
 
 // 音乐详情体系（单曲、专辑、艺术家）共用的头部与背景布局
@@ -22,12 +21,8 @@ const props = defineProps({
   },
 })
 
-const theme = useTheme()
 useNativePageHeader({ title: () => props.title })
 const globalSettingsStore = useGlobalSettingsStore()
-
-// 透明与毛玻璃主题下背景图需要改用遮罩淡出，与影视详情页保持一致
-const isGlassTheme = computed(() => theme.name.value === 'glass')
 
 // 封面加载失败后回退到占位图标
 const imageLoadError = ref(false)
@@ -43,12 +38,7 @@ watch(displayCover, () => {
 </script>
 
 <template>
-  <div
-    class="max-w-8xl mx-auto px-4"
-    :class="{
-      'music-detail-glass': isGlassTheme,
-    }"
-  >
+  <div class="max-w-8xl mx-auto px-4">
     <template v-if="showCover">
       <div class="vue-music-back vue-music-back-image absolute left-0 top-0 w-full h-96">
         <VImg class="h-96" position="top" :src="displayCover" cover />
@@ -114,18 +104,6 @@ watch(displayCover, () => {
   background-image: none;
 }
 
-.music-detail-glass .vue-music-back-overlay {
-  display: none;
-}
-
-.music-detail-glass .vue-music-back-image {
-  mask-composite: intersect;
-  mask-image:
-    linear-gradient(to bottom, transparent 0%, #000 16%, #000 58%, transparent 100%),
-    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
-  opacity: 0.82;
-}
-
 .music-page {
   position: relative;
   z-index: 1;
@@ -140,23 +118,6 @@ watch(displayCover, () => {
   flex-direction: column;
   align-items: center;
   padding-block-start: 1rem;
-}
-
-.music-detail-glass .music-header {
-  padding: 1.25rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--app-surface-radius);
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  background-color: var(--glass-surface);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-shadow);
-}
-
-/* 外层头部已采样玻璃背景，内部无图占位卡不再二次叠加 backdrop-filter。 */
-.music-detail-glass .music-header .music-poster-placeholder {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
 }
 
 .music-poster {
@@ -229,17 +190,6 @@ watch(displayCover, () => {
   min-inline-size: 0;
 }
 
-.music-detail-glass .music-overview-left {
-  padding: 1.25rem 1.5rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--app-surface-radius);
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  background-color: var(--glass-surface);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-shadow);
-}
-
 .music-overview-right {
   inline-size: 100%;
   margin-block-start: 2rem;
@@ -252,15 +202,6 @@ watch(displayCover, () => {
   font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.25rem;
-}
-
-.music-detail-glass .music-facts {
-  border-color: var(--glass-border);
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  background-color: var(--glass-surface);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-shadow);
 }
 
 @media (width >= 768px) {

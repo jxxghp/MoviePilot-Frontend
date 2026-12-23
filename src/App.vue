@@ -20,18 +20,14 @@ import NativeNavigationHost from '@/components/native/NativeNavigationHost.vue'
 import {
   applyStoredThemeCustomizerAppearance,
   restoreThemeCustomizerSettingsFromServer,
-  themeCustomizerPrimaryColors,
-  useEffectiveGlassSettings,
 } from '@/composables/useThemeCustomizer'
 import { useHolidayEffect } from '@/composables/useHolidayEffect'
 import { printConsoleEasterEgg } from '@/utils/holiday'
 import { completeLaunchLoading } from '@/composables/useLaunchLoading'
 import { usePWA } from '@/composables/usePWA'
-import '@/styles/themes/glass.scss'
+import '@/styles/themes/plain.scss'
 import { nativeChromeActive } from '@/native/layout'
 import { applyDocumentThemeChrome, readThemePreference } from '@/utils/themePalette'
-import { getDisplayImageUrl } from '@/utils/imageUtils'
-import { normalizeThemeMaterialAccent } from '@/utils/glassColor'
 import { configureApexChartsTheme } from '@/utils/apexCharts'
 import { useGlobalOfflineStatus } from '@/composables/useOfflineStatus'
 import { useServerConnectionProbe } from '@/composables/useServerConnectionProbe'
@@ -41,37 +37,19 @@ import { loadMediaSources } from '@/composables/useMediaSources'
 import { loadModuleCatalog } from '@/composables/useModuleCatalog'
 import { loadStorageCatalog } from '@/composables/useStorageOptions'
 import { useAppActivityLifecycle } from '@/composables/useAppActivityLifecycle'
-import { useGlassWallpaperTransaction } from '@/composables/useGlassWallpaperTransaction'
-import {
-  isChromiumFixedShellBackplateBrowser,
-  provideGlassFixedShellBackplate,
-  shouldUseGlassFixedShellBackplate,
-  type GlassFixedShellBackplateLayer,
-} from '@/composables/useGlassFixedShellBackplate'
 import {
   BACKGROUND_ROTATION_GRACE_MS,
   createBackgroundCandidateOrderResolver,
   findFirstAvailableBackground,
   normalizeBackgroundRotationIntervalSeconds,
-  preloadBackgroundRotationImages,
   shouldAllowBackgroundRotation,
 } from '@/utils/backgroundRotation'
 import {
   activateLoginBackgroundLayer,
   createLoginBackgroundLayers,
-  getLoginGlassOpticalSettings,
   prepareLoginBackgroundLayer,
   settleLoginBackgroundLayers,
-  shouldDisplayAppBackgroundWallpaper,
-  shouldDisplayMainBackgroundWallpaper,
-  type LoginBackgroundLayer,
 } from '@/utils/loginPresentation'
-import {
-  DEFAULT_GLASS_WALLPAPER_TONE_PROFILE,
-  getLightGlassWallpaperExposure,
-  loadGlassWallpaperTone,
-  type GlassWallpaperToneProfile,
-} from '@/utils/glassWallpaperTone'
 
 const LOGIN_WALLPAPER_ROUTE = '/login'
 const nativeTransportAvailable = typeof window !== 'undefined' && window.MoviePilotNative?.transportVersion === 1
@@ -114,25 +92,9 @@ async function waitForMinimumLaunchVisibility() {
   }
 }
 
-function recordGlassLaunchTiming(stage: string, detail?: string) {
-  const timingWindow = window as typeof window & {
-    __glassPerformanceProbeEnabled?: boolean
-    __glassLaunchTimings?: Array<{ detail?: string; stage: string; time: number }>
-  }
-  if (!import.meta.env.DEV || !timingWindow.__glassPerformanceProbeEnabled) return
-
-  timingWindow.__glassLaunchTimings ??= []
-  timingWindow.__glassLaunchTimings.push({ detail, stage, time: performance.now() })
-}
-
 // 生效主题
 const vuetifyTheme = useTheme()
 const { global: globalTheme } = vuetifyTheme
-const glassMaterialTintColor = computed(
-  () =>
-    normalizeThemeMaterialAccent(globalTheme.current.value.colors.primary)?.hex ??
-    normalizeThemeMaterialAccent(themeCustomizerPrimaryColors[0].value)!.hex,
-)
 applyStoredThemeCustomizerAppearance(vuetifyTheme)
 
 // 启动屏和 iOS safe area 在同一层显示，根节点底色需要尽早和当前主题保持一致。
@@ -141,7 +103,6 @@ function syncRootLaunchPalette() {
 
   applyDocumentThemeChrome(readThemePreference(), {
     background,
-    glassEnabled: globalTheme.name.value === 'glass',
     persistLoaderColors: true,
     primary,
   })
@@ -183,23 +144,8 @@ const globalSettingsStore = useGlobalSettingsStore()
 // 背景图片
 const backgroundImages = ref<string[]>([])
 const backgroundLayers = ref(createLoginBackgroundLayers())
-const backgroundDisplayImages = ref<Record<string, string>>({})
-const backgroundCorsReady = ref<Record<string, boolean>>({})
-const backgroundToneProfiles = ref<Record<string, GlassWallpaperToneProfile>>({})
 const activeImageIndex = ref(0)
-const previousImageIndex = ref<number | null>(null)
 const isBackgroundCrossfading = ref(false)
-const backgroundCrossfadeStartedAt = ref(0)
-const {
-  acknowledgeActivated: acknowledgeOpticalWallpaperActivated,
-  acknowledgePrepared: acknowledgeOpticalWallpaperPrepared,
-  activationRevision: activateOpticalWallpaperRevision,
-  cancel: cancelOpticalWallpaperTransaction,
-  requestedRevision: pendingOpticalWallpaperRevision,
-  requestedUrl: pendingOpticalBackgroundImage,
-  requestActivation: requestOpticalWallpaperActivation,
-  requestPreparation: requestOpticalWallpaperPreparation,
-} = useGlassWallpaperTransaction<number>()
 const resolveBackgroundCandidateOrder = createBackgroundCandidateOrderResolver()
 const { allowsDecorativeMotion, isSuspended: isRenderThrottled, state: appActivityState } = useAppActivityLifecycle()
 const preferredMotion = usePreferredReducedMotion()
@@ -208,7 +154,6 @@ let backgroundRotationGraceTimer: number | null = null
 const backgroundRotationIntervalMs = computed(
   () => normalizeBackgroundRotationIntervalSeconds(globalSettingsStore.get('WALLPAPER_ROTATION_INTERVAL')) * 1000,
 )
-// 壁纸时钟允许短时后台续跑；指针、滚动和流场仍服从更严格的应用活动状态。
 const allowsBackgroundRotation = computed(
   () =>
     Boolean(backgroundRotationIntervalMs.value) &&
@@ -218,110 +163,15 @@ const allowsBackgroundRotation = computed(
       preferredMotion.value === 'reduce',
     ),
 )
-const isGlassTheme = computed(() => globalTheme.name.value === 'glass')
-const isDarkTheme = computed(() => globalTheme.current.value.dark)
-const effectiveGlassSettings = useEffectiveGlassSettings()
-const isInitialRouteReady = ref(false)
 const isLoginWallpaperRoute = computed(() => !isLogin.value && route.path === LOGIN_WALLPAPER_ROUTE)
-const shouldShowMainBackgroundWallpaper = computed(() =>
-  shouldDisplayMainBackgroundWallpaper({
-    isAuthenticated: Boolean(isLogin.value),
-    isDarkTheme: isDarkTheme.value,
-    isGlassTheme: isGlassTheme.value,
-  }),
-)
-const loginVisualProfile = computed(() => (isGlassTheme.value ? 'glass' : 'plain'))
-const loginGlassSettings = computed(() =>
-  getLoginGlassOpticalSettings({
-    appearance: effectiveGlassSettings.value.glassAppearance,
-    deformationStrength: effectiveGlassSettings.value.glassDeformationStrength,
-    flowStrength: effectiveGlassSettings.value.glassFlowStrength,
-    preset: effectiveGlassSettings.value.glassPreset,
-    quality: effectiveGlassSettings.value.glassQuality,
-    reflectionStrength: effectiveGlassSettings.value.glassReflectionStrength,
-    transmissionStrength: effectiveGlassSettings.value.glassTransmissionStrength,
-    translationStrength: effectiveGlassSettings.value.glassTranslationStrength,
-    transparencyStrength: effectiveGlassSettings.value.glassTransparencyStrength,
-  }),
-)
-const opticalDeformationStrength = computed(() =>
-  isLoginWallpaperRoute.value
-    ? loginGlassSettings.value.deformationStrength
-    : effectiveGlassSettings.value.glassDeformationStrength,
-)
-const opticalFlowStrength = computed(() =>
-  isLoginWallpaperRoute.value ? loginGlassSettings.value.flowStrength : effectiveGlassSettings.value.glassFlowStrength,
-)
-const opticalQuality = computed(() =>
-  isLoginWallpaperRoute.value ? loginGlassSettings.value.quality : effectiveGlassSettings.value.glassQuality,
-)
-const opticalReflectionStrength = computed(() =>
-  isLoginWallpaperRoute.value
-    ? loginGlassSettings.value.reflectionStrength
-    : effectiveGlassSettings.value.glassReflectionStrength,
-)
-const opticalTransparencyStrength = computed(() =>
-  isLoginWallpaperRoute.value
-    ? loginGlassSettings.value.transparencyStrength
-    : effectiveGlassSettings.value.glassTransparencyStrength,
-)
-const opticalTranslationStrength = computed(() =>
-  isLoginWallpaperRoute.value
-    ? loginGlassSettings.value.translationStrength
-    : effectiveGlassSettings.value.glassTranslationStrength,
-)
-const opticalTransmissionStrength = computed(() =>
-  isLoginWallpaperRoute.value
-    ? loginGlassSettings.value.transmissionStrength
-    : effectiveGlassSettings.value.glassTransmissionStrength,
-)
-const shouldUseGlassBackgroundTreatment = computed(
-  () => isGlassTheme.value && (shouldShowMainBackgroundWallpaper.value || isLoginWallpaperRoute.value),
-)
-const shouldLoadBackgroundImages = computed(() =>
-  shouldDisplayAppBackgroundWallpaper({
-    isAuthenticated: Boolean(isLogin.value),
-    isDarkTheme: isDarkTheme.value,
-    isGlassTheme: isGlassTheme.value,
-    isLoginRoute: isLoginWallpaperRoute.value,
-  }),
-)
 const activeBackgroundImage = computed(() =>
-  shouldLoadBackgroundImages.value ? (backgroundImages.value[activeImageIndex.value] ?? '') : '',
+  isLoginWallpaperRoute.value ? (backgroundImages.value[activeImageIndex.value] ?? '') : '',
 )
-const renderedBackgroundLayers = computed(() => (shouldLoadBackgroundImages.value ? backgroundLayers.value : []))
-const getOpticalBackgroundImage = (imageUrl: string) => imageUrl
-const getPreparedBackgroundImage = (imageUrl: string) => backgroundDisplayImages.value[imageUrl] ?? imageUrl
-const getPreparedOpticalBackgroundImage = (imageUrl: string) =>
-  backgroundDisplayImages.value[imageUrl] ?? getOpticalBackgroundImage(imageUrl)
-const activeOpticalBackgroundImage = computed(() => getPreparedOpticalBackgroundImage(activeBackgroundImage.value))
-const previousOpticalBackgroundImage = computed(() => {
-  if (!shouldLoadBackgroundImages.value) return ''
-  const previousIndex = previousImageIndex.value
-  if (previousIndex === null) return ''
-
-  return getPreparedOpticalBackgroundImage(backgroundImages.value[previousIndex] ?? '')
-})
-const shouldRenderGlassOpticalLayer = computed(
-  () => isGlassTheme.value && opticalQuality.value !== 'css' && Boolean(activeBackgroundImage.value),
-)
-const loadGlassOpticalLayer = () => import('@/components/theme/GlassOpticalLayer.vue')
-const GlassOpticalLayer = defineAsyncComponent(loadGlassOpticalLayer)
+const renderedBackgroundLayers = computed(() => (isLoginWallpaperRoute.value ? backgroundLayers.value : []))
 const HolidayEffectLayer = defineAsyncComponent(() => import('@/components/theme/HolidayEffectLayer.vue'))
 const KONAMI_SEQUENCE = 'up up down down left right left right b a'
 const { shouldRenderHolidayLayer, triggerEasterEggBurst } = useHolidayEffect()
 
-// 组件与 Three 并行预载；非 CSS 玻璃档位在深浅色下均启用光学动态层，保持交互参数完整生效。
-watch(
-  () => isGlassTheme.value && opticalQuality.value !== 'css',
-  enabled => {
-    if (!enabled) return
-    void Promise.all([loadGlassOpticalLayer(), import('three')]).catch(error => {
-      console.warn('[Glass] Optical component preload failed', error)
-    })
-  },
-  { immediate: true },
-)
 let backgroundRetryTimer: number | null = null
 let backgroundRequestController: AbortController | null = null
 let backgroundCrossfadeTimer: number | null = null
@@ -333,72 +183,10 @@ let backgroundRotationVersion = 0
 let backgroundPreloadIdleHandle: number | null = null
 let backgroundPreloadTimer: number | null = null
 
-/** 让稳定双槽位分别携带当前壁纸的曝光，交叉淡化期间不共享新图参数。 */
-function getBackgroundLayerStyle(layer: LoginBackgroundLayer) {
-  const profile = backgroundToneProfiles.value[layer.url] ?? DEFAULT_GLASS_WALLPAPER_TONE_PROFILE
-  const appearance = effectiveGlassSettings.value.glassAppearance
-  const materialExposure = appearance === 'frosted' ? 0.82 : appearance === 'tinted' ? 0.85 : 0.86
-  const wallpaperBrightness = globalTheme.current.value.dark
-    ? materialExposure * profile.exposure
-    : getLightGlassWallpaperExposure(profile)
-  const displayUrl = isGlassTheme.value ? getPreparedBackgroundImage(layer.url) : layer.url
-  const usesCorsImageElement = isGlassTheme.value && Object.hasOwn(backgroundDisplayImages.value, layer.url)
-
-  return {
-    'backgroundImage': !usesCorsImageElement && displayUrl ? `url(${displayUrl})` : undefined,
-    '--glass-wallpaper-brightness': String(wallpaperBrightness),
-  }
-}
-
-/** 玻璃可见层与 tone/WebGL 使用同一图片请求模式，避免 CSS 再创建无 Origin 的缓存变体。 */
-function getBackgroundLayerImageSource(layer: LoginBackgroundLayer) {
-  if (!isGlassTheme.value || !Object.hasOwn(backgroundDisplayImages.value, layer.url)) return ''
-
-  return getPreparedBackgroundImage(layer.url)
-}
-
-function getBackgroundLayerCrossOrigin(layer: LoginBackgroundLayer) {
-  return backgroundCorsReady.value[layer.url] ? 'anonymous' : undefined
-}
-
-const needsStableFixedBackdrop = isChromiumFixedShellBackplateBrowser()
-const fixedShellBackplateLayers = computed<readonly GlassFixedShellBackplateLayer[]>(() => {
-  const hasWallpaper = renderedBackgroundLayers.value.some(layer => Boolean(layer.url))
-  if (
-    !shouldUseGlassFixedShellBackplate({
-      appearance: effectiveGlassSettings.value.glassAppearance,
-      hasWallpaper,
-      isAuthenticated: Boolean(isLogin.value),
-      needsStableFixedBackdrop,
-      quality: effectiveGlassSettings.value.glassQuality,
-      themeName: globalTheme.name.value,
-    })
-  ) {
-    return []
-  }
-
-  return renderedBackgroundLayers.value.map(layer => ({
-    ...layer,
-    crossOrigin: getBackgroundLayerCrossOrigin(layer),
-    src: getBackgroundLayerImageSource(layer),
-    style: getBackgroundLayerStyle(layer),
-  }))
+/** 等待首路由完成导航，异常导航也要释放启动屏屏障。 */
+const initialRouteReadyPromise = router.isReady().catch(error => {
+  console.warn('[Launch] Initial route readiness failed', error)
 })
-
-provideGlassFixedShellBackplate({
-  layers: fixedShellBackplateLayers,
-  transitionDurationMs: BACKGROUND_CROSSFADE_DURATION_MS,
-})
-
-/** 首路由完成导航后才允许玻璃材质接管页面，异常导航也要释放启动屏屏障。 */
-const initialRouteReadyPromise = router
-  .isReady()
-  .catch(error => {
-    console.warn('[Launch] Initial route readiness failed', error)
-  })
-  .finally(() => {
-    isInitialRouteReady.value = true
-  })
 
 let prefersColorSchemeMediaQuery: MediaQueryList | null = null
 
@@ -425,14 +213,14 @@ watch(
   },
 )
 
-/** 同步材质选择器和启动层配色，关闭玻璃后不恢复玻璃根属性。 */
+/** 同步页面主题与启动层配色。 */
 function updateHtmlThemeAttribute(themeName: string) {
   document.documentElement.setAttribute('data-theme', themeName)
   document.body.setAttribute('data-theme', themeName)
   syncRootLaunchPalette()
 }
 
-/** 恢复前台、跨窗口变更和原生接管变化时重新应用已保存的玻璃明暗与布局。 */
+/** 恢复前台、跨窗口变更和原生接管变化时重新应用已保存的明暗与布局。 */
 function syncThemePreferenceFromStorage() {
   applyStoredThemeCustomizerAppearance(vuetifyTheme)
   updateHtmlThemeAttribute(globalTheme.name.value)
@@ -470,47 +258,9 @@ function clearBackgroundCrossfadeTimer() {
   }
 }
 
-/** 等待两个 WebGL 呈现 context 完成下一张纹理上传。 */
-async function prepareOpticalWallpaper(url: string) {
-  if (!shouldRenderGlassOpticalLayer.value || !url || url === activeOpticalBackgroundImage.value) {
-    return { ready: true, revision: 0 }
-  }
-
-  const ready = requestOpticalWallpaperPreparation(url)
-  const revision = pendingOpticalWallpaperRevision.value
-
-  return { ready: await ready, revision }
-}
-
-/** 只接受当前待切换 URL 的 renderer 就绪回执。 */
-function handleOpticalWallpaperPrepared(url: string, revision: number) {
-  acknowledgeOpticalWallpaperPrepared(url, revision)
-}
-
-/** 任一 context 无法准备当前候选时取消 revision，禁止后续材质刷新重复加载失效 URL。 */
-function handleOpticalWallpaperPreparationFailed(_url: string, revision: number) {
-  cancelOpticalWallpaperTransaction(revision)
-}
-
-/** 两个 context 均已原子消费 prepared 资源后，以同一时钟提交 DOM 壁纸。 */
-function handleOpticalWallpaperActivated(url: string, revision: number, startedAt: number) {
-  const activation = acknowledgeOpticalWallpaperActivated(url, revision, startedAt)
-  if (!activation) return
-
-  activateBackgroundImage(activation.payload, activation.startedAt)
-}
-
-/** 任一 context 提交失败时取消整个 revision，禁止另一 context 继续持有半提交状态。 */
-function handleOpticalWallpaperActivationFailed(_url: string, revision: number) {
-  cancelOpticalWallpaperTransaction(revision)
-}
-
-// 重置背景图交叉淡入淡出状态。
 function resetBackgroundCrossfade() {
   clearBackgroundCrossfadeTimer()
-  previousImageIndex.value = null
   isBackgroundCrossfading.value = false
-  backgroundCrossfadeStartedAt.value = 0
   backgroundLayers.value = createLoginBackgroundLayers(activeBackgroundImage.value)
 }
 
@@ -520,14 +270,11 @@ function activateBackgroundImage(nextIndex: number, startedAt = performance.now(
 
   clearBackgroundCrossfadeTimer()
   backgroundLayers.value = prepareLoginBackgroundLayer(backgroundLayers.value, backgroundImages.value[nextIndex] ?? '')
-  previousImageIndex.value = activeImageIndex.value
   isBackgroundCrossfading.value = true
-  backgroundCrossfadeStartedAt.value = startedAt
   activeImageIndex.value = nextIndex
   backgroundLayers.value = activateLoginBackgroundLayer(backgroundLayers.value)
   const remainingDuration = Math.max(0, BACKGROUND_CROSSFADE_DURATION_MS - (performance.now() - startedAt))
   backgroundCrossfadeTimer = window.setTimeout(() => {
-    previousImageIndex.value = null
     isBackgroundCrossfading.value = false
     backgroundLayers.value = settleLoginBackgroundLayers(backgroundLayers.value)
     backgroundCrossfadeTimer = null
@@ -557,7 +304,7 @@ async function fetchBackgroundImages() {
 function preloadNextBackgroundImage() {
   if (!allowsBackgroundRotation.value || backgroundImages.value.length <= 1) return
   const nextIndex = (activeImageIndex.value + 1) % backgroundImages.value.length
-  void preloadBackgroundCandidate(backgroundImages.value[nextIndex])
+  void preloadImage(backgroundImages.value[nextIndex])
 }
 
 function cancelNextBackgroundPreload() {
@@ -574,7 +321,7 @@ function cancelNextBackgroundPreload() {
   }
 }
 
-/** 首屏稳定后才预备轮播候选，避免第二张完整壁纸与 Dashboard 和首张纹理争抢资源。 */
+/** 首屏稳定后才预备轮播候选，避免第二张完整壁纸与首张壁纸争抢资源。 */
 function scheduleNextBackgroundPreload() {
   cancelNextBackgroundPreload()
   if (!allowsBackgroundRotation.value || backgroundImages.value.length <= 1 || document.getElementById('loading-bg')) {
@@ -601,55 +348,6 @@ function scheduleNextBackgroundPreload() {
   }, 1200)
 }
 
-/** 玻璃壁纸以一次匿名解码同时完成可读性和 tone 分析，失败时仍允许 CSS 回退。 */
-async function preloadBackgroundCandidate(imageUrl: string) {
-  recordGlassLaunchTiming('wallpaper-source-requested', imageUrl)
-  if (!isGlassTheme.value) return preloadImage(imageUrl)
-
-  let opticalUrl = getOpticalBackgroundImage(imageUrl)
-  let tone = await loadGlassWallpaperTone(opticalUrl)
-  if (!tone.corsReady && isLogin.value) {
-    const proxyUrl = getDisplayImageUrl(imageUrl, true)
-    if (proxyUrl !== opticalUrl) {
-      const proxyTone = await loadGlassWallpaperTone(proxyUrl)
-      if (proxyTone.corsReady) {
-        opticalUrl = proxyUrl
-        tone = proxyTone
-      }
-    }
-  }
-  backgroundToneProfiles.value = {
-    ...backgroundToneProfiles.value,
-    [imageUrl]: tone.profile,
-  }
-  if (tone.corsReady) {
-    // DOM、tone 与 renderer 共享完全相同的像素源，避免首屏重复下载和解码。
-    backgroundDisplayImages.value = {
-      ...backgroundDisplayImages.value,
-      [imageUrl]: opticalUrl,
-    }
-    backgroundCorsReady.value = {
-      ...backgroundCorsReady.value,
-      [imageUrl]: true,
-    }
-    recordGlassLaunchTiming('wallpaper-source-ready', imageUrl)
-    return true
-  }
-
-  backgroundDisplayImages.value = {
-    ...backgroundDisplayImages.value,
-    [imageUrl]: imageUrl,
-  }
-  backgroundCorsReady.value = {
-    ...backgroundCorsReady.value,
-    [imageUrl]: false,
-  }
-
-  const ready = await preloadImage(imageUrl)
-  recordGlassLaunchTiming(ready ? 'wallpaper-source-ready' : 'wallpaper-source-failed', imageUrl)
-  return ready
-}
-
 // 背景图片轮换函数
 async function rotateBackgroundImage() {
   if (!allowsBackgroundRotation.value || backgroundImages.value.length <= 1) return
@@ -661,35 +359,12 @@ async function rotateBackgroundImage() {
 
     const nextIndex = (activeIndex + offset) % backgroundImages.value.length
     const nextImage = backgroundImages.value[nextIndex]
-    let opticalRevision = 0
-    try {
-      if (!(await preloadBackgroundCandidate(nextImage))) continue
-      const opticalImage = shouldRenderGlassOpticalLayer.value
-        ? getPreparedOpticalBackgroundImage(nextImage)
-        : undefined
-      if (opticalImage) {
-        const preparation = await prepareOpticalWallpaper(opticalImage)
-        opticalRevision = preparation.revision
-        if (!preparation.ready) continue
-      }
-      const imagesReady = await preloadBackgroundRotationImages({
-        displayUrl: isGlassTheme.value ? getPreparedBackgroundImage(nextImage) : nextImage,
-        opticalUrl: opticalImage,
-        preload: preloadImage,
-      })
-      if (!imagesReady) continue
-      if (!allowsBackgroundRotation.value || requestVersion !== backgroundRotationVersion) return
+    if (!(await preloadImage(nextImage))) continue
+    if (!allowsBackgroundRotation.value || requestVersion !== backgroundRotationVersion) return
 
-      if (opticalImage) {
-        if (!(await requestOpticalWallpaperActivation(nextIndex, opticalRevision))) continue
-      } else {
-        activateBackgroundImage(nextIndex)
-      }
-      scheduleNextBackgroundPreload()
-      return
-    } finally {
-      if (opticalRevision > 0) cancelOpticalWallpaperTransaction(opticalRevision)
-    }
+    activateBackgroundImage(nextIndex)
+    scheduleNextBackgroundPreload()
+    return
   }
 
   if (requestVersion === backgroundRotationVersion && backgroundRecoveryAttemptedVersion !== backgroundLoadVersion) {
@@ -705,7 +380,6 @@ function stopBackgroundRotation() {
   backgroundRotationVersion += 1
   cancelNextBackgroundPreload()
   removeBackgroundTimer('background-rotation')
-  cancelOpticalWallpaperTransaction()
 }
 
 function clearBackgroundRotationGrace() {
@@ -777,7 +451,7 @@ watch(backgroundRotationIntervalMs, () => {
   if (backgroundImages.value.length > 1) startBackgroundRotation()
 })
 
-// 停止玻璃背景图加载、重试和轮播。
+// 停止登录背景图加载、重试和轮播。
 function stopBackgroundLoading() {
   backgroundLoadVersion += 1
   backgroundRequestController?.abort()
@@ -877,14 +551,12 @@ async function animateAndRemoveLoader() {
         document.documentElement.style.removeProperty('overflow')
         document.body.style.removeProperty('overflow')
         completeLaunchLoading()
-        recordGlassLaunchTiming('loader-removed')
         scheduleNextBackgroundPreload()
         resolve()
       }, LAUNCH_EXIT_DURATION_MS)
     })
   } else {
     completeLaunchLoading()
-    recordGlassLaunchTiming('loader-removed')
     scheduleNextBackgroundPreload()
   }
 }
@@ -948,7 +620,7 @@ async function loadBackgroundImages(loadVersion: number, retryCount = 0) {
     const firstAvailableIndex = await findFirstAvailableBackground({
       urls: images,
       canContinue: () => loadVersion === backgroundLoadVersion,
-      preload: preloadBackgroundCandidate,
+      preload: preloadImage,
     })
     if (firstAvailableIndex === null) throw new Error('没有可用的登录壁纸')
     if (loadVersion !== backgroundLoadVersion) return
@@ -959,7 +631,6 @@ async function loadBackgroundImages(loadVersion: number, retryCount = 0) {
     activeImageIndex.value = currentIndex >= 0 ? currentIndex : firstAvailableIndex
     backgroundRecoveryAttemptedVersion = -1
     resetBackgroundCrossfade()
-    recordGlassLaunchTiming('wallpaper-committed', activeBackgroundImage.value)
     startBackgroundRotation()
   } catch (error: unknown) {
     if (loadVersion !== backgroundLoadVersion) return
@@ -980,10 +651,9 @@ async function loadBackgroundImages(loadVersion: number, retryCount = 0) {
   }
 }
 
-// 主题明暗、玻璃材质与已保存的壁纸来源共用加载代次，切换为不展示壁纸的主题或关闭壁纸时立即撤销可见层和在途提交
 watch(
   [
-    shouldLoadBackgroundImages,
+    isLoginWallpaperRoute,
     () => globalSettingsStore.get('WALLPAPER'),
     () => globalSettingsStore.get('WALLPAPER_IMAGE_URL'),
     () => globalSettingsStore.get('CUSTOMIZE_WALLPAPER_API_URL'),
@@ -1002,14 +672,6 @@ watch(
   { immediate: true },
 )
 
-watch(isGlassTheme, enabled => {
-  if (!enabled) return
-
-  void Promise.all(
-    renderedBackgroundLayers.value.filter(layer => layer.url).map(layer => preloadBackgroundCandidate(layer.url)),
-  )
-})
-
 onMounted(async () => {
   // 移除URL中的时间戳参数
   const url = new URL(window.location.href)
@@ -1025,7 +687,7 @@ onMounted(async () => {
   // 初始化data-theme属性
   updateHtmlThemeAttribute(globalTheme.name.value)
 
-  // 玻璃样式静态加载，切换明暗不增删样式表。
+  // 主题样式静态加载，切换明暗不增删样式表。
   applyStoredThemeCustomizerAppearance(vuetifyTheme)
   updateHtmlThemeAttribute(globalTheme.name.value)
 
@@ -1102,71 +764,22 @@ onUnmounted(() => {
     :class="{
       'app-wrapper--background-transition': isBackgroundCrossfading,
       'app-wrapper--decorative-motion-paused': !allowsDecorativeMotion,
-      'app-wrapper--login-glass-high':
-        isLoginWallpaperRoute && loginVisualProfile === 'glass' && opticalQuality !== 'css',
       'app-wrapper--login-wallpaper': isLoginWallpaperRoute,
       'app-wrapper--render-throttled': isRenderThrottled,
     }"
     :data-app-activity-state="appActivityState"
   >
-    <!-- 登录页与业务页面共用玻璃动态壁纸场景。 -->
-    <div
-      v-if="shouldLoadBackgroundImages && backgroundImages.length > 0"
-      class="background-container"
-      :class="{
-        'is-glass-theme': shouldUseGlassBackgroundTreatment,
-      }"
-    >
+    <div v-if="isLoginWallpaperRoute && backgroundImages.length > 0" class="background-container">
       <div
         v-for="layer in renderedBackgroundLayers"
         :key="layer.key"
         class="background-image"
         :class="layer.role"
-        :style="getBackgroundLayerStyle(layer)"
-      >
-        <img
-          v-if="getBackgroundLayerImageSource(layer)"
-          class="background-image__source"
-          :crossorigin="getBackgroundLayerCrossOrigin(layer)"
-          :src="getBackgroundLayerImageSource(layer)"
-          alt=""
-          aria-hidden="true"
-          draggable="false"
-        />
-      </div>
+        :style="{ backgroundImage: layer.url ? 'url(' + JSON.stringify(layer.url) + ')' : undefined }"
+      />
     </div>
     <!-- 页面内容 -->
-    <VApp
-      :class="{ 'app-shell--login-wallpaper': isLoginWallpaperRoute }"
-      :data-login-visual-profile="isLoginWallpaperRoute ? loginVisualProfile : undefined"
-    >
-      <GlassOpticalLayer
-        v-if="shouldRenderGlassOpticalLayer"
-        :presentation-ready="isInitialRouteReady"
-        :appearance="effectiveGlassSettings.glassAppearance"
-        :deformation-strength="opticalDeformationStrength"
-        :dynamics-mode="effectiveGlassSettings.glassDynamicsMode"
-        :flow-strength="opticalFlowStrength"
-        :light-scheme="!globalTheme.current.value.dark"
-        :quality="opticalQuality === 'high' ? 'high' : 'balanced'"
-        :reflection-strength="opticalReflectionStrength"
-        :transparency-strength="opticalTransparencyStrength"
-        :transmission-strength="opticalTransmissionStrength"
-        :translation-strength="opticalTranslationStrength"
-        :route-key="route.fullPath"
-        :tint-color="glassMaterialTintColor"
-        :transition-duration="BACKGROUND_CROSSFADE_DURATION_MS"
-        :transition-started-at="backgroundCrossfadeStartedAt"
-        :wallpaper-url="activeOpticalBackgroundImage"
-        :previous-wallpaper-url="previousOpticalBackgroundImage"
-        :pending-wallpaper-url="pendingOpticalBackgroundImage"
-        :pending-wallpaper-revision="pendingOpticalWallpaperRevision"
-        :activate-wallpaper-revision="activateOpticalWallpaperRevision"
-        @wallpaper-activation-failed="handleOpticalWallpaperActivationFailed"
-        @wallpaper-activated="handleOpticalWallpaperActivated"
-        @wallpaper-preparation-failed="handleOpticalWallpaperPreparationFailed"
-        @wallpaper-prepared="handleOpticalWallpaperPrepared"
-      />
+    <VApp :class="{ 'app-shell--login-wallpaper': isLoginWallpaperRoute }">
       <RouterView />
       <NativeNavigationHost v-if="nativeTransportAvailable" />
       <!-- 全局共享弹窗入口，列表与卡片按需在这里挂载业务弹窗。 -->
@@ -1237,102 +850,6 @@ onUnmounted(() => {
   &.previous {
     z-index: 1;
   }
-}
-
-.background-image__source {
-  position: absolute;
-  display: block;
-  block-size: 100%;
-  inline-size: 100%;
-  inset: 0;
-  object-fit: cover;
-  pointer-events: none;
-}
-
-.background-container.is-glass-theme .background-image.active,
-.background-container.is-glass-theme .background-image.previous {
-  filter: brightness(var(--glass-wallpaper-brightness, 0.86)) saturate(0.95) contrast(1.02);
-}
-
-.background-container.is-glass-theme .background-image.active {
-  opacity: 0.94;
-}
-
-.background-container.is-glass-theme .background-image.active::after,
-.background-container.is-glass-theme .background-image.previous::after {
-  background:
-    radial-gradient(circle at 50% 18%, transparent 24%, rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 12%) 100%),
-    linear-gradient(
-      rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 10%) 0%,
-      rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 30%) 100%
-    );
-}
-
-html[data-glass-appearance='tinted'] .background-container.is-glass-theme .background-image.active,
-html[data-glass-appearance='tinted'] .background-container.is-glass-theme .background-image.previous {
-  filter: brightness(var(--glass-wallpaper-brightness, 0.85)) saturate(0.97) contrast(1.02);
-}
-
-html[data-glass-appearance='tinted'] .background-container.is-glass-theme .background-image.active {
-  opacity: 0.93;
-}
-
-html[data-glass-appearance='tinted'] .background-container.is-glass-theme .background-image.active::after,
-html[data-glass-appearance='tinted'] .background-container.is-glass-theme .background-image.previous::after {
-  background:
-    radial-gradient(circle at 50% 18%, transparent 22%, rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 14%) 100%),
-    linear-gradient(
-      rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 10%) 0%,
-      rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 32%) 100%
-    ),
-    rgba(var(--glass-material-accent-rgb), 3%);
-}
-
-html[data-glass-appearance='frosted'] .background-container.is-glass-theme .background-image.active,
-html[data-glass-appearance='frosted'] .background-container.is-glass-theme .background-image.previous {
-  filter: brightness(var(--glass-wallpaper-brightness, 0.82)) saturate(0.9);
-}
-
-html[data-glass-appearance='frosted'] .background-container.is-glass-theme .background-image.active {
-  opacity: 0.92;
-}
-
-html[data-glass-appearance='frosted'] .background-container.is-glass-theme .background-image.active::after,
-html[data-glass-appearance='frosted'] .background-container.is-glass-theme .background-image.previous::after {
-  background:
-    linear-gradient(
-      rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 24%) 0%,
-      rgba(var(--glass-wallpaper-shade-rgb, 7, 8, 10), 48%) 100%
-    ),
-    rgba(var(--glass-material-rgb, 13, 14, 17), 8%);
-}
-
-// 浅色玻璃保持壁纸原貌，材质调色发生在玻璃内部；滤镜挂在图层节点以同时覆盖 CORS 与非 CORS 壁纸
-html[data-glass-color-scheme='light'] .background-container.is-glass-theme {
-  background-color: #eef1f7;
-}
-
-html[data-glass-color-scheme='light'] .background-container.is-glass-theme .background-image.active,
-html[data-glass-color-scheme='light'] .background-container.is-glass-theme .background-image.previous {
-  filter: var(--glass-light-wallpaper-filter, saturate(1.05) brightness(var(--glass-wallpaper-brightness, 1.01)));
-  opacity: 1;
-}
-
-html[data-glass-color-scheme='light']
-  .background-container.is-glass-theme
-  :is(.background-image.active, .background-image.previous)
-  .background-image__source {
-  filter: none;
-  opacity: 1;
-  transform: none;
-}
-
-html[data-glass-color-scheme='light'] .background-container.is-glass-theme .background-image.active::after,
-html[data-glass-color-scheme='light'] .background-container.is-glass-theme .background-image.previous::after {
-  background: var(
-    --glass-light-wallpaper-veil,
-    linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.1) 100px, rgba(255, 255, 255, 0) 210px)
-  );
 }
 
 .app-wrapper--decorative-motion-paused {

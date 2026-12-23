@@ -4,7 +4,6 @@ import {
   createBackgroundCandidateOrderResolver,
   findFirstAvailableBackground,
   normalizeBackgroundRotationIntervalSeconds,
-  preloadBackgroundRotationImages,
   shouldAllowBackgroundRotation,
 } from '@/utils/backgroundRotation'
 import { describe, expect, it, vi } from 'vitest'
@@ -56,34 +55,6 @@ describe('createBackgroundCandidateOrderResolver', () => {
     expect(random).toHaveBeenCalledTimes(2)
     expect(resolveOrder(['one.jpg', 'two.jpg'])).toEqual(['one.jpg', 'two.jpg'])
     expect(random).toHaveBeenCalledTimes(3)
-  })
-})
-
-describe('preloadBackgroundRotationImages', () => {
-  it('does not let an unused optical texture block the visible wallpaper', async () => {
-    const preload = vi.fn(async (url: string) => url === 'display.jpg')
-
-    await expect(
-      preloadBackgroundRotationImages({
-        displayUrl: 'display.jpg',
-        preload,
-      }),
-    ).resolves.toBe(true)
-    expect(preload).toHaveBeenCalledOnce()
-    expect(preload).toHaveBeenCalledWith('display.jpg')
-  })
-
-  it('requires both textures when the optical renderer consumes the derived wallpaper', async () => {
-    const preload = vi.fn(async (url: string) => url === 'display.jpg')
-
-    await expect(
-      preloadBackgroundRotationImages({
-        displayUrl: 'display.jpg',
-        opticalUrl: 'optical.jpg',
-        preload,
-      }),
-    ).resolves.toBe(false)
-    expect(preload).toHaveBeenCalledTimes(2)
   })
 })
 

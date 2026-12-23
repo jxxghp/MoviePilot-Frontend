@@ -536,7 +536,7 @@ describe('SiteResourceDialog', () => {
     expect(close).toHaveBeenCalledOnce()
   })
 
-  it('switches resource rows to non-glass divided rows on desktop while preserving mobile cards', async () => {
+  it('switches resource rows to divided rows on desktop while preserving mobile cards', async () => {
     server.use(
       siteCategoriesHandler(501, []),
       siteResourcesHandler(501, [

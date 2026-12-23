@@ -1,9 +1,9 @@
 import {
   applyDocumentThemeChrome,
-  applyGlassThemePalette,
-  getGlassThemePalette,
+  applyThemePalette,
+  getThemePalette,
   getThemeColorScheme,
-  glassAppearancePreference,
+  themeAppearancePreference,
   normalizeThemePreference,
   readThemePreference,
 } from '@/utils/themePalette'
@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('glass appearance preference', () => {
+describe('plain appearance preference', () => {
   it.each([
     [null, 'auto'],
     ['glass', 'auto'],
@@ -36,35 +36,35 @@ describe('glass appearance preference', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       query => ({ matches: system === 'dark', media: query }) as MediaQueryList,
     )
-    const glass = vuetify.theme.themes.value.glass
-    glass.colors.primary = '#00BCD4'
-    glass.colors['on-primary'] = '#000000'
+    const plain = vuetify.theme.themes.value.plain
+    plain.colors.primary = '#00BCD4'
+    plain.colors['on-primary'] = '#000000'
     for (const preference of ['light', 'dark', 'auto'] as const) {
       localStorage.setItem('theme', preference)
-      applyGlassThemePalette(vuetify.theme)
+      applyThemePalette(vuetify.theme)
       const chrome = applyDocumentThemeChrome(preference, { persistLoaderColors: true })
       const expected = preference === 'auto' ? system : preference
       expect(getThemeColorScheme()).toBe(expected)
-      expect(glass.dark).toBe(expected === 'dark')
-      expect(glass.colors.background).toBe(expected === 'dark' ? '#0D0E11' : '#F2F2F7')
-      expect(glass.colors.surface).toBe(expected === 'dark' ? '#17181C' : '#FFFFFF')
-      expect(glass.colors['on-background']).toBe(expected === 'dark' ? '#F4F4F6' : '#18181B')
-      expect(glass.colors['on-surface']).toBe(expected === 'dark' ? '#F4F4F6' : '#18181B')
-      expect(glass.colors['on-surface-variant']).toBe(
+      expect(plain.dark).toBe(expected === 'dark')
+      expect(plain.colors.background).toBe(expected === 'dark' ? '#0D0E11' : '#F2F2F7')
+      expect(plain.colors.surface).toBe(expected === 'dark' ? '#17181C' : '#FFFFFF')
+      expect(plain.colors['on-background']).toBe(expected === 'dark' ? '#F4F4F6' : '#18181B')
+      expect(plain.colors['on-surface']).toBe(expected === 'dark' ? '#F4F4F6' : '#18181B')
+      expect(plain.colors['on-surface-variant']).toBe(
         expected === 'dark' ? 'rgba(244, 244, 246, 0.64)' : 'rgba(82, 82, 91, 0.82)',
       )
-      expect(glass.colors.warning).toBe(expected === 'dark' ? '#F5B74F' : '#D97706')
-      expect(glass.colors['on-warning']).toBe(expected === 'dark' ? '#1C1304' : '#FFFFFF')
-      expect(glass.colors.primary).toBe('#00BCD4')
-      expect(glass.colors['on-primary']).toBe('#000000')
-      expect(chrome.background).toBe(glass.colors.background)
+      expect(plain.colors.warning).toBe(expected === 'dark' ? '#F5B74F' : '#D97706')
+      expect(plain.colors['on-warning']).toBe(expected === 'dark' ? '#1C1304' : '#FFFFFF')
+      expect(plain.colors.primary).toBe('#00BCD4')
+      expect(plain.colors['on-primary']).toBe('#000000')
+      expect(chrome.background).toBe(plain.colors.background)
       expect(document.documentElement.style.colorScheme).toBe(expected)
-      expect(document.documentElement.dataset.glassColorScheme).toBe(expected)
-      expect(document.documentElement.dataset.theme).toBe('glass')
+      expect(document.documentElement.dataset.colorScheme).toBe(expected)
+      expect(document.documentElement.dataset.theme).toBe('plain')
       expect(document.documentElement.dataset.themePreference).toBe(preference)
-      expect(glassAppearancePreference.value).toBe(preference)
+      expect(themeAppearancePreference.value).toBe(preference)
       expect(localStorage.getItem('materio-initial-resolved-theme')).toBe(expected)
-      expect(getGlassThemePalette(expected).colors.primary).toBe('#8D51F9')
+      expect(getThemePalette(expected).colors.primary).toBe('#8D51F9')
     }
   })
 
@@ -83,8 +83,8 @@ describe('glass appearance preference', () => {
   })
 
   it('defines explicit on-colors and light-safe variables instead of leaking dark variables into light mode', () => {
-    const darkPalette = getGlassThemePalette('dark')
-    const lightPalette = getGlassThemePalette('light')
+    const darkPalette = getThemePalette('dark')
+    const lightPalette = getThemePalette('light')
 
     expect(darkPalette.colors.secondary).toBe('#8E95A2')
     expect(darkPalette.colors['on-secondary']).toBe('#0E1014')

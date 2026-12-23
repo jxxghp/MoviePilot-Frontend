@@ -10,7 +10,7 @@ interface OklchColor {
   hue: number
 }
 
-export interface GlassAccentColor {
+export interface PluginAccentColor {
   /** 可传给颜色输入或 WebGL 的六位十六进制色值。 */
   hex: string
   /** 可直接用于 `rgb()` / `rgba()` CSS 变量的通道值。 */
@@ -20,9 +20,6 @@ export interface GlassAccentColor {
 const PLUGIN_ACCENT_MIN_LIGHTNESS = 0.48
 const PLUGIN_ACCENT_MAX_LIGHTNESS = 0.76
 const PLUGIN_ACCENT_MAX_CHROMA = 0.18
-const THEME_MATERIAL_MIN_LIGHTNESS = 0.56
-const THEME_MATERIAL_MAX_LIGHTNESS = 0.72
-const THEME_MATERIAL_MAX_CHROMA = 0.14
 const NEUTRAL_CHROMA_THRESHOLD = 0.02
 const GAMUT_SEARCH_ITERATIONS = 24
 
@@ -109,7 +106,7 @@ function mapChromaToSrgb(color: OklchColor): OklchColor {
   return { ...color, chroma: lowerChroma }
 }
 
-function formatAccentColor(color: OklchColor): GlassAccentColor {
+function formatAccentColor(color: OklchColor): PluginAccentColor {
   const channels = oklabToLinearSrgb(oklchToOklab(color)).map(channel =>
     Math.round(clamp(linearToSrgb(channel), 0, 1) * 255),
   ) as [number, number, number]
@@ -136,16 +133,6 @@ function normalizeAccentColor(color: string, minLightness: number, maxLightness:
 }
 
 /** 将插件 Logo 主色限制在可读范围内，同时保持品牌色相与中性色属性。 */
-export function normalizePluginAccentColor(color: string): GlassAccentColor | undefined {
+export function normalizePluginAccentColor(color: string): PluginAccentColor | undefined {
   return normalizeAccentColor(color, PLUGIN_ACCENT_MIN_LIGHTNESS, PLUGIN_ACCENT_MAX_LIGHTNESS, PLUGIN_ACCENT_MAX_CHROMA)
-}
-
-/** 派生大面积色调玻璃使用的材料色，不改变用户选择的真实主色。 */
-export function normalizeThemeMaterialAccent(color: string): GlassAccentColor | undefined {
-  return normalizeAccentColor(
-    color,
-    THEME_MATERIAL_MIN_LIGHTNESS,
-    THEME_MATERIAL_MAX_LIGHTNESS,
-    THEME_MATERIAL_MAX_CHROMA,
-  )
 }

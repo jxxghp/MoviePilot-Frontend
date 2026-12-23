@@ -82,7 +82,6 @@ const nativeCardMenu = computed(() =>
           :style="cardStyle"
           :role="nativeChromeActive ? 'group' : undefined"
           :aria-label="nativeChromeActive ? props.media?.title : undefined"
-          :data-glass-optical-mode="isImageLoaded && !imageLoadError ? 'excluded' : undefined"
           class="poster-card app-hover-lift-card outline-none"
           :class="{
             'app-hover-lift-card--hovering': hover.isHovering && !nativeChromeActive,

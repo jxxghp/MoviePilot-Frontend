@@ -28,7 +28,6 @@ import { formatSeasonEpisode } from '@/@core/utils/formatters'
 import router from '@/router'
 import { isNullOrEmptyObject } from '@/@core/utils'
 import { useUserStore } from '@/stores'
-import { useTheme } from 'vuetify'
 import { useI18n } from 'vue-i18n'
 import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
 import { useGlobalSettingsStore } from '@/stores'
@@ -71,7 +70,6 @@ const canSearch = computed(() => hasPermission(userPermissions.value, 'search'))
 const canSubscribe = computed(() => hasPermission(userPermissions.value, 'subscribe'))
 
 // 获取主题信息
-const theme = useTheme()
 
 // 媒体详情
 const mediaDetail = ref<MediaInfo>({} as MediaInfo)
@@ -334,11 +332,6 @@ let episodeGroupSeasonRequestId = 0
 let seasonNotExistsRequestId = 0
 let episodeExistsRequestId = 0
 let seasonEpisodesRequestGeneration = 0
-
-// 计算主题是否为玻璃
-const isGlassTheme = computed(() => {
-  return theme.name.value === 'glass'
-})
 
 // 打开站点选择弹窗，并把站点选择结果交回详情页执行搜索。
 function openSearchSiteDialog() {
@@ -1130,13 +1123,7 @@ useNativePageHeader({
 
 <template>
   <LoadingBanner v-if="!isRefreshed" class="mt-12" />
-  <div
-    v-if="hasMediaIdentity()"
-    class="media-detail-root max-w-8xl mx-auto px-4"
-    :class="{
-      'media-detail-glass': isGlassTheme,
-    }"
-  >
+  <div v-if="hasMediaIdentity()" class="media-detail-root max-w-8xl mx-auto px-4">
     <template v-if="getBackdropUrl || getPosterUrl">
       <div class="vue-media-back vue-media-back-image absolute left-0 top-0 w-full h-96">
         <VImg class="h-96" position="top" :src="getBackdropUrl || getPosterUrl" cover />
@@ -1819,25 +1806,6 @@ useNativePageHeader({
   background-image: none;
 }
 
-.media-detail-glass .vue-media-back-overlay {
-  display: none;
-}
-
-.media-detail-glass .vue-media-back-image {
-  mask-image:
-    linear-gradient(to bottom, transparent 0%, #000 16%, #000 58%, transparent 100%),
-    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
-  mask-composite: intersect;
-  -webkit-mask-image:
-    linear-gradient(to bottom, transparent 0%, #000 16%, #000 58%, transparent 100%),
-    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
-  -webkit-mask-composite: source-in;
-}
-
-.media-detail-glass .vue-media-back-image {
-  opacity: 0.88;
-}
-
 .media-page {
   position: relative;
   z-index: 1;
@@ -1955,35 +1923,6 @@ useNativePageHeader({
   }
 }
 
-// 浅色玻璃下媒体标题与次操作按钮可能压在深色壁纸或剧照上，补充贴合字形柔光与亮托底确保对比度。
-:global(html[data-theme='glass'][data-glass-color-scheme='light'] .media-detail-glass .media-title) {
-  text-shadow:
-    0 1px 10px rgba(255, 255, 255, 0.8),
-    0 0 22px rgba(255, 255, 255, 0.56);
-}
-
-:global(
-  html[data-theme='glass'][data-glass-color-scheme='light']
-    .media-detail-glass
-    .media-action-secondary
-    .v-btn.v-btn--variant-tonal:is(.text-primary, .text-info, .text-success)
-) {
-  border: 1px solid rgba(255, 255, 255, 0.86) !important;
-  background-color: rgba(255, 255, 255, 0.82) !important;
-}
-
-// 玻璃模式下简介与演职员块与右侧 media-facts 共享同等玻璃材质，避免直接透底导致文字压在深色壁纸上发糊。
-.media-detail-glass .media-overview-card {
-  padding: 1.25rem 1.5rem;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--app-surface-radius);
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  background-color: var(--glass-surface);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-shadow);
-}
-
 ul.media-crew {
   display: grid;
   gap: 1.5rem;
@@ -2006,22 +1945,6 @@ ul.media-crew > li {
 
 a.crew-name {
   font-weight: 400;
-}
-
-.media-detail-glass .media-source-link-chip {
-  border: 1px solid var(--glass-border);
-  -webkit-backdrop-filter: var(--glass-chip-backdrop-filter);
-  backdrop-filter: var(--glass-chip-backdrop-filter);
-  background-color: var(--glass-button-surface);
-  background-image: var(--glass-chip-sheen);
-  box-shadow: var(--glass-control-shadow);
-  color: rgb(var(--v-theme-on-surface));
-}
-
-.media-detail-glass .media-source-link-chip:hover {
-  border-color: var(--glass-border-hover);
-  background-color: var(--glass-button-surface-hover);
-  box-shadow: var(--glass-control-shadow-hover);
 }
 
 .media-episode-row + .media-episode-row {
@@ -2271,30 +2194,6 @@ a.crew-name {
   line-height: 1.25rem;
 }
 
-.media-detail-glass .episode-group-option {
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  border-color: var(--glass-border);
-  background-color: var(--glass-surface);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-control-shadow);
-}
-
-.media-detail-glass .episode-group-option:hover {
-  border-color: var(--glass-border-hover);
-  background-color: var(--glass-surface-soft);
-  box-shadow: var(--glass-control-shadow-hover);
-}
-
-.media-detail-glass .episode-group-option--active {
-  border-color: var(--mp-primary-border);
-  background-color: var(--mp-primary-soft);
-}
-
-.media-detail-glass .episode-group-option--active:hover {
-  background-color: var(--mp-primary-soft);
-}
-
 @media (width <= 640px) {
   .episode-group-option {
     flex-basis: 9.75rem;
@@ -2336,15 +2235,6 @@ a.crew-name {
   font-size: var(--mp-text-body);
   font-weight: 600;
   line-height: 1.25rem;
-}
-
-.media-detail-glass .media-facts {
-  border-color: var(--glass-border);
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  background-color: var(--glass-surface);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-shadow);
 }
 
 .media-ratings {

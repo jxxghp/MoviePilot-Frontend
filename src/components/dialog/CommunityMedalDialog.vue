@@ -351,7 +351,6 @@ async function save() {
 
 <style lang="scss">
 // 全屏展台：不画卡片与深色展台，背后的页面用主题背景色压暗并模糊，浅色主题下是浅色的纱，
-// 深色与玻璃主题下是深色的纱，文字都用主题的前景色。
 // 纱层铺满整个视口，不带圆角与外边距；全站小屏全屏弹窗顶部两角带圆角，这里用更具体的选择器覆盖。
 .v-dialog.medal-showcase-dialog > .v-overlay__content.medal-showcase-dialog__content {
   inline-size: 100%;
@@ -434,7 +433,7 @@ async function save() {
     }
 
     // 浅色主题下纱是浅色的，补一团更浓的同色光和一道柔和的落影，勋章仍有浮起的感觉。
-    [data-glass-color-scheme='light'] &::before {
+    [data-color-scheme='light'] &::before {
       background: radial-gradient(
         closest-side,
         color-mix(in srgb, var(--medal-tone) 48%, transparent),
@@ -443,7 +442,7 @@ async function save() {
       );
     }
 
-    [data-glass-color-scheme='light'] &::after {
+    [data-color-scheme='light'] &::after {
       position: absolute;
       background: radial-gradient(closest-side, rgba(0, 0, 0, 0.22), transparent);
       block-size: 6%;

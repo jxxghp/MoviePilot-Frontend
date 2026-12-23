@@ -644,8 +644,6 @@ function updateFallback(mediaType: ClassificationMediaType, categoryId: string |
 
 <style scoped>
 .classification-category-editor {
-  --glass-button-surface-hover: rgba(var(--v-theme-primary), 0.12);
-
   display: grid;
   gap: 1.25rem;
   inline-size: 100%;
@@ -854,49 +852,6 @@ function updateFallback(mediaType: ClassificationMediaType, categoryId: string |
 
 .classification-fallback-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-:global(html[data-theme='glass'] .classification-category-dialog .classification-category-form) {
-  border-color: var(--glass-border-raised) !important;
-  -webkit-backdrop-filter: var(--glass-overlay-backdrop-filter) !important;
-  backdrop-filter: var(--glass-overlay-backdrop-filter) !important;
-  background-color: var(--glass-overlay-surface) !important;
-  background-image: var(--glass-sheen) !important;
-  box-shadow: var(--glass-shadow-raised) !important;
-}
-
-:global(html[data-theme='glass'] .classification-category-dialog .v-overlay__content) {
-  max-block-size: calc(100dvh - 1.5rem);
-  padding: 0;
-}
-
-:global(html[data-theme='glass'] .classification-category-dialog .classification-category-form .v-field),
-:global(html[data-theme='glass'] .classification-category-dialog .classification-category-form .v-selection-control) {
-  --v-field-border-opacity: 0.72;
-}
-
-:global(html[data-theme='glass'] .classification-category-dialog .classification-category-form .v-field__overlay) {
-  background-color: var(--glass-control) !important;
-}
-
-:global(
-  html[data-theme='glass']
-    .classification-category-dialog
-    .classification-category-form
-    .v-field--focused
-    .v-field__overlay
-) {
-  background-color: var(--glass-control-prominent) !important;
-}
-
-:global(html[data-theme='glass'] .classification-category-dialog-content .v-card-actions) {
-  border-block-start: 1px solid var(--glass-border);
-}
-
-:global(html[data-theme='glass'] .classification-category-dialog > .v-overlay__scrim) {
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  background: rgba(3, 7, 18, 72%);
 }
 
 .sr-only {

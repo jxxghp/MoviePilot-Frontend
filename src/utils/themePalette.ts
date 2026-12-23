@@ -2,20 +2,18 @@ import { readonly, ref } from 'vue'
 import type { useTheme } from 'vuetify'
 import { checkPrefersColorSchemeIsDark } from '@/@core/utils'
 
-/** 玻璃主题的明暗偏好；auto 始终读取当前系统配色。 */
+/** 主题的明暗偏好；auto 始终读取当前系统配色。 */
 export type ThemePreference = 'auto' | 'dark' | 'light'
 export type ThemeColorScheme = 'light' | 'dark'
 
 /** 文档根节点与启动层的配色同步选项。 */
 interface ApplyDocumentThemeChromeOptions {
   background?: string
-  /** 关闭时不匹配玻璃材质 CSS，保留当前明暗配色。 */
-  glassEnabled?: boolean
   persistLoaderColors?: boolean
   primary?: string
 }
 
-/** 将历史主题迁移为玻璃明暗偏好，不再加载旧主题实现。 */
+/** 将历史主题迁移为明暗偏好，不再加载旧主题实现。 */
 export function normalizeThemePreference(value: unknown): ThemePreference {
   if (value === 'light' || value === 'default') return 'light'
   if (value === 'dark' || value === 'purple' || value === 'transparent') return 'dark'
@@ -29,16 +27,16 @@ export function readThemePreference(): ThemePreference {
 
 const appearancePreference = ref<ThemePreference>(readThemePreference())
 /** 向原生导航发布用户偏好，区分手动明暗与跟随系统。 */
-export const glassAppearancePreference = readonly(appearancePreference)
+export const themeAppearancePreference = readonly(appearancePreference)
 
-/** 返回玻璃主题和浏览器原生控件当前应使用的明暗配色。 */
+/** 返回主题和浏览器原生控件当前应使用的明暗配色。 */
 export function getThemeColorScheme(preference: unknown = readThemePreference()): ThemeColorScheme {
   const normalized = normalizeThemePreference(preference)
   return normalized === 'auto' ? (checkPrefersColorSchemeIsDark() ? 'dark' : 'light') : normalized
 }
 
 /** 深色采用中性炭黑影院色阶与高辨识度语义色，浅色使用独立语义色；系统变化时保留用户主色。 */
-export function getGlassThemePalette(colorScheme: ThemeColorScheme = getThemeColorScheme()) {
+export function getThemePalette(colorScheme: ThemeColorScheme = getThemeColorScheme()) {
   const darkPalette = {
     dark: true,
     colors: {
@@ -150,22 +148,20 @@ export function getGlassThemePalette(colorScheme: ThemeColorScheme = getThemeCol
   }
 }
 
-/** 同步普通与玻璃材质的系统明暗，保留用户主色。 */
-export function applyGlassThemePalette(
+/** 同步页面的系统明暗，保留用户主色。 */
+export function applyThemePalette(
   themeApi: ReturnType<typeof useTheme>,
   preference: ThemePreference = readThemePreference(),
 ) {
   appearancePreference.value = preference
-  const palette = getGlassThemePalette(getThemeColorScheme(preference))
-  for (const name of ['glass', 'plain']) {
-    const theme = themeApi.themes.value[name]
-    if (!theme) continue
-    const primary = theme.colors.primary
-    const onPrimary = theme.colors['on-primary']
-    theme.dark = palette.dark
-    Object.assign(theme.colors, palette.colors, { primary, 'on-primary': onPrimary })
-    Object.assign(theme.variables, palette.variables)
-  }
+  const palette = getThemePalette(getThemeColorScheme(preference))
+  const theme = themeApi.themes.value.plain
+  if (!theme) return
+  const primary = theme.colors.primary
+  const onPrimary = theme.colors['on-primary']
+  theme.dark = palette.dark
+  Object.assign(theme.colors, palette.colors, { primary, 'on-primary': onPrimary })
+  Object.assign(theme.variables, palette.variables)
 }
 
 /** 批量同步匹配选择器的 meta 内容。 */
@@ -212,13 +208,13 @@ export function applyDocumentThemeChrome(
 ) {
   const preference = normalizeThemePreference(themePreference)
   appearancePreference.value = preference
-  const resolvedTheme = options.glassEnabled === false ? 'plain' : 'glass'
+  const resolvedTheme = 'plain'
   const colorScheme = getThemeColorScheme(preference)
-  const palette = getGlassThemePalette(colorScheme).colors
+  const palette = getThemePalette(colorScheme).colors
   const background = options.background || palette.background
   const primary = options.primary || palette.primary
 
-  document.documentElement.setAttribute('data-glass-color-scheme', colorScheme)
+  document.documentElement.setAttribute('data-color-scheme', colorScheme)
   document.documentElement.setAttribute('data-theme', resolvedTheme)
   document.documentElement.setAttribute('data-theme-preference', preference)
   document.documentElement.style.setProperty('--initial-loader-bg', background)

@@ -1741,7 +1741,7 @@ useNativePageHeader({
 </script>
 
 <template>
-  <div data-glass-optical-mode="static-material">
+  <div>
     <!-- 搜索加载状态 -->
     <VFadeTransition>
       <div
@@ -1990,11 +1990,7 @@ useNativePageHeader({
 
           <!-- 列表视图模式 -->
           <div v-else-if="viewType === 'row'">
-            <VCard
-              class="resource-list-container"
-              :class="{ 'resource-list-container--desktop': isDesktopLayout }"
-              :data-glass-optical-surface="isDesktopLayout ? '' : undefined"
-            >
+            <VCard class="resource-list-container" :class="{ 'resource-list-container--desktop': isDesktopLayout }">
               <div
                 v-if="isSubtitleSearch && progressActive && streamPreviewSubtitleDataList.length > 0"
                 class="resource-list overflow-visible"

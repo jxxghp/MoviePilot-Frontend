@@ -468,8 +468,6 @@ describe('WorkflowTaskCard redesign', () => {
 
   it('derives all custom card colors and geometry from global theme tokens', () => {
     const source = readFileSync('src/components/cards/WorkflowTaskCard.vue', 'utf8')
-    const glassTheme = readFileSync('src/styles/themes/glass.scss', 'utf8')
-    const glassV3 = readFileSync('src/styles/themes/_glass-v3.scss', 'utf8')
 
     expect(source).toContain('var(--v-theme-primary)')
     expect(source).toContain('var(--v-theme-info)')
@@ -497,11 +495,5 @@ describe('WorkflowTaskCard redesign', () => {
     expect(source).not.toContain('text-white')
     expect(source).not.toContain('backdrop-filter')
     expect(source).not.toMatch(/#[\da-f]{3,8}\b/i)
-
-    expect(glassTheme).toContain('var(--glass-sheen)')
-    expect(glassTheme).toContain('var(--workflow-card-gradient-start-rgb)')
-    expect(glassTheme).toContain("&[data-glass-appearance='frosted'] .workflow-task-card")
-    expect(glassTheme).toContain("&[data-glass-appearance='tinted'] .workflow-task-card")
-    expect(glassV3).toContain('.workflow-task-card')
   })
 })

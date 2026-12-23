@@ -795,18 +795,12 @@
 
       function applyLaunchThemeChrome() {
         const themePreference = getSavedThemePreference()
-        let glassEnabled = false
-        try {
-          glassEnabled = JSON.parse(getLocalStorageValue('moviepilot-theme-customizer') || '{}').glassEnabled === true
-        } catch {
-          // 无效设置与应用默认值一致，保留普通材质。
-        }
-        const resolvedLaunchTheme = window.MoviePilotNative?.transportVersion === 1 || glassEnabled ? 'glass' : 'plain'
+        const resolvedLaunchTheme = 'plain'
         const colorScheme = getLaunchColorScheme(themePreference)
         const loaderColor = colorScheme === 'dark' ? '#0D0E11' : '#F2F2F7'
         const primaryColor = getLocalStorageValue('materio-initial-loader-color') || '#8D51F9'
 
-        document.documentElement.setAttribute('data-glass-color-scheme', colorScheme)
+        document.documentElement.setAttribute('data-color-scheme', colorScheme)
         document.documentElement.setAttribute('data-launch-theme', resolvedLaunchTheme)
         document.documentElement.setAttribute('data-theme', resolvedLaunchTheme)
         document.documentElement.setAttribute('data-theme-preference', themePreference)

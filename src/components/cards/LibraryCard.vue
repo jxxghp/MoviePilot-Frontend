@@ -244,11 +244,6 @@ onBeforeUnmount(() => {
       <div v-bind="hover.props" class="library-card-hover-area">
         <VCard
           :style="cardStyle"
-          :data-glass-optical-mode="
-            Boolean(props.media?.image_list?.length || props.media?.image) && imageLoaded && !imageError
-              ? 'excluded'
-              : undefined
-          "
           class="app-hover-lift-card"
           :class="{
             'app-hover-lift-card--hovering': hover.isHovering,

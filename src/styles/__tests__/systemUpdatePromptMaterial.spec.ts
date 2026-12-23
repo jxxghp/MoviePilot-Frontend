@@ -26,17 +26,4 @@ describe('system update prompt material styles', () => {
     expect(component).not.toContain('elevation="12"')
     expect(component).not.toContain('border-radius: 8px')
   })
-
-  it('reuses the glass overlay material for the update prompt', () => {
-    const styles = readFileSync(resolve(cwd(), 'src/styles/themes/glass.scss'), 'utf8')
-    const overlayRule = styles.match(
-      /:where\(\s*\.Vue-Toastification__toast,\s*\.agent-assistant-fab__bubble,\s*\.pwa-install-banner,\s*\.system-update-prompt,\s*\.github-token-prompt\s*\)\s*\{(?<declarations>[\s\S]*?)\n {2}\}/u,
-    )?.groups?.declarations
-
-    expect(overlayRule).toBeDefined()
-    expect(overlayRule).toContain('backdrop-filter: var(--glass-overlay-backdrop-filter) !important')
-    expect(overlayRule).toContain('background-color: var(--glass-overlay-surface) !important')
-    expect(overlayRule).toContain('background-image: var(--glass-sheen) !important')
-    expect(overlayRule).toContain('box-shadow: var(--glass-shadow-raised) !important')
-  })
 })

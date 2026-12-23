@@ -662,26 +662,6 @@ describe('dashboard page initial layout', () => {
     expect(document.querySelector('.compact-fab-stack')).not.toBeInTheDocument()
   })
 
-  it('disables automatic grid transitions only while browsing with the glass theme', async () => {
-    mocks.themeName.value = 'glass'
-    mocks.apiGet.mockImplementation((url: string) => {
-      if (url === '/user/config/DashboardOrder' || url === '/user/config/DashboardGridLayout') {
-        return { data: {} }
-      }
-      if (url === '/user/config/Dashboard') return { data: {} }
-      if (url === '/plugin/dashboard/meta') return []
-      throw new Error('Unexpected GET ' + url)
-    })
-
-    await renderDashboard()
-
-    expect(mocks.gridInit).toHaveBeenCalledWith(expect.objectContaining({ animate: false }), expect.any(HTMLElement))
-    await waitFor(() => expect(mocks.grid.setAnimation).toHaveBeenCalledWith(false))
-
-    await fireEvent.click(document.querySelector('.compact-fab--primary') as HTMLElement)
-    await waitFor(() => expect(mocks.grid.setAnimation).toHaveBeenCalledWith(true))
-  })
-
   it('keeps the upstream progressive default while an uncached remote profile is loading', async () => {
     const remoteOrder = deferred<unknown>()
     const remoteProfile = deferred<unknown>()

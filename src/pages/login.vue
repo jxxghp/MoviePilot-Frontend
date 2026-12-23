@@ -6,7 +6,7 @@ import { authState, userState } from '@/stores/types'
 import api, { createPluginInstanceApi, pluginApi } from '@/api'
 import router from '@/router'
 import LoginMfaStep from '@/components/auth/LoginMfaStep.vue'
-import OpticalLogoLab from '@/components/misc/OpticalLogoLab.vue'
+import ThemeLogoMark from '@/components/misc/ThemeLogoMark.vue'
 import { bufferToBase64Url, base64UrlToUint8Array } from '@/@core/utils/navigator'
 import { SUPPORTED_LOCALES, SupportedLocale } from '@/types/i18n'
 import { getCurrentLocale, setI18nLanguage } from '@/plugins/i18n'
@@ -15,41 +15,6 @@ import { buildUserPermissionContext, filterMenusByPermission } from '@/utils/per
 import { loadRemoteComponentFromModule, type RemoteModule } from '@/utils/federationLoader'
 import { usePluginStyleLease } from '@/composables/usePluginStyleLease'
 import type { MfaMethod } from '@/types/auth'
-import { useGlassEffectsEnabled } from '@/composables/useThemeCustomizer'
-
-type LabTapTarget = 'logo' | 'title'
-
-const LAB_TAP_COUNT = 5
-const LAB_TAP_WINDOW_MS = 2000
-const labTapSequences: Record<LabTapTarget, { count: number; startedAt: number }> = {
-  logo: { count: 0, startedAt: 0 },
-  title: { count: 0, startedAt: 0 },
-}
-const glassEnabled = useGlassEffectsEnabled()
-const loginVisualProfile = computed(() => (glassEnabled.value ? 'glass' : 'plain'))
-
-/** 在指定区域连续点击五次时进入隐藏的 Logo 实验室。 */
-function handleLabTap(target: LabTapTarget) {
-  if (router.currentRoute.value.query.lab === '1') return
-
-  const now = performance.now()
-  const sequence = labTapSequences[target]
-  if (sequence.count === 0 || now - sequence.startedAt > LAB_TAP_WINDOW_MS) {
-    sequence.count = 1
-    sequence.startedAt = now
-    return
-  }
-
-  sequence.count += 1
-  if (sequence.count < LAB_TAP_COUNT) return
-
-  labTapSequences.logo.count = 0
-  labTapSequences.title.count = 0
-  void router.push({
-    path: '/login',
-    query: { ...router.currentRoute.value.query, lab: '1' },
-  })
-}
 
 // 国际化
 const { t } = useI18n()
@@ -846,17 +811,7 @@ onUnmounted(() => {
 
 <template>
   <!-- 登录页面容器 -->
-  <div class="login-root" :data-login-visual-profile="loginVisualProfile">
-    <svg v-if="glassEnabled" class="login-glass-filter-defs" aria-hidden="true">
-      <defs>
-        <filter id="login-glass-static-refraction" x="-12%" y="-12%" width="124%" height="124%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.008 0.014" numOctaves="2" seed="8" result="noise" />
-          <feGaussianBlur in="noise" stdDeviation="0.35" result="softNoise" />
-          <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="11" xChannelSelector="R" yChannelSelector="G" />
-        </filter>
-      </defs>
-    </svg>
-
+  <div class="login-root">
     <!-- 顶部漂浮语言切换 -->
     <VMenu v-model="langMenu" :close-on-content-click="false">
       <template #activator="{ props }">
@@ -886,20 +841,12 @@ onUnmounted(() => {
 
     <!-- 登录表单 -->
     <div class="auth-wrapper d-flex align-center justify-center">
-      <VCard
-        class="auth-card login-card no-blur pa-7 pa-sm-9 w-full h-full login-card--enter"
-        :class="{ 'glass-effect': glassEnabled }"
-        max-width="24rem"
-        flat
-      >
-        <div class="login-card__surface" aria-hidden="true" />
-
+      <VCard class="auth-card login-card no-blur pa-7 pa-sm-9 w-full h-full login-card--enter" max-width="24rem" flat>
         <!-- 卡片头部：Logo + 标题 + 欢迎语 -->
         <div class="login-head">
-          <OpticalLogoLab class="login-logo" :locale="currentLocale" @logo-click="handleLabTap('logo')">
-            <h1 class="login-title moviepilot-wordmark" @click="handleLabTap('title')">MoviePilot</h1>
-            <p class="login-subtitle">{{ t('login.welcomeBack') || 'Welcome Back' }}</p>
-          </OpticalLogoLab>
+          <ThemeLogoMark class="login-logo" decorative />
+          <h1 class="login-title moviepilot-wordmark">MoviePilot</h1>
+          <p class="login-subtitle">{{ t('login.welcomeBack') || 'Welcome Back' }}</p>
         </div>
 
         <VCardText class="login-body">
@@ -1115,15 +1062,6 @@ onUnmounted(() => {
   padding-inline: 1rem;
 }
 
-.login-glass-filter-defs {
-  position: absolute;
-  overflow: hidden;
-  block-size: 0;
-  inline-size: 0;
-  pointer-events: none;
-}
-
-/* ===================== 玻璃卡片 ===================== */
 .login-card {
   position: relative;
   z-index: 1;
@@ -1131,52 +1069,6 @@ onUnmounted(() => {
   border: none !important;
   border-radius: var(--app-surface-radius, 1.25rem) !important;
   box-shadow: 0 20px 54px rgba(var(--app-shadow-rgb, 0, 0, 0), 0.12) !important;
-
-  > :not(.login-card__surface) {
-    position: relative;
-    z-index: 2;
-  }
-
-  /* 顶部迎光棱镜保持单方向，不随指针另建一套光源。 */
-  &.glass-effect::before {
-    position: absolute;
-    z-index: 4;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(255, 255, 255, 0.42) 32%,
-      rgba(255, 255, 255, 0.7) 50%,
-      transparent
-    );
-    block-size: 1px;
-    content: '';
-    inset-block-start: 0;
-    inset-inline: 13% 38%;
-    opacity: 0.34;
-    pointer-events: none;
-  }
-}
-
-/* 登录卡片使用独立光学表面。 */
-.glass-effect {
-  backdrop-filter: none !important;
-  background: transparent !important;
-}
-
-.login-card__surface {
-  position: absolute;
-  z-index: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  inset: 0;
-  pointer-events: none;
-  transform: translateZ(0);
-}
-
-.login-root[data-login-visual-profile='glass'] .login-card__surface {
-  background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.08), transparent 34%),
-    linear-gradient(rgba(7, 14, 25, 0.04), rgba(7, 14, 25, 0.1));
 }
 
 /* ===================== 卡片头部 ===================== */
@@ -1190,7 +1082,9 @@ onUnmounted(() => {
 }
 
 .login-logo {
-  inline-size: 100%;
+  inline-size: 6rem;
+  block-size: 6rem;
+  margin-block-end: 0.75rem;
 }
 
 .login-title {
@@ -1457,11 +1351,6 @@ onUnmounted(() => {
 /* 错误提示 */
 .login-alert {
   border-radius: 0.75rem;
-}
-
-/* 浅色主题下 passkey 按钮保持绿色辨识度 */
-:deep([data-glass-color-scheme='light']) .passkey-btn.v-btn--variant-outlined {
-  color: rgb(86, 170, 0) !important;
 }
 
 /* ===================== 卡片页脚 ===================== */

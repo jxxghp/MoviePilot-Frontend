@@ -900,15 +900,6 @@ onUnmounted(() => {
   --logging-shadow: none;
 }
 
-/* 玻璃主题下日志视图嵌在弹窗表面内部，透明承接外层玻璃材质，避免二次叠加模糊或实心遮罩。 */
-:global(html[data-theme='glass'] .logging-view),
-:global(html[data-theme='glass'] .logging-view.is-dark-theme) {
-  --logging-shell-backdrop-filter: none;
-  --logging-shell-background: transparent;
-  --logging-border: var(--mp-border);
-  --logging-shadow: none;
-}
-
 .logging-toolbar {
   display: flex;
   flex-wrap: wrap;

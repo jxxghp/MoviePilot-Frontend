@@ -14,7 +14,6 @@ import { useConfirm } from '@/composables/useConfirm'
 import { usePWA, type UIMode } from '@/composables/usePWA'
 import {
   readThemeCustomizerSettings,
-  useGlassEffectsEnabled,
   THEME_CUSTOMIZER_CHANGE_EVENT,
   THEME_CUSTOMIZER_OPEN_EVENT,
   type ThemeCustomizerSettings,
@@ -36,7 +35,6 @@ import { NAVBAR_ACTION_TRAY_KEY } from './navbarActionTray'
 const AboutDialog = defineAsyncComponent(() => import('@/components/dialog/AboutDialog.vue'))
 const CommunityMedalDialog = defineAsyncComponent(() => import('@/components/dialog/CommunityMedalDialog.vue'))
 const CustomCssDialog = defineAsyncComponent(() => import('@/components/dialog/CustomCssDialog.vue'))
-const GlassSettingsDialog = defineAsyncComponent(() => import('@/components/dialog/GlassSettingsDialog.vue'))
 const ProgressDialog = defineAsyncComponent(() => import('@/components/dialog/ProgressDialog.vue'))
 const UserAuthDialog = defineAsyncComponent(() => import('@/components/dialog/UserAuthDialog.vue'))
 
@@ -48,7 +46,6 @@ const userStore = useUserStore()
 const { t } = useI18n()
 // PWA
 const { appMode, uiMode, setUIMode } = usePWA()
-const glassEnabled = useGlassEffectsEnabled()
 
 // 提示框
 const $toast = useToast()
@@ -491,7 +488,7 @@ function getThemeLayoutTitle(layout: ThemeCustomizerSettings['layout']) {
 }
 
 const currentThemeSummary = computed(() => {
-  const themeTitle = themes.find(theme => theme.name === currentThemeName.value)?.title || t('theme.glass')
+  const themeTitle = themes.find(theme => theme.name === currentThemeName.value)?.title || t('theme.auto')
   const layoutTitle = appMode.value ? '' : getThemeLayoutTitle(themeCustomizerSettings.value.layout)
 
   if (layoutTitle) return `${themeTitle} · ${layoutTitle}`
@@ -547,13 +544,6 @@ function showCustomCssDialog() {
 watch(editorTheme, theme => {
   customCssDialogController?.updateProps({ editorTheme: theme })
 })
-
-/** 打开玻璃主题的外观与质量设置共享弹窗。 */
-function showGlassSettingsDialog() {
-  if (!glassEnabled.value || nativeChromeActive.value) return
-
-  openSharedDialog(GlassSettingsDialog, {}, {}, { closeOn: ['close', 'update:modelValue'] })
-}
 
 /** 从用户菜单打开主题定制器，原生套壳显示明暗与主色选择。 */
 function showThemeCustomizerDrawer() {
@@ -926,16 +916,6 @@ onUnmounted(() => {
               </VListItem>
 
               <VDivider class="my-2" />
-
-              <VListItem v-if="glassEnabled && !nativeChromeActive" @click="showGlassSettingsDialog">
-                <template #prepend>
-                  <VIcon icon="mdi-blur-radial" />
-                </template>
-                <VListItemTitle>{{ t('theme.glassSettings') }}</VListItemTitle>
-                <template #append>
-                  <VIcon icon="mdi-chevron-right" size="small" />
-                </template>
-              </VListItem>
 
               <VListItem v-if="canAdmin" @click="showCustomCssDialog">
                 <template #prepend>

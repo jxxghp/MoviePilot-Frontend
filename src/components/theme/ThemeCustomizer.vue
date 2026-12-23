@@ -1,11 +1,7 @@
 <script setup lang="ts">
-import { openSharedDialog } from '@/composables/useSharedDialog'
 import {
-  getDefaultGlassCustomizerSettings,
   themeCustomizerPrimaryColors,
   useThemeCustomizer,
-  type ThemeCustomizerGlassAppearance,
-  type ThemeCustomizerGlassQuality,
   type ThemeCustomizerLayout,
   type ThemeCustomizerRadius,
   type ThemeCustomizerTheme,
@@ -13,8 +9,6 @@ import {
 import { nativeChromeActive } from '@/native/layout'
 import { usePWA } from '@/composables/usePWA'
 import { useI18n } from 'vue-i18n'
-
-const GlassSettingsDialog = defineAsyncComponent(() => import('@/components/dialog/GlassSettingsDialog.vue'))
 
 const emit = defineEmits<{
   'close': []
@@ -26,10 +20,7 @@ const {
   isCustomized,
   resetSettings,
   updateSettings,
-  setGlassAppearance,
-  setGlassEnabled,
   setHolidayEffectsEnabled,
-  setGlassQuality,
   setLayout,
   setPrimaryColor,
   setRadius,
@@ -39,7 +30,6 @@ const {
 const { appMode } = usePWA()
 const { t } = useI18n()
 const defaultPrimaryColor = themeCustomizerPrimaryColors[0].value
-const defaultAppModeGlassSettings = getDefaultGlassCustomizerSettings('css')
 
 // 将主题定制器打开状态同步到根节点，供全局悬浮按钮避让右侧面板。
 function syncThemeCustomizerOpenState(isOpen: boolean) {
@@ -65,7 +55,7 @@ function clearThemeCustomizerOpenState() {
 function handleGlobalKeydown(event: KeyboardEvent) {
   // 固定侧栏不再依赖 Vuetify overlay，手动补上常见的 Esc 关闭行为。
   if (event.key !== 'Escape') return
-  // 高阶玻璃设置等共享弹窗打开时交由 Vuetify overlay 栈优先响应 Esc，避免同时关闭底下的定制面板。
+  // 共享弹窗打开时交由 Vuetify overlay 栈优先响应 Esc，避免同时关闭底下的定制面板。
   if (document.querySelector('.v-overlay--active')) return
 
   emit('close')
@@ -88,30 +78,6 @@ const themeOptions = computed<Array<{ icon: string; title: string; value: ThemeC
   { title: t('theme.light'), value: 'light', icon: 'mdi-white-balance-sunny' },
   { title: t('theme.dark'), value: 'dark', icon: 'mdi-weather-night' },
   { title: t('theme.auto'), value: 'auto', icon: 'mdi-monitor' },
-])
-
-/** 主题定制抽屉内联玻璃材质选项，覆盖清透、色调与磨砂三档语义外观。 */
-const glassAppearanceOptions = computed<
-  Array<{
-    title: string
-    value: ThemeCustomizerGlassAppearance
-  }>
->(() => [
-  { title: t('theme.glassAppearanceClear'), value: 'clear' },
-  { title: t('theme.glassAppearanceTinted'), value: 'tinted' },
-  { title: t('theme.glassAppearanceFrosted'), value: 'frosted' },
-])
-
-/** 主题定制抽屉内联玻璃渲染画质选项，联动切换标准 CSS 与实时光学档位。 */
-const glassQualityOptions = computed<
-  Array<{
-    title: string
-    value: ThemeCustomizerGlassQuality
-  }>
->(() => [
-  { title: t('theme.glassQualityCss'), value: 'css' },
-  { title: t('theme.glassQualityBalanced'), value: 'balanced' },
-  { title: t('theme.glassQualityHigh'), value: 'high' },
 ])
 
 const radiusOptions = computed<
@@ -153,18 +119,7 @@ const showLayoutSection = computed(() => !appMode.value)
 const hasAppModeCustomization = computed(() => {
   return (
     settings.value.primaryColor !== defaultPrimaryColor ||
-    !settings.value.glassEnabled ||
     !settings.value.holidayEffectsEnabled ||
-    settings.value.glassAppearance !== defaultAppModeGlassSettings.glassAppearance ||
-    settings.value.glassUIStyle !== defaultAppModeGlassSettings.glassUIStyle ||
-    settings.value.glassDeformationStrength !== defaultAppModeGlassSettings.glassDeformationStrength ||
-    settings.value.glassDynamicsMode !== defaultAppModeGlassSettings.glassDynamicsMode ||
-    settings.value.glassFlowStrength !== defaultAppModeGlassSettings.glassFlowStrength ||
-    settings.value.glassQuality !== defaultAppModeGlassSettings.glassQuality ||
-    settings.value.glassReflectionStrength !== defaultAppModeGlassSettings.glassReflectionStrength ||
-    settings.value.glassTransmissionStrength !== defaultAppModeGlassSettings.glassTransmissionStrength ||
-    settings.value.glassTranslationStrength !== defaultAppModeGlassSettings.glassTranslationStrength ||
-    settings.value.glassTransparencyStrength !== defaultAppModeGlassSettings.glassTransparencyStrength ||
     settings.value.radius !== 'default' ||
     settings.value.theme !== 'auto'
   )
@@ -198,13 +153,6 @@ function handleLayoutChange(layout: ThemeCustomizerLayout) {
   setLayout(layout)
 }
 
-/** 打开高阶玻璃光学调节共享弹窗，供桌面与独立 PWA 细调通透度、反射与动态强度。 */
-function openGlassSettingsDialog() {
-  if (!settings.value.glassEnabled || nativeChromeActive.value) return
-
-  openSharedDialog(GlassSettingsDialog, {}, {}, { closeOn: ['close', 'update:modelValue'] })
-}
-
 // 重置主题定制设置，App 模式只恢复可调整的外观项。
 async function handleResetSettings() {
   if (nativeChromeActive.value) {
@@ -219,8 +167,6 @@ async function handleResetSettings() {
 
   // App 模式共享定制器，但保留桌面导航相关偏好，只重置 App 侧可调整的外观设置。
   await updateSettings({
-    ...defaultAppModeGlassSettings,
-    glassEnabled: true,
     holidayEffectsEnabled: true,
     primaryColor: defaultPrimaryColor,
     radius: 'default',
@@ -314,76 +260,7 @@ async function handleResetSettings() {
 
           <VSwitch
             v-if="!nativeChromeActive"
-            class="theme-customizer-glass-toggle"
-            :model-value="settings.glassEnabled"
-            :label="t('theme.customizer.enableGlassEffects')"
-            color="primary"
-            inset
-            hide-details
-            @update:model-value="setGlassEnabled($event === true)"
-          />
-
-          <div v-if="!nativeChromeActive && settings.glassEnabled" class="theme-customizer-glass-panel">
-            <div class="theme-customizer-glass-field">
-              <span id="theme-customizer-glass-appearance-label" class="theme-customizer-glass-label">
-                {{ t('theme.glassAppearance') }}
-              </span>
-              <div
-                class="theme-customizer-segmented theme-customizer-segmented--appearance"
-                role="group"
-                aria-labelledby="theme-customizer-glass-appearance-label"
-              >
-                <button
-                  v-for="appearance in glassAppearanceOptions"
-                  :key="appearance.value"
-                  type="button"
-                  class="theme-customizer-segmented-option"
-                  :class="{ 'is-active': settings.glassAppearance === appearance.value }"
-                  :data-glass-appearance="appearance.value"
-                  :aria-pressed="settings.glassAppearance === appearance.value"
-                  @click="setGlassAppearance(appearance.value)"
-                >
-                  {{ appearance.title }}
-                </button>
-              </div>
-            </div>
-
-            <div class="theme-customizer-glass-field">
-              <span id="theme-customizer-glass-quality-label" class="theme-customizer-glass-label">
-                {{ t('theme.glassQuality') }}
-              </span>
-              <div
-                class="theme-customizer-segmented theme-customizer-segmented--quality"
-                role="group"
-                aria-labelledby="theme-customizer-glass-quality-label"
-              >
-                <button
-                  v-for="quality in glassQualityOptions"
-                  :key="quality.value"
-                  type="button"
-                  class="theme-customizer-segmented-option"
-                  :class="{ 'is-active': settings.glassQuality === quality.value }"
-                  :data-glass-quality="quality.value"
-                  :aria-pressed="settings.glassQuality === quality.value"
-                  @click="setGlassQuality(quality.value)"
-                >
-                  {{ quality.title }}
-                </button>
-              </div>
-            </div>
-
-            <button type="button" class="theme-customizer-glass-tuning-btn" @click="openGlassSettingsDialog">
-              <span class="theme-customizer-glass-tuning-btn__main">
-                <VIcon class="theme-customizer-glass-tuning-btn__icon" icon="mdi-tune-variant" size="18" />
-                <span>{{ t('theme.glassSettings') }}</span>
-              </span>
-              <VIcon class="theme-customizer-glass-tuning-btn__chevron" icon="mdi-chevron-right" size="18" />
-            </button>
-          </div>
-
-          <VSwitch
-            v-if="!nativeChromeActive"
-            class="theme-customizer-glass-toggle theme-customizer-holiday-toggle"
+            class="theme-customizer-holiday-toggle"
             :model-value="settings.holidayEffectsEnabled"
             :label="t('theme.customizer.enableHolidayEffects')"
             color="primary"
@@ -644,144 +521,8 @@ async function handleResetSettings() {
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
 }
 
-.theme-customizer-glass-toggle {
+.theme-customizer-holiday-toggle {
   margin-block-start: 1.25rem;
-}
-
-/* 玻璃材质联动子面板消费 muted 静态吸收底座与同心控件圆角，不叠加二层模糊或外阴影。 */
-.theme-customizer-glass-panel {
-  display: flex;
-  flex-direction: column;
-  padding: 0.875rem;
-  border: 1px solid var(--mp-border, rgba(var(--v-theme-on-surface), 0.08));
-  border-radius: var(--app-control-radius, 0.625rem);
-  background: var(--mp-muted, rgba(var(--v-theme-on-surface), 0.04));
-  box-shadow: none;
-  gap: 0.875rem;
-  margin-block-start: 0.875rem;
-}
-
-.theme-customizer-glass-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.theme-customizer-glass-label {
-  color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  font-size: var(--mp-text-subbody);
-  font-weight: 500;
-  letter-spacing: 0;
-  line-height: 1.35;
-}
-
-.theme-customizer-segmented {
-  display: grid;
-  padding: 3px;
-  border: 1px solid var(--mp-border, rgba(var(--v-theme-on-surface), 0.08));
-  border-radius: var(--app-control-radius, 0.625rem);
-  background: rgba(var(--v-theme-on-surface), 0.035);
-  gap: 0.25rem;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.theme-customizer-segmented-option {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: max(0.25rem, calc(var(--app-control-radius, 0.625rem) - 3px));
-  appearance: none;
-  background: transparent;
-  color: var(--mp-fg, rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity)));
-  cursor: pointer;
-  font-size: var(--mp-text-subbody);
-  font-weight: 500;
-  letter-spacing: 0;
-  line-height: 1.2;
-  min-block-size: 2.125rem;
-  min-inline-size: 0;
-  padding-block: 0.375rem;
-  padding-inline: 0.5rem;
-  text-align: center;
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease,
-    color 0.18s ease;
-
-  @media (hover: hover) {
-    &:hover:not(.is-active) {
-      background: rgba(var(--v-theme-on-surface), 0.05);
-    }
-  }
-
-  &.is-active {
-    border-color: rgba(var(--v-theme-primary), 0.38);
-    background: rgba(var(--v-theme-primary), 0.12);
-    color: var(--mp-primary-fg);
-    font-weight: 600;
-  }
-}
-
-.theme-customizer-glass-tuning-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border: 1px solid var(--mp-border, rgba(var(--v-theme-on-surface), 0.08));
-  border-radius: var(--app-control-radius, 0.625rem);
-  appearance: none;
-  background: rgba(var(--v-theme-on-surface), 0.03);
-  color: var(--mp-fg, rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity)));
-  cursor: pointer;
-  font-size: var(--mp-text-subbody);
-  font-weight: 500;
-  gap: 0.625rem;
-  inline-size: 100%;
-  letter-spacing: 0;
-  line-height: 1.35;
-  min-block-size: 2.375rem;
-  padding-block: 0.5rem;
-  padding-inline: 0.75rem;
-  text-align: start;
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease,
-    color 0.18s ease;
-
-  @media (hover: hover) {
-    &:hover {
-      border-color: rgba(var(--v-theme-primary), 0.3);
-      background: rgba(var(--v-theme-primary), 0.06);
-      color: var(--mp-primary-fg);
-    }
-  }
-}
-
-.theme-customizer-glass-tuning-btn__main {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-inline-size: 0;
-}
-
-.theme-customizer-glass-tuning-btn__icon,
-.theme-customizer-glass-tuning-btn__chevron {
-  flex: 0 0 auto;
-  color: var(--mp-muted-fg, rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity)));
-  transition: color 0.18s ease;
-}
-
-@media (hover: hover) {
-  .theme-customizer-glass-tuning-btn:hover .theme-customizer-glass-tuning-btn__icon,
-  .theme-customizer-glass-tuning-btn:hover .theme-customizer-glass-tuning-btn__chevron {
-    color: var(--mp-primary-fg);
-  }
-}
-
-.theme-customizer-segmented-option:focus-visible,
-.theme-customizer-glass-tuning-btn:focus-visible {
-  outline: 2px solid var(--mp-ring, rgb(var(--v-theme-primary)));
-  outline-offset: 2px;
 }
 
 .theme-customizer-card-option,
@@ -994,14 +735,6 @@ async function handleResetSettings() {
 
   .theme-customizer-preview-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .theme-customizer-segmented-option {
-    min-block-size: 2.375rem;
-  }
-
-  .theme-customizer-glass-tuning-btn {
-    min-block-size: 2.75rem;
   }
 }
 </style>

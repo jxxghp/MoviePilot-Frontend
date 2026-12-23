@@ -1,6 +1,6 @@
 import type { Plugin } from '@/api/types'
 import PluginAppCard from '@/components/cards/PluginAppCard.vue'
-import { normalizePluginAccentColor } from '@/utils/glassColor'
+import { normalizePluginAccentColor } from '@/utils/pluginAccentColor'
 import { renderWithProviders } from '@tests/support/render'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { defineComponent } from 'vue'

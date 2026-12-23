@@ -155,18 +155,4 @@ withDefaults(defineProps<Props>(), {
 }
 </style>
 
-<style>
-html[data-theme='glass'] .resource-search-empty-state {
-  margin-block: 1.5rem;
-  border: 1px solid var(--mp-reading-border);
-  border-radius: var(--app-surface-radius);
-  background: var(--mp-reading-surface);
-}
-
-html[data-theme='glass'] :where(.v-card, .app-surface, .app-surface-static, .v-dialog) .resource-search-empty-state {
-  margin-block: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-</style>
+<style></style>

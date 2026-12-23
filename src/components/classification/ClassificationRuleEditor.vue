@@ -810,8 +810,6 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
 }
 
 .classification-rule-editor {
-  --glass-button-surface-hover: rgba(var(--v-theme-primary), 0.12);
-
   display: grid;
   gap: 0.75rem;
   min-width: 0;
@@ -859,15 +857,6 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
   border: 1px solid var(--classification-border, rgba(var(--v-border-color), var(--v-border-opacity)));
   border-radius: 0.5rem;
   background-color: var(--classification-panel-raised, rgb(var(--v-theme-surface)));
-}
-
-:global(html[data-theme='glass'] .classification-rule) {
-  border-color: var(--glass-border-raised) !important;
-  -webkit-backdrop-filter: var(--glass-raised-backdrop-filter) !important;
-  backdrop-filter: var(--glass-raised-backdrop-filter) !important;
-  background-color: var(--glass-surface-raised) !important;
-  background-image: var(--glass-sheen) !important;
-  box-shadow: var(--glass-shadow-raised) !important;
 }
 
 .classification-rule-head {

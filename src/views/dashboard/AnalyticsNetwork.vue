@@ -63,7 +63,7 @@ const networkChartMax = computed(() => {
   return Math.max(unit, Math.ceil(peak / unit) * unit)
 })
 
-/** 同一 glass 主题的系统明暗及主色变化需要同步更新坐标和序列颜色。 */
+/** 同一主题的系统明暗及主色变化需要同步更新坐标和序列颜色。 */
 const chartOptions = computed(() => {
   const axisLabelColor = `rgba(${hexToRgb(currentTheme.value['on-surface'])},${variableTheme.value['medium-emphasis-opacity']})`
 

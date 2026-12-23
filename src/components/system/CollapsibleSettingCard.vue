@@ -72,15 +72,6 @@ function toggleCollapsed() {
   background: linear-gradient(180deg, rgba(var(--v-theme-primary), 0.04) 0%, var(--mp-muted) 100%);
 }
 
-/* 深色玻璃主题下折叠子卡位于外层玻璃卡内部，承接透光次级表面与清晰细描边且不叠加二次模糊。 */
-:global(html[data-theme='glass']:not([data-glass-color-scheme='light']) .collapsible-setting-card) {
-  border: 1px solid var(--mp-border) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  background: var(--mp-muted) !important;
-  background-image: none !important;
-}
-
 .collapsible-setting-card__header {
   padding: 12px 16px;
 }

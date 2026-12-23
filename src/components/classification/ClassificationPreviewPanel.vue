@@ -1233,14 +1233,4 @@ function factSourceLabel(source: ClassificationFactSource | null | undefined): s
     flex-direction: column;
   }
 }
-
-:global(html[data-theme='glass'] .classification-preview__search-results),
-:global(html[data-theme='glass'] .classification-preview__selected) {
-  border-color: var(--glass-border-raised);
-  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
-  backdrop-filter: var(--glass-surface-backdrop-filter);
-  background-color: var(--glass-surface-soft);
-  background-image: var(--glass-sheen);
-  box-shadow: var(--glass-control-shadow);
-}
 </style>

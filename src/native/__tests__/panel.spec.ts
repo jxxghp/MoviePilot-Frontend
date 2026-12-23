@@ -206,8 +206,8 @@ describe('原生面板声明与当前业务回调隔离', () => {
               id: 'theme',
               title: '主题',
               children: [
-                { id: 'glass', title: '玻璃设置' },
-                { id: 'glass', title: '重复' },
+                { id: 'layout', title: '布局设置' },
+                { id: 'layout', title: '重复' },
               ],
             },
           ],

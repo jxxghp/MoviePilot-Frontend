@@ -1456,10 +1456,6 @@ onActivated(() => {
   border-radius: var(--app-surface-radius);
 }
 
-html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc-day-other .fc-daygrid-day-top {
-  opacity: 0.62;
-}
-
 .v-application .fc {
   --fc-today-bg-color: rgba(var(--v-theme-primary), 0.12);
   --fc-border-color: rgba(var(--v-border-color), var(--v-border-opacity));
@@ -1702,7 +1698,7 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   }
 }
 
-[data-glass-color-scheme='dark'] .v-application .fc .fc-toolbar-chunk .fc-button-group .fc-drawerToggler-button {
+[data-color-scheme='dark'] .v-application .fc .fc-toolbar-chunk .fc-button-group .fc-drawerToggler-button {
   background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' stroke='rgba(232,232,241,0.68)' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round' class='css-i6dzq1'%3E%3Cpath d='M3 12h18M3 6h18M3 18h18'/%3E%3C/svg%3E");
 }
 
@@ -1968,8 +1964,6 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   padding: 0.55rem 0.7rem !important;
   border: 1px solid var(--mp-border);
   border-radius: var(--app-control-radius) !important;
-  -webkit-backdrop-filter: var(--glass-overlay-backdrop-filter, none);
-  backdrop-filter: var(--glass-overlay-backdrop-filter, none);
   background: var(--mp-popover) !important;
   box-shadow: var(--app-surface-shadow);
   color: var(--mp-fg) !important;
@@ -2321,14 +2315,6 @@ html[data-theme='glass'][data-glass-color-scheme='light'] .v-application .fc .fc
   color: var(--mp-destructive-fg);
 }
 
-html[data-theme='glass'] .mobile-calendar-day-head {
-  padding-block: 0.5rem;
-  padding-inline: 0.75rem;
-  border: 1px solid var(--mp-reading-border);
-  border-radius: var(--app-field-radius);
-  background: var(--mp-reading-surface);
-}
-
 .mobile-calendar-day-count {
   flex: 0 0 auto;
   padding-block-end: 0.12rem;
@@ -2481,13 +2467,6 @@ html[data-theme='glass'] .mobile-calendar-day-head {
   color: var(--mp-muted-fg);
   min-block-size: 18rem;
   text-align: center;
-}
-
-html[data-theme='glass'] .mobile-calendar-empty {
-  padding: 2rem 1.25rem;
-  border: 1px solid var(--mp-reading-border);
-  border-radius: var(--app-surface-radius);
-  background: var(--mp-reading-surface);
 }
 
 .mobile-calendar-empty h2 {

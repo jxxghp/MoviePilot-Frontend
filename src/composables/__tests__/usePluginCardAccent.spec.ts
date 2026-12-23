@@ -4,7 +4,7 @@ import {
   resolvePluginAuthorUrl,
   usePluginCardAccent,
 } from '@/composables/usePluginCardAccent'
-import { normalizePluginAccentColor } from '@/utils/glassColor'
+import { normalizePluginAccentColor } from '@/utils/pluginAccentColor'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({

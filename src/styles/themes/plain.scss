@@ -1,0 +1,113 @@
+// 精致平面模式赋予一级卡片清晰细描边，浅色叠加轻量双层微投影，深色靠明度阶梯与细线分层
+html[data-theme='plain'] {
+  --app-surface-border-width: 1px;
+  --app-surface-border-opacity: 0.08;
+  --app-surface-border: var(--app-surface-border-width) solid rgba(24, 24, 27, var(--app-surface-border-opacity));
+  --app-card-light-border-width: 1px;
+  --app-card-light-border-opacity: 0.09;
+  --app-card-light-border: var(--app-card-light-border-width) solid
+    rgba(24, 24, 27, var(--app-card-light-border-opacity));
+  --app-overlay-border: var(--app-surface-border);
+
+  &[data-color-scheme='light'] {
+    --app-surface-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+    --app-surface-hover-shadow: 0 4px 14px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+    --app-card-rest-shadow: var(--app-surface-shadow);
+    --app-card-hover-shadow: var(--app-surface-hover-shadow);
+    --app-overlay-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+    --app-fab-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+    --app-fab-shadow-strong: 0 6px 18px rgba(15, 23, 42, 0.14);
+    --app-fab-shadow-hover: 0 8px 20px rgba(15, 23, 42, 0.16);
+    --app-fab-shadow-strong-hover: 0 8px 22px rgba(15, 23, 42, 0.18);
+  }
+
+  &[data-color-scheme='dark'] {
+    --app-surface-border-opacity: 0.08;
+    --app-card-light-border-opacity: 0.08;
+    --app-surface-border: var(--app-surface-border-width) solid rgba(255, 255, 255, 0.08);
+    --app-card-light-border: var(--app-card-light-border-width) solid rgba(255, 255, 255, 0.08);
+    --app-overlay-border: 1px solid rgba(255, 255, 255, 0.11);
+    --app-surface-shadow: none;
+    --app-surface-hover-shadow: none;
+    --app-card-rest-shadow: none;
+    --app-card-hover-shadow: none;
+    --app-overlay-shadow: 0 16px 36px rgba(0, 0, 0, 0.52);
+    --app-fab-shadow: 0 8px 20px rgba(0, 0, 0, 0.42);
+    --app-fab-shadow-strong: 0 10px 24px rgba(0, 0, 0, 0.48);
+    --app-fab-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.52);
+    --app-fab-shadow-strong-hover: 0 12px 28px rgba(0, 0, 0, 0.56);
+  }
+
+  body,
+  body *,
+  body *::before,
+  body *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  // 卡片内部嵌套子卡片与面板保持无外框扁平态，避免叠加双层细描边；设置项子卡自行维护精致内框
+  :where(.v-card, .v-sheet)
+    :where(.v-card, .v-sheet, .v-list, .v-expansion-panel):not(
+      [class*='border'],
+      .collapsible-setting-card,
+      .app-card-shell
+    ) {
+    --app-surface-border: 0 solid transparent;
+    --app-card-light-border: 0 solid transparent;
+    --app-overlay-border: 0 solid transparent;
+  }
+
+  .v-overlay__content :is(.v-card, .v-list):not(.bg-primary) {
+    background-color: rgb(var(--v-theme-surface));
+  }
+
+  body .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed .layout-navbar {
+    background: rgb(var(--v-theme-background)) !important;
+  }
+
+  body .footer-nav-card {
+    -webkit-backdrop-filter: blur(12px) !important;
+    backdrop-filter: blur(12px) !important;
+    background: transparent !important;
+  }
+
+  // 浅色平面模式下，底栏仍需白雾磨砂衬底与清晰前景，避免压在深色海报上失去可读性。
+  &[data-color-scheme='light'] body .footer-nav-card {
+    border: 1px solid rgba(15, 23, 42, 0.1) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    backdrop-filter: blur(18px) saturate(160%) !important;
+    background: rgba(var(--v-theme-surface), 0.86) !important;
+    box-shadow:
+      0 6px 20px rgba(15, 23, 42, 0.1),
+      0 1px 3px rgba(15, 23, 42, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+
+    .footer-nav-btn {
+      color: rgba(var(--v-theme-on-surface), 0.84) !important;
+      opacity: 1 !important;
+
+      &.footer-nav-btn-active {
+        background: rgba(var(--v-theme-primary), 0.12) !important;
+        color: var(--mp-primary-fg) !important;
+      }
+    }
+
+    &.dynamic-btn-card .footer-nav-btn .v-icon {
+      color: inherit !important;
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    &[data-color-scheme='light'] body .footer-nav-card {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      background: rgb(var(--v-theme-surface)) !important;
+    }
+  }
+
+  body .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed .navbar-content-container {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}

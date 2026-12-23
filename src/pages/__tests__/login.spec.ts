@@ -123,7 +123,7 @@ async function renderLogin(initialState: Record<string, Record<string, unknown>>
   return renderWithProviders(LoginPage, {
     global: {
       stubs: {
-        OpticalLogoLab: { template: '<div><slot /></div>' },
+        ThemeLogoMark: true,
       },
     },
     initialState,

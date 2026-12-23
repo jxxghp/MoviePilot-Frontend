@@ -437,7 +437,7 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
 
 <style>
 /* 在根节点注入组件语义变量，天然向下继承，避免与 Vue scoped 属性权重冲突。 */
-html[data-theme='plain'][data-glass-color-scheme='dark'] {
+html[data-theme='plain'][data-color-scheme='dark'] {
   --nd-halo-alpha: 0.16;
   --nd-ghost-alpha: 0.085;
   --nd-frame-color: rgba(255, 255, 255, 0.15);
@@ -445,89 +445,7 @@ html[data-theme='plain'][data-glass-color-scheme='dark'] {
   --nd-surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-/* 玻璃深色（清透） */
-html[data-theme='glass'] {
-  --nd-halo-alpha: 0.2;
-  --nd-ghost-alpha: 0.095;
-  --nd-frame-color: rgba(255, 255, 255, 0.16);
-  --nd-medallion-bg: rgba(255, 255, 255, 0.05);
-  --nd-medallion-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px -10px rgba(0, 0, 0, 0.45);
-  --nd-surface-border: 1px solid var(--mp-reading-border);
-  --nd-surface-bg:
-    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.08)), transparent 42%),
-    var(--mp-reading-surface);
-  --nd-surface-shadow:
-    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.12)),
-    var(--glass-v3-shadow, 0 12px 30px rgba(0, 0, 0, 0.22));
-  --nd-surface-filter: var(--glass-native-surface-backdrop-filter);
-}
-
-/* 玻璃深色（色调） */
-html[data-theme='glass'][data-glass-appearance='tinted'] {
-  --nd-surface-bg:
-    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.08)), transparent 42%),
-    linear-gradient(
-      135deg,
-      rgba(
-        var(--glass-material-accent-rgb, var(--v-theme-primary)),
-        clamp(0.08, var(--glass-v3-card-tint, 0.11), 0.18)
-      ),
-      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.04)
-    ),
-    var(--mp-reading-surface);
-}
-
-/* 玻璃深色（磨砂） */
-html[data-theme='glass'][data-glass-appearance='frosted'] {
-  --nd-surface-bg:
-    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.12)), transparent 44%),
-    rgba(var(--glass-popup-rgb, 33, 35, 41), 0.54);
-  --nd-surface-filter: blur(var(--glass-popup-blur, 24px)) saturate(135%);
-}
-
-/* 玻璃浅色（清透） */
-html[data-theme='glass'][data-glass-color-scheme='light'] {
-  --nd-halo-alpha: 0.13;
-  --nd-ghost-alpha: 0.065;
-  --nd-frame-color: rgba(15, 23, 42, 0.15);
-  --nd-medallion-bg: rgba(255, 255, 255, 0.68);
-  --nd-medallion-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 6px 18px -10px rgba(15, 23, 42, 0.16);
-  --nd-surface-border: 1px solid var(--mp-reading-border);
-  --nd-surface-bg: linear-gradient(128deg, rgba(255, 255, 255, 0.55), transparent 44%), var(--mp-reading-surface);
-  --nd-surface-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.86), var(--glass-v3-shadow, 0 10px 24px -10px rgba(15, 23, 42, 0.14));
-  --nd-surface-filter: var(--glass-native-surface-backdrop-filter);
-}
-
-/* 玻璃浅色（色调） */
-html[data-theme='glass'][data-glass-color-scheme='light'][data-glass-appearance='tinted'] {
-  --nd-surface-border: 1px solid
-    color-mix(in srgb, rgba(15, 23, 42, 0.1) 72%, rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.28));
-  --nd-surface-bg:
-    linear-gradient(128deg, rgba(255, 255, 255, 0.58), transparent 44%),
-    linear-gradient(
-      135deg,
-      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.13),
-      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.06)
-    ),
-    var(--mp-reading-surface);
-}
-
-/* 玻璃浅色（磨砂） */
-html[data-theme='glass'][data-glass-color-scheme='light'][data-glass-appearance='frosted'] {
-  --nd-surface-bg: linear-gradient(128deg, rgba(255, 255, 255, 0.62), transparent 46%), rgba(255, 255, 255, 0.72);
-  --nd-surface-filter: blur(20px) saturate(150%);
-}
-
 /* 降低透明度辅助模式回退至高对比实色表面。 */
-@media (prefers-reduced-transparency: reduce) {
-  html[data-theme='glass'] {
-    --nd-surface-border: 1px solid var(--mp-border);
-    --nd-surface-bg: rgb(var(--mp-surface-rgb));
-    --nd-surface-shadow: none;
-    --nd-surface-filter: none;
-  }
-}
 
 /* 嵌套在卡片、弹窗或独立错误页外壳内时直接覆盖自身变量为透明无框，避免双层套壳与重复采样。 */
 :is(.v-card, .app-surface, .app-surface-static, .v-dialog, .mp-error-page__card) .no-data-container {

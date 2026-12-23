@@ -201,14 +201,14 @@ describe('plugin-shell local runtime', () => {
     })
     await nextTick()
     expect(document.documentElement.dataset.mpShellTheme).toBe('light')
-    expect(document.documentElement.getAttribute('data-theme')).toBe('glass')
-    expect(document.documentElement.getAttribute('data-glass-color-scheme')).toBe('light')
+    expect(document.documentElement.getAttribute('data-theme')).toBe('plain')
+    expect(document.documentElement.getAttribute('data-color-scheme')).toBe('light')
     expect(document.documentElement.style.getPropertyValue('--mp-accent')).toBe('#47A3FA')
     expect(document.documentElement.style.getPropertyValue('--app-surface-radius')).toBe('20px')
     expect(document.documentElement.style.getPropertyValue('--app-control-radius')).toBe('13px')
     expect(document.documentElement.style.getPropertyValue('--mp-list-row-divider')).toBe('rgba(255, 255, 255, 0.11)')
-    expect(vuetify.theme.themes.value.glass.colors['surface-bright']).toBe('#FFFFFF')
-    expect(vuetify.theme.themes.value.glass.colors['on-surface-bright']).toBe('#18181B')
+    expect(vuetify.theme.themes.value.plain.colors['surface-bright']).toBe('#FFFFFF')
+    expect(vuetify.theme.themes.value.plain.colors['on-surface-bright']).toBe('#18181B')
 
     // 卸载回到空闲态
     window.__mpPluginHostReceive?.({

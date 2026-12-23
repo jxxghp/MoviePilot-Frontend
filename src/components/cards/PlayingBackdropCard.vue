@@ -128,7 +128,6 @@ const nativeCardMenu = computed(() =>
         <VCard
           v-native-card-menu="nativeCardMenu"
           :style="cardStyle"
-          :data-glass-optical-mode="hasRealImage ? 'excluded' : undefined"
           class="playing-card app-hover-lift-card"
           :class="{
             'app-hover-lift-card--hovering': hover.isHovering && !nativeChromeActive,
@@ -231,19 +230,6 @@ const nativeCardMenu = computed(() =>
   isolation: isolate;
 }
 
-/* 浅色玻璃下补强无图卡面静态托底，防止底层高对比壁纸干扰卡片标题、图标与进度文字。 */
-:global(html[data-theme='glass'][data-glass-color-scheme='light'] .playing-card) {
-  --playing-card-fallback-bg: linear-gradient(
-    145deg,
-    color-mix(in srgb, rgb(var(--v-theme-primary)) 8%, rgba(255, 255, 255, 0.92)) 0%,
-    rgba(248, 250, 252, 0.88) 100%
-  );
-  --playing-card-fallback-border: rgba(15, 23, 42, 0.14);
-  --playing-card-fallback-icon-opacity: 0.48;
-  --playing-card-percent-bg: rgba(255, 255, 255, 0.92);
-  --playing-card-percent-border: rgba(15, 23, 42, 0.14);
-}
-
 .playing-card--has-image {
   color: var(--mp-on-media);
 }
@@ -320,7 +306,7 @@ const nativeCardMenu = computed(() =>
   z-index: 2;
 }
 
-/* 无剧照态采用静态语义胶囊，不在父级玻璃卡内叠第二层 backdrop-filter。 */
+/* 无剧照态采用静态语义胶囊，不在父级卡片内叠第二层 backdrop-filter。 */
 .playing-card__percent {
   display: inline-flex;
   align-items: center;

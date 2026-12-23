@@ -40,7 +40,7 @@ function roundWeeklyBarTops(chartContext: { el: HTMLElement }) {
   })
 }
 
-/** 图表颜色同时响应主题主色和系统明暗，无需切换 glass 主题名。 */
+/** 图表颜色同时响应主题主色和系统明暗，无需切换主题名。 */
 const options = computed(() => {
   const currentTheme = ref(vuetifyTheme.current.value.colors)
   const variableTheme = ref(vuetifyTheme.current.value.variables)

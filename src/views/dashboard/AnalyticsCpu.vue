@@ -65,7 +65,7 @@ const cpuChartMax = computed(() => {
   return Math.min(100, Math.max(10, Math.ceil(peak / 10) * 10))
 })
 
-/** 同一 glass 主题的系统明暗及主色变化需要同步更新坐标和序列颜色。 */
+/** 同一主题的系统明暗及主色变化需要同步更新坐标和序列颜色。 */
 const chartOptions = computed(() => {
   const axisLabelColor = `rgba(${hexToRgb(currentTheme.value['on-surface'])},${variableTheme.value['medium-emphasis-opacity']})`
 
