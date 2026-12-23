@@ -3405,9 +3405,6 @@ export default {
       aiAgent: '啟用智能助手',
       aiAgentEnable: '啟用智能助手',
       aiAgentEnableHint: '啟用後可使用智能助手功能，需要配置LLM相關參數',
-      aiAgentAdminOnly: '僅管理員可用',
-      aiAgentAdminOnlyHint:
-        '僅控制網頁端：開啟後普通網頁用戶需在用戶管理中獲得「管理 → 智慧助手」權限（超級管理員始終可用），關閉後普通網頁用戶也可使用；訊息渠道成員不受此開關影響，始終按渠道授權中的「助手對話」能力放行',
       aiAgentSectionTitle: '智能助手配置',
       aiAgentSectionDesc: '啟用後可在消息對話中使用 Agent 能力，也可開啟失敗整理接管與智能推薦。',
       aiAgentStatusDisabled: '未啟用',

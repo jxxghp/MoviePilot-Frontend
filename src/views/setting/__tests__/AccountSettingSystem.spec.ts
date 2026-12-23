@@ -207,7 +207,6 @@ let scrapingSetting: Record<string, boolean | string>
 
 const BASIC_SETTING_KEYS = [
   'AI_AGENT_ENABLE',
-  'AI_AGENT_ADMIN_ONLY',
   'AI_AGENT_GLOBAL',
   'AI_AGENT_HIDE_ENTRY',
   'AI_AGENT_JOB_INTERVAL',
@@ -1095,7 +1094,7 @@ describe('AccountSettingSystem', () => {
     systemEnv = { ...systemEnv, AI_AGENT_ENABLE: true }
     await renderSettings()
     await expandLlmSettings()
-    for (const label of ['全局智能助手', '仅管理员可用', '啰嗦模式', '隐藏全局入口']) {
+    for (const label of ['全局智能助手', '啰嗦模式', '隐藏全局入口']) {
       await fireEvent.click(screen.getByLabelText(label))
     }
     await selectOption('助手输出语言', 'English')
@@ -1121,7 +1120,6 @@ describe('AccountSettingSystem', () => {
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('基础设置保存成功'))
     expect(findPost('system/env')?.[1]).toEqual(
       expect.objectContaining({
-        AI_AGENT_ADMIN_ONLY: false,
         AI_AGENT_GLOBAL: true,
         AI_AGENT_HIDE_ENTRY: true,
         AI_AGENT_JOB_INTERVAL: 6,

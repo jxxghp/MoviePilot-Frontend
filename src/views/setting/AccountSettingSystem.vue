@@ -59,7 +59,6 @@ const systemSettingsDefaults = {
     GITHUB_TOKEN: null,
     CUSTOMIZE_WALLPAPER_API_URL: null,
     AI_AGENT_ENABLE: false,
-    AI_AGENT_ADMIN_ONLY: true,
     AI_AGENT_GLOBAL: false,
     AI_AGENT_HIDE_ENTRY: false,
     // 默认助手形象，`<plugin_id>:<key>`，空为内置机器人
@@ -1732,14 +1731,6 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                     v-model="SystemSettings.Basic.AI_AGENT_GLOBAL"
                     :label="t('setting.system.aiAgentGlobal')"
                     :hint="t('setting.system.aiAgentGlobalHint')"
-                    persistent-hint
-                  />
-                </VCol>
-                <VCol v-if="SystemSettings.Basic.AI_AGENT_ENABLE" cols="12" md="6">
-                  <VSwitch
-                    v-model="SystemSettings.Basic.AI_AGENT_ADMIN_ONLY"
-                    :label="t('setting.system.aiAgentAdminOnly')"
-                    :hint="t('setting.system.aiAgentAdminOnlyHint')"
                     persistent-hint
                   />
                 </VCol>

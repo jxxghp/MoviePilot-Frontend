@@ -3480,9 +3480,6 @@ export default {
       aiAgent: 'Enable AI Assistant',
       aiAgentEnable: 'Enable AI Assistant',
       aiAgentEnableHint: 'Enable AI assistant functionality, requires LLM configuration',
-      aiAgentAdminOnly: 'Admin Only',
-      aiAgentAdminOnlyHint:
-        'Applies to the web UI only: when enabled, regular web users need the "Manage → AI Assistant" permission (super administrators always have access); when disabled, regular web users can use it too. Channel members are not affected by this switch and are always allowed by the "Agent chat" scope in channel authorization.',
       aiAgentSectionTitle: 'AI Assistant Configuration',
       aiAgentSectionDesc:
         'After enabling it, you can use the Agent in message conversations and optionally turn on transfer-failure takeover and AI recommendations.',
