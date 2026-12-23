@@ -186,12 +186,13 @@ function readRule(input: unknown): AdmissionRule {
     kind,
     target: kind === 'private' ? null : target!.trim(),
     enabled: enabled !== false,
-    scopes: props.purpose === 'admission'
-      ? normalizeChannelScopes(
-          scopeValues.value.filter(scope => scopes?.includes(scope)),
-          scopeValues.value,
-        )
-      : [],
+    scopes:
+      props.purpose === 'admission'
+        ? normalizeChannelScopes(
+            scopeValues.value.filter(scope => scopes?.includes(scope)),
+            scopeValues.value,
+          )
+        : [],
   }
 }
 
