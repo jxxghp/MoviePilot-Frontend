@@ -6,13 +6,12 @@
 
 ## 公开文件
 
-唯一契约源为 `src/sdk/plugin.ts`，Agent 类型沿用 `src/types/agentHost.ts`。`npm run build:plugin-sdk` 从上述源码生成公开产物，开发启动和生产构建前均自动执行。
+唯一契约源为 `src/sdk/plugin.ts`。`npm run build:plugin-sdk` 从上述源码生成公开产物，开发启动和生产构建前均自动执行。
 
 | 相对前端部署根目录的地址   | 内容                                              |
 | -------------------------- | ------------------------------------------------- |
 | `plugin-sdk/v1/index.js`   | 无宿主实现依赖的 ESM 常量、版本识别和契约构造工具 |
 | `plugin-sdk/v1/index.d.ts` | API、界面、订阅、上下文、能力及 SDK 类型          |
-| `plugin-sdk/v1/agent.d.ts` | Agent 与形象类型                                  |
 
 插件可下载这三个文件至自身的 `sdk/moviepilot/v1/`，保留相对路径，从本地目录导入。SDK 运行时不导入另一份 Vue；类型中的 `Component` 使用插件已有的 Vue 类型，无需引用宿主的 `@/api`、组件、Store 或 composable。
 
@@ -46,19 +45,17 @@ async function editSubscription(subscriptionId: number) {
 
 ## 能力矩阵
 
-| 能力                                                                      | Page / Config / Dashboard / AppPage | AgentPet |
-| ------------------------------------------------------------------------- | ----------------------------------- | -------- |
-| `api`、`catalogs.*`、`environment`、`preferences`、`events`、`navigation` | 支持                                | 支持     |
-| `ui.toast`、`ui.dialog`、`ui.confirm`                                     | 支持                                | 不提供   |
-| `subscription.create`、`subscription.create.music`                        | 支持                                | 不提供   |
-| `subscription.manage` 及各动作                                            | 支持                                | 不提供   |
-| `media.*`、`resources.*`、`files.*`、`workflows`                          | 支持                                | 不提供   |
-| `shell.button`                                                            | 仅 AppPage                          | 不提供   |
-| `shell.tabs`                                                              | 仅具备原生页签注册桥的 AppPage      | 不提供   |
-| `agent`                                                                   | 支持                                | 支持     |
-| `agent.pet`                                                               | 不提供                              | 支持     |
+| 能力                                                                      | Page / Config / Dashboard / AppPage |
+| ------------------------------------------------------------------------- | ----------------------------------- |
+| `api`、`catalogs.*`、`environment`、`preferences`、`events`、`navigation` | 支持                                |
+| `ui.toast`、`ui.dialog`、`ui.confirm`                                     | 支持                                |
+| `subscription.create`、`subscription.create.music`                        | 支持                                |
+| `subscription.manage` 及各动作                                            | 支持                                |
+| `media.*`、`resources.*`、`files.*`、`workflows`                          | 支持                                |
+| `shell.button`                                                            | 仅 AppPage                          |
+| `shell.tabs`                                                              | 仅具备原生页签注册桥的 AppPage      |
 
-`sdk.capabilities` 是只读列表，`sdk.supports(name)` 对未知能力返回 `false`。能力表示宿主已经实现接口，不代替当前用户权限或服务端授权。Agent 是否启用应读取 `sdk.agent.getState().available`。
+`sdk.capabilities` 是只读列表，`sdk.supports(name)` 对未知能力返回 `false`。能力表示宿主已经实现接口，不代替当前用户权限或服务端授权。
 
 `sdk.context` 包含当前 `pluginId`、可选 `sourcePluginId` 和 `surface`。身份与 `sdk.api` 使用动态 getter，切换实例后不会继续返回旧客户端；已取得的旧上下文快照保持旧值。实例标识不能用作授权证明。
 
@@ -184,6 +181,5 @@ AppPage 可用 `shell.registerButton(command)` 注册底部附属按钮及菜单
 
 - `moviepilot:toast`、`moviepilot:dialog`、`moviepilot:confirm`
 - `moviepilot:nativeSubscribe`、`moviepilot:subscriptionManager`
-- `moviepilot:agent`
 
-没有统一 SDK 的旧宿主可按需检测旧键；缺失时提示“当前宿主未提供该能力”，不要笼统要求升级到某个版本。AgentPet 保留现有 `agent/pet/api` props，订阅和事件清理行为保持不变。
+没有统一 SDK 的旧宿主可按需检测旧键；缺失时提示“当前宿主未提供该能力”，不要笼统要求升级到某个版本。

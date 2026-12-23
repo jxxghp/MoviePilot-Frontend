@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_DISPLAY_NAME,
   formatBytes,
-  hasActiveAgentStats,
   hasLibraryInventory,
   maskReportForExport,
   parseClockSeconds,
@@ -34,31 +33,7 @@ describe('annual-report format and privacy helpers', () => {
     expect(parseClockSeconds(null)).toBeNull()
   })
 
-  it('evaluates AI agent and library inventory visibility predicates accurately', () => {
-    expect(hasActiveAgentStats(null)).toBe(false)
-    expect(
-      hasActiveAgentStats({
-        enabled: true,
-        sessions: 0,
-        messages: 0,
-        top_channel: null,
-        invocations_succeeded: 0,
-        top_tools: [],
-        task_runs_succeeded: 0,
-      }),
-    ).toBe(false)
-    expect(
-      hasActiveAgentStats({
-        enabled: true,
-        sessions: 0,
-        messages: 0,
-        top_channel: null,
-        invocations_succeeded: 0,
-        top_tools: [],
-        task_runs_succeeded: 3,
-      }),
-    ).toBe(true)
-
+  it('evaluates library inventory visibility predicates accurately', () => {
     expect(hasLibraryInventory(null)).toBe(false)
     expect(hasLibraryInventory({ movies: 0, series: 0, episodes: 0, servers: ['Emby'] })).toBe(false)
     expect(hasLibraryInventory({ movies: 12, series: 0, episodes: 0, servers: ['Emby'] })).toBe(true)
@@ -85,7 +60,6 @@ describe('annual-report format and privacy helpers', () => {
     expect(masked.overview.transfers_succeeded).toBe(report.overview.transfers_succeeded)
     expect(masked.overview.transfer_bytes).toBe(report.overview.transfer_bytes)
     expect(masked.taste.top_categories).toEqual(report.taste.top_categories)
-    expect(masked.ecosystem.agent).toEqual(report.ecosystem.agent)
     expect(masked.verdict.highlights).toEqual(report.verdict.highlights)
   })
 })

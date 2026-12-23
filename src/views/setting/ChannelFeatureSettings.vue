@@ -71,7 +71,6 @@ const typeKeys = {
   媒体服务器: 'mediaServer',
   手动处理: 'manual',
   插件: 'plugin',
-  智能体: 'agent',
   其它: 'other',
 }
 const messageOptions = computed(() =>
@@ -1217,7 +1216,6 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
             {{
               t('channelSettings.deleteReferences', {
                 members: deleteReferences.member_count,
-                tasks: deleteReferences.task_count,
               })
             }}
           </li>

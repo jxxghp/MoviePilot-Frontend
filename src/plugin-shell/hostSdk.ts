@@ -114,7 +114,7 @@ function toRouteDeepLink(path: string, query?: Record<string, string | number | 
 }
 
 /**
- * 为本地极简联邦运行时提供轻量版 PluginHostSDK 与旧注入键（toast/confirm/dialog/nativeSubscribe/subscriptionManager/agent）。
+ * 为本地极简联邦运行时提供轻量版 PluginHostSDK 与旧注入键（toast/confirm/dialog/nativeSubscribe/subscriptionManager）。
  * 零依赖主站 Pinia Store / Vue Router，原生 UI 能力直接对接 Native Bridge。
  */
 export function providePluginShellSDK(options: {

@@ -66,7 +66,7 @@ async function renderPage({
 }
 
 describe('AnnualReportPage', () => {
-  it('renders populated report, agent_task label, top_modes, behavior easter egg, milestones, and omits medals when none are owned', async () => {
+  it('renders populated report, night download label, top_modes, behavior easter egg, milestones, and omits medals when none are owned', async () => {
     const { container } = await renderPage({ medals: [] })
 
     expect(await screen.findByText('年度自动化报告')).toBeVisible()
@@ -94,13 +94,10 @@ describe('AnnualReportPage', () => {
     const titleMatches = await screen.findAllByText('热播示例剧集')
     expect(titleMatches.length).toBeGreaterThanOrEqual(1)
     expect(titleMatches[0]).toBeVisible()
-    // Act 3: agent_task 正确展示为 AI 定时任务
-    expect(screen.getByText(/最晚值守时刻 · AI 定时任务/)).toBeVisible()
-    // Act 4: top_modes { code, label }、在库家底与 AI 搭档
+    expect(screen.getByText(/最晚值守时刻 · 自动下载/)).toBeVisible()
+    // Act 4: top_modes { code, label }、在库家底
     expect(screen.getByText('硬链接')).toBeVisible()
     expect(screen.getByTestId('annual-report-inventory')).toBeVisible()
-    expect(screen.getByTestId('annual-report-agent-card')).toBeVisible()
-    expect(screen.getByText('添加订阅')).toBeVisible()
     // Act 5: 行为彩蛋、演职员表、2026 共建里程碑，且零勋章时不显示共建者彩蛋
     expect(screen.getByTestId('annual-report-behavior-egg')).toBeVisible()
     expect(screen.getByText('追更狂魔')).toBeVisible()
@@ -159,7 +156,6 @@ describe('AnnualReportPage', () => {
       expect(screen.getByTestId('annual-report-empty-automation')).toBeVisible()
     })
     expect(screen.getByText('今年凌晨没有触发后台值守')).toBeVisible()
-    expect(screen.queryByTestId('annual-report-agent-card')).not.toBeInTheDocument()
     expect(screen.queryByTestId('annual-report-behavior-egg')).not.toBeInTheDocument()
   })
 

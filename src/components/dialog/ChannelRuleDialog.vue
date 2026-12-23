@@ -424,9 +424,6 @@ function openImport() {
                 />
               </VCol>
             </VRow>
-            <p v-if="draft.scopes.includes('schedule')" class="text-caption text-medium-emphasis mt-2 mb-0">
-              {{ t('channelSettings.ruleScheduleHint') }}
-            </p>
           </div>
         </VForm>
       </VCardText>

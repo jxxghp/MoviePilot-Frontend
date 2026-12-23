@@ -1,7 +1,6 @@
 import type { Plugin } from '@/api/types'
 import PluginLogDialog from '@/components/dialog/PluginLogDialog.vue'
 import { NativeSheetAdapter } from '@/native/sheet'
-import { onAgentAssistantDiagnostic } from '@/utils/agentAssistantDiagnostic'
 import { screen, waitFor } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@tests/support/render'
@@ -15,23 +14,11 @@ vi.mock('@/views/system/LoggingView.vue', () => ({
 const plugin: Plugin = {
   id: 'MyPlugin',
   plugin_name: '演示插件',
-  plugin_desc: '用于测试插件日志诊断入口',
+  plugin_desc: '用于测试插件日志入口',
   plugin_version: '1.0.0',
   plugin_author: 'MoviePilot',
   installed: true,
   state: true,
-}
-
-const adminAssistantState = {
-  globalSettings: {
-    data: {
-      AI_AGENT_ENABLE: true,
-      AI_AGENT_HIDE_ENTRY: false,
-    },
-  },
-  user: {
-    superUser: true,
-  },
 }
 
 afterEach(() => {
@@ -45,13 +32,12 @@ describe('PluginLogDialog', () => {
     const user = userEvent.setup()
     await renderWithProviders(PluginLogDialog, {
       props: { plugin },
-      initialState: adminAssistantState,
       global: { stubs: { LoggingView: true, VDialogCloseBtn: true } },
     })
 
     const header = document.querySelector('.logging-dialog-header')
     expect(header?.querySelector('.logging-dialog-title')).not.toBeNull()
-    expect(header?.querySelectorAll('.logging-dialog-title__actions > button.logging-dialog-action')).toHaveLength(3)
+    expect(header?.querySelectorAll('.logging-dialog-title__actions > button.logging-dialog-action')).toHaveLength(2)
 
     await user.click(await screen.findByRole('button', { name: '下载' }))
     await user.click(screen.getByRole('button', { name: '在新窗口中打开' }))
@@ -62,13 +48,10 @@ describe('PluginLogDialog', () => {
     ])
   })
 
-  it('projects an isolated sheet title and all actions for native hosts and requests read-only diagnosis', async () => {
+  it('projects an isolated sheet title and all actions for native hosts', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
-    const prompts: string[] = []
-    const stopDiagnostics = onAgentAssistantDiagnostic(({ prompt }) => prompts.push(prompt))
     const view = await renderWithProviders(PluginLogDialog, {
       props: { plugin },
-      initialState: adminAssistantState,
       global: { stubs: { LoggingView: true, VDialogCloseBtn: true } },
     })
 
@@ -78,7 +61,6 @@ describe('PluginLogDialog', () => {
     expect(sheet.actions).toEqual([
       expect.objectContaining({ title: '下载', icon: 'mdi-download', enabled: true }),
       expect.objectContaining({ title: '在新窗口中打开', icon: 'mdi-open-in-new', enabled: true }),
-      expect.objectContaining({ title: 'AI 诊断', icon: 'mdi-robot-happy-outline', enabled: true }),
     ])
 
     adapter.execute('presentation.attach', { id: sheet.id })
@@ -90,40 +72,7 @@ describe('PluginLogDialog', () => {
       [expect.stringMatching(/system\/logging\/download\/myplugin$/), '_blank'],
       [expect.stringMatching(/system\/logging\?length=-1&logfile=plugins\/myplugin\.log$/), '_blank'],
     ])
-    expect(prompts).toEqual([expect.stringContaining('plugins/myplugin.log')])
-    expect(view.emitted('update:modelValue')).toEqual([[false]])
-    stopDiagnostics()
     adapter.reset()
     view.unmount()
-  })
-
-  it.each([
-    {
-      label: 'assistant is disabled',
-      initialState: { globalSettings: { data: { AI_AGENT_ENABLE: false } }, user: { superUser: true } },
-    },
-    {
-      label: 'assistant entry is hidden',
-      initialState: {
-        globalSettings: { data: { AI_AGENT_ENABLE: true, AI_AGENT_HIDE_ENTRY: true } },
-        user: { superUser: true },
-      },
-    },
-    {
-      label: 'user is not a superuser',
-      initialState: {
-        globalSettings: { data: { AI_AGENT_ENABLE: true, AI_AGENT_HIDE_ENTRY: false } },
-        user: { superUser: false },
-      },
-    },
-  ])('hides the AI diagnosis action when $label', async ({ initialState }) => {
-    await renderWithProviders(PluginLogDialog, {
-      props: { plugin },
-      initialState,
-      global: { stubs: { LoggingView: true, VDialogCloseBtn: true } },
-    })
-
-    expect(await screen.findByRole('button', { name: '下载' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'AI 诊断' })).not.toBeInTheDocument()
   })
 })

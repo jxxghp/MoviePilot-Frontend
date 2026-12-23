@@ -51,7 +51,7 @@ export interface AnnualReportOverview {
 export interface AnnualReportNightEvent {
   date: string
   time: string
-  kind: 'transfer' | 'download' | 'agent_task' | string
+  kind: 'transfer' | 'download' | string
   title: string | null
   poster_url: string | null
 }
@@ -63,7 +63,6 @@ export interface AnnualReportNightGuard {
   night_ratio: number
   night_transfers: number
   night_downloads: number
-  night_agent_runs: number
   latest_event: AnnualReportNightEvent | null
 }
 
@@ -117,24 +116,6 @@ export interface AnnualReportTaste {
   library_inventory: AnnualReportLibraryInventory | null
 }
 
-/** AI 助手高频工具条目。 */
-export interface AnnualReportAgentToolStat {
-  name: string
-  label: string
-  count: number
-}
-
-/** AI 助手搭档统计。 */
-export interface AnnualReportAgentStats {
-  enabled: boolean
-  sessions: number
-  messages: number
-  top_channel: string | null
-  invocations_succeeded: number
-  top_tools: AnnualReportAgentToolStat[]
-  task_runs_succeeded: number
-}
-
 /** 通用名称统计条目（主力下载器、最常互动渠道等）。 */
 export interface AnnualReportNamedStat {
   name: string
@@ -149,17 +130,14 @@ export interface AnnualReportOldestPlugin {
   since_date: string | null
 }
 
-/** 第 4 幕生态与 AI 搭档汇总。 */
+/** 第 4 幕生态汇总。 */
 export interface AnnualReportEcosystem {
-  agent: AnnualReportAgentStats | null
   top_downloader: AnnualReportNamedStat | null
   top_channel: AnnualReportNamedStat | null
   messages_sent: number
   messages_received: number
   plugins_enabled: number
   oldest_plugin: AnnualReportOldestPlugin | null
-  /** 已接入并活跃的 MCP 客户端数（可选字段）。 */
-  mcp_active_clients?: number
 }
 
 /** 第 5 幕动态演职员表条目。 */

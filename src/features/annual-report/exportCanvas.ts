@@ -7,7 +7,6 @@ import {
   formatBytes,
   formatCount,
   formatPercent,
-  hasActiveAgentStats,
   hasLibraryInventory,
   maskReportForExport,
   parseClockSeconds,
@@ -699,7 +698,6 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
     )
   ).filter((item): item is NonNullable<typeof item> => item !== null)
 
-  const activeAgent = hasActiveAgentStats(maskedReport.ecosystem.agent) ? maskedReport.ecosystem.agent : null
   const hasInventory = hasLibraryInventory(maskedReport.taste.library_inventory)
   const behaviorEgg = maskedReport.verdict.easter_egg ?? null
   const contributorEgg = buildContributorEasterEgg(prioritizedMedals, 'zh-CN')
@@ -722,7 +720,6 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
   // 隐藏片名或无海报时，主视觉焦槽由 12 月曲线 + 分类进度条无缝承接，彻底避免空洞。
   const privacyFocalH = !hasPostersFocal ? monthlyH + (hasCategories ? 20 + categoriesH : 0) : 0
   const nightH = 248
-  const agentH = format === 'poster' && activeAgent ? 186 : 0
   const posterCategoriesExtraH = format === 'poster' && hasPostersFocal && hasCategories ? categoriesH : 0
   const posterMonthlyExtraH = format === 'poster' && hasPostersFocal ? monthlyH : 0
   const inventoryStripH = format === 'poster' && hasInventory ? 72 : 0
@@ -745,7 +742,6 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
       nightH,
       ...(posterCategoriesExtraH > 0 ? [posterCategoriesExtraH] : []),
       ...(inventoryStripH > 0 ? [inventoryStripH] : []),
-      ...(agentH > 0 ? [agentH] : []),
       ...(eggCalloutH > 0 ? [eggCalloutH] : []),
       ...(creditsHeight > 0 ? [creditsHeight] : []),
       footerH,
@@ -1032,7 +1028,7 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
   ctx.fillStyle = theme.muted
   ctx.font = `400 16px ${FONT_SANS}`
   ctx.fillText(
-    `整理 ${formatCount(maskedReport.night_guard.night_transfers)}  ·  下载 ${formatCount(maskedReport.night_guard.night_downloads)}  ·  AI 任务 ${formatCount(maskedReport.night_guard.night_agent_runs)}`,
+    `整理 ${formatCount(maskedReport.night_guard.night_transfers)}  ·  下载 ${formatCount(maskedReport.night_guard.night_downloads)}`,
     nx,
     y + 220,
   )
@@ -1063,46 +1059,6 @@ export async function renderAnnualReportCanvas(options: RenderAnnualReportCanvas
     )
     ctx.restore()
     y += inventoryStripH + sectionGap
-  }
-
-  // 8. 长图专属 AI 助手搭档卡
-  if (agentH > 0 && activeAgent) {
-    drawPanel(ctx, padX, y, contentW, agentH, theme, true)
-    ctx.save()
-    ctx.fillStyle = theme.accentSoft
-    ctx.font = `600 17px ${FONT_SANS}`
-    ctx.fillText(
-      activeAgent.top_channel ? `AI 助手年度搭档 · ${activeAgent.top_channel}` : 'AI 助手年度搭档',
-      padX + 28,
-      y + 38,
-    )
-    const cols = [
-      { label: '年度会话', value: `${formatCount(activeAgent.sessions)} 次` },
-      { label: '累计消息', value: `${formatCount(activeAgent.messages)} 条` },
-      { label: '工具调用', value: `${formatCount(activeAgent.invocations_succeeded)} 次` },
-      { label: '定时任务', value: `${formatCount(activeAgent.task_runs_succeeded)} 次` },
-    ]
-    const cW = (contentW - 56) / 4
-    cols.forEach((col, idx) => {
-      const cx = padX + 28 + idx * cW
-      ctx.fillStyle = theme.ink
-      ctx.font = `700 30px ${FONT_MONO}`
-      ctx.fillText(col.value, cx, y + 98)
-      ctx.fillStyle = theme.muted
-      ctx.font = `500 15px ${FONT_SANS}`
-      ctx.fillText(col.label, cx, y + 128)
-    })
-    if (activeAgent.top_tools.length > 0) {
-      ctx.fillStyle = theme.faint
-      ctx.font = `400 15px ${FONT_SANS}`
-      const toolsText = activeAgent.top_tools
-        .slice(0, 3)
-        .map(tool => `${tool.label} (${formatCount(tool.count)})`)
-        .join('  ·  ')
-      ctx.fillText(truncateText(ctx, `高频协作能力 · ${toolsText}`, contentW - 56), padX + 28, y + 164)
-    }
-    ctx.restore()
-    y += agentH + sectionGap
   }
 
   // 9. 彩蛋呼应条（行为彩蛋优先，或共建者彩蛋）

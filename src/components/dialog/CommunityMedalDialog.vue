@@ -8,7 +8,6 @@ import MedalEmblem from '@/components/community/MedalEmblem.vue'
 import MedalStage from '@/components/community/MedalStage.vue'
 import MedalTierNameplate from '@/components/community/MedalTierNameplate.vue'
 import GithubTokenAuthDialog from '@/components/github/GithubTokenAuthDialog.vue'
-import { useAgentPetSuspension } from '@/composables/useAgentPetSuspension'
 import { useGithubTokenAuth } from '@/composables/useGithubTokenAuth'
 import type { CommunityProfile } from '@/composables/useCommunityContribution'
 import { medalArt } from '@/utils/communityMedalArt'
@@ -87,8 +86,6 @@ const current = computed<CommunityMedalRecord | undefined>(
 )
 const unconfigured = computed(() => props.profile.state === 'unconfigured' && medals.value.length === 0)
 const detailsOpen = ref(false)
-// 展台打开期间请求宿主隐藏右下角的助手形象，关闭或卸载时归还。
-useAgentPetSuspension(() => props.modelValue)
 /** 勋章正对时外形在展台里的上下边；文字按它对齐，不同外形的勋章与标题间距一致。 */
 const medalBounds = ref<{ top: number; bottom: number } | null>(null)
 const stageStyle = computed(() => ({

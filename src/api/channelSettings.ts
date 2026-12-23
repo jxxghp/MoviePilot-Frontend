@@ -65,7 +65,7 @@ export interface InteractionPolicy {
 
 /** 后端能力目录提供的接入方式和可配置的交互偏好。 */
 export type AdmissionMode = 'manual' | 'manual_rules' | 'rules' | 'open'
-export type InteractionScope = 'search' | 'subscribe' | 'download' | 'schedule'
+export type InteractionScope = 'search' | 'subscribe' | 'download'
 export type AutoDownloadPreference = 'off' | 'specified' | 'all'
 export type RuleKind = 'user' | 'group' | 'private'
 
@@ -124,7 +124,6 @@ export interface ChannelSettings {
 /** 确认移除时展示的记录数量。 */
 export interface ChannelConnectionReferences {
   member_count: number
-  task_count: number
 }
 
 /** 两个页面可各自保存显示顺序。 */

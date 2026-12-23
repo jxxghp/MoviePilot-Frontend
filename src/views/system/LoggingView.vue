@@ -18,7 +18,6 @@ type LogEntry = {
   displayLevel: string
   source: string
   message: string
-  structured: boolean
 }
 
 type LogGroup = {
@@ -36,7 +35,6 @@ type ParsedLog = {
   timestamp: string
   source: string
   message: string
-  structured: boolean
 }
 
 const props = defineProps<{
@@ -346,7 +344,6 @@ function createLogEntry(raw: string, parsed?: ParsedLog | null): LogEntry {
     displayLevel: `${level || 'LOG'}:`,
     source: parsed?.source ?? '',
     message: parsed?.message ?? raw,
-    structured: parsed?.structured ?? false,
   }
 }
 
@@ -371,7 +368,6 @@ function parsePythonStyleLog(raw: string): ParsedLog | null {
     timestamp: bodyMatch?.timestamp ?? extractTimestamp(body),
     source: bodyMatch?.source ?? '',
     message: bodyMatch?.message ?? extractMessage(body),
-    structured: Boolean(bodyMatch),
   }
 }
 
@@ -392,7 +388,6 @@ function parseBracketStyleLog(raw: string): ParsedLog | null {
     timestamp: bodyMatch?.timestamp ?? extractTimestamp(body),
     source: bodyMatch?.source ?? '',
     message: bodyMatch?.message ?? extractMessage(body),
-    structured: Boolean(bodyMatch),
   }
 }
 
@@ -418,7 +413,6 @@ function parseTimestampFirstLog(raw: string): ParsedLog | null {
     timestamp,
     source: bodyMatch?.source ?? '',
     message: bodyMatch?.message ?? extractMessage(body),
-    structured: Boolean(bodyMatch),
   }
 }
 
@@ -445,11 +439,10 @@ function parseInlineLevelLog(raw: string): ParsedLog | null {
     timestamp,
     source: bodyMatch?.source ?? '',
     message: bodyMatch?.message ?? extractMessage(bodyWithoutTimestamp),
-    structured: Boolean(bodyMatch),
   }
 }
 
-/** 规范化 SSE 日志行，供解析和续行合并共用。 */
+/** 解析前统一清理 SSE 日志行。 */
 function normalizeRawLogLine(log: string): string {
   return stripAnsi(log).replace(/\r/g, '').trimEnd()
 }
@@ -467,40 +460,19 @@ function parseLogLine(log: string): LogEntry {
   return createLogEntry(raw, parseRawLog(raw))
 }
 
-/** 判断日志条目是否为需要合并续行的 Agent 消息。 */
-function isAgentMessageEntry(item: LogEntry): boolean {
-  return item.structured && /Agent消息\s*[:：]/.test(item.message)
-}
-
-/** 将 Agent 消息的物理续行追加到原日志条目。 */
-function appendAgentMessageContinuation(item: LogEntry, continuation: string): void {
-  item.raw += `\n${continuation}`
-  item.message += `\n${continuation}`
-}
-
-/** 解析缓冲的 SSE 内容，并保留 Agent 多行消息的记录边界。 */
-function parseBufferedLogs(logs: string[]): { entries: LogEntry[]; changed: boolean } {
+/** 逐行解析 SSE 缓冲区并跳过空行。 */
+function parseBufferedLogs(logs: string[]): LogEntry[] {
   const entries: LogEntry[] = []
-  let changed = false
-  let lastEntry = parsedLogs.value.at(-1)
 
   for (const log of logs.flatMap(item => item.split(/\r?\n/))) {
     const raw = normalizeRawLogLine(log)
     if (!raw) continue
 
-    const parsed = parseRawLog(raw)
-    if (lastEntry && isAgentMessageEntry(lastEntry) && !parsed) {
-      appendAgentMessageContinuation(lastEntry, raw)
-      changed = true
-      continue
-    }
-
     const entry = parseLogLine(raw)
     entries.push(entry)
-    lastEntry = entry
   }
 
-  return { entries, changed }
+  return entries
 }
 
 /** 判断日志条目是否符合当前级别和关键字筛选。 */
@@ -580,11 +552,11 @@ function flushBuffer() {
     return
   }
 
-  const { entries: incomingLogs, changed } = parseBufferedLogs(buffer)
+  const incomingLogs = parseBufferedLogs(buffer)
 
   buffer.length = 0
 
-  if (incomingLogs.length === 0 && !changed) {
+  if (incomingLogs.length === 0) {
     return
   }
 

@@ -1,25 +1,22 @@
 import AccountSettingSystem from '@/views/setting/AccountSettingSystem.vue'
-import type { LlmModel, LlmProvider, LlmProviderAuthSession } from '@/composables/useLlmProviderDirectory'
 import type { GithubTokenStatus } from '@/composables/useGithubTokenAuth'
 import { useGlobalSettingsStore } from '@/stores'
 import vuetify from '@/plugins/vuetify'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@tests/support/render'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { defineComponent, h } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { invalidateSharedData } from '@/utils/sharedDataCache'
-import { flushPromises } from '@vue/test-utils'
 
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   getApiBusinessErrorMessage: vi.fn(),
-  openSharedDialog: vi.fn(),
   toastError: vi.fn(),
   toastInfo: vi.fn(),
   toastSuccess: vi.fn(),
-  useLlmProviderDirectory: vi.fn(),
   useSilentSettingRefresh: vi.fn(),
 }))
 
@@ -49,16 +46,8 @@ vi.mock('vue-toastification', () => ({
   }),
 }))
 
-vi.mock('@/composables/useLlmProviderDirectory', () => ({
-  useLlmProviderDirectory: mocks.useLlmProviderDirectory,
-}))
-
 vi.mock('@/composables/useSilentSettingRefresh', () => ({
   useSilentSettingRefresh: mocks.useSilentSettingRefresh,
-}))
-
-vi.mock('@/composables/useSharedDialog', () => ({
-  openSharedDialog: mocks.openSharedDialog,
 }))
 
 vi.mock('@/components/cards/DownloaderCard.vue', async () => {
@@ -138,40 +127,6 @@ vi.mock('vuedraggable', async () => {
   }
 })
 
-/** 构造系统设置页所需的最小 LLM 目录状态。 */
-function createLlmDirectoryState(overrides: Record<string, unknown> = {}) {
-  return {
-    providerItems: ref([]),
-    baseUrlPresetItems: ref([]),
-    models: ref([]),
-    selectedProvider: ref<LlmProvider | null>(null),
-    selectedModel: ref<LlmModel | null>(null),
-    loadingProviders: ref(false),
-    loadingModels: ref(false),
-    providerConnected: ref(false),
-    showBaseUrlField: ref(false),
-    showApiKeyField: ref(false),
-    showApiProtocolField: ref(false),
-    supportsBuiltinWebSearch: ref(false),
-    canRefreshModels: ref(false),
-    setBaseUrlPreset: vi.fn(),
-    authDialogVisible: ref(false),
-    authPolling: ref(false),
-    authPopupBlocked: ref(false),
-    authSession: ref<LlmProviderAuthSession | null>(null),
-    handleProviderSelection: vi.fn(),
-    applyModelMetadata: vi.fn(),
-    loadProviders: vi.fn().mockResolvedValue(undefined),
-    loadModels: vi.fn(),
-    openAuthPage: vi.fn(),
-    startAuth: vi.fn(),
-    pollAuthSession: vi.fn(),
-    disconnectAuth: vi.fn(),
-    closeAuthDialog: vi.fn(),
-    ...overrides,
-  }
-}
-
 /** 提供可手动完成或拒绝的请求，验证并发返回顺序。 */
 function createDeferred<T>() {
   let resolve!: (value: T) => void
@@ -181,11 +136,6 @@ function createDeferred<T>() {
     reject = rejectPromise
   })
   return { promise, reject, resolve }
-}
-
-/** 提供共享弹窗的控制器替身，隔离弹窗生命周期。 */
-function createDialogController() {
-  return { close: vi.fn(), id: 1, updateProps: vi.fn() }
 }
 
 let systemEnv: Record<string, unknown>
@@ -206,47 +156,10 @@ let mediaServersSetting: Array<Record<string, unknown>>
 let scrapingSetting: Record<string, boolean | string>
 
 const BASIC_SETTING_KEYS = [
-  'AI_AGENT_ENABLE',
-  'AI_AGENT_GLOBAL',
-  'AI_AGENT_HIDE_ENTRY',
-  'AI_AGENT_JOB_INTERVAL',
-  'AI_AGENT_OUTPUT_LANGUAGE',
-  'AI_AGENT_PET',
-  'AI_AGENT_RETRY_TRANSFER',
-  'AI_AGENT_VERBOSE',
-  'AI_RECOMMEND_ENABLED',
-  'AI_RECOMMEND_MAX_ITEMS',
-  'AI_RECOMMEND_USER_PREFERENCE',
   'API_TOKEN',
   'APP_DOMAIN',
-  'AUDIO_INPUT_API_KEY',
-  'AUDIO_INPUT_BASE_URL',
-  'AUDIO_INPUT_LANGUAGE',
-  'AUDIO_INPUT_MODEL',
-  'AUDIO_INPUT_PROVIDER',
-  'AUDIO_OUTPUT_API_KEY',
-  'AUDIO_OUTPUT_BASE_URL',
-  'AUDIO_OUTPUT_INCLUDE_TEXT',
-  'AUDIO_OUTPUT_MODEL',
-  'AUDIO_OUTPUT_PROVIDER',
-  'AUDIO_OUTPUT_VOICE',
   'CUSTOMIZE_WALLPAPER_API_URL',
   'DB_TYPE',
-  'LLM_API_KEY',
-  'LLM_API_PROTOCOL',
-  'LLM_BASE_URL',
-  'LLM_BASE_URL_PRESET',
-  'LLM_MAX_CONTEXT_TOKENS',
-  'LLM_MODEL',
-  'LLM_PROVIDER',
-  'LLM_SUPPORT_AUDIO_INPUT',
-  'LLM_SUPPORT_AUDIO_OUTPUT',
-  'LLM_SUPPORT_IMAGE_INPUT',
-  'LLM_TEMPERATURE',
-  'LLM_THINKING_LEVEL',
-  'LLM_USER_AGENT',
-  'LLM_USE_PROXY',
-  'LLM_WEB_SEARCH_MODE',
   'WALLPAPER',
   'WALLPAPER_IMAGE_URL',
   'WALLPAPER_ROTATION_INTERVAL',
@@ -342,7 +255,6 @@ function mockLoadedSettings() {
       return { success: true, data: [] }
     }
     if (endpoint === 'system/database/backups') return { success: true, data: [] }
-    if (endpoint === 'message/agent/mcp/servers') return { success: true, data: { servers: [] } }
     if (endpoint === 'system/setting/Downloaders')
       return { success: true, data: { value: structuredClone(downloadersSetting) } }
     if (endpoint === 'system/setting/MediaServers')
@@ -351,32 +263,6 @@ function mockLoadedSettings() {
       return { success: true, data: { value: structuredClone(scrapingSetting) } }
     throw new Error(`Unexpected GET ${endpoint}`)
   })
-}
-
-/** 填充完整的智能助手配置，供相关表单与连接测试使用。 */
-function enableLlmSettings() {
-  systemEnv = {
-    ...systemEnv,
-    AI_AGENT_ENABLE: true,
-    LLM_PROVIDER: '  openai  ',
-    LLM_MODEL: '  gpt-5  ',
-    LLM_THINKING_LEVEL: 'high',
-    LLM_API_PROTOCOL: 'responses',
-    LLM_WEB_SEARCH_MODE: 'builtin',
-    LLM_API_KEY: '  secret-key  ',
-    LLM_BASE_URL: '  https://llm.example/v1  ',
-    LLM_USE_PROXY: false,
-    LLM_BASE_URL_PRESET: '  custom  ',
-    LLM_USER_AGENT: '  MoviePilot-Test  ',
-    LLM_TEMPERATURE: 0.7,
-  }
-  mocks.useLlmProviderDirectory.mockReturnValue(
-    createLlmDirectoryState({
-      showApiKeyField: ref(true),
-      showBaseUrlField: ref(true),
-      showApiProtocolField: ref(true),
-    }),
-  )
 }
 
 /** 为异步表单字段提供可真实回写 v-model 的测试边界。 */
@@ -524,12 +410,6 @@ function findPost(path: string) {
   return mocks.apiPost.mock.calls.find(call => call[0] === path)
 }
 
-/** 展开基础设置中的智能助手配置区域。 */
-async function expandLlmSettings() {
-  await fireEvent.click(screen.getByRole('button', { name: '智能助手配置' }))
-  return screen.findByRole('button', { name: '测试调用' })
-}
-
 describe('AccountSettingSystem', () => {
   beforeEach(() => {
     vuetify.theme.global.name.value = 'plain'
@@ -537,11 +417,9 @@ describe('AccountSettingSystem', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     mocks.apiGet.mockReset()
     mocks.apiPost.mockReset()
-    mocks.openSharedDialog.mockReset()
     mocks.toastError.mockReset()
     mocks.toastInfo.mockReset()
     mocks.toastSuccess.mockReset()
-    mocks.useLlmProviderDirectory.mockReset()
     mocks.useSilentSettingRefresh.mockReset()
     systemEnv = {
       ACOUSTID_API_KEY: 'b1auxfOzAg',
@@ -562,8 +440,6 @@ describe('AccountSettingSystem', () => {
     downloadersSetting = structuredClone(downloadersFixture)
     mediaServersSetting = structuredClone(mediaServersFixture)
     scrapingSetting = {}
-    mocks.useLlmProviderDirectory.mockReturnValue(createLlmDirectoryState())
-    mocks.openSharedDialog.mockImplementation(() => createDialogController())
     mocks.apiPost.mockResolvedValue({ success: true })
     mockLoadedSettings()
   })
@@ -616,13 +492,11 @@ describe('AccountSettingSystem', () => {
     expect(refreshOptions.active.value).toBe(false)
   })
 
-  it('keeps GitHub and AI sections collapsed while exposing their current status', async () => {
+  it('keeps the GitHub section collapsed while exposing connection status', async () => {
     await renderSettings()
 
     expect(screen.getByRole('button', { name: 'GitHub Token' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('button', { name: '智能助手配置' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByText('未连接')).toBeInTheDocument()
-    expect(screen.getByText('未启用')).toBeInTheDocument()
   })
 
   it('keeps manual GitHub Token input available after a successful connection', async () => {
@@ -658,13 +532,9 @@ describe('AccountSettingSystem', () => {
     expect(Object.keys(payload).sort()).toEqual([...BASIC_SETTING_KEYS].sort())
     expect(payload).toEqual(
       expect.objectContaining({
-        AI_AGENT_ENABLE: false,
-        AI_RECOMMEND_MAX_ITEMS: 50,
         APP_DOMAIN: 'https://new.example',
         API_TOKEN: '1234567890abcdef',
-        AUDIO_OUTPUT_MODEL: 'gpt-4o-mini-tts',
         DB_TYPE: 'sqlite',
-        LLM_TEMPERATURE: null,
         WALLPAPER: 'tmdb',
         WALLPAPER_IMAGE_URL: null,
         WALLPAPER_ROTATION_INTERVAL: 60,
@@ -700,229 +570,23 @@ describe('AccountSettingSystem', () => {
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('基础设置保存成功'))
   })
 
-  it('posts a normalized LLM snapshot and reports business failure before a successful retry', async () => {
-    enableLlmSettings()
-    mocks.apiPost
-      .mockResolvedValueOnce({ success: false, message: 'provider rejected' })
-      .mockResolvedValueOnce({ success: true })
-    await renderSettings()
-    const testLlm = await expandLlmSettings()
-
-    await fireEvent.click(testLlm)
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('LLM 调用测试失败：provider rejected'))
-    const firstCall = mocks.apiPost.mock.calls[0]
-    expect(firstCall?.[0]).toBe('llm/manage')
-    expect(firstCall?.[1]).toEqual({
-      target: 'openai',
-      action: 'test',
-      params: {
-        api_key: 'secret-key',
-        api_protocol: 'responses',
-        base_url: 'https://llm.example/v1',
-        base_url_preset: 'custom',
-        enabled: true,
-        model: 'gpt-5',
-        thinking_level: 'high',
-        temperature: 0.7,
-        use_proxy: false,
-        user_agent: 'MoviePilot-Test',
-        web_search_mode: 'builtin',
-      },
-    })
-    expect(firstCall?.[2]).toEqual({ signal: expect.any(AbortSignal) })
-    expect(testLlm).toBeEnabled()
-
-    await fireEvent.click(testLlm)
-    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('LLM 调用测试成功'))
-  })
-
-  it.each([
-    ['', null],
-    ['0', 0],
-    ['1', 1],
-  ])('preserves temperature %j through testing, saving, and reloading', async (input, expected) => {
-    enableLlmSettings()
-    const view = await renderSettings()
-    const testLlm = await expandLlmSettings()
-    await fireEvent.update(screen.getByLabelText('温度参数'), input)
-    mocks.apiPost.mockClear()
-
-    await fireEvent.click(testLlm)
-    await waitFor(() =>
-      expect(mocks.apiPost).toHaveBeenCalledWith(
-        'llm/manage',
-        expect.objectContaining({ params: expect.objectContaining({ temperature: expected }) }),
-        expect.any(Object),
-      ),
-    )
-
-    await fireEvent.click(getBasicCard().getByRole('button', { name: '保存' }))
-    await waitFor(() =>
-      expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ LLM_TEMPERATURE: expected })),
-    )
-
-    view.unmount()
-    systemEnv = { ...systemEnv, LLM_TEMPERATURE: expected }
-    await renderSettings()
-    await expandLlmSettings()
-    expect((screen.getByLabelText('温度参数') as HTMLInputElement).value).toBe(
-      expected === null ? '' : String(expected),
-    )
-  })
-
-  it('aborts stale LLM tests and ignores both late success and late failure', async () => {
-    enableLlmSettings()
-    const lateSuccess = createDeferred<{ success: boolean }>()
-    const lateFailure = createDeferred<{ success: boolean }>()
-    mocks.apiPost
-      .mockImplementationOnce(() => lateSuccess.promise)
-      .mockImplementationOnce(() => lateFailure.promise)
-      .mockResolvedValueOnce({ success: true })
-    await renderSettings()
-    const testLlm = await expandLlmSettings()
-    const apiKey = screen.getByLabelText('LLM API密钥')
-    const save = getBasicCard().getByRole('button', { name: '保存' })
-    const refresh = mocks.useSilentSettingRefresh.mock.calls[0]?.[0] as () => Promise<void>
-    mocks.apiGet.mockClear()
-
-    await fireEvent.click(testLlm)
-    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledTimes(1))
-    expect(save).toBeDisabled()
-    await refresh()
-    expect(mocks.apiGet).not.toHaveBeenCalled()
-    const firstSignal = (mocks.apiPost.mock.calls[0]?.[2] as { signal: AbortSignal }).signal
-    await fireEvent.update(apiKey, 'changed-key')
-    await waitFor(() => expect(firstSignal.aborted).toBe(true))
-    lateSuccess.resolve({ success: true })
-    await nextTick()
-    expect(apiKey).toHaveValue('changed-key')
-    expect(mocks.toastSuccess).not.toHaveBeenCalled()
-    expect(mocks.toastError).not.toHaveBeenCalled()
-
-    await fireEvent.click(testLlm)
-    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledTimes(2))
-    const secondSignal = (mocks.apiPost.mock.calls[1]?.[2] as { signal: AbortSignal }).signal
-    await fireEvent.update(apiKey, 'latest-key')
-    await waitFor(() => expect(secondSignal.aborted).toBe(true))
-    lateFailure.reject(new Error('late failure'))
-    await nextTick()
-    expect(apiKey).toHaveValue('latest-key')
-    expect(mocks.toastSuccess).not.toHaveBeenCalled()
-    expect(mocks.toastError).not.toHaveBeenCalled()
-
-    await fireEvent.click(testLlm)
-    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('LLM 调用测试成功'))
-  })
-
   it('suppresses silent refresh while basic settings are being saved', async () => {
-    enableLlmSettings()
     const pendingSave = createDeferred<{ success: boolean }>()
     mocks.apiPost.mockImplementationOnce(() => pendingSave.promise)
     await renderSettings()
     await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledWith('system/env'))
-    const testLlm = await expandLlmSettings()
     const refresh = mocks.useSilentSettingRefresh.mock.calls[0]?.[0] as () => Promise<void>
     mocks.apiGet.mockClear()
 
     await fireEvent.click(getBasicCard().getByRole('button', { name: '保存' }))
     await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('system/env', expect.any(Object)))
-    expect(testLlm).toBeDisabled()
     await refresh()
     expect(mocks.apiGet).not.toHaveBeenCalled()
 
     pendingSave.resolve({ success: true })
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('基础设置保存成功'))
-    expect(testLlm).toBeEnabled()
     await refresh()
     await waitFor(() => expect(mocks.apiGet).toHaveBeenCalledWith('system/env'))
-  })
-
-  it('opens provider auth after a retry and routes shared dialog events', async () => {
-    enableLlmSettings()
-    const authDialogVisible = ref(false)
-    const authPolling = ref(false)
-    const authPopupBlocked = ref(false)
-    const authSession = ref<LlmProviderAuthSession | null>(null)
-    const openAuthPage = vi.fn()
-    const pollAuthSession = vi.fn()
-    const closeAuthDialog = vi.fn()
-    const startAuth = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('auth failed'))
-      .mockImplementationOnce(async () => {
-        authSession.value = {
-          flow_type: 'device_code',
-          provider_id: 'openai',
-          session_id: 'session-1',
-          status: 'pending',
-        }
-        authDialogVisible.value = true
-      })
-    mocks.useLlmProviderDirectory.mockReturnValue(
-      createLlmDirectoryState({
-        authDialogVisible,
-        authPolling,
-        authPopupBlocked,
-        authSession,
-        closeAuthDialog,
-        openAuthPage,
-        pollAuthSession,
-        selectedProvider: ref({
-          api_key_hint: '',
-          api_key_label: 'API key',
-          auth_status: { connected: false },
-          base_url_editable: true,
-          default_base_url: 'https://llm.example/v1',
-          id: 'openai',
-          name: 'OpenAI',
-          oauth_methods: [{ id: 'device', label: '使用账号登录', type: 'device_code' }],
-          requires_base_url: false,
-          runtime: 'openai',
-          supports_api_key: true,
-          supports_model_refresh: true,
-        }),
-        showApiKeyField: ref(true),
-        startAuth,
-      }),
-    )
-    const controller = createDialogController()
-    mocks.openSharedDialog.mockReturnValue(controller)
-    await renderSettings()
-    await expandLlmSettings()
-    const start = screen.getByRole('button', { name: '使用账号登录' })
-
-    await fireEvent.click(start)
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('auth failed'))
-    expect(startAuth).toHaveBeenNthCalledWith(1, 'device')
-    expect(mocks.openSharedDialog).not.toHaveBeenCalled()
-
-    await fireEvent.click(start)
-    await waitFor(() => expect(mocks.openSharedDialog).toHaveBeenCalledOnce())
-    expect(startAuth).toHaveBeenNthCalledWith(2, 'device')
-    const [, dialogProps, dialogEvents, dialogOptions] = mocks.openSharedDialog.mock.calls[0]
-    expect(dialogProps).toEqual({
-      authSession: expect.objectContaining({ session_id: 'session-1' }),
-      polling: false,
-      popupBlocked: false,
-    })
-    expect(dialogOptions).toEqual({ closeOn: ['close', 'update:modelValue'] })
-
-    dialogEvents.openAuthPage()
-    dialogEvents.poll()
-    expect(openAuthPage).toHaveBeenCalledOnce()
-    expect(pollAuthSession).toHaveBeenCalledOnce()
-
-    authPolling.value = true
-    authPopupBlocked.value = true
-    await nextTick()
-    expect(controller.updateProps).toHaveBeenLastCalledWith({
-      authSession: expect.objectContaining({ session_id: 'session-1' }),
-      polling: true,
-      popupBlocked: true,
-    })
-
-    dialogEvents['update:modelValue'](false)
-    expect(closeAuthDialog).toHaveBeenCalledOnce()
   })
 
   it('saves a manually entered GitHub PAT through the dedicated endpoint', async () => {
@@ -933,15 +597,6 @@ describe('AccountSettingSystem', () => {
     await fireEvent.click(screen.getByRole('button', { name: '保存 Token' }))
     await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('github/auth/manual', { token: 'github-token' }))
     expect(findPost('github/auth/manual')?.[1]).toEqual({ token: 'github-token' })
-  })
-
-  it('ChatGPT 使用固定地址时仍可设置系统代理', async () => {
-    systemEnv = { ...systemEnv, AI_AGENT_ENABLE: true, LLM_PROVIDER: 'chatgpt' }
-    mocks.useLlmProviderDirectory.mockReturnValue(createLlmDirectoryState())
-    await renderSettings()
-    await expandLlmSettings()
-    expect(screen.queryByLabelText('LLM基础URL')).toBeNull()
-    await fireEvent.click(screen.getByLabelText('使用系统代理'))
   })
 
   it('round-trips the user-editable application and wallpaper settings', async () => {
@@ -1022,128 +677,6 @@ describe('AccountSettingSystem', () => {
 
     await fireEvent.click(getBasicCard().getByRole('button', { name: '保存' }))
     await waitFor(() => expect(store.get('WALLPAPER_IMAGE_URL')).toBe('/local/new.jpg'))
-  })
-
-  it('round-trips the user-editable LLM connection and inference settings', async () => {
-    const handleProviderSelection = vi.fn()
-    const applyModelMetadata = vi.fn()
-    const loadModels = vi.fn().mockResolvedValue(undefined)
-    const setBaseUrlPreset = vi.fn()
-    systemEnv = {
-      ...systemEnv,
-      AI_AGENT_ENABLE: true,
-      LLM_API_KEY: 'old-key',
-      LLM_PROVIDER: 'deepseek',
-      LLM_MODEL: 'deepseek-chat',
-      LLM_USE_PROXY: true,
-    }
-    mocks.useLlmProviderDirectory.mockReturnValue(
-      createLlmDirectoryState({
-        applyModelMetadata,
-        canRefreshModels: ref(true),
-        handleProviderSelection,
-        loadModels,
-        models: ref([{ id: 'gpt-5', name: 'GPT-5' }]),
-        providerItems: ref([{ title: 'OpenAI', value: 'openai' }]),
-        setBaseUrlPreset,
-        showApiKeyField: ref(true),
-        showApiProtocolField: ref(true),
-        showBaseUrlField: ref(true),
-      }),
-    )
-    await renderSettings()
-    await expandLlmSettings()
-    await selectOption('LLM提供商', 'OpenAI')
-    await waitFor(() => expect(handleProviderSelection).toHaveBeenCalledWith(true))
-    await selectOption('API 协议', 'Responses')
-    await fireEvent.update(screen.getByLabelText('LLM基础URL'), 'https://llm.example/v1')
-    expect(setBaseUrlPreset).toHaveBeenLastCalledWith('', 'https://llm.example/v1')
-    await fireEvent.update(screen.getByLabelText('LLM API密钥'), 'new-key')
-    await selectOption('LLM模型名称', 'GPT-5')
-    expect(applyModelMetadata).toHaveBeenCalled()
-    await selectOption('联网搜索', '关闭联网搜索')
-    await fireEvent.update(screen.getByLabelText('LLM 最大上下文 Token 数量 (K)'), '256')
-    await fireEvent.update(screen.getByLabelText('温度参数'), '0.6')
-    await fireEvent.update(screen.getByLabelText('User-Agent'), 'MoviePilot-Test')
-    await selectOption('思考模式 / 深度', '高 (high)')
-    for (const label of ['使用系统代理', '模型支持图片输入']) {
-      await fireEvent.click(screen.getByLabelText(label))
-    }
-
-    await fireEvent.click(getBasicCard().getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('基础设置保存成功'))
-    expect(findPost('system/env')?.[1]).toEqual(
-      expect.objectContaining({
-        LLM_API_KEY: 'new-key',
-        LLM_API_PROTOCOL: 'responses',
-        LLM_BASE_URL: 'https://api.deepseek.com',
-        LLM_MAX_CONTEXT_TOKENS: 256,
-        LLM_MODEL: 'gpt-5',
-        LLM_PROVIDER: 'openai',
-        LLM_SUPPORT_IMAGE_INPUT: true,
-        LLM_TEMPERATURE: 0.6,
-        LLM_THINKING_LEVEL: 'high',
-        LLM_USER_AGENT: 'MoviePilot-Test',
-        LLM_USE_PROXY: false,
-        LLM_WEB_SEARCH_MODE: 'disabled',
-      }),
-    )
-  })
-
-  it('round-trips assistant, audio, and recommendation settings', async () => {
-    systemEnv = { ...systemEnv, AI_AGENT_ENABLE: true }
-    await renderSettings()
-    await expandLlmSettings()
-    for (const label of ['全局智能助手', '啰嗦模式', '隐藏全局入口']) {
-      await fireEvent.click(screen.getByLabelText(label))
-    }
-    await selectOption('助手输出语言', 'English')
-    await selectOption('定时唤醒', '6小时')
-    for (const label of ['支持音频输入', '支持音频输出', '文件整理失败智能接管', '搜索结果智能推荐']) {
-      await fireEvent.click(screen.getByLabelText(label))
-    }
-    await selectOption('音频输入提供商', '小米 MiMo')
-    await fireEvent.update(screen.getByLabelText('音频输入模型'), 'mimo-stt')
-    await fireEvent.update(screen.getByLabelText('音频输入 API密钥'), 'audio-input-key')
-    await fireEvent.update(screen.getByLabelText('音频输入基础URL'), 'https://audio-input.example/v1')
-    await fireEvent.update(screen.getByLabelText('识别语言'), 'en')
-    await selectOption('音频输出提供商', 'MiniMax')
-    await fireEvent.update(screen.getByLabelText('音频输出模型'), 'speech-02-hd')
-    await fireEvent.update(screen.getByLabelText('音频输出 API密钥'), 'audio-output-key')
-    await fireEvent.update(screen.getByLabelText('音频输出基础URL'), 'https://audio-output.example/v1')
-    await fireEvent.update(screen.getByLabelText('语音音色'), 'female-shaonv')
-    await fireEvent.click(screen.getByLabelText('语音回复附带文字'))
-    await fireEvent.update(screen.getByLabelText('用户偏好'), '4K HDR')
-    await fireEvent.update(screen.getByLabelText('智能推荐分析条目上限'), '25')
-
-    await fireEvent.click(getBasicCard().getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('基础设置保存成功'))
-    expect(findPost('system/env')?.[1]).toEqual(
-      expect.objectContaining({
-        AI_AGENT_GLOBAL: true,
-        AI_AGENT_HIDE_ENTRY: true,
-        AI_AGENT_JOB_INTERVAL: 6,
-        AI_AGENT_OUTPUT_LANGUAGE: 'en-US',
-        AI_AGENT_RETRY_TRANSFER: true,
-        AI_AGENT_VERBOSE: true,
-        AI_RECOMMEND_ENABLED: true,
-        AI_RECOMMEND_MAX_ITEMS: 25,
-        AI_RECOMMEND_USER_PREFERENCE: '4K HDR',
-        AUDIO_INPUT_API_KEY: 'audio-input-key',
-        AUDIO_INPUT_BASE_URL: 'https://audio-input.example/v1',
-        AUDIO_INPUT_LANGUAGE: 'en',
-        AUDIO_INPUT_MODEL: 'mimo-stt',
-        AUDIO_INPUT_PROVIDER: 'mimo',
-        AUDIO_OUTPUT_API_KEY: 'audio-output-key',
-        AUDIO_OUTPUT_BASE_URL: 'https://audio-output.example/v1',
-        AUDIO_OUTPUT_INCLUDE_TEXT: true,
-        AUDIO_OUTPUT_MODEL: 'speech-02-hd',
-        AUDIO_OUTPUT_PROVIDER: 'minimax',
-        AUDIO_OUTPUT_VOICE: 'female-shaonv',
-        LLM_SUPPORT_AUDIO_INPUT: true,
-        LLM_SUPPORT_AUDIO_OUTPUT: true,
-      }),
-    )
   })
 
   it('owns downloader creation, card changes, removal, ordering, default correction, and reload', async () => {
@@ -1452,29 +985,6 @@ describe('AccountSettingSystem', () => {
     expect(useGlobalSettingsStore(pinia).globalSettings.COMMUNITY_MEDALS_ENABLED).toBe(false)
   })
 
-  it.each([true, false])('loads the lab knowledge switch %s and saves its opposite', async enabled => {
-    systemEnv.AI_AGENT_KNOWLEDGE_ENABLE = enabled
-    await renderSettings()
-    const dialog = await openAdvancedTab('实验室')
-    const knowledgeSwitch = dialog.getByLabelText('Agent 使用中心知识')
-    expect((knowledgeSwitch as HTMLInputElement).checked).toBe(enabled)
-    await fireEvent.click(knowledgeSwitch)
-    expect((knowledgeSwitch as HTMLInputElement).checked).toBe(!enabled)
-    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ AI_AGENT_KNOWLEDGE_ENABLE: !enabled }))
-  })
-
-  it('does not submit the knowledge setting to an older backend that does not declare it', async () => {
-    delete systemEnv.AI_AGENT_KNOWLEDGE_ENABLE
-    await renderSettings()
-    const dialog = await openAdvancedTab('实验室')
-    expect(dialog.queryByLabelText('Agent 使用中心知识')).not.toBeInTheDocument()
-    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(findPost('system/env')?.[1]).not.toHaveProperty('AI_AGENT_KNOWLEDGE_ENABLE')
-  })
-
   it('loads a disabled CUE setting and allows enabling it without online music modules', async () => {
     systemEnv.MUSIC_CUE_ENABLE = false
     systemEnv.MODULE_ENABLE = { MusicBrainzModule: false, TheAudioDbModule: false }
@@ -1713,8 +1223,6 @@ describe('AccountSettingSystem', () => {
     await fireEvent.update(dialog.getByLabelText('整理历史表保留天数'), '90')
     await fireEvent.update(dialog.getByLabelText('下载失败记录保留天数'), '7')
     await fireEvent.update(dialog.getByLabelText('订阅历史表保留天数'), '365')
-    await fireEvent.update(dialog.getByLabelText('Agent 会话历史保留天数'), '120')
-    await fireEvent.update(dialog.getByLabelText('Agent 任务运行历史保留天数'), '60')
     await fireEvent.update(dialog.getByLabelText('Outbox 已完成记录保留天数'), '14')
     await fireEvent.update(dialog.getByLabelText('Outbox 死信记录保留天数'), '45')
 
@@ -1732,8 +1240,6 @@ describe('AccountSettingSystem', () => {
         DATA_CLEANUP_DOWNLOAD_HISTORY_DAYS: 30,
         DATA_CLEANUP_DOWNLOAD_FAILURE_DAYS: 7,
         DATA_CLEANUP_SUBSCRIBE_HISTORY_DAYS: 365,
-        DATA_CLEANUP_AGENT_CHAT_DAYS: 120,
-        DATA_CLEANUP_AGENT_TASK_RUN_DAYS: 60,
         DATA_CLEANUP_ENABLE: true,
         DATA_CLEANUP_MESSAGE_DAYS: 0,
         DATA_CLEANUP_OUTBOX_COMPLETED_DAYS: 14,

@@ -475,7 +475,7 @@ const overlayObserver = new MutationObserver(records => {
       record =>
         record.type === 'childList' ||
         (record.target instanceof Element &&
-          Boolean(record.target.closest('.v-overlay, .theme-customizer-panel-host, .agent-assistant-panel'))),
+          Boolean(record.target.closest('.v-overlay, .theme-customizer-panel-host'))),
     )
   )
     return

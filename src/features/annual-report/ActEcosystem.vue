@@ -2,14 +2,14 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PosterGalleryCard from './PosterGalleryCard.vue'
-import { formatCount, hasActiveAgentStats, hasLibraryInventory, ratioToPercent } from './format'
+import { formatCount, hasLibraryInventory, ratioToPercent } from './format'
 import type { AnnualReportThemeSpec } from './themes'
 import type { AnnualReportData } from './types'
 
 /**
  * 第 4 幕 · 专属生态与口味。
  * 左侧呈现 Top 3 海报、Top 5 分类、整理模式与存储流向；
- * 右侧呈现 AI 助手搭档（仅启用且有数据时出现）、下载器/通知渠道/插件生态及媒体库在库家底，
+ * 右侧呈现 下载器/通知渠道/插件生态及媒体库在库家底，
  * 确保桌面 1440×900 一屏完整展示且不被底部翻页栏遮挡。
  */
 const props = defineProps<{
@@ -26,7 +26,6 @@ const topTitles = computed(() => taste.value.top_titles.slice(0, 3))
 const topModes = computed(() => taste.value.top_modes.slice(0, 3))
 const storageFlows = computed(() => taste.value.storage_flows.slice(0, 3))
 const showInventory = computed(() => hasLibraryInventory(taste.value.library_inventory))
-const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ? ecosystem.value.agent : null))
 </script>
 
 <template>
@@ -83,53 +82,8 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
         </div>
       </div>
 
-      <!-- 右侧生态观测舱：AI 助手搭档 + 生态清单 + 片库家底与流水线 -->
+      <!-- 右侧生态观测舱：生态清单 + 片库家底与流水线 -->
       <div class="mp-ar-eco-side">
-        <div
-          v-if="activeAgent"
-          class="mp-ar-optic-card mp-ar-optic-card--accent mp-ar-agent-block"
-          data-testid="annual-report-agent-card"
-        >
-          <div class="mp-ar-agent-head">
-            <span class="mp-ar-agent-badge">
-              <VIcon icon="mdi-sparkles" size="14" :color="theme.accentSoft" />
-              {{ t('annualReport.ecosystem.agentBadge') }}
-            </span>
-            <span v-if="activeAgent.top_channel" class="mp-ar-agent-channel">
-              {{ activeAgent.top_channel }}
-            </span>
-          </div>
-
-          <div class="mp-ar-agent-kpis">
-            <div class="mp-ar-agent-kpi">
-              <span class="mp-ar-agent-kpi-val mp-ar-num">{{ formatCount(activeAgent.sessions) }}</span>
-              <span class="mp-ar-agent-kpi-label">{{ t('annualReport.ecosystem.agentSessions') }}</span>
-            </div>
-            <div class="mp-ar-agent-kpi">
-              <span class="mp-ar-agent-kpi-val mp-ar-num">{{ formatCount(activeAgent.messages) }}</span>
-              <span class="mp-ar-agent-kpi-label">{{ t('annualReport.ecosystem.agentMessages') }}</span>
-            </div>
-            <div class="mp-ar-agent-kpi">
-              <span class="mp-ar-agent-kpi-val mp-ar-num">{{ formatCount(activeAgent.invocations_succeeded) }}</span>
-              <span class="mp-ar-agent-kpi-label">{{ t('annualReport.ecosystem.agentInvocations') }}</span>
-            </div>
-            <div class="mp-ar-agent-kpi">
-              <span class="mp-ar-agent-kpi-val mp-ar-num">{{ formatCount(activeAgent.task_runs_succeeded) }}</span>
-              <span class="mp-ar-agent-kpi-label">{{ t('annualReport.ecosystem.agentTaskRuns') }}</span>
-            </div>
-          </div>
-
-          <div v-if="activeAgent.top_tools.length > 0" class="mp-ar-agent-tools">
-            <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.agentTopTools') }}</p>
-            <div class="mp-ar-pill-list">
-              <span v-for="tool in activeAgent.top_tools.slice(0, 3)" :key="tool.name" class="mp-ar-pill">
-                <span>{{ tool.label }}</span>
-                <span class="mp-ar-num mp-ar-pill-pct">{{ formatCount(tool.count) }}</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
         <div class="mp-ar-optic-card mp-ar-eco-panel">
           <div class="mp-ar-block-head">
             <h3 class="mp-ar-block-title">{{ t('annualReport.ecosystem.eyebrowRight') }}</h3>
@@ -456,70 +410,6 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   padding: 0.95rem 1.05rem;
 }
 
-.mp-ar-agent-block {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  padding: 0.95rem 1.05rem;
-}
-
-.mp-ar-agent-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.mp-ar-agent-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--mp-ar-accent-soft);
-  font-size: var(--mp-text-caption);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
-
-.mp-ar-agent-channel {
-  padding: 0.15rem 0.55rem;
-  border: 1px solid var(--mp-ar-border);
-  border-radius: 999px;
-  color: var(--mp-ar-muted);
-  font-size: var(--mp-text-micro);
-}
-
-.mp-ar-agent-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-.mp-ar-agent-kpi {
-  display: flex;
-  flex-direction: column;
-  gap: 0.12rem;
-}
-
-.mp-ar-agent-kpi-val {
-  color: var(--mp-ar-ink);
-  font-size: var(--mp-text-heading);
-  font-weight: 650;
-  line-height: 1.1;
-}
-
-.mp-ar-agent-kpi-label {
-  color: var(--mp-ar-muted);
-  font-size: var(--mp-text-micro);
-}
-
-.mp-ar-agent-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding-block-start: 0.65rem;
-  border-block-start: 1px solid var(--mp-ar-border);
-}
-
 .mp-ar-eco-list {
   display: flex;
   flex-direction: column;
@@ -593,7 +483,6 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   }
 
   .mp-ar-block,
-  .mp-ar-agent-block,
   .mp-ar-eco-panel {
     padding: 1.05rem 1.25rem;
   }

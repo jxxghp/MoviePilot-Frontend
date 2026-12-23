@@ -339,15 +339,6 @@ describe('SystemUpdatePrompt', () => {
     expect(mocks.get).not.toHaveBeenCalled()
   })
 
-  it('moves above the Agent assistant when both prompts are enabled', async () => {
-    await renderWithProviders(SystemUpdatePrompt, {
-      props: { avoidAgentAssistant: true, enabled: true },
-    })
-
-    const title = await screen.findByText('systemUpdate.applicationAvailableTitle')
-    expect(title.closest('.system-update-prompt')).toHaveClass('system-update-prompt--avoid-agent')
-  })
-
   it('binds the measured Footer height to the floating prompt', async () => {
     mocks.footerDockHeight!.value = 104
     await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })

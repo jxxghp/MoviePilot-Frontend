@@ -13,8 +13,7 @@ import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import TorrentFilterBar from '@/components/filter/TorrentFilterBar.vue'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
-import { useGlobalSettingsStore } from '@/stores/global'
-import { useTorrentFilter, type FilterState } from '@/composables/useTorrentFilter'
+import { useTorrentFilter } from '@/composables/useTorrentFilter'
 import { useSearchPagination, type SearchSourceProgress } from '@/composables/useSearchPagination'
 import { useDynamicButton } from '@/composables/useDynamicButton'
 import { usePWA } from '@/composables/usePWA'
@@ -43,9 +42,6 @@ const canSearch = computed(() =>
 // 提示框
 const toast = useToast()
 
-// 全局设置 Store
-const globalSettingsStore = useGlobalSettingsStore()
-
 // 使用筛选 composable
 const torrentFilter = useTorrentFilter()
 
@@ -72,15 +68,6 @@ interface LastSearchContextResponse {
   diagnostics?: unknown
   params?: Partial<SearchParams>
   results?: Array<Context | SubtitleInfo>
-}
-
-interface AiRecommendStatusData {
-  status?: string
-  results?: number[]
-  error_i18n?: string
-  error?: string
-  message_i18n?: string
-  message?: string
 }
 
 const resourceSearchParamsStorageKey = 'MP_ResourceSearchParams'
@@ -304,25 +291,6 @@ if (savedSortType === 'asc' || savedSortType === 'desc') {
   torrentFilter.sortType.value = savedSortType
 }
 
-// 智能推荐相关
-// 从全局设置中获取 AI_RECOMMEND_ENABLED 状态
-const aiRecommendEnabled = computed(() => {
-  return globalSettingsStore.get('AI_RECOMMEND_ENABLED') === true
-})
-const isRecommending = ref(false)
-const isReRecommending = ref(false) // 是否正在重新推荐
-const aiRecommended = ref(false) // 是否已执行过智能推荐
-const showingAiResults = ref(false) // 是否正在显示智能推荐结果
-const originalDataList = ref<Array<Context>>([]) // 原始搜索结果
-const aiRecommendedList = ref<Array<Context>>([]) // 智能推荐结果
-const savedFilterState = ref<FilterState | null>(null) // 保存的筛选状态
-const aiStatusChecked = ref(false) // 是否已完成首次AI状态检查
-let aiStatusCheckTimer: ReturnType<typeof setTimeout> | undefined
-let aiStatusController: AbortController | undefined
-let aiPollGeneration = 0
-let resourceActive = true
-const AI_STATUS_POLL_DELAY = 5000
-
 // 是否有搜索标签
 const hasSearchTags = computed(() => {
   return !!(keyword.value || title.value || year.value || season.value)
@@ -472,12 +440,6 @@ const clientPagination = useSearchPagination()
 const searchPagination = clientPagination.state
 const searchErrorMessages = clientPagination.errorMessages
 const loadingNextPage = ref(false)
-
-// 首次搜索结果条数；续页追加在其后，AI 推荐的索引只对应这部分。
-let firstPageResultCount: number | null = null
-function firstSearchResultCount() {
-  return firstPageResultCount ?? originalDataList.value.length
-}
 
 // 续页请求中的来源；该请求的 error 事件要记到这个来源上，下次点击重试原页。
 let continuingSource: SearchSourceProgress | null = null
@@ -737,7 +699,6 @@ function buildSearchStreamUrl(params: SearchParams, requestToken?: string) {
 function resetSearchResults() {
   searchDiagnostics.value = null
   clientPagination.reset()
-  firstPageResultCount = null
   loadingNextPage.value = false
   clearStreamPreviewState(true)
   // 新搜索开始时先回到未完成态，避免上一轮空态在 SSE 返回前抢先显示。
@@ -748,13 +709,7 @@ function resetSearchResults() {
   musicResultMode.value = 'all'
   rawDataList.value = []
   rawSubtitleDataList.value = []
-  originalDataList.value = []
   streamTotalCount.value = 0
-  aiRecommended.value = false
-  showingAiResults.value = false
-  aiRecommendedList.value = []
-  savedFilterState.value = null
-  aiStatusChecked.value = false
   torrentFilter.clearAllFilters()
   applyFilter()
 }
@@ -801,7 +756,6 @@ function setStreamResults(items: Context[], append: boolean = false) {
   clearStreamPreviewState()
   rawDataList.value = items
   rawSubtitleDataList.value = []
-  originalDataList.value = items
   if (!progressActive.value) {
     streamTotalCount.value = items.length
   }
@@ -814,7 +768,6 @@ function setSubtitleStreamResults(items: SubtitleInfo[]) {
   clearStreamPreviewState()
   rawSubtitleDataList.value = items
   rawDataList.value = []
-  originalDataList.value = []
   if (!progressActive.value) {
     streamTotalCount.value = items.length
   }
@@ -878,13 +831,7 @@ function applyFinalStreamResults(items: Context[]) {
   streamFinalResultApplied = true
   flushBufferedStreamState()
   if (loadingNextPage.value) {
-    // 续页接在完整原始结果之后；续页期间切到了智能推荐时只更新原始结果，不改当前显示。
-    items = [...originalDataList.value, ...items]
-    if (showingAiResults.value) {
-      clearStreamPreviewState()
-      originalDataList.value = items
-      return
-    }
+    items = [...rawDataList.value, ...items]
   }
   setStreamResults(items, loadingNextPage.value)
   // 候选全部被过滤规则淘汰时给出友好提示
@@ -1073,9 +1020,6 @@ async function loadNextPage() {
   const requestId = activeSearchRequestId
   const requests = [...clientPagination.requests.value]
   loadingNextPage.value = true
-  if (firstPageResultCount === null) firstPageResultCount = originalDataList.value.length
-  // TODO: AI 推荐只基于首次搜索结果，续页不清空、不重新触发推荐；续页结果纳入推荐留待后续处理。
-  if (showingAiResults.value) await switchToOriginalResults()
   try {
     for (const source of requests) {
       if (requestId !== activeSearchRequestId) return
@@ -1286,8 +1230,6 @@ async function refreshSearch() {
   if (isRefreshing.value || progressActive.value) return
   isRefreshing.value = true
   try {
-    // 重新搜索时退出 AI 视图，其余状态由 fetchData 内部重置
-    showingAiResults.value = false
     const refreshParams = await resolveRefreshSearchParams()
     if (!refreshParams) {
       console.warn('未找到可用于重新搜索的搜索参数')
@@ -1298,264 +1240,6 @@ async function refreshSearch() {
     console.error('重新搜索失败:', error)
   } finally {
     isRefreshing.value = false
-  }
-}
-
-// 切换到智能推荐结果（自动保存筛选条件）
-async function switchToAiResults() {
-  if (showingAiResults.value) {
-    console.log('已经在显示AI结果')
-    return
-  }
-
-  // 保存当前筛选状态
-  savedFilterState.value = torrentFilter.getFilterState()
-
-  // 切换数据
-  rawDataList.value = [...aiRecommendedList.value]
-  showingAiResults.value = true
-  console.log('已切换到智能推荐结果')
-
-  // 清空智能推荐筛选条件
-  torrentFilter.clearAllFilters()
-
-  // 重新应用筛选
-  applyFilter()
-}
-
-// 切换回原始结果（自动还原筛选条件）
-async function switchToOriginalResults() {
-  if (!showingAiResults.value) {
-    console.log('已经在显示原始结果')
-    return
-  }
-
-  // 切换数据
-  rawDataList.value = [...originalDataList.value]
-  showingAiResults.value = false
-  console.log('已切换到原始结果')
-
-  // 恢复原始筛选条件
-  if (savedFilterState.value) {
-    torrentFilter.setFilterState(savedFilterState.value)
-  }
-
-  // 重新应用筛选
-  applyFilter()
-}
-
-// 智能推荐/切换结果
-async function toggleAiRecommend() {
-  // 如果当前显示AI结果，则切换回原始结果
-  if (showingAiResults.value) {
-    await switchToOriginalResults()
-    return
-  }
-
-  // 如果已经有智能推荐结果，直接切换
-  if (aiRecommended.value && aiRecommendedList.value.length > 0) {
-    await switchToAiResults()
-    return
-  }
-
-  // 否则启动智能推荐
-  // 保存当前筛选状态，以便切换回原始结果时恢复
-  savedFilterState.value = torrentFilter.getFilterState()
-  console.log('首次智能推荐，已保存筛选状态:', savedFilterState.value)
-
-  startAiRecommend()
-}
-
-// 启动智能推荐（开始轮询）
-async function startAiRecommend(force: boolean = false) {
-  isRecommending.value = true
-  console.log('启动智能推荐', force ? '(强制)' : '')
-
-  // 首次或强制时，先发送一个启动任务的请求
-  if (!(await sendInitialRequest(force))) return
-
-  // 然后开始 check_only 轮询
-  startAiRecommendPolling()
-}
-
-// 发送初始请求以启动智能推荐任务；筛选结果都不在推荐范围内时不启动，返回 false
-async function sendInitialRequest(force: boolean = false): Promise<boolean> {
-  try {
-    const requestBody: { filtered_indices?: number[]; force?: boolean } = {}
-
-    // 检查是否有筛选条件
-    const hasFilters = torrentFilter.hasActiveFilters()
-    if (hasFilters) {
-      // TODO: AI 推荐只覆盖首次搜索结果（后端缓存的第一页），续页追加的资源未纳入推荐，
-      // 因此只发送首次结果范围内的筛选索引；续页结果如何参与推荐留待后续处理。
-      const indices = torrentFilter.getFilteredIndices().filter(index => index < firstSearchResultCount())
-      if (!indices.length) {
-        // 空索引会被后端当作“不筛选”，因此不能发送。
-        toast.warning(t('resource.aiRecommendFilterOutOfScope'))
-        isRecommending.value = false
-        return false
-      }
-      requestBody.filtered_indices = indices
-    }
-
-    // 如果是强制模式，添加 force 标志
-    if (force) {
-      requestBody.force = true
-    }
-
-    console.log('发送初始请求以启动任务', force ? '(force)' : '')
-    await api.post<AiRecommendStatusData>('search/recommend', requestBody, { feedback: 'silent' })
-  } catch (error) {
-    console.error('发送初始请求失败:', error)
-    isRecommending.value = false
-    return false
-  }
-  return true
-}
-
-/** 启动单路状态轮询，下一次请求在本次完成五秒后发出。 */
-function startAiRecommendPolling() {
-  stopAiRecommendPolling()
-  if (resourceActive) void pollAiRecommend(aiPollGeneration)
-}
-
-/** 仅查询推荐状态；后台标签暂停发包，旧页面响应不能恢复已停止的轮询。 */
-async function pollAiRecommend(generation: number) {
-  if (!resourceActive || generation !== aiPollGeneration) return
-  if (document.visibilityState === 'hidden') {
-    aiStatusCheckTimer = setTimeout(() => void pollAiRecommend(generation), AI_STATUS_POLL_DELAY)
-    return
-  }
-  aiStatusController = new AbortController()
-  try {
-    const data = await api.post<AiRecommendStatusData>(
-      'search/recommend',
-      { check_only: true },
-      {
-        feedback: 'silent',
-        signal: aiStatusController.signal,
-      },
-    )
-    if (generation !== aiPollGeneration) return
-    const status = data.status
-
-    // 正在运行，继续轮询
-    if (status === 'running') {
-      aiStatusCheckTimer = setTimeout(() => void pollAiRecommend(generation), AI_STATUS_POLL_DELAY)
-      return
-    }
-
-    // 其他所有状态均停止轮询
-    stopAiRecommendPolling()
-    isRecommending.value = false
-
-    if (status === 'completed') {
-      // 推荐完成
-      const results = data.results ?? []
-      if (results.length > 0) {
-        // 加载智能推荐结果
-        loadAiRecommendedResults(results)
-
-        // 自动切换到智能推荐结果（会自动保存筛选条件）
-        await switchToAiResults()
-      }
-    } else if (status === 'disabled') {
-      // 功能停用
-      console.error('AI功能未启用')
-    } else {
-      // 成功数据中的业务错误兼容旧字段；顶层失败由 catch 读取统一错误 message。
-      const errMsg = data?.error_i18n || data?.error || data?.message_i18n || data?.message || 'Unknown error'
-      console.error('智能推荐错误:', errMsg)
-      toast.error(`${t('resource.aiRecommendError')}: ${errMsg}`)
-    }
-  } catch (error) {
-    if (generation !== aiPollGeneration) return
-    console.error('智能推荐轮询失败:', error)
-    stopAiRecommendPolling()
-    isRecommending.value = false
-    toast.error(`${t('resource.aiRecommendError')}: ${error instanceof Error ? error.message : t('common.error')}`)
-  }
-}
-
-/** 停止计时和当前请求，并使已返回但尚未应用的旧响应失效。 */
-function stopAiRecommendPolling() {
-  aiPollGeneration++
-  clearTimeout(aiStatusCheckTimer)
-  aiStatusCheckTimer = undefined
-  aiStatusController?.abort()
-  aiStatusController = undefined
-}
-
-// 加载智能推荐结果（从索引数组提取数据）
-function loadAiRecommendedResults(indices: number[]) {
-  if (!indices || indices.length === 0) {
-    return
-  }
-
-  // 从原始数据中根据索引提取结果
-  aiRecommendedList.value = indices.map((index: number) => originalDataList.value[index]).filter(Boolean)
-  aiRecommended.value = true
-  console.log(`加载智能推荐结果: ${aiRecommendedList.value.length} 条`)
-}
-
-// 重新推荐
-async function reRecommend() {
-  try {
-    isReRecommending.value = true
-    console.log('重新推荐：重置状态')
-
-    // 重置状态
-    aiRecommended.value = false
-    aiRecommendedList.value = []
-
-    // 切换回原始结果（会自动还原筛选条件）
-    await switchToOriginalResults()
-
-    // 等待筛选数据还原完成（nextTick确保DOM更新完成）
-    await nextTick()
-
-    // 再等待一个微任务，确保筛选逻辑完全执行
-    await new Promise(resolve => setTimeout(resolve, 0))
-
-    // 重新启动智能推荐（带 force 标志）
-    startAiRecommend(true)
-  } catch (error) {
-    console.error('重新推荐失败:', error)
-  } finally {
-    isReRecommending.value = false
-  }
-}
-
-// 检查智能推荐状态（页面初始化时调用一次）
-async function checkAiRecommendStatus() {
-  try {
-    // 首次检查时使用 check_only 模式
-    const data = await api.post<AiRecommendStatusData>('search/recommend', { check_only: true }, { feedback: 'silent' })
-    const status = data.status
-
-    // 状态检查只是初始化已有推荐结果，非禁用状态下即使后端暂无历史状态也不应锁住按钮
-    if (status !== 'disabled') {
-      aiStatusChecked.value = true
-    }
-
-    if (data) {
-      const { results } = data
-
-      // 如果有完成的结果，加载它
-      if (status === 'completed' && results && results.length > 0) {
-        loadAiRecommendedResults(results)
-      }
-
-      // 如果正在运行，启动轮询
-      if (status === 'running') {
-        isRecommending.value = true
-        startAiRecommendPolling()
-      }
-    }
-  } catch (error) {
-    console.error('检查AI状态失败:', error)
-    // 检查失败不影响用户手动发起智能推荐，避免按钮永久不可用
-    aiStatusChecked.value = true
   }
 }
 
@@ -1625,21 +1309,6 @@ const musicResultEmptyDescription = computed(() =>
   musicResultMode.value === 'exact' && hasMusicCandidates.value ? t('resource.musicCandidateHint') : '',
 )
 
-// 监听 AI_RECOMMEND_ENABLED 状态和数据加载状态
-// 使用 watchEffect 确保计算属性变化时立即响应
-watchEffect(() => {
-  // 需要满足：AI 功能启用、数据已加载、尚未检查
-  if (
-    aiRecommendEnabled.value &&
-    !isSubtitleSearch.value &&
-    originalDataList.value.length > 0 &&
-    !progressActive.value &&
-    !aiStatusChecked.value
-  ) {
-    void checkAiRecommendStatus()
-  }
-})
-
 watch(
   () => route.query,
   query => {
@@ -1664,7 +1333,7 @@ onMounted(async () => {
 
 useKeepAliveRefresh(async () => {
   if (searchPagination.value.sources.length || loadingNextPage.value) return
-  if (progressActive.value || isRefreshing.value || isRecommending.value || showingAiResults.value) return
+  if (progressActive.value || isRefreshing.value) return
   if (hasLoadedEmptySearchResult()) return
   if (hasFreshSearchResults()) return
 
@@ -1675,22 +1344,12 @@ useKeepAliveRefresh(async () => {
 })
 
 // 卸载时先让所有在途请求失效，并结束 EventSource.close() 不会主动完成的搜索 Promise。
-onDeactivated(() => {
-  resourceActive = false
-  stopAiRecommendPolling()
-})
-onActivated(() => {
-  resourceActive = true
-  if (isRecommending.value) startAiRecommendPolling()
-})
 onUnmounted(() => {
-  resourceActive = false
   activeSearchRequestId += 1
   cancelActiveSearchStream?.()
   closeSearchEventSource()
   stopLoadingProgress()
   clearProgressResetTimer()
-  stopAiRecommendPolling()
   clearStreamPreviewState()
 })
 // 页面抬头的操作统一交给框架；可见性、加载和禁用状态沿用原搜索流程。
@@ -1711,30 +1370,6 @@ useNativePageHeader({
       loading: loadingNextPage.value,
       disabled: progressActive.value || isRefreshing.value,
       action: loadNextPage,
-    },
-    {
-      title: t('resource.aiRecommend'),
-      icon: 'mdi-check-decagram-outline',
-      show:
-        showResultHeader.value &&
-        !isSubtitleSearch.value &&
-        aiRecommendEnabled.value &&
-        originalDataList.value.length > 0,
-      disabled: isRecommending.value || !aiStatusChecked.value,
-      action: toggleAiRecommend,
-    },
-    {
-      title: t('resource.reRecommend'),
-      icon: 'mdi-refresh',
-      show:
-        showResultHeader.value &&
-        !isSubtitleSearch.value &&
-        aiRecommendEnabled.value &&
-        originalDataList.value.length > 0 &&
-        (aiRecommended.value || isRecommending.value),
-      loading: isRecommending.value,
-      disabled: !aiStatusChecked.value,
-      action: reRecommend,
     },
   ]),
 })
@@ -1854,42 +1489,6 @@ useNativePageHeader({
             {{ t('resource.loadNextPage') }}
           </VTooltip>
         </IconBtn>
-
-        <!-- AI操作按钮组 -->
-        <div
-          v-if="!isSubtitleSearch && aiRecommendEnabled && originalDataList.length > 0"
-          class="ai-action-group"
-          :class="{ 'ai-action-group--active': showingAiResults }"
-        >
-          <VBtn
-            :variant="showingAiResults ? 'tonal' : 'text'"
-            :color="showingAiResults ? 'primary' : 'gray'"
-            :disabled="isRecommending || !aiStatusChecked"
-            size="small"
-            height="40"
-            class="ai-action-group__primary"
-            @click="toggleAiRecommend"
-          >
-            <template #prepend>
-              <VIcon icon="mdi-check-decagram-outline" size="18" />
-            </template>
-            <span class="ai-action-group__label">{{ t('resource.aiRecommend') }}</span>
-            <VTooltip activator="parent" location="top">
-              {{ t('resource.aiRecommend') }}
-            </VTooltip>
-          </VBtn>
-
-          <VExpandXTransition>
-            <div v-if="aiRecommended || isRecommending" class="ai-action-group__more">
-              <IconBtn variant="text" color="gray" :disabled="isRecommending || !aiStatusChecked" @click="reRecommend">
-                <VIcon :icon="isRecommending ? 'line-md:loading-twotone-loop' : 'mdi-refresh'" />
-                <VTooltip activator="parent" location="top">
-                  {{ t('resource.reRecommend') }}
-                </VTooltip>
-              </IconBtn>
-            </div>
-          </VExpandXTransition>
-        </div>
       </div>
     </div>
 
@@ -2303,35 +1902,6 @@ useNativePageHeader({
 .search-tag {
   max-inline-size: min(100%, 13.75rem);
   font-size: var(--mp-text-caption);
-}
-
-.ai-action-group {
-  display: flex;
-  overflow: hidden;
-  align-items: center;
-  border: 1px solid var(--mp-border);
-  border-radius: var(--app-control-radius);
-}
-
-.ai-action-group--active {
-  border-color: var(--mp-primary-border);
-  background-color: var(--mp-primary-soft);
-}
-
-.ai-action-group__primary {
-  border-radius: var(--app-control-radius) 0 0 var(--app-control-radius) !important;
-  padding-inline: 0.875rem 0.75rem !important;
-}
-
-.ai-action-group__label {
-  font-size: var(--mp-text-body);
-  font-weight: 600;
-}
-
-.ai-action-group__more {
-  display: flex;
-  align-items: center;
-  border-inline-start: 1px solid var(--mp-border);
 }
 
 .search-results-container {

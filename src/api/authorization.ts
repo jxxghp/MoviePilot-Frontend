@@ -1,7 +1,7 @@
 import api from './index'
 
 /** 渠道成员可授予的业务能力，管理员具有全部能力。 */
-export type ChannelScope = 'search' | 'subscribe' | 'download' | 'schedule'
+export type ChannelScope = 'search' | 'subscribe' | 'download'
 /** 独立渠道角色不等同于网页登录账号角色。 */
 export type ChannelRole = 'member' | 'admin'
 /** 申请审批与当前启用状态。 */
@@ -85,7 +85,7 @@ export interface ChannelBindingData {
   expires_at: number
 }
 
-export const CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download', 'schedule']
+export const CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download']
 export const DEFAULT_CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download']
 
 /** 查询统一申请和成员列表，取消已关闭弹窗的读取请求。 */

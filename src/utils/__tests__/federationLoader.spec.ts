@@ -295,46 +295,46 @@ describe('federationLoader', () => {
 
   it('discovers and registers an unknown remote up front so it loads without a failing first attempt', async () => {
     configureRuntimeRegistry()
-    mocks.apiGet.mockResolvedValue([{ id: 'pet-remote', url: '/plugins/pet/remoteEntry.js' }])
+    mocks.apiGet.mockResolvedValue([{ id: 'dashboard-remote', url: '/plugins/dashboard/remoteEntry.js' }])
 
-    await expect(ensureRemoteRegistered('pet-remote')).resolves.toBe(true)
-    await expect(loadRegisteredRemoteComponent('pet-remote', 'AgentPet')).resolves.toBe('pet-remote page')
+    await expect(ensureRemoteRegistered('dashboard-remote')).resolves.toBe(true)
+    await expect(loadRegisteredRemoteComponent('dashboard-remote', 'Dashboard')).resolves.toBe('dashboard-remote page')
 
     // 只加载一次，且发生在注册之后，没有经过“加载失败再发现”的分支。
     expect(mocks.getRemote).toHaveBeenCalledTimes(1)
-    expect(mocks.getRemote).toHaveBeenCalledWith('pet-remote', './AgentPet')
+    expect(mocks.getRemote).toHaveBeenCalledWith('dashboard-remote', './Dashboard')
     expect(mocks.setRemote.mock.invocationCallOrder[0]).toBeLessThan(mocks.getRemote.mock.invocationCallOrder[0])
 
     // 已登记的 remote 不再重复发现。
-    await expect(ensureRemoteRegistered('pet-remote')).resolves.toBe(true)
+    await expect(ensureRemoteRegistered('dashboard-remote')).resolves.toBe(true)
     expect(mocks.apiGet).toHaveBeenCalledTimes(1)
   })
 
   it('reports an unknown remote that discovery cannot find', async () => {
     mocks.apiGet.mockResolvedValue([])
 
-    await expect(ensureRemoteRegistered('pet-missing')).resolves.toBe(false)
+    await expect(ensureRemoteRegistered('dashboard-missing')).resolves.toBe(false)
     expect(mocks.getRemote).not.toHaveBeenCalled()
   })
 
   it('registers a remote from a known entry url without discovery and skips repeats of the same url', async () => {
     configureRuntimeRegistry()
 
-    registerRemoteModule({ id: 'known-pet', url: '/plugins/known-pet/remoteEntry.js' })
-    await expect(ensureRemoteRegistered('known-pet')).resolves.toBe(true)
+    registerRemoteModule({ id: 'known-dashboard', url: '/plugins/known-dashboard/remoteEntry.js' })
+    await expect(ensureRemoteRegistered('known-dashboard')).resolves.toBe(true)
     expect(mocks.apiGet).not.toHaveBeenCalled()
     expect(mocks.setRemote).toHaveBeenCalledTimes(1)
 
     // 空闲时的全量初始化遇到同一地址不再重复注册，地址变化时才更新。
     mocks.apiGet.mockResolvedValueOnce([
-      { id: 'known-pet', url: '/plugins/known-pet/remoteEntry.js' },
+      { id: 'known-dashboard', url: '/plugins/known-dashboard/remoteEntry.js' },
       { id: 'other-plugin', url: '/plugins/other/remoteEntry.js' },
     ])
     await loadRemoteComponents()
     expect(mocks.setRemote).toHaveBeenCalledTimes(2)
     expect(mocks.setRemote.mock.calls.at(-1)?.[0]).toBe('other-plugin')
 
-    registerRemoteModule({ id: 'known-pet', url: '/plugins/known-pet/remoteEntry.js?v=2' })
+    registerRemoteModule({ id: 'known-dashboard', url: '/plugins/known-dashboard/remoteEntry.js?v=2' })
     expect(mocks.setRemote).toHaveBeenCalledTimes(3)
   })
 })

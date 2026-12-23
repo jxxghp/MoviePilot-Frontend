@@ -118,7 +118,7 @@ describe('ChannelAuthorizationDialog', () => {
     }
   })
 
-  it('在同一窗口审批默认成员，并按明确选择提交定时任务能力', async () => {
+  it('在同一窗口审批默认成员，并按明确选择提交所选业务权限', async () => {
     const member = createChannelMember()
     const changed = vi.fn()
     server.use(
@@ -133,15 +133,13 @@ describe('ChannelAuthorizationDialog', () => {
     await fireEvent.click(await screen.findByRole('button', { name: '审批 小明' }))
     expect(screen.getByLabelText('平台用户 ID')).toHaveValue('10001')
     expect(screen.getByLabelText('平台用户 ID')).toHaveAttribute('readonly')
-    expect(screen.getByRole('checkbox', { name: '定时任务' })).not.toBeChecked()
     await fireEvent.click(screen.getByRole('checkbox', { name: '下载' }))
-    await fireEvent.click(screen.getByRole('checkbox', { name: '定时任务' }))
     await fireEvent.click(screen.getByRole('button', { name: '批准授权' }))
     await waitFor(() =>
       expect(changed).toHaveBeenCalledWith({
         status: 'approved',
         role: 'member',
-        scopes: ['search', 'subscribe', 'schedule'],
+        scopes: ['search', 'subscribe'],
       }),
     )
     await fireEvent.click(screen.getByRole('tab', { name: '已授权 (1)' }))
@@ -172,7 +170,7 @@ describe('ChannelAuthorizationDialog', () => {
       expect(changed).toHaveBeenCalledWith({
         status: 'approved',
         role: 'admin',
-        scopes: ['search', 'subscribe', 'download', 'schedule'],
+        scopes: ['search', 'subscribe', 'download'],
       }),
     )
   })
@@ -223,10 +221,10 @@ describe('ChannelAuthorizationDialog', () => {
     )
     await fireEvent.click(screen.getByRole('button', { name: '重试' }))
     await fireEvent.click(await screen.findByRole('button', { name: '审批 小明' }))
-    await fireEvent.click(screen.getByRole('checkbox', { name: '定时任务' }))
+    await fireEvent.click(screen.getByRole('checkbox', { name: '下载' }))
     await fireEvent.click(screen.getByRole('button', { name: '批准授权' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('审批冲突，请刷新后重试')
-    expect(screen.getByRole('checkbox', { name: '定时任务' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: '下载' })).not.toBeChecked()
     expect(screen.getByLabelText('平台用户 ID')).toHaveValue('10001')
   })
 
@@ -402,14 +400,13 @@ describe('渠道授权删除与批量操作', () => {
     await fireEvent.click(screen.getByRole('button', { name: '批量操作' }))
     await fireEvent.click(await screen.findByText('批量通过审批', { selector: '.v-list-item-title' }))
     expect(await screen.findByText(/批量通过统一授予普通成员角色/)).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: '定时任务' })).not.toBeChecked()
     for (const name of ['资源搜索', '订阅', '下载']) {
       await fireEvent.click(screen.getByRole('checkbox', { name }))
     }
     const confirm = screen.getByRole('button', { name: '确认' })
     expect(confirm).toBeDisabled()
     expect(changed).not.toHaveBeenCalled()
-    for (const name of ['资源搜索', '订阅', '定时任务']) {
+    for (const name of ['资源搜索', '订阅']) {
       await fireEvent.click(screen.getByRole('checkbox', { name }))
     }
     expect(confirm).toBeEnabled()
@@ -418,7 +415,7 @@ describe('渠道授权删除与批量操作', () => {
       expect(changed).toHaveBeenCalledWith({
         action: 'approve',
         members: members.map(member => ({ id: member.id, expected_updated_at: member.updated_at })),
-        scopes: ['search', 'subscribe', 'schedule'],
+        scopes: ['search', 'subscribe'],
         confirm_approved: false,
       }),
     )

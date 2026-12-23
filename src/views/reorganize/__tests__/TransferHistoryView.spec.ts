@@ -24,9 +24,6 @@ const mocks = vi.hoisted(() => ({
   desktop: true,
   dynamicButtonConfig: undefined as Record<string, unknown> | undefined,
   openSharedDialog: vi.fn(),
-  progressCallback: undefined as ((event: MessageEvent) => unknown) | undefined,
-  progressStart: vi.fn(),
-  progressStop: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }))
@@ -67,18 +64,6 @@ vi.mock('@/composables/usePWA', () => ({
 
 vi.mock('@/composables/useAvailableHeight', () => ({
   useAvailableHeight: () => ({ availableHeight: ref(600), viewportHeight: ref(900) }),
-}))
-
-vi.mock('@/composables/useBackground', () => ({
-  useBackground: () => ({
-    useProgressSSE: (_url: string, callback: (event: MessageEvent) => unknown) => {
-      mocks.progressCallback = callback
-      return {
-        start: mocks.progressStart,
-        stop: mocks.progressStop,
-      }
-    },
-  }),
 }))
 
 vi.mock('@/composables/useSharedDialog', () => ({
@@ -463,7 +448,6 @@ async function renderHistory(initialRoute = '/history', canManage = true, realVi
     initialState: {
       globalSettings: {
         data: {
-          AI_AGENT_ENABLE: true,
           GLOBAL_IMAGE_CACHE: false,
         },
       },
@@ -512,7 +496,7 @@ async function renderHistoryRoute(initialRoute = '/history', downloadingBeforeEn
     },
     initialRoute,
     initialState: {
-      globalSettings: { data: { AI_AGENT_ENABLE: true, GLOBAL_IMAGE_CACHE: false } },
+      globalSettings: { data: { GLOBAL_IMAGE_CACHE: false } },
       user: { permissions: ['manage'], superUser: true },
     },
     routes: [
@@ -567,7 +551,6 @@ describe('TransferHistoryView', () => {
     mocks.appMode = true
     mocks.desktop = true
     mocks.dynamicButtonConfig = undefined
-    mocks.progressCallback = undefined
     mocks.apiDelete.mockResolvedValue(deleteResultResponse())
     mocks.apiGet.mockImplementation((path: string) => {
       if (path === 'storage/options') return Promise.resolve(storageResponse())
@@ -2335,134 +2318,6 @@ describe('TransferHistoryView', () => {
     await dialog.events.done()
     expect(historyCalls).toBeGreaterThan(1)
     expect(getDynamicMenuItems()).toBeUndefined()
-  })
-
-  it('owns the batch AI redo SSE lifecycle through the progress boundary', async () => {
-    const histories = [createHistory(1, 'AI 重整')]
-    let historyCalls = 0
-    mocks.apiGet.mockImplementation((path: string) => {
-      if (path === 'storage/options') return Promise.resolve(storageResponse())
-      historyCalls += 1
-      return Promise.resolve(historyResponse(histories))
-    })
-
-    const { unmount } = await renderHistory()
-    expect(await screen.findByText('AI 重整')).toBeInTheDocument()
-    await fireEvent.click(screen.getByRole('button', { name: '选择当前页' }))
-    await nextTick()
-    runDynamicAction('transferHistory.actions.batchAiRedo')
-    await flushPromises()
-
-    expect(mocks.apiPost).toHaveBeenCalledWith('history/transfer/ai-redo', { history_ids: [1] })
-    expect(mocks.progressStart).toHaveBeenCalledOnce()
-    expect(mocks.progressCallback).toBeTypeOf('function')
-
-    await mocks.progressCallback?.(
-      new MessageEvent('message', {
-        data: JSON.stringify({ enable: true, text: '处理中' }),
-      }),
-    )
-    const progressController = mocks.openSharedDialog.mock.results[0]?.value as {
-      close: ReturnType<typeof vi.fn>
-      updateProps: ReturnType<typeof vi.fn>
-    }
-    expect(progressController.updateProps).toHaveBeenCalledWith({ text: '处理中' })
-
-    await mocks.progressCallback?.(
-      new MessageEvent('message', {
-        data: JSON.stringify({ data: { error: 'AI 失败', success: false }, enable: false }),
-      }),
-    )
-    expect(mocks.progressStop).toHaveBeenCalledOnce()
-    expect(progressController.close).toHaveBeenCalledOnce()
-    expect(mocks.toastError).toHaveBeenCalledWith('AI 失败')
-    expect(historyCalls).toBeGreaterThan(1)
-
-    unmount()
-    expect(mocks.progressStop).toHaveBeenCalled()
-  })
-
-  it('starts the single AI redo progress boundary with the accepted progress key', async () => {
-    const item = createHistory(7, '单条 AI')
-    mocks.apiGet.mockImplementation((path: string) => {
-      if (path === 'storage/options') return Promise.resolve(storageResponse())
-      return Promise.resolve(historyResponse([item]))
-    })
-    mocks.apiPost.mockResolvedValueOnce({ data: { progress_key: 'single-progress' }, success: true })
-
-    await renderHistory()
-    expect(await screen.findByText('单条 AI')).toBeInTheDocument()
-    await fireEvent.click(screen.getByRole('button', { name: '智能助手整理' }))
-    await flushPromises()
-
-    expect(mocks.apiPost).toHaveBeenCalledWith('history/transfer/7/ai-redo')
-    expect(mocks.progressStart).toHaveBeenCalledOnce()
-    expect(mocks.openSharedDialog).toHaveBeenCalledOnce()
-  })
-
-  it('shows the durable retry rejection reason instead of a generic AI error', async () => {
-    const item = createHistory(8, '租约阻塞记录')
-    mocks.apiGet.mockImplementation((path: string) => {
-      if (path === 'storage/options') return Promise.resolve(storageResponse())
-      return Promise.resolve(historyResponse([item]))
-    })
-    mocks.apiPost.mockResolvedValueOnce({
-      data: null,
-      message: '这条整理任务正在被其他进程处理，请等待结束后再试',
-      success: false,
-    })
-
-    await renderHistory()
-    await fireEvent.click(await screen.findByRole('button', { name: '智能助手整理' }))
-    await flushPromises()
-
-    expect(mocks.toastError).toHaveBeenCalledWith('这条整理任务正在被其他进程处理，请等待结束后再试')
-    expect(mocks.progressStart).not.toHaveBeenCalled()
-  })
-
-  it('does not start a single AI redo progress boundary when its POST resolves after unmount', async () => {
-    const item = createHistory(1, '卸载中的单条 AI')
-    const pending = createDeferred<{ data: { progress_key: string }; success: boolean }>()
-    mocks.apiGet.mockImplementation((path: string) => {
-      if (path === 'storage/options') return Promise.resolve(storageResponse())
-      return Promise.resolve(historyResponse([item]))
-    })
-    mocks.apiPost.mockReturnValueOnce(pending.promise)
-
-    const { unmount } = await renderHistory()
-    expect(await screen.findByText('卸载中的单条 AI')).toBeInTheDocument()
-    await fireEvent.click(screen.getByRole('button', { name: '智能助手整理' }))
-    unmount()
-    pending.resolve({ data: { progress_key: 'late-single' }, success: true })
-    await flushPromises()
-
-    expect(mocks.progressStart).not.toHaveBeenCalled()
-    expect(mocks.openSharedDialog).not.toHaveBeenCalled()
-  })
-
-  it('does not start a batch AI redo progress boundary when its POST resolves after unmount', async () => {
-    const item = createHistory(1, '卸载中的批量 AI')
-    const pending = createDeferred<{
-      data: { history_ids: number[]; progress_key: string }
-      success: boolean
-    }>()
-    mocks.apiGet.mockImplementation((path: string) => {
-      if (path === 'storage/options') return Promise.resolve(storageResponse())
-      return Promise.resolve(historyResponse([item]))
-    })
-    mocks.apiPost.mockReturnValueOnce(pending.promise)
-
-    const { unmount } = await renderHistory()
-    expect(await screen.findByText('卸载中的批量 AI')).toBeInTheDocument()
-    await fireEvent.click(screen.getByRole('button', { name: '选择当前页' }))
-    await nextTick()
-    runDynamicAction('transferHistory.actions.batchAiRedo')
-    unmount()
-    pending.resolve({ data: { history_ids: [1], progress_key: 'late-batch' }, success: true })
-    await flushPromises()
-
-    expect(mocks.progressStart).not.toHaveBeenCalled()
-    expect(mocks.openSharedDialog).not.toHaveBeenCalled()
   })
 
   it('keeps one outer container on desktop while flattening individual history rows', async () => {

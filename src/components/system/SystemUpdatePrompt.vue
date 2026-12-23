@@ -15,7 +15,6 @@ import { useToast } from 'vue-toastification'
 import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{
-  avoidAgentAssistant?: boolean
   enabled: boolean
 }>()
 
@@ -484,12 +483,7 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 
 <template>
   <Transition name="system-update-prompt">
-    <VCard
-      v-if="visible"
-      class="system-update-prompt"
-      :class="{ 'system-update-prompt--avoid-agent': props.avoidAgentAssistant }"
-      :style="promptStyle"
-    >
+    <VCard v-if="visible" class="system-update-prompt" :style="promptStyle">
       <div v-for="(item, index) in visibleItems" :key="item.type" class="system-update-prompt__section">
         <div class="system-update-prompt__accent" :class="`system-update-prompt__accent--${item.type}`" />
         <VCardItem>
@@ -693,10 +687,6 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
   min-width: 0;
 }
 
-.system-update-prompt--avoid-agent {
-  bottom: calc(var(--system-update-footer-height) + 220px);
-}
-
 .system-update-prompt :deep(.v-card-text) {
   overflow-wrap: anywhere;
 }
@@ -783,10 +773,6 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 
   .system-update-prompt__commands {
     gap: 0.375rem;
-  }
-
-  .system-update-prompt--avoid-agent {
-    bottom: calc(var(--system-update-footer-height) + 210px);
   }
 }
 </style>

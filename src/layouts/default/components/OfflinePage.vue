@@ -15,12 +15,12 @@ const statusMessage = computed(() => {
   return t('app.serviceUnavailableMessage')
 })
 
-/** 拼接离线状态提示文案，供 Toast 或 Agent 助手气泡展示。 */
+/** 拼接离线状态提示文案，供 Toast展示。 */
 function buildConnectionPromptMessage() {
   return `${t('app.serviceUnavailable')}：${statusMessage.value}`
 }
 
-/** 显示连接失败 Toast，Agent 助手可用时会由全局 Toast 路由接管。 */
+/** 显示连接失败 Toast。 */
 function showConnectionPrompt() {
   toast.error(buildConnectionPromptMessage(), { timeout: 7000 })
 }

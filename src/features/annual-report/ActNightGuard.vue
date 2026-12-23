@@ -10,7 +10,7 @@ import type { AnnualReportData, AnnualReportTopTitle } from './types'
 
 /**
  * 第 3 幕 · 深夜静默值守。
- * 左侧为 24 小时星盘，右侧呈现 00:00–05:00 自动整理、下载与 AI 任务总值守量及最晚深夜记录。
+ * 左侧为 24 小时星盘，右侧呈现 00:00–05:00 自动整理与下载总值守量及最晚深夜记录。
  */
 const props = defineProps<{
   report: AnnualReportData
@@ -26,7 +26,6 @@ const latestSeconds = computed(() => parseClockSeconds(latest.value?.time))
 const latestKindLabel = computed(() => {
   const kind = latest.value?.kind
   if (kind === 'download') return t('annualReport.nightGuard.kindDownload')
-  if (kind === 'agent_task' || kind === 'agent') return t('annualReport.nightGuard.kindAgent')
   return t('annualReport.nightGuard.kindTransfer')
 })
 
@@ -118,10 +117,6 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
             <div class="mp-ar-night-substat">
               <span class="mp-ar-night-substat-label">{{ t('annualReport.nightGuard.nightDownloads') }}</span>
               <span class="mp-ar-night-substat-val mp-ar-num">{{ formatCount(guard.night_downloads) }}</span>
-            </div>
-            <div class="mp-ar-night-substat">
-              <span class="mp-ar-night-substat-label">{{ t('annualReport.nightGuard.nightAgentRuns') }}</span>
-              <span class="mp-ar-night-substat-val mp-ar-num">{{ formatCount(guard.night_agent_runs) }}</span>
             </div>
           </div>
         </div>
@@ -257,7 +252,7 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 
 .mp-ar-night-breakdown {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-block-start: 0.72rem;
   border-block-start: 1px solid var(--mp-ar-border);
 }

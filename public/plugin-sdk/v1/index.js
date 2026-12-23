@@ -1,4 +1,4 @@
-// 此文件由 build:plugin-sdk 自动生成，请修改 src/sdk/plugin.ts 或 src/types/agentHost.ts。
+// 此文件由 build:plugin-sdk 自动生成，请修改 src/sdk/plugin.ts。
 /** SDK 主版本；不兼容变更使用新的主版本和公开目录。 */
 export const PLUGIN_HOST_SDK_VERSION = 1;
 /** 字符串键可在宿主与独立构建的插件之间共享。 */
@@ -10,7 +10,6 @@ export const PLUGIN_HOST_KEYS = {
     confirm: 'moviepilot:confirm',
     nativeSubscribe: 'moviepilot:nativeSubscribe',
     subscriptionManager: 'moviepilot:subscriptionManager',
-    agent: 'moviepilot:agent',
     native: 'moviepilot:native',
 };
 /** 宿主实际实现的现有订阅管理操作。 */
@@ -63,10 +62,6 @@ export function createPluginHostSDK(services) {
         capabilities.push('shell.close');
     if (services.shell?.minimize)
         capabilities.push('shell.minimize');
-    if (services.agent)
-        capabilities.push('agent');
-    if (services.pet)
-        capabilities.push('agent.pet');
     if (services.native) {
         capabilities.push('native', 'native.audio', 'native.audio.record', 'native.audio.play', 'native.audio.nowPlaying', 'native.audio.lyrics', 'native.audio.customActions', 'native.media', 'native.device', 'native.overlay');
         if (typeof services.native.audio?.getSystemVolume === 'function' ||
@@ -103,8 +98,6 @@ export function createPluginHostSDK(services) {
         events: services.events ? Object.freeze({ ...services.events }) : undefined,
         shell: services.shell ? Object.freeze({ ...services.shell }) : undefined,
         workflows: services.workflows ? Object.freeze({ ...services.workflows }) : undefined,
-        agent: services.agent,
-        pet: services.pet,
         native: services.native ? Object.freeze({ ...services.native }) : undefined,
         supports: (capability) => available.has(capability),
     });

@@ -49,7 +49,7 @@ export class NativeSheetAdapter {
   read(fallbackTitle: string): NativeSheet | undefined {
     const roots = Array.from(
       this.document.querySelectorAll<HTMLElement>(
-        '.v-overlay--active.v-dialog, .theme-customizer-panel-host[role="dialog"], .agent-assistant-panel.is-open[role="dialog"]',
+        '.v-overlay--active.v-dialog, .theme-customizer-panel-host[role="dialog"]',
       ),
     )
     const root = roots
@@ -74,13 +74,13 @@ export class NativeSheetAdapter {
     this.close = root.querySelector<HTMLButtonElement>('[data-native-dialog-close]') ?? undefined
     const header = Array.from(
       root.querySelectorAll<HTMLElement>(
-        '[data-native-dialog-header], .v-card-item, .v-toolbar, .theme-customizer-header, .agent-assistant-header, :scope > .v-overlay__content > .v-card > .v-card-title',
+        '[data-native-dialog-header], .v-card-item, .v-toolbar, .theme-customizer-header, :scope > .v-overlay__content > .v-card > .v-card-title',
       ),
     ).find(element => !element.closest('[data-native-dialog-content]'))
     const heading =
       root.querySelector('[data-native-dialog-title]') ??
       (header?.matches('.v-card-title') ? header : undefined) ??
-      header?.querySelector('.v-card-title, .v-toolbar-title, .theme-customizer-title, .agent-assistant-title') ??
+      header?.querySelector('.v-card-title, .v-toolbar-title, .theme-customizer-title') ??
       root.querySelector(':scope > .v-overlay__content > .v-card > .v-card-title')
     heading?.setAttribute('data-native-sheet-heading', '')
     const title = this.label(root.getAttribute('aria-label') || heading?.textContent || fallbackTitle)
@@ -130,7 +130,7 @@ export class NativeSheetAdapter {
       title: title || 'MoviePilot',
       fullscreen:
         root.classList.contains('v-dialog--fullscreen') ||
-        root.matches('.theme-customizer-panel-host:not([data-native-sheet-size="medium"]), .agent-assistant-panel'),
+        root.matches('.theme-customizer-panel-host:not([data-native-sheet-size="medium"])'),
       canDismiss: Boolean(this.close && !this.close.disabled),
       ...(root.dataset.nativeSheetSize === 'medium' ? { prefersMediumDetent: true } : {}),
       backdropReady: this.prepared === id,

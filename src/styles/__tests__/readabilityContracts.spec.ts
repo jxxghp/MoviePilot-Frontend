@@ -9,7 +9,6 @@ const srcDir = resolve(root, 'src')
 // 暂存含历史 ESLint suppression 的旧文件棘轮清单，禁止新增任何未迁入 --mp-*-fg 的原始语义前景色。
 const LEGACY_RAW_SEMANTIC_FG_ALLOWLIST = new Set([
   'src/@core/scss/_components.scss', // .v-slider-thumb__label::before 实心气泡三角指示箭头
-  'src/components/agent/AgentAssistantPanel.vue',
   'src/components/dialog/SiteStatisticsDialog.vue',
   'src/layouts/default/components/UserNotification.vue',
   'src/views/system/ModuleTestView.vue',

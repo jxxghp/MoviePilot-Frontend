@@ -137,7 +137,6 @@ const notificationTypes = [
   { value: '媒体服务器', title: t('notificationSwitch.mediaServer') },
   { value: '手动处理', title: t('notificationSwitch.manual') },
   { value: '插件', title: t('notificationSwitch.plugin') },
-  { value: '智能体', title: t('notificationSwitch.agent') },
   { value: '其它', title: t('notificationSwitch.other') },
 ]
 
@@ -1333,24 +1332,6 @@ onMounted(() => {
                 :hint="t('notification.qqbot.appSecretHint')"
                 persistent-hint
                 prepend-inner-icon="mdi-key"
-              />
-            </VCol>
-            <VCol v-if="!isConnectionFieldLocked('QQ_GROUP_CONTEXT')" cols="12" md="6">
-              <VSwitch
-                v-model="notificationInfo.config.QQ_GROUP_CONTEXT"
-                :disabled="saving"
-                :label="t('notification.qqbot.groupContext')"
-                :hint="t('notification.qqbot.groupContextHint')"
-                persistent-hint
-              />
-            </VCol>
-            <VCol v-if="editableConnectionFields?.includes('QQ_TASK_RESULT_TO_GROUP')" cols="12" md="6">
-              <VSwitch
-                v-model="notificationInfo.config.QQ_TASK_RESULT_TO_GROUP"
-                :disabled="saving"
-                :label="t('notification.qqbot.taskResultToGroup')"
-                :hint="t('notification.qqbot.taskResultToGroupHint')"
-                persistent-hint
               />
             </VCol>
             <VCol v-if="!connectionOnly" cols="12" md="6">

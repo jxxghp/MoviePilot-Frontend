@@ -118,8 +118,7 @@ html[data-native-chrome='active'][data-native-confirmations='active'] .v-overlay
 
 html[data-native-chrome='active'][data-native-sheets='active']:not([data-native-sheet]) {
   .v-overlay--active.v-dialog,
-  .theme-customizer-panel-host[role='dialog'],
-  .agent-assistant-panel.is-open[role='dialog'] {
+  .theme-customizer-panel-host[role='dialog'] {
     visibility: hidden !important;
     opacity: 0 !important;
   }
@@ -129,10 +128,7 @@ html[data-native-chrome='active'][data-native-sheets='active']:not([data-native-
 html[data-native-chrome='active'][data-native-sheet-preparing] {
   .v-overlay--active.v-dialog,
   .v-menu,
-  .theme-customizer-panel-host[role='dialog'],
-  .agent-assistant-panel.is-open[role='dialog'],
-  .agent-assistant-fab,
-  .agent-pet-stage-layer {
+  .theme-customizer-panel-host[role='dialog'] {
     visibility: hidden !important;
     opacity: 0 !important;
   }
@@ -155,15 +151,8 @@ html[data-native-chrome='active'][data-native-sheet] {
     transition: none !important;
   }
 
-  // 浮动助手入口不属于当前业务弹窗，不能盖在原生 Sheet 的内容或底部操作上。
-  .agent-assistant-fab,
-  .agent-pet-stage-layer {
-    display: none !important;
-  }
-
   .v-dialog:not([data-native-sheet-current]),
-  .theme-customizer-panel-host:not([data-native-sheet-current]),
-  .agent-assistant-panel:not([data-native-sheet-current]) {
+  .theme-customizer-panel-host:not([data-native-sheet-current]) {
     visibility: hidden !important;
   }
 
@@ -177,21 +166,6 @@ html[data-native-chrome='active'][data-native-sheet] {
     padding: 0 !important;
     background: transparent !important;
     transition: none !important;
-
-    // 助手沿用网页侧栏的外框和模糊层；原生 Sheet 接管后只保留内容，避免底部二次采样形成色带。
-    &.agent-assistant-panel {
-      border: 0 !important;
-      border-radius: 0 !important;
-      box-shadow: none !important;
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-
-      // 输入框紧邻 Sheet 底部安全区，保留填充和细边框，移除会在 WebView 边界截断的大幅外投影。
-      .agent-assistant-input {
-        box-shadow: none !important;
-        transition-property: border-radius !important;
-      }
-    }
 
     // WebKit 搬入系统材质层时不保留零高度进度条的合成层；真正加载中的指示器继续显示。
     .v-field__loader > .v-progress-linear:not(.v-progress-linear--active),
@@ -227,8 +201,7 @@ html[data-native-chrome='active'][data-native-sheet] {
 
     > .v-overlay__content > .v-card,
     > .v-overlay__content > .medal-showcase,
-    > .theme-customizer-panel,
-    > .agent-assistant-shell {
+    > .theme-customizer-panel {
       inline-size: 100% !important;
       block-size: 100% !important;
       min-block-size: 0 !important;
@@ -242,12 +215,6 @@ html[data-native-chrome='active'][data-native-sheet] {
       padding-block: 0 !important;
     }
 
-    .agent-assistant-header {
-      justify-content: flex-end;
-      padding-block: 8px;
-      border: 0;
-    }
-
     > .v-overlay__content > .v-card::before,
     > .v-overlay__content > .v-card::after,
     > .theme-customizer-panel::before,
@@ -257,27 +224,6 @@ html[data-native-chrome='active'][data-native-sheet] {
 
     > .theme-customizer-panel > .v-divider {
       display: none;
-    }
-
-    // Agent 标题操作已由原生左上角接管，消息区独占剩余网格行。
-    > .agent-assistant-shell:has(> [data-native-sheet-header]) {
-      grid-template-rows: minmax(0, 1fr);
-    }
-
-    .agent-assistant-history-dialog {
-      display: flex;
-      flex-direction: column;
-
-      > .v-divider {
-        display: none;
-      }
-
-      > .agent-assistant-history-list {
-        flex: 1 1 0;
-        block-size: auto;
-        min-block-size: 0;
-        max-block-size: none;
-      }
     }
 
     // 加载、短历史与长列表共用满高列布局；页脚不跟随内容高度上移。
@@ -312,8 +258,7 @@ html[data-native-chrome='active']:is([data-native-content='search'], [data-nativ
     [data-native-sheet]
   ) {
   .github-token-prompt,
-  .Vue-Toastification__container,
-  .agent-assistant-fab {
+  .Vue-Toastification__container {
     visibility: hidden !important;
     pointer-events: none !important;
   }

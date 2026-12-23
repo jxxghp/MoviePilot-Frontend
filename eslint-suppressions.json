@@ -280,11 +280,6 @@
       "count": 2
     }
   },
-  "src/utils/agentAssistantBubble.ts": {
-    "@typescript-eslint/no-empty-object-type": {
-      "count": 1
-    }
-  },
   "src/utils/apexCharts.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2

@@ -1,4 +1,4 @@
-import type { AnnualReportAgentStats, AnnualReportData, AnnualReportLibraryInventory } from './types'
+import type { AnnualReportData, AnnualReportLibraryInventory } from './types'
 
 /** 默认导图展示名称。 */
 export const DEFAULT_DISPLAY_NAME = '我的 MoviePilot'
@@ -96,12 +96,6 @@ export function hasAutomationData(report: AnnualReportData): boolean {
   return report.overview.transfers_total > 0 || report.overview.downloads_total > 0
 }
 
-/** 判断 AI 助手搭档卡片是否应展示（需开启且存在实际协作数据）。 */
-export function hasActiveAgentStats(agent: AnnualReportAgentStats | null | undefined): agent is AnnualReportAgentStats {
-  if (!agent || !agent.enabled) return false
-  return agent.sessions > 0 || agent.invocations_succeeded > 0 || agent.task_runs_succeeded > 0
-}
-
 /** 判断媒体库在库家底是否具备可展示的非空数值。 */
 export function hasLibraryInventory(
   inventory: AnnualReportLibraryInventory | null | undefined,
@@ -113,7 +107,7 @@ export function hasLibraryInventory(
 /**
  * 导图隐私脱敏投影。
  * 开启 `hideTitles` 后移除海报地址、首尾整理片名、深夜事件片名以及 Top 作品名，
- * 保留所有汇总数值、分类、整理模式、存储流向、AI 搭档与演职员表数据。
+ * 保留所有汇总数值、分类、整理模式、存储流向与演职员表数据。
  */
 export function maskReportForExport(report: AnnualReportData, hideTitles: boolean): AnnualReportData {
   if (!hideTitles) return report

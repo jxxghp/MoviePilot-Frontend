@@ -4,7 +4,6 @@
  * 本模块不依赖宿主实现；同源公开产物由 build:plugin-sdk 从这里生成。
  */
 import type { Component } from 'vue'
-import type { AgentPetContext, MoviePilotAgentHost } from '../types/agentHost'
 
 /** SDK 主版本；不兼容变更使用新的主版本和公开目录。 */
 export const PLUGIN_HOST_SDK_VERSION = 1
@@ -17,7 +16,6 @@ export const PLUGIN_HOST_KEYS = {
   confirm: 'moviepilot:confirm',
   nativeSubscribe: 'moviepilot:nativeSubscribe',
   subscriptionManager: 'moviepilot:subscriptionManager',
-  agent: 'moviepilot:agent',
   native: 'moviepilot:native',
 } as const
 
@@ -39,7 +37,7 @@ export const PLUGIN_SUBSCRIPTION_ACTIONS = [
 /** 现有订阅管理操作名称。 */
 export type NativeSubscriptionAction = (typeof PLUGIN_SUBSCRIPTION_ACTIONS)[number]
 /** SDK 所在的联邦宿主界面。 */
-export type PluginHostSurface = 'page' | 'config' | 'dashboard' | 'app' | 'agent-pet'
+export type PluginHostSurface = 'page' | 'config' | 'dashboard' | 'app'
 /** 能力表示宿主实现可用，不表示当前用户已经获得操作权限。 */
 export type PluginHostCapability =
   | 'api'
@@ -49,8 +47,6 @@ export type PluginHostCapability =
   | 'subscription.create'
   | 'subscription.manage'
   | `subscription.manage.${NativeSubscriptionAction}`
-  | 'agent'
-  | 'agent.pet'
   | 'subscription.create.music'
   | `media.${keyof PluginMediaServices}`
   | `resources.${keyof PluginResourceServices}`
@@ -916,7 +912,6 @@ export interface PluginHostSDK {
   readonly api: PluginAPI
   readonly ui?: Readonly<PluginHostUI>
   readonly subscriptions?: Readonly<PluginHostSubscriptions>
-  readonly agent?: MoviePilotAgentHost
   readonly media?: Readonly<PluginMediaServices>
   readonly resources?: Readonly<PluginResourceServices>
   readonly files?: Readonly<PluginFileServices>
@@ -927,7 +922,6 @@ export interface PluginHostSDK {
   readonly events?: Readonly<PluginEventServices>
   readonly shell?: Readonly<Partial<PluginShellServices>>
   readonly workflows?: Readonly<PluginWorkflowServices>
-  readonly pet?: AgentPetContext
   readonly native?: Readonly<PluginNativeHostServices>
   /** 未识别的能力名返回 false，不能按主程序版本猜测接口是否存在。 */
   supports(capability: string): boolean
@@ -956,8 +950,6 @@ export interface PluginHostServices {
   api: () => PluginAPI
   ui?: PluginHostUI
   subscriptions?: PluginHostSubscriptions
-  agent?: MoviePilotAgentHost
-  pet?: AgentPetContext
   media?: PluginMediaServices
   resources?: PluginResourceServices
   files?: PluginFileServices
@@ -1007,8 +999,6 @@ export function createPluginHostSDK(services: PluginHostServices): PluginHostSDK
   if (services.shell?.registerTabs) capabilities.push('shell.tabs')
   if (services.shell?.close) capabilities.push('shell.close')
   if (services.shell?.minimize) capabilities.push('shell.minimize')
-  if (services.agent) capabilities.push('agent')
-  if (services.pet) capabilities.push('agent.pet')
   if (services.native) {
     capabilities.push(
       'native',
@@ -1058,8 +1048,6 @@ export function createPluginHostSDK(services: PluginHostServices): PluginHostSDK
     events: services.events ? Object.freeze({ ...services.events }) : undefined,
     shell: services.shell ? Object.freeze({ ...services.shell }) : undefined,
     workflows: services.workflows ? Object.freeze({ ...services.workflows }) : undefined,
-    agent: services.agent,
-    pet: services.pet,
     native: services.native ? Object.freeze({ ...services.native }) : undefined,
     supports: (capability: string) => available.has(capability),
   })

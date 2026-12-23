@@ -43,12 +43,11 @@ export function buildPopulatedAnnualReport(overrides: Partial<AnnualReportData> 
       night_total: 312,
       night_ratio: 0.223,
       night_transfers: 198,
-      night_downloads: 86,
-      night_agent_runs: 28,
+      night_downloads: 114,
       latest_event: {
         date: '2026-10-04',
         time: '04:42',
-        kind: 'agent_task',
+        kind: 'download',
         title: '午夜示例剧集',
         poster_url: 'https://media.example.test/midnight.jpg',
       },
@@ -88,22 +87,12 @@ export function buildPopulatedAnnualReport(overrides: Partial<AnnualReportData> 
       },
     },
     ecosystem: {
-      agent: {
-        enabled: true,
-        sessions: 84,
-        messages: 612,
-        top_channel: 'Telegram',
-        invocations_succeeded: 129,
-        top_tools: [{ name: 'add_subscribe', label: '添加订阅', count: 42 }],
-        task_runs_succeeded: 65,
-      },
       top_downloader: { name: 'qBittorrent', count: 820, ratio: 0.85 },
       top_channel: { name: 'Telegram', count: 520, ratio: 0.64 },
       messages_sent: 2410,
       messages_received: 318,
       plugins_enabled: 12,
       oldest_plugin: { id: 'PluginX', name: '元老示例插件', since_date: '2024-08-01' },
-      mcp_active_clients: 2,
     },
     verdict: {
       persona_title: '午夜全自动领航员',
@@ -123,7 +112,7 @@ export function buildPopulatedAnnualReport(overrides: Partial<AnnualReportData> 
   }
 }
 
-/** 构造空库边界测试夹具（无入库、无下载、无深夜值守、无陪伴日期、无 AI 助手与在库家底）。 */
+/** 构造空库边界测试夹具（无入库、无下载、无深夜值守、无陪伴日期、无在库家底）。 */
 export function buildEmptyAnnualReport(): AnnualReportData {
   return buildPopulatedAnnualReport({
     companion: null,
@@ -156,7 +145,6 @@ export function buildEmptyAnnualReport(): AnnualReportData {
       night_ratio: 0,
       night_transfers: 0,
       night_downloads: 0,
-      night_agent_runs: 0,
       latest_event: null,
     },
     taste: {
@@ -167,15 +155,6 @@ export function buildEmptyAnnualReport(): AnnualReportData {
       library_inventory: null,
     },
     ecosystem: {
-      agent: {
-        enabled: false,
-        sessions: 0,
-        messages: 0,
-        top_channel: null,
-        invocations_succeeded: 0,
-        top_tools: [],
-        task_runs_succeeded: 0,
-      },
       top_downloader: null,
       top_channel: null,
       messages_sent: 0,

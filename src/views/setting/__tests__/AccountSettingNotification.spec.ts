@@ -388,7 +388,7 @@ describe('AccountSettingNotification', () => {
     expect(mocks.apiGet).not.toHaveBeenCalledWith('system/setting/Notifications')
     expect(screen.getByLabelText('开始时间')).toHaveValue('08:30')
     expect(screen.getByLabelText('结束时间')).toHaveValue('22:00')
-    expect(getCard('通知发送范围').getAllByRole('radiogroup')).toHaveLength(9)
+    expect(getCard('通知发送范围').getAllByRole('radiogroup')).toHaveLength(8)
 
     const refreshOptions = mocks.useSilentSettingRefresh.mock.calls[0]?.[1]
     expect(refreshOptions.active.value).toBe(true)
@@ -520,7 +520,6 @@ describe('AccountSettingNotification', () => {
       'system/setting/NotificationSwitchs',
       expect.arrayContaining([
         { type: '资源下载', action: 'admin', missing_user: 'admin' },
-        { type: '智能体', action: 'admin', missing_user: 'admin' },
         { type: '其它', action: 'admin', missing_user: 'admin' },
       ]),
     )

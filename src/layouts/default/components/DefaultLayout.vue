@@ -9,7 +9,6 @@ import ShortcutBar from './ShortcutBar.vue'
 import UserProfile from './UserProfile.vue'
 import QuickAccess from './QuickAccess.vue'
 import HeaderTab from './HeaderTab.vue'
-import AgentAssistantWidget from '@/components/agent/AgentAssistantWidget.vue'
 import ThemeCustomizer from '@/components/theme/ThemeCustomizer.vue'
 import { useGlobalSettingsStore, usePluginRuntimeStore, usePluginSidebarNavStore, useUserStore } from '@/stores'
 import { getNavMenus } from '@/router/i18n-menu'
@@ -72,9 +71,6 @@ const moduleCatalog = getModuleCatalog()
 // 获取用户权限信息
 const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canAdmin = computed(() => hasPermission(userPermissions.value, 'admin'))
-const showAgentAssistant = computed(
-  () => globalSettingsStore.get('AI_AGENT_ENABLE') === true && globalSettingsStore.get('AI_AGENT_HIDE_ENTRY') !== true,
-)
 
 // App 底部主导航对应的主页面路径；位于这些主页面时不展示返回按钮，进入子级后逐级返回至此。
 const appRootPaths = computed(() => {
@@ -586,7 +582,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <SystemUpdatePrompt :enabled="canAdmin" :avoid-agent-assistant="showAgentAssistant" />
+  <SystemUpdatePrompt :enabled="canAdmin" />
   <!-- 👉 Offline Page -->
   <OfflinePage />
 
@@ -883,9 +879,6 @@ onMounted(async () => {
 
   <!-- 👉 Theme Customizer -->
   <ThemeCustomizer v-if="showThemeCustomizer" @close="showThemeCustomizer = false" />
-
-  <!-- 👉 Agent Assistant -->
-  <AgentAssistantWidget v-if="showAgentAssistant" />
 </template>
 
 <style lang="scss" scoped>

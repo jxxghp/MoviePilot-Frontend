@@ -1,11 +1,10 @@
-// 此文件由 build:plugin-sdk 自动生成，请修改 src/sdk/plugin.ts 或 src/types/agentHost.ts。
+// 此文件由 build:plugin-sdk 自动生成，请修改 src/sdk/plugin.ts。
 /**
  * 联邦插件前端 SDK v1 的公开契约与纯运行时工具。
  *
  * 本模块不依赖宿主实现；同源公开产物由 build:plugin-sdk 从这里生成。
  */
 import type { Component } from 'vue';
-import type { AgentPetContext, MoviePilotAgentHost } from './agent';
 /** SDK 主版本；不兼容变更使用新的主版本和公开目录。 */
 export declare const PLUGIN_HOST_SDK_VERSION = 1;
 /** 字符串键可在宿主与独立构建的插件之间共享。 */
@@ -17,7 +16,6 @@ export declare const PLUGIN_HOST_KEYS: {
     readonly confirm: "moviepilot:confirm";
     readonly nativeSubscribe: "moviepilot:nativeSubscribe";
     readonly subscriptionManager: "moviepilot:subscriptionManager";
-    readonly agent: "moviepilot:agent";
     readonly native: "moviepilot:native";
 };
 /** 宿主实际实现的现有订阅管理操作。 */
@@ -25,9 +23,9 @@ export declare const PLUGIN_SUBSCRIPTION_ACTIONS: readonly ["edit", "search", "p
 /** 现有订阅管理操作名称。 */
 export type NativeSubscriptionAction = (typeof PLUGIN_SUBSCRIPTION_ACTIONS)[number];
 /** SDK 所在的联邦宿主界面。 */
-export type PluginHostSurface = 'page' | 'config' | 'dashboard' | 'app' | 'agent-pet';
+export type PluginHostSurface = 'page' | 'config' | 'dashboard' | 'app';
 /** 能力表示宿主实现可用，不表示当前用户已经获得操作权限。 */
-export type PluginHostCapability = 'api' | 'ui.toast' | 'ui.dialog' | 'ui.confirm' | 'subscription.create' | 'subscription.manage' | `subscription.manage.${NativeSubscriptionAction}` | 'agent' | 'agent.pet' | 'subscription.create.music' | `media.${keyof PluginMediaServices}` | `resources.${keyof PluginResourceServices}` | `files.${keyof PluginFileServices}` | `catalogs.${keyof PluginCatalogServices}` | 'navigation' | 'navigation.back' | 'navigation.close' | 'environment' | 'preferences' | 'events' | 'shell.button' | 'shell.tabs' | 'shell.close' | 'shell.minimize' | 'workflows' | 'native' | 'native.audio' | 'native.audio.record' | 'native.audio.play' | 'native.audio.nowPlaying' | 'native.audio.lyrics' | 'native.audio.customActions' | 'native.audio.systemVolume' | 'native.audio.spectrum' | 'native.media' | 'native.device' | 'native.overlay' | 'native.widget';
+export type PluginHostCapability = 'api' | 'ui.toast' | 'ui.dialog' | 'ui.confirm' | 'subscription.create' | 'subscription.manage' | `subscription.manage.${NativeSubscriptionAction}` | 'subscription.create.music' | `media.${keyof PluginMediaServices}` | `resources.${keyof PluginResourceServices}` | `files.${keyof PluginFileServices}` | `catalogs.${keyof PluginCatalogServices}` | 'navigation' | 'navigation.back' | 'navigation.close' | 'environment' | 'preferences' | 'events' | 'shell.button' | 'shell.tabs' | 'shell.close' | 'shell.minimize' | 'workflows' | 'native' | 'native.audio' | 'native.audio.record' | 'native.audio.play' | 'native.audio.nowPlaying' | 'native.audio.lyrics' | 'native.audio.customActions' | 'native.audio.systemVolume' | 'native.audio.spectrum' | 'native.media' | 'native.device' | 'native.overlay' | 'native.widget';
 /** 插件请求的公开选项；认证和实例路径由宿主管理。 */
 export interface PluginRequestOptions {
     params?: Record<string, unknown>;
@@ -894,7 +892,6 @@ export interface PluginHostSDK {
     readonly api: PluginAPI;
     readonly ui?: Readonly<PluginHostUI>;
     readonly subscriptions?: Readonly<PluginHostSubscriptions>;
-    readonly agent?: MoviePilotAgentHost;
     readonly media?: Readonly<PluginMediaServices>;
     readonly resources?: Readonly<PluginResourceServices>;
     readonly files?: Readonly<PluginFileServices>;
@@ -905,7 +902,6 @@ export interface PluginHostSDK {
     readonly events?: Readonly<PluginEventServices>;
     readonly shell?: Readonly<Partial<PluginShellServices>>;
     readonly workflows?: Readonly<PluginWorkflowServices>;
-    readonly pet?: AgentPetContext;
     readonly native?: Readonly<PluginNativeHostServices>;
     /** 未识别的能力名返回 false，不能按主程序版本猜测接口是否存在。 */
     supports(capability: string): boolean;
@@ -934,8 +930,6 @@ export interface PluginHostServices {
     api: () => PluginAPI;
     ui?: PluginHostUI;
     subscriptions?: PluginHostSubscriptions;
-    agent?: MoviePilotAgentHost;
-    pet?: AgentPetContext;
     media?: PluginMediaServices;
     resources?: PluginResourceServices;
     files?: PluginFileServices;

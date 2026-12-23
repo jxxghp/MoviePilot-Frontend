@@ -1,4 +1,4 @@
-import { manageLlmProvider, manageNotificationChannel, manageStorage } from '@/api/manage'
+import { manageNotificationChannel, manageStorage } from '@/api/manage'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -37,18 +37,6 @@ describe('manage API adapters', () => {
     expect(mocks.apiPost).toHaveBeenCalledWith(
       'storage/manage',
       { target: 'alist', action: 'disconnect', params: {} },
-      undefined,
-    )
-  })
-
-  it('透传 LLM Provider 管理动作并返回已解包业务数据', async () => {
-    mocks.apiPost.mockResolvedValueOnce([{ id: 'openai' }])
-
-    await expect(manageLlmProvider('', 'list_providers')).resolves.toEqual([{ id: 'openai' }])
-
-    expect(mocks.apiPost).toHaveBeenCalledWith(
-      'llm/manage',
-      { target: '', action: 'list_providers', params: {} },
       undefined,
     )
   })
