@@ -13,6 +13,7 @@ import ActOpening from './ActOpening.vue'
 import ActVerdict from './ActVerdict.vue'
 import BrandBackdrop from './BrandBackdrop.vue'
 import ExportReportDrawer from './ExportReportDrawer.vue'
+import MoviePilotMark from './MoviePilotMark.vue'
 import { preloadAnnualPosters, releaseAnnualPosterCache } from './posterLoader'
 import { ANNUAL_REPORT_THEME_LIST, ANNUAL_REPORT_THEMES, DEFAULT_ANNUAL_REPORT_THEME, themeCssVars } from './themes'
 import type { AnnualReportData, AnnualReportExportFormat, AnnualReportThemeId, AnnualReportViewMode } from './types'
@@ -390,6 +391,7 @@ onBeforeUnmount(() => {
     class="mp-ar-stage mp-ar-viewport"
     :style="stageStyle"
     :data-theme-id="themeId"
+    :data-visual-mode="activeTheme.visualMode"
     :data-view-mode="viewMode"
     @pointermove.passive="wakeHud"
     @pointerdown.passive="wakeHud"
@@ -411,20 +413,29 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- Row 1：顶部 PWA 安全区控制栏（2.2s 静止后自动淡出，移入或操作即刻唤醒，保持文档流不抖动） -->
+    <!-- Row 1：光学玻璃停靠顶栏（静止 2.2s 自动淡出，移动/点击/滚动即刻唤醒，保持文档流零抖动） -->
     <header
       class="mp-ar-topbar"
-      :class="{ 'is-hidden': !hudVisible }"
+      :class="{ 'is-hidden': !hudVisible && !loading && !loadError }"
       @pointerenter="hudPinned = true"
       @pointerleave="hudPinned = false"
       @focusin="hudPinned = true"
       @focusout="hudPinned = false"
     >
       <div class="mp-ar-topbar-inner">
-        <button type="button" class="mp-ar-pill-btn" :aria-label="t('annualReport.nav.back')" @click="goBack">
-          <VIcon icon="mdi-arrow-left" size="18" />
-          <span class="mp-ar-btn-label">{{ t('annualReport.nav.back') }}</span>
-        </button>
+        <div class="mp-ar-topbar-left">
+          <button type="button" class="mp-ar-pill-btn" :aria-label="t('annualReport.nav.back')" @click="goBack">
+            <VIcon icon="mdi-arrow-left" size="18" />
+            <span class="mp-ar-btn-label">{{ t('annualReport.nav.back') }}</span>
+          </button>
+
+          <div class="mp-ar-topbar-brand" aria-hidden="true">
+            <MoviePilotMark :accent-color="activeTheme.accent" :size="18" />
+            <span class="mp-ar-topbar-brand-name">MoviePilot</span>
+            <span class="mp-ar-topbar-brand-sep">/</span>
+            <span class="mp-ar-topbar-brand-year mp-ar-num">{{ ANNUAL_REPORT_YEAR }}</span>
+          </div>
+        </div>
 
         <div v-if="report" class="mp-ar-topbar-controls">
           <!-- 3 套皮肤切换 -->
@@ -525,18 +536,18 @@ onBeforeUnmount(() => {
       </main>
     </div>
 
-    <!-- Row 3：底部沉浸切幕停靠栏（静止 2.2s 后随 HUD 优雅淡出，移动/悬停即刻唤醒） -->
+    <!-- 章节导航：移动端停靠在弹性安全底栏绝不遮挡正文，桌面宽屏切换为右侧垂直光学航轨 -->
     <nav
       v-if="report && viewMode === 'immersive'"
-      class="mp-ar-bottom-nav"
-      :class="{ 'is-hidden': !hudVisible }"
+      class="mp-ar-rail-nav"
+      :class="{ 'is-quiet': !hudVisible }"
       :aria-label="t('annualReport.nav.actNavigation')"
       @pointerenter="hudPinned = true"
       @pointerleave="hudPinned = false"
       @focusin="hudPinned = true"
       @focusout="hudPinned = false"
     >
-      <div class="mp-ar-bottom-pill">
+      <div class="mp-ar-rail-shell">
         <button
           type="button"
           class="mp-ar-step-btn"
@@ -544,7 +555,8 @@ onBeforeUnmount(() => {
           :aria-label="t('annualReport.nav.prevAct')"
           @click="stepAct(-1)"
         >
-          <VIcon icon="mdi-chevron-left" size="18" />
+          <VIcon icon="mdi-chevron-left" size="18" class="mp-ar-step-icon--h" />
+          <VIcon icon="mdi-chevron-up" size="18" class="mp-ar-step-icon--v" />
         </button>
 
         <div class="mp-ar-dots">
@@ -556,6 +568,7 @@ onBeforeUnmount(() => {
             :class="{ 'is-active': meta.index === actIndex }"
             :aria-label="`${meta.code} ${t(`annualReport.acts.${meta.key}`)}`"
             :aria-current="meta.index === actIndex ? 'step' : undefined"
+            :title="`${meta.code} · ${t(`annualReport.acts.${meta.key}`)}`"
             @click="goToAct(meta.index)"
           />
         </div>
@@ -572,7 +585,8 @@ onBeforeUnmount(() => {
           :aria-label="t('annualReport.nav.nextAct')"
           @click="stepAct(1)"
         >
-          <VIcon icon="mdi-chevron-right" size="18" />
+          <VIcon icon="mdi-chevron-right" size="18" class="mp-ar-step-icon--h" />
+          <VIcon icon="mdi-chevron-down" size="18" class="mp-ar-step-icon--v" />
         </button>
       </div>
     </nav>
@@ -593,6 +607,8 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 40;
   inset: 0;
+  display: flex;
+  flex-direction: column;
   inline-size: 100vw;
   block-size: 100dvh;
   overflow: hidden;
@@ -600,11 +616,11 @@ onBeforeUnmount(() => {
 
 .mp-ar-top-progress {
   position: absolute;
-  z-index: 30;
+  z-index: 35;
   inset-block-start: 0;
   inset-inline: 0;
-  block-size: 3px;
-  background: rgba(255, 255, 255, 0.08);
+  block-size: 2px;
+  background: rgba(255, 255, 255, 0.06);
   pointer-events: none;
   transition: opacity 280ms ease;
 }
@@ -622,14 +638,16 @@ onBeforeUnmount(() => {
 }
 
 .mp-ar-topbar {
-  position: fixed;
-  z-index: 30;
-  inset-block-start: 0;
-  inset-inline: 0;
-  padding-block-start: calc(env(safe-area-inset-top, 0px) + 0.75rem);
-  padding-block-end: 0.6rem;
+  position: relative;
+  z-index: 25;
+  flex: 0 0 auto;
+  padding-block-start: calc(env(safe-area-inset-top, 0px) + 0.65rem);
+  padding-block-end: 0.55rem;
   padding-inline: 1rem;
-  background: linear-gradient(180deg, rgba(13, 14, 17, 0.84) 0%, rgba(13, 14, 17, 0.36) 75%, transparent 100%);
+  border-block-end: 1px solid color-mix(in oklab, var(--mp-ar-border) 55%, transparent);
+  background: color-mix(in oklab, var(--mp-ar-bg) 76%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   transition:
     opacity 280ms ease,
     transform 280ms ease;
@@ -646,8 +664,37 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
-  max-inline-size: 72rem;
+  max-inline-size: 74rem;
   margin-inline: auto;
+}
+
+.mp-ar-topbar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.mp-ar-topbar-brand {
+  display: none;
+  align-items: center;
+  gap: 0.42rem;
+  color: var(--mp-ar-muted);
+  font-size: var(--mp-text-caption);
+  letter-spacing: 0.06em;
+}
+
+.mp-ar-topbar-brand-name {
+  color: var(--mp-ar-ink);
+  font-weight: 600;
+}
+
+.mp-ar-topbar-brand-sep {
+  opacity: 0.4;
+}
+
+.mp-ar-topbar-brand-year {
+  color: var(--mp-ar-accent-soft);
+  font-weight: 600;
 }
 
 .mp-ar-topbar-controls {
@@ -660,13 +707,14 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  min-inline-size: 2.25rem;
-  min-block-size: 2.25rem;
-  padding-inline: 0.75rem;
+  gap: 0.38rem;
+  min-inline-size: 2.2rem;
+  min-block-size: 2.2rem;
+  padding-inline: 0.72rem;
   border: 1px solid var(--mp-ar-border);
   border-radius: 999px;
-  background: rgba(13, 14, 17, 0.72);
+  background: var(--mp-ar-glass);
+  box-shadow: inset 0 1px 0 var(--mp-ar-highlight);
   color: var(--mp-ar-ink);
   cursor: pointer;
   font-size: var(--mp-text-caption);
@@ -674,17 +722,24 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   transition:
     background-color 160ms ease,
-    border-color 160ms ease;
+    border-color 160ms ease,
+    transform 160ms ease;
 }
 
 .mp-ar-pill-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+  border-color: color-mix(in oklab, var(--mp-ar-ink) 28%, transparent);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .mp-ar-pill-btn--accent {
   border-color: color-mix(in oklab, var(--mp-ar-accent) 48%, transparent);
-  background: color-mix(in oklab, var(--mp-ar-accent) 18%, rgba(13, 14, 17, 0.72));
+  background: color-mix(in oklab, var(--mp-ar-accent) 20%, var(--mp-ar-glass));
   color: var(--mp-ar-accent-soft);
+}
+
+.mp-ar-pill-btn--accent:hover {
+  border-color: color-mix(in oklab, var(--mp-ar-accent) 72%, transparent);
+  background: color-mix(in oklab, var(--mp-ar-accent) 30%, var(--mp-ar-glass));
 }
 
 .mp-ar-btn-label {
@@ -694,11 +749,12 @@ onBeforeUnmount(() => {
 .mp-ar-theme-pills {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0.25rem 0.45rem;
+  gap: 0.28rem;
+  padding: 0.22rem 0.42rem;
   border: 1px solid var(--mp-ar-border);
   border-radius: 999px;
-  background: rgba(13, 14, 17, 0.72);
+  background: var(--mp-ar-glass);
+  box-shadow: inset 0 1px 0 var(--mp-ar-highlight);
 }
 
 .mp-ar-theme-dot-btn {
@@ -728,16 +784,17 @@ onBeforeUnmount(() => {
 
 .mp-ar-theme-swatch {
   display: block;
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
   border-radius: 999px;
 }
 
 .mp-ar-scroll-pane {
   position: relative;
   z-index: 10;
+  flex: 1 1 auto;
+  min-block-size: 0;
   inline-size: 100%;
-  block-size: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -754,18 +811,16 @@ onBeforeUnmount(() => {
   inline-size: 100%;
   max-inline-size: 72rem;
   margin-inline: auto;
-  padding-block-start: calc(env(safe-area-inset-top, 0px) + 3.75rem);
-  padding-block-end: calc(env(safe-area-inset-bottom, 0px) + 4.75rem);
+  padding-block: 1.1rem 1.4rem;
   padding-inline: 1rem;
 }
 
 .mp-ar-main--immersive {
   display: flex;
   flex-direction: column;
-  min-block-size: 100dvh;
+  min-block-size: 100%;
 }
 
-/* 与 Cirvel 一致：顶栏与底栏悬浮不占位，沉浸单幕在安全区之间自然垂直居中，超长幕自动贴顶滚动。 */
 .mp-ar-act-frame {
   inline-size: 100%;
   margin-block: auto;
@@ -774,7 +829,7 @@ onBeforeUnmount(() => {
 .mp-ar-panorama {
   display: flex;
   flex-direction: column;
-  gap: 2.5rem;
+  gap: 2.75rem;
   padding-block: 0.5rem calc(env(safe-area-inset-bottom, 0px) + 2rem);
 }
 
@@ -799,35 +854,27 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
 }
 
-.mp-ar-bottom-nav {
-  position: fixed;
-  z-index: 30;
-  inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 0.9rem);
-  inset-inline: 0;
+/* 移动端停靠在弹性外壳底部，彻底杜绝遮挡正文或底部导出按钮。 */
+.mp-ar-rail-nav {
+  position: relative;
+  z-index: 25;
+  flex: 0 0 auto;
   display: flex;
   justify-content: center;
+  padding-block: 0.5rem calc(env(safe-area-inset-bottom, 0px) + 0.55rem);
   padding-inline: 1rem;
-  pointer-events: none;
-  transition:
-    opacity 280ms ease,
-    transform 280ms ease;
+  border-block-start: 1px solid color-mix(in oklab, var(--mp-ar-border) 55%, transparent);
+  background: color-mix(in oklab, var(--mp-ar-bg) 84%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: opacity 280ms ease;
 }
 
-.mp-ar-bottom-nav.is-hidden {
-  opacity: 0;
-  pointer-events: none;
-  transform: translate3d(0, 8px, 0);
-}
-
-.mp-ar-bottom-pill {
-  pointer-events: auto;
+.mp-ar-rail-shell {
   display: inline-flex;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.3rem 0.55rem;
-  border: 1px solid var(--mp-ar-border);
-  border-radius: 999px;
-  background: rgba(13, 14, 17, 0.84);
+  padding: 0.2rem 0.45rem;
 }
 
 .mp-ar-step-btn {
@@ -841,6 +888,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--mp-ar-ink);
   cursor: pointer;
+  transition: background-color 150ms ease;
 }
 
 .mp-ar-step-btn:hover:not(:disabled) {
@@ -853,13 +901,17 @@ onBeforeUnmount(() => {
 
 .mp-ar-step-btn:disabled {
   cursor: not-allowed;
-  opacity: 0.3;
+  opacity: 0.28;
+}
+
+.mp-ar-step-icon--v {
+  display: none;
 }
 
 .mp-ar-dots {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.38rem;
 }
 
 .mp-ar-dot {
@@ -868,21 +920,25 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.24);
   cursor: pointer;
   transition:
-    inline-size 200ms ease,
-    background-color 200ms ease;
+    inline-size 220ms ease,
+    block-size 220ms ease,
+    background-color 220ms ease,
+    box-shadow 220ms ease;
 }
 
 .mp-ar-dot.is-active {
-  inline-size: 1.35rem;
+  inline-size: 1.4rem;
   background: var(--mp-ar-accent);
+  box-shadow: 0 0 10px color-mix(in oklab, var(--mp-ar-accent) 72%, transparent);
 }
 
 .mp-ar-step-label {
   color: var(--mp-ar-muted);
   font-size: var(--mp-text-caption);
+  white-space: nowrap;
 }
 
 .mp-ar-step-cur {
@@ -900,9 +956,146 @@ onBeforeUnmount(() => {
   }
 
   .mp-ar-main {
-    padding-block-start: calc(env(safe-area-inset-top, 0px) + 3.5rem);
-    padding-block-end: calc(env(safe-area-inset-bottom, 0px) + 4.5rem);
-    padding-inline: 1.75rem;
+    padding-block: 1.5rem 1.75rem;
+    padding-inline: 2rem;
   }
+}
+
+@media (min-width: 768px) {
+  .mp-ar-topbar-brand {
+    display: inline-flex;
+  }
+}
+
+/* 桌面宽屏切换为右侧垂直光学航轨，解放底部视觉空间并塑造 MoviePilot 专属仪表气质。 */
+@media (min-width: 1120px) {
+  .mp-ar-main {
+    padding-inline: 2.5rem 5.25rem;
+  }
+
+  .mp-ar-rail-nav {
+    position: fixed;
+    inset-block-start: 50%;
+    inset-inline-end: 1.35rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    transform: translateY(-50%);
+  }
+
+  .mp-ar-rail-nav.is-quiet {
+    opacity: 0.72;
+  }
+
+  .mp-ar-rail-shell {
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.65rem 0.42rem;
+    border: 1px solid var(--mp-ar-border);
+    border-radius: 999px;
+    background: var(--mp-ar-glass);
+    box-shadow:
+      inset 0 1px 0 var(--mp-ar-highlight),
+      0 14px 32px rgba(0, 0, 0, 0.34);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  .mp-ar-step-icon--h {
+    display: none;
+  }
+
+  .mp-ar-step-icon--v {
+    display: inline-flex;
+  }
+
+  .mp-ar-dots {
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-block: 0.15rem;
+  }
+
+  .mp-ar-dot {
+    inline-size: 0.38rem;
+    block-size: 0.48rem;
+  }
+
+  .mp-ar-dot.is-active {
+    inline-size: 0.38rem;
+    block-size: 1.55rem;
+  }
+
+  .mp-ar-step-label {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.12rem;
+    font-size: var(--mp-text-micro);
+    line-height: 1.1;
+  }
+
+  /* 胶片暗房模式（胶片鎏金）：桌面端切回经典底部居中悬浮胶囊导航，正文保持严格水平居中。 */
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-main {
+    padding-inline: 2.25rem;
+    padding-block-end: 4.5rem;
+  }
+
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-rail-nav {
+    inset-block-start: auto;
+    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+    inset-inline: 0;
+    transform: none;
+    pointer-events: none;
+  }
+
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-rail-shell {
+    pointer-events: auto;
+    flex-direction: row;
+    gap: 0.65rem;
+    padding: 0.3rem 0.6rem;
+    background: color-mix(in oklab, var(--mp-ar-bg) 82%, transparent);
+  }
+
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-step-icon--h {
+    display: inline-flex;
+  }
+
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-step-icon--v {
+    display: none;
+  }
+
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-dots {
+    flex-direction: row;
+    gap: 0.4rem;
+    padding-block: 0;
+  }
+
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-dot {
+    inline-size: 0.45rem;
+    block-size: 0.45rem;
+  }
+
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-dot.is-active {
+    inline-size: 1.4rem;
+    block-size: 0.45rem;
+  }
+
+  .mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-step-label {
+    font-size: var(--mp-text-caption);
+  }
+}
+
+/* 胶片暗房模式顶栏去实底横线，融入暖暗电影棚渐变。 */
+.mp-ar-viewport[data-visual-mode='cinema'] .mp-ar-topbar {
+  border-block-end-color: transparent;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--mp-ar-bg) 82%, transparent) 0%,
+    color-mix(in oklab, var(--mp-ar-bg) 28%, transparent) 78%,
+    transparent 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 </style>

@@ -64,7 +64,11 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
       </div>
 
       <div class="mp-ar-night-story">
-        <div v-if="latest && guard.night_total > 0" class="mp-ar-night-latest mp-ar-stagger" style="--mp-ar-d: 90ms">
+        <div
+          v-if="latest && guard.night_total > 0"
+          class="mp-ar-optic-card mp-ar-optic-card--accent mp-ar-night-latest mp-ar-stagger"
+          style="--mp-ar-d: 90ms"
+        >
           <div v-if="latestPosterCard && latest.poster_url" class="mp-ar-night-poster">
             <PosterGalleryCard :item="latestPosterCard" compact />
           </div>
@@ -90,13 +94,13 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
           </div>
         </div>
 
-        <div v-else class="mp-ar-night-calm mp-ar-stagger" style="--mp-ar-d: 90ms">
+        <div v-else class="mp-ar-optic-card mp-ar-night-calm mp-ar-stagger" style="--mp-ar-d: 90ms">
           <p class="mp-ar-night-kicker">{{ t('annualReport.nightGuard.calmKicker') }}</p>
           <h2 class="mp-ar-night-calm-title">{{ t('annualReport.nightGuard.calmTitle') }}</h2>
           <p class="mp-ar-night-desc">{{ t('annualReport.nightGuard.calmDesc') }}</p>
         </div>
 
-        <div class="mp-ar-night-summary mp-ar-stagger" style="--mp-ar-d: 170ms">
+        <div class="mp-ar-optic-card mp-ar-night-summary mp-ar-stagger" style="--mp-ar-d: 170ms">
           <div class="mp-ar-night-total">
             <p class="mp-ar-night-stat-label">{{ t('annualReport.nightGuard.totalActionsLabel') }}</p>
             <div class="mp-ar-night-total-row">
@@ -141,30 +145,38 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
   display: grid;
   grid-template-columns: 1fr;
   align-items: center;
-  gap: 0.95rem;
+  gap: 1rem;
 }
 
 .mp-ar-night-dial {
   display: flex;
+  align-items: center;
   justify-content: center;
+  padding: 0.35rem 0.25rem;
 }
 
 .mp-ar-night-story {
   display: flex;
   flex-direction: column;
-  gap: 0.95rem;
+  justify-content: space-between;
+  gap: 0.72rem;
   min-width: 0;
 }
 
 .mp-ar-night-latest {
   display: flex;
   align-items: center;
-  gap: 1.15rem;
+  gap: 0.95rem;
+  padding: 0.88rem 1rem;
+}
+
+.mp-ar-night-calm {
+  padding: 1.1rem 1.15rem;
 }
 
 .mp-ar-night-poster {
   flex-shrink: 0;
-  inline-size: 5.75rem;
+  inline-size: 5rem;
 }
 
 .mp-ar-night-timeblock {
@@ -201,16 +213,15 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 .mp-ar-night-desc {
   margin: 0.55rem 0 0;
   color: var(--mp-ar-muted);
-  font-size: var(--mp-text-title);
-  line-height: 1.6;
+  font-size: var(--mp-text-body);
+  line-height: 1.58;
 }
 
 .mp-ar-night-summary {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
-  padding-block-start: 1.15rem;
-  border-block-start: 1px solid var(--mp-ar-border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+  padding: 0.9rem 1rem;
 }
 
 .mp-ar-night-stat-label {
@@ -223,7 +234,7 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
   display: flex;
   align-items: baseline;
   gap: 0.35rem;
-  margin-block-start: 0.25rem;
+  margin-block-start: 0.16rem;
 }
 
 .mp-ar-night-total-num {
@@ -239,7 +250,7 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 }
 
 .mp-ar-night-total-sub {
-  margin: 0.3rem 0 0;
+  margin: 0.2rem 0 0;
   color: var(--mp-ar-faint);
   font-size: var(--mp-text-caption);
 }
@@ -247,21 +258,28 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 .mp-ar-night-breakdown {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-  padding-block-start: 0.5rem;
+  padding-block-start: 0.72rem;
+  border-block-start: 1px solid var(--mp-ar-border);
 }
 
 .mp-ar-night-substat {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  padding-inline-start: 0.75rem;
+  gap: 0.16rem;
+  padding-inline: 0.55rem;
+}
+
+.mp-ar-night-substat:first-child {
+  padding-inline-start: 0;
+}
+
+.mp-ar-night-substat:not(:first-child) {
   border-inline-start: 1px solid var(--mp-ar-border);
 }
 
 .mp-ar-night-substat-label {
   color: var(--mp-ar-muted);
-  font-size: var(--mp-text-caption);
+  font-size: var(--mp-text-micro);
 }
 
 .mp-ar-night-substat-val {
@@ -272,8 +290,17 @@ const latestPosterCard = computed<AnnualReportTopTitle | null>(() => {
 
 @media (min-width: 960px) {
   .mp-ar-night-grid {
-    grid-template-columns: 0.94fr 1.12fr;
-    gap: 2.25rem;
+    grid-template-columns: 0.96fr 1.12fr;
+    gap: 2rem;
+  }
+
+  .mp-ar-night-dial {
+    padding: 0.5rem;
+  }
+
+  .mp-ar-night-latest,
+  .mp-ar-night-summary {
+    padding: 1.35rem 1.5rem;
   }
 
   .mp-ar-night-poster {

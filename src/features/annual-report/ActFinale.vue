@@ -31,62 +31,77 @@ const { t } = useI18n()
       <span class="mp-ar-act-right mp-ar-num">{{ report.period_label }}</span>
     </div>
 
-    <div v-if="report.verdict.highlights.length > 0" class="mp-ar-credits">
-      <p class="mp-ar-credits-heading">{{ t('annualReport.finale.creditsTitle') }}</p>
-      <dl class="mp-ar-credits-list">
-        <div
-          v-for="(item, idx) in report.verdict.highlights"
-          :key="item.key"
-          class="mp-ar-credits-row mp-ar-stagger"
-          :style="{ '--mp-ar-d': `${50 + idx * 35}ms` }"
-        >
-          <dt class="mp-ar-credits-role">{{ item.label }}</dt>
-          <span class="mp-ar-credits-dots" aria-hidden="true" />
-          <dd class="mp-ar-credits-val mp-ar-num" :class="{ 'is-accent': idx === 0 }">
-            {{ item.value }}
-          </dd>
-        </div>
-      </dl>
-    </div>
-
-    <!-- 2026 MoviePilot 共建里程碑（1px 发丝线极简排版） -->
-    <div class="mp-ar-milestones-2026 mp-ar-stagger" style="--mp-ar-d: 140ms" data-testid="annual-report-mp-milestones">
-      <p class="mp-ar-credits-heading">{{ t('annualReport.finale.milestones.eyebrow') }}</p>
-      <div class="mp-ar-mp-stats">
-        <div class="mp-ar-mp-stat">
-          <span class="mp-ar-mp-stat-val mp-ar-num">8,500+</span>
-          <span class="mp-ar-mp-stat-label">{{ t('annualReport.finale.milestones.commits') }}</span>
-        </div>
-        <div class="mp-ar-mp-stat">
-          <span class="mp-ar-mp-stat-val mp-ar-num">2,000+</span>
-          <span class="mp-ar-mp-stat-label">{{ t('annualReport.finale.milestones.prs') }}</span>
-        </div>
-        <div class="mp-ar-mp-stat">
-          <span class="mp-ar-mp-stat-val mp-ar-num">170+</span>
-          <span class="mp-ar-mp-stat-label">{{ t('annualReport.finale.milestones.releases') }}</span>
-        </div>
+    <div class="mp-ar-finale-grid" :class="{ 'is-single': report.verdict.highlights.length === 0 }">
+      <div v-if="report.verdict.highlights.length > 0" class="mp-ar-optic-card mp-ar-credits">
+        <p class="mp-ar-credits-heading">{{ t('annualReport.finale.creditsTitle') }}</p>
+        <dl class="mp-ar-credits-list">
+          <div
+            v-for="(item, idx) in report.verdict.highlights"
+            :key="item.key"
+            class="mp-ar-credits-row mp-ar-stagger"
+            :style="{ '--mp-ar-d': `${50 + idx * 35}ms` }"
+          >
+            <dt class="mp-ar-credits-role">{{ item.label }}</dt>
+            <span class="mp-ar-credits-dots" aria-hidden="true" />
+            <dd class="mp-ar-credits-val mp-ar-num" :class="{ 'is-accent': idx === 0 }">
+              {{ item.value }}
+            </dd>
+          </div>
+        </dl>
       </div>
-      <div class="mp-ar-mp-events">
-        <div class="mp-ar-mp-event">
-          <div class="mp-ar-mp-event-head">
-            <span class="mp-ar-mp-event-date mp-ar-num">2026.08</span>
-            <span class="mp-ar-mp-event-title">{{ t('annualReport.finale.milestones.v3Title') }}</span>
+
+      <!-- 2026 MoviePilot 共建里程碑（烟熏光学舱 + 发光时间轴节点） -->
+      <div
+        class="mp-ar-optic-card mp-ar-optic-card--accent mp-ar-milestones-2026 mp-ar-stagger"
+        style="--mp-ar-d: 120ms"
+        data-testid="annual-report-mp-milestones"
+      >
+        <p class="mp-ar-credits-heading">{{ t('annualReport.finale.milestones.eyebrow') }}</p>
+        <div class="mp-ar-mp-stats">
+          <div class="mp-ar-mp-stat">
+            <span class="mp-ar-mp-stat-val mp-ar-num">8,500+</span>
+            <span class="mp-ar-mp-stat-label">{{ t('annualReport.finale.milestones.commits') }}</span>
           </div>
-          <p class="mp-ar-mp-event-desc">{{ t('annualReport.finale.milestones.v3Desc') }}</p>
+          <div class="mp-ar-mp-stat">
+            <span class="mp-ar-mp-stat-val mp-ar-num">2,000+</span>
+            <span class="mp-ar-mp-stat-label">{{ t('annualReport.finale.milestones.prs') }}</span>
+          </div>
+          <div class="mp-ar-mp-stat">
+            <span class="mp-ar-mp-stat-val mp-ar-num">170+</span>
+            <span class="mp-ar-mp-stat-label">{{ t('annualReport.finale.milestones.releases') }}</span>
+          </div>
         </div>
-        <div class="mp-ar-mp-event">
-          <div class="mp-ar-mp-event-head">
-            <span class="mp-ar-mp-event-date mp-ar-num">2026.10</span>
-            <span class="mp-ar-mp-event-title">{{ t('annualReport.finale.milestones.appTitle') }}</span>
+        <div class="mp-ar-mp-events">
+          <div class="mp-ar-mp-event">
+            <span class="mp-ar-mp-node" aria-hidden="true" />
+            <div class="mp-ar-mp-event-body">
+              <div class="mp-ar-mp-event-head">
+                <span class="mp-ar-mp-event-title">{{ t('annualReport.finale.milestones.v3Title') }}</span>
+                <span class="mp-ar-mp-event-date mp-ar-num">2026.08</span>
+              </div>
+              <p class="mp-ar-mp-event-desc">{{ t('annualReport.finale.milestones.v3Desc') }}</p>
+            </div>
           </div>
-          <p class="mp-ar-mp-event-desc">{{ t('annualReport.finale.milestones.appDesc') }}</p>
-        </div>
-        <div class="mp-ar-mp-event">
-          <div class="mp-ar-mp-event-head">
-            <span class="mp-ar-mp-event-date mp-ar-num">2026.10</span>
-            <span class="mp-ar-mp-event-title">{{ t('annualReport.finale.milestones.medalsTitle') }}</span>
+          <div class="mp-ar-mp-event">
+            <span class="mp-ar-mp-node" aria-hidden="true" />
+            <div class="mp-ar-mp-event-body">
+              <div class="mp-ar-mp-event-head">
+                <span class="mp-ar-mp-event-title">{{ t('annualReport.finale.milestones.appTitle') }}</span>
+                <span class="mp-ar-mp-event-date mp-ar-num">2026.10</span>
+              </div>
+              <p class="mp-ar-mp-event-desc">{{ t('annualReport.finale.milestones.appDesc') }}</p>
+            </div>
           </div>
-          <p class="mp-ar-mp-event-desc">{{ t('annualReport.finale.milestones.medalsDesc') }}</p>
+          <div class="mp-ar-mp-event">
+            <span class="mp-ar-mp-node" aria-hidden="true" />
+            <div class="mp-ar-mp-event-body">
+              <div class="mp-ar-mp-event-head">
+                <span class="mp-ar-mp-event-title">{{ t('annualReport.finale.milestones.medalsTitle') }}</span>
+                <span class="mp-ar-mp-event-date mp-ar-num">2026.10</span>
+              </div>
+              <p class="mp-ar-mp-event-desc">{{ t('annualReport.finale.milestones.medalsDesc') }}</p>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -117,36 +132,49 @@ const { t } = useI18n()
 .mp-ar-finale {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 0.85rem;
   inline-size: 100%;
-  max-inline-size: 54rem;
+  max-inline-size: 64rem;
   margin-inline: auto;
-  padding-block: 0.25rem;
+  padding-block: 0.15rem;
+}
+
+.mp-ar-finale-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.mp-ar-finale-grid.is-single {
+  max-inline-size: 40rem;
+  inline-size: 100%;
+  margin-inline: auto;
 }
 
 .mp-ar-credits {
-  inline-size: 100%;
-  max-inline-size: 42rem;
-  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.85rem 1rem;
 }
 
 .mp-ar-credits-heading {
   margin: 0 0 0.55rem;
-  color: var(--mp-ar-faint);
+  color: var(--mp-ar-accent-soft);
   font-size: var(--mp-text-micro);
   font-weight: 600;
-  letter-spacing: 0.26em;
-  text-align: center;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
 }
 
 .mp-ar-credits-list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 0.52rem;
+  justify-content: center;
+  gap: 0.42rem;
   margin: 0;
-  padding-block: 0.85rem;
-  border-block: 1px solid var(--mp-ar-border);
 }
 
 .mp-ar-credits-row {
@@ -185,18 +213,14 @@ const { t } = useI18n()
 .mp-ar-milestones-2026 {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  inline-size: 100%;
-  max-inline-size: 46rem;
-  margin-inline: auto;
-  padding-block: 0.1rem 0.65rem;
-  border-block-end: 1px solid var(--mp-ar-border);
+  gap: 0.62rem;
+  padding: 0.85rem 1rem;
 }
 
 .mp-ar-mp-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding-block: 0.38rem;
+  padding-block: 0.42rem;
   border-block: 1px solid var(--mp-ar-border);
   text-align: center;
 }
@@ -204,7 +228,7 @@ const { t } = useI18n()
 .mp-ar-mp-stat {
   display: flex;
   flex-direction: column;
-  gap: 0.08rem;
+  gap: 0.1rem;
   padding-inline: 0.35rem;
 }
 
@@ -224,21 +248,47 @@ const { t } = useI18n()
 }
 
 .mp-ar-mp-events {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0;
-  padding-block-start: 0.15rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.52rem;
+  padding-inline-start: 0.1rem;
 }
 
 .mp-ar-mp-event {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 0.22rem;
-  padding-block: 0.58rem;
+  align-items: flex-start;
+  gap: 0.72rem;
 }
 
-.mp-ar-mp-event:not(:first-child) {
-  border-block-start: 1px solid color-mix(in oklab, var(--mp-ar-border) 55%, transparent);
+.mp-ar-mp-event:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0.95rem;
+  inset-block-end: -0.95rem;
+  inset-inline-start: 0.28rem;
+  inline-size: 1px;
+  background: color-mix(in oklab, var(--mp-ar-accent) 32%, var(--mp-ar-border));
+}
+
+.mp-ar-mp-node {
+  flex-shrink: 0;
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  margin-block-start: 0.34rem;
+  border: 1.5px solid var(--mp-ar-accent-soft);
+  border-radius: 999px;
+  background: var(--mp-ar-bg);
+  box-shadow: 0 0 10px color-mix(in oklab, var(--mp-ar-accent) 65%, transparent);
+}
+
+.mp-ar-mp-event-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.16rem;
 }
 
 .mp-ar-mp-event-head {
@@ -249,15 +299,13 @@ const { t } = useI18n()
 }
 
 .mp-ar-mp-event-date {
-  order: 2;
   flex-shrink: 0;
-  color: var(--mp-ar-accent);
+  color: var(--mp-ar-accent-soft);
   font-size: var(--mp-text-micro);
   font-weight: 600;
 }
 
 .mp-ar-mp-event-title {
-  order: 1;
   color: var(--mp-ar-ink);
   font-size: var(--mp-text-subbody);
   font-weight: 600;
@@ -267,7 +315,7 @@ const { t } = useI18n()
   margin: 0;
   color: var(--mp-ar-muted);
   font-size: var(--mp-text-caption);
-  line-height: 1.42;
+  line-height: 1.45;
 }
 
 .mp-ar-finale-actions {
@@ -288,7 +336,7 @@ const { t } = useI18n()
   gap: 0.45rem;
   inline-size: 100%;
   min-block-size: 2.75rem;
-  padding-inline: 1.25rem;
+  padding-inline: 1.35rem;
   border-radius: 999px;
   cursor: pointer;
   font-size: var(--mp-text-body);
@@ -297,22 +345,32 @@ const { t } = useI18n()
   transition:
     filter 180ms ease,
     background-color 180ms ease,
-    border-color 180ms ease;
+    border-color 180ms ease,
+    transform 180ms ease;
 }
 
 .mp-ar-export-primary {
-  border: 0;
-  background: var(--mp-ar-accent);
+  border: 1px solid color-mix(in oklab, var(--mp-ar-accent-soft) 36%, transparent);
+  background: linear-gradient(
+    135deg,
+    var(--mp-ar-accent) 0%,
+    color-mix(in oklab, var(--mp-ar-accent) 78%, var(--mp-ar-secondary)) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 10px 26px color-mix(in oklab, var(--mp-ar-accent) 34%, transparent);
   color: var(--mp-ar-accent-fg);
 }
 
 .mp-ar-export-primary:hover {
   filter: brightness(1.08);
+  transform: translateY(-1px);
 }
 
 .mp-ar-export-secondary {
   border: 1px solid var(--mp-ar-border);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--mp-ar-glass);
+  box-shadow: inset 0 1px 0 var(--mp-ar-highlight);
   color: var(--mp-ar-ink);
 }
 
@@ -331,8 +389,8 @@ const { t } = useI18n()
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.45rem;
-  padding-block-start: 0.35rem;
+  gap: 0.4rem;
+  padding-block-start: 0.2rem;
 }
 
 .mp-ar-signoff-brand {
@@ -359,31 +417,6 @@ const { t } = useI18n()
 }
 
 @media (min-width: 640px) {
-  .mp-ar-mp-events {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-    padding-block-start: 0.15rem;
-  }
-
-  .mp-ar-mp-event {
-    gap: 0.14rem;
-    padding-block: 0;
-  }
-
-  .mp-ar-mp-event:not(:first-child) {
-    border-block-start: 0;
-  }
-
-  .mp-ar-mp-event-head {
-    justify-content: flex-start;
-    gap: 0.45rem;
-  }
-
-  .mp-ar-mp-event-date,
-  .mp-ar-mp-event-title {
-    order: 0;
-  }
-
   .mp-ar-finale-actions {
     display: flex;
     flex-direction: row;
@@ -395,9 +428,37 @@ const { t } = useI18n()
   .mp-ar-export-primary,
   .mp-ar-export-secondary {
     inline-size: auto;
-    min-block-size: 2.55rem;
-    padding-inline: 1.6rem;
+    min-block-size: 2.65rem;
+    padding-inline: 1.65rem;
     font-size: var(--mp-text-body);
+  }
+}
+
+@media (min-width: 900px) {
+  .mp-ar-finale {
+    gap: 1.25rem;
+  }
+
+  .mp-ar-finale-grid:not(.is-single) {
+    grid-template-columns: 1.04fr 1fr;
+    gap: 1.35rem;
+  }
+
+  .mp-ar-credits,
+  .mp-ar-milestones-2026 {
+    padding: 1.35rem 1.5rem;
+  }
+
+  .mp-ar-credits-heading {
+    margin-block-end: 0.75rem;
+  }
+
+  .mp-ar-credits-list {
+    gap: 0.65rem;
+  }
+
+  .mp-ar-mp-events {
+    gap: 0.78rem;
   }
 }
 </style>

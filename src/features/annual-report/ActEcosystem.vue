@@ -40,9 +40,9 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
     </div>
 
     <div class="mp-ar-eco-grid">
-      <!-- 左侧主叙事：Top 3 海报与 Top 5 偏爱分类 -->
+      <!-- 左侧主叙事：Top 3 光学海报展墙与 Top 5 偏爱分类 -->
       <div class="mp-ar-eco-main">
-        <div v-if="topTitles.length > 0" class="mp-ar-block">
+        <div v-if="topTitles.length > 0" class="mp-ar-optic-card mp-ar-block">
           <div class="mp-ar-block-head">
             <h2 class="mp-ar-block-title">{{ t('annualReport.ecosystem.topTitles') }}</h2>
             <span class="mp-ar-block-hint">TOP {{ topTitles.length }}</span>
@@ -57,7 +57,7 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
           </div>
         </div>
 
-        <div v-if="topCategories.length > 0" class="mp-ar-block">
+        <div v-if="topCategories.length > 0" class="mp-ar-optic-card mp-ar-block">
           <div class="mp-ar-block-head">
             <h3 class="mp-ar-block-title">{{ t('annualReport.ecosystem.topCategories') }}</h3>
           </div>
@@ -83,9 +83,13 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
         </div>
       </div>
 
-      <!-- 右侧生态栏：AI 助手搭档 + 基础设施生态明细 + 媒体库在库家底 + 整理模式与存储流向（桌面端左右等高均衡） -->
+      <!-- 右侧生态观测舱：AI 助手搭档 + 生态清单 + 片库家底与流水线 -->
       <div class="mp-ar-eco-side">
-        <div v-if="activeAgent" class="mp-ar-agent-block" data-testid="annual-report-agent-card">
+        <div
+          v-if="activeAgent"
+          class="mp-ar-optic-card mp-ar-optic-card--accent mp-ar-agent-block"
+          data-testid="annual-report-agent-card"
+        >
           <div class="mp-ar-agent-head">
             <span class="mp-ar-agent-badge">
               <VIcon icon="mdi-sparkles" size="14" :color="theme.accentSoft" />
@@ -126,107 +130,114 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
           </div>
         </div>
 
-        <dl class="mp-ar-eco-list">
-          <div v-if="ecosystem.top_downloader" class="mp-ar-eco-row">
-            <dt>{{ t('annualReport.ecosystem.topDownloader') }}</dt>
-            <dd class="mp-ar-num">
-              {{ ecosystem.top_downloader.name }}
-              <span class="mp-ar-eco-sub">{{ ratioToPercent(ecosystem.top_downloader.ratio) }}%</span>
-            </dd>
+        <div class="mp-ar-optic-card mp-ar-eco-panel">
+          <div class="mp-ar-block-head">
+            <h3 class="mp-ar-block-title">{{ t('annualReport.ecosystem.eyebrowRight') }}</h3>
           </div>
+          <dl class="mp-ar-eco-list">
+            <div v-if="ecosystem.top_downloader" class="mp-ar-eco-row">
+              <dt>{{ t('annualReport.ecosystem.topDownloader') }}</dt>
+              <dd class="mp-ar-num">
+                {{ ecosystem.top_downloader.name }}
+                <span class="mp-ar-eco-sub">{{ ratioToPercent(ecosystem.top_downloader.ratio) }}%</span>
+              </dd>
+            </div>
 
-          <div v-if="ecosystem.top_channel" class="mp-ar-eco-row">
-            <dt>{{ t('annualReport.ecosystem.topChannel') }}</dt>
-            <dd class="mp-ar-num">
-              {{ ecosystem.top_channel.name }}
-              <span class="mp-ar-eco-sub">{{ ratioToPercent(ecosystem.top_channel.ratio) }}%</span>
-            </dd>
-          </div>
+            <div v-if="ecosystem.top_channel" class="mp-ar-eco-row">
+              <dt>{{ t('annualReport.ecosystem.topChannel') }}</dt>
+              <dd class="mp-ar-num">
+                {{ ecosystem.top_channel.name }}
+                <span class="mp-ar-eco-sub">{{ ratioToPercent(ecosystem.top_channel.ratio) }}%</span>
+              </dd>
+            </div>
 
-          <div class="mp-ar-eco-row">
-            <dt>{{ t('annualReport.ecosystem.notificationsSent') }}</dt>
-            <dd class="mp-ar-num">
-              {{ formatCount(ecosystem.messages_sent) }}
-              <span v-if="ecosystem.messages_received > 0" class="mp-ar-eco-sub">
-                /
-                {{ t('annualReport.ecosystem.messagesReceived', { count: formatCount(ecosystem.messages_received) }) }}
+            <div class="mp-ar-eco-row">
+              <dt>{{ t('annualReport.ecosystem.notificationsSent') }}</dt>
+              <dd class="mp-ar-num">
+                {{ formatCount(ecosystem.messages_sent) }}
+                <span v-if="ecosystem.messages_received > 0" class="mp-ar-eco-sub">
+                  /
+                  {{
+                    t('annualReport.ecosystem.messagesReceived', { count: formatCount(ecosystem.messages_received) })
+                  }}
+                </span>
+              </dd>
+            </div>
+
+            <div class="mp-ar-eco-row">
+              <dt>{{ t('annualReport.ecosystem.pluginsEnabled') }}</dt>
+              <dd class="mp-ar-num">
+                {{ t('annualReport.ecosystem.pluginsCount', { count: formatCount(ecosystem.plugins_enabled) }) }}
+              </dd>
+            </div>
+
+            <div v-if="ecosystem.oldest_plugin" class="mp-ar-eco-row">
+              <dt>{{ t('annualReport.ecosystem.oldestPlugin') }}</dt>
+              <dd>
+                <span>{{ ecosystem.oldest_plugin.name }}</span>
+                <span v-if="ecosystem.oldest_plugin.since_date" class="mp-ar-eco-sub mp-ar-num">
+                  {{ ecosystem.oldest_plugin.since_date }}
+                </span>
+              </dd>
+            </div>
+          </dl>
+
+          <div
+            v-if="showInventory && taste.library_inventory"
+            class="mp-ar-inventory"
+            data-testid="annual-report-inventory"
+          >
+            <div class="mp-ar-inventory-head">
+              <span class="mp-ar-flow-label">{{ t('annualReport.ecosystem.libraryInventory') }}</span>
+              <span v-if="taste.library_inventory.servers.length > 0" class="mp-ar-inventory-servers">
+                {{ taste.library_inventory.servers.join(' · ') }}
               </span>
-            </dd>
-          </div>
-
-          <div class="mp-ar-eco-row">
-            <dt>{{ t('annualReport.ecosystem.pluginsEnabled') }}</dt>
-            <dd class="mp-ar-num">
-              {{ t('annualReport.ecosystem.pluginsCount', { count: formatCount(ecosystem.plugins_enabled) }) }}
-            </dd>
-          </div>
-
-          <div v-if="ecosystem.oldest_plugin" class="mp-ar-eco-row">
-            <dt>{{ t('annualReport.ecosystem.oldestPlugin') }}</dt>
-            <dd>
-              <span>{{ ecosystem.oldest_plugin.name }}</span>
-              <span v-if="ecosystem.oldest_plugin.since_date" class="mp-ar-eco-sub mp-ar-num">
-                {{ ecosystem.oldest_plugin.since_date }}
+            </div>
+            <div class="mp-ar-inventory-nums mp-ar-num">
+              <span>
+                <strong>{{ formatCount(taste.library_inventory.movies) }}</strong>
+                {{ t('annualReport.ecosystem.inventoryMovies') }}
               </span>
-            </dd>
-          </div>
-        </dl>
-
-        <div
-          v-if="showInventory && taste.library_inventory"
-          class="mp-ar-inventory"
-          data-testid="annual-report-inventory"
-        >
-          <div class="mp-ar-inventory-head">
-            <span class="mp-ar-flow-label">{{ t('annualReport.ecosystem.libraryInventory') }}</span>
-            <span v-if="taste.library_inventory.servers.length > 0" class="mp-ar-inventory-servers">
-              {{ taste.library_inventory.servers.join(' · ') }}
-            </span>
-          </div>
-          <div class="mp-ar-inventory-nums mp-ar-num">
-            <span>
-              <strong>{{ formatCount(taste.library_inventory.movies) }}</strong>
-              {{ t('annualReport.ecosystem.inventoryMovies') }}
-            </span>
-            <span>
-              <strong>{{ formatCount(taste.library_inventory.series) }}</strong>
-              {{ t('annualReport.ecosystem.inventorySeries') }}
-            </span>
-            <span>
-              <strong>{{ formatCount(taste.library_inventory.episodes) }}</strong>
-              {{ t('annualReport.ecosystem.inventoryEpisodes') }}
-            </span>
-          </div>
-        </div>
-
-        <div v-if="topModes.length > 0 || storageFlows.length > 0" class="mp-ar-flow-strip">
-          <div v-if="topModes.length > 0" class="mp-ar-flow-col">
-            <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.transferModes') }}</p>
-            <div class="mp-ar-pill-list">
-              <span
-                v-for="(mode, idx) in topModes"
-                :key="mode.code"
-                class="mp-ar-pill"
-                :class="{ 'is-lead': idx === 0 }"
-              >
-                <span>{{ mode.label }}</span>
-                <span class="mp-ar-num mp-ar-pill-pct">{{ ratioToPercent(mode.ratio) }}%</span>
+              <span>
+                <strong>{{ formatCount(taste.library_inventory.series) }}</strong>
+                {{ t('annualReport.ecosystem.inventorySeries') }}
+              </span>
+              <span>
+                <strong>{{ formatCount(taste.library_inventory.episodes) }}</strong>
+                {{ t('annualReport.ecosystem.inventoryEpisodes') }}
               </span>
             </div>
           </div>
 
-          <div v-if="storageFlows.length > 0" class="mp-ar-flow-col">
-            <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.storageFlows') }}</p>
-            <div class="mp-ar-pill-list">
-              <span
-                v-for="(flow, idx) in storageFlows"
-                :key="`${flow.from_storage}-${flow.to_storage}`"
-                class="mp-ar-pill"
-                :class="{ 'is-lead': idx === 0 }"
-              >
-                <span>{{ flow.label }}</span>
-                <span class="mp-ar-num mp-ar-pill-pct">{{ ratioToPercent(flow.ratio) }}%</span>
-              </span>
+          <div v-if="topModes.length > 0 || storageFlows.length > 0" class="mp-ar-flow-strip">
+            <div v-if="topModes.length > 0" class="mp-ar-flow-col">
+              <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.transferModes') }}</p>
+              <div class="mp-ar-pill-list">
+                <span
+                  v-for="(mode, idx) in topModes"
+                  :key="mode.code"
+                  class="mp-ar-pill"
+                  :class="{ 'is-lead': idx === 0 }"
+                >
+                  <span>{{ mode.label }}</span>
+                  <span class="mp-ar-num mp-ar-pill-pct">{{ ratioToPercent(mode.ratio) }}%</span>
+                </span>
+              </div>
+            </div>
+
+            <div v-if="storageFlows.length > 0" class="mp-ar-flow-col">
+              <p class="mp-ar-flow-label">{{ t('annualReport.ecosystem.storageFlows') }}</p>
+              <div class="mp-ar-pill-list">
+                <span
+                  v-for="(flow, idx) in storageFlows"
+                  :key="`${flow.from_storage}-${flow.to_storage}`"
+                  class="mp-ar-pill"
+                  :class="{ 'is-lead': idx === 0 }"
+                >
+                  <span>{{ flow.label }}</span>
+                  <span class="mp-ar-num mp-ar-pill-pct">{{ ratioToPercent(flow.ratio) }}%</span>
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -264,7 +275,8 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 .mp-ar-block {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.6rem;
+  padding: 0.95rem 1.05rem;
 }
 
 .mp-ar-block-head {
@@ -404,7 +416,8 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  padding-block: 0.25rem;
+  padding-block-start: 0.85rem;
+  border-block-start: 1px solid var(--mp-ar-border);
 }
 
 .mp-ar-inventory-head {
@@ -434,12 +447,20 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   font-weight: 600;
 }
 
+.mp-ar-eco-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.9rem;
+  padding: 0.95rem 1.05rem;
+}
+
 .mp-ar-agent-block {
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
-  padding-block: 0.75rem 0.25rem;
-  border-block-start: 2px solid color-mix(in oklab, var(--mp-ar-accent) 48%, transparent);
+  padding: 0.95rem 1.05rem;
 }
 
 .mp-ar-agent-head {
@@ -503,7 +524,6 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   display: flex;
   flex-direction: column;
   margin: 0;
-  border-block: 1px solid var(--mp-ar-border);
 }
 
 .mp-ar-eco-row {
@@ -511,12 +531,16 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
   align-items: baseline;
   justify-content: space-between;
   gap: 0.75rem;
-  padding-block: 0.6rem;
+  padding-block: 0.52rem;
   font-size: var(--mp-text-subbody);
 }
 
+.mp-ar-eco-row:first-child {
+  padding-block-start: 0;
+}
+
 .mp-ar-eco-row:not(:first-child) {
-  border-block-start: 1px solid var(--mp-ar-border);
+  border-block-start: 1px solid color-mix(in oklab, var(--mp-ar-border) 72%, transparent);
 }
 
 .mp-ar-eco-row dt {
@@ -548,19 +572,35 @@ const activeAgent = computed(() => (hasActiveAgentStats(ecosystem.value.agent) ?
 
 @media (min-width: 960px) {
   .mp-ar-eco-grid {
-    grid-template-columns: 1.18fr 1fr;
+    grid-template-columns: 1.16fr 1fr;
     align-items: stretch;
-    gap: 2rem;
+    gap: 1.35rem;
   }
 
   .mp-ar-eco-main,
   .mp-ar-eco-side {
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 1rem;
   }
 
-  /* 桌面一屏约束海报最大高度，保证整幕稳稳落于底部翻页栏上方 */
+  .mp-ar-eco-panel {
+    justify-content: space-between;
+    gap: 0.9rem;
+  }
+
+  .mp-ar-eco-row {
+    padding-block: 0.68rem;
+  }
+
+  .mp-ar-block,
+  .mp-ar-agent-block,
+  .mp-ar-eco-panel {
+    padding: 1.05rem 1.25rem;
+  }
+
+  /* 桌面一屏约束海报最大高度，保证整幕稳稳呈现 */
   .mp-ar-poster-grid :deep(.mp-ar-poster-frame) {
-    max-block-size: 13.75rem;
+    max-block-size: 12.75rem;
   }
 }
 </style>

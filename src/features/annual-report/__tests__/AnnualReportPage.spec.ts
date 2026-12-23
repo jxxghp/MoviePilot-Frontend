@@ -77,9 +77,17 @@ describe('AnnualReportPage', () => {
     expect(screen.queryByTestId('annual-report-medals')).not.toBeInTheDocument()
     expect(screen.queryByText(/GitHub Token/i)).not.toBeInTheDocument()
 
-    // 切换视觉皮肤
+    // 默认皮肤为胶片鎏金（位于第 2 颗色点，自动启用胶片暗房无框模式），切换星云领航与极光银幕联动光学模式
+    expect(container.querySelector('[data-theme-id="gala"][data-visual-mode="cinema"]')).not.toBeNull()
+    const themeDots = Array.from(container.querySelectorAll('.mp-ar-theme-dot-btn'))
+    expect(themeDots.map(btn => btn.getAttribute('aria-label'))).toEqual(['星云领航', '胶片鎏金', '极光银幕'])
+    expect(themeDots[1]?.getAttribute('aria-pressed')).toBe('true')
+    await fireEvent.click(screen.getByRole('button', { name: '星云领航' }))
+    expect(container.querySelector('[data-theme-id="nebula"][data-visual-mode="optic"]')).not.toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: '极光银幕' }))
+    expect(container.querySelector('[data-theme-id="aurora"][data-visual-mode="optic"]')).not.toBeNull()
     await fireEvent.click(screen.getByRole('button', { name: '胶片鎏金' }))
-    expect(container.querySelector('[data-theme-id="gala"]')).not.toBeNull()
+    expect(container.querySelector('[data-theme-id="gala"][data-visual-mode="cinema"]')).not.toBeNull()
 
     // 切换至长卷全览，一次性验证 5 幕核心内容
     await fireEvent.click(screen.getByRole('button', { name: '长卷全览' }))
