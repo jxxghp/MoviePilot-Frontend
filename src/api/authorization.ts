@@ -92,16 +92,12 @@ export const CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download'
 export const LEGACY_CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download', 'schedule']
 export const DEFAULT_CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download']
 
-/** 定时任务需要助手对话，勾选时补齐依赖；后端不支持的能力不提交。 */
+/** 仅保留后端支持的能力。 */
 export function normalizeChannelScopes(
   scopes: ChannelScope[],
   available: ChannelScope[] = CHANNEL_SCOPES,
 ): ChannelScope[] {
-  const next = scopes.filter(scope => available.includes(scope))
-  if (available.includes('agent_chat') && next.includes('schedule') && !next.includes('agent_chat')) {
-    next.push('agent_chat')
-  }
-  return next
+  return scopes.filter(scope => available.includes(scope))
 }
 
 /** 查询统一申请和成员列表，取消已关闭弹窗的读取请求。 */

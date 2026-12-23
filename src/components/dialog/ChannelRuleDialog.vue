@@ -6,7 +6,7 @@ import DialogCloseBtn from '@/@core/components/DialogCloseBtn.vue'
 import ChannelRuleFilterDialog from '@/components/dialog/ChannelRuleFilterDialog.vue'
 import ChannelRuleSummaryCard from '@/components/cards/ChannelRuleSummaryCard.vue'
 import { emptyChannelRuleFilters, matchesChannelRuleFilters, channelRuleFilterCount } from '@/utils/channelRuleFilters'
-import { LEGACY_CHANNEL_SCOPES, normalizeChannelScopes } from '@/api/authorization'
+import { LEGACY_CHANNEL_SCOPES } from '@/api/authorization'
 import type {
   AdmissionRule,
   InteractionMatch,
@@ -40,15 +40,6 @@ let importDialog: SharedDialogController | undefined
 onBeforeUnmount(() => importDialog?.close())
 
 const scopeValues = computed<InteractionScope[]>(() => (props.scopes?.length ? props.scopes : LEGACY_CHANNEL_SCOPES))
-
-/** 勾选定时任务时补齐助手对话，依赖项在定时任务取消前不可单独取消。 */
-function updateDraftScopes(value: InteractionScope[]) {
-  if (draft.value) draft.value.scopes = normalizeChannelScopes(value, scopeValues.value)
-}
-
-function isScopeLocked(scope: InteractionScope) {
-  return scope === 'agent_chat' && !!draft.value?.scopes.includes('schedule')
-}
 const maxRules = 100
 
 const rows = ref<{ id: number; rule: AdmissionRule }[]>(
@@ -184,13 +175,7 @@ function readRule(input: unknown): AdmissionRule {
     kind,
     target: kind === 'private' ? null : target!.trim(),
     enabled: enabled !== false,
-    scopes:
-      props.purpose === 'admission'
-        ? normalizeChannelScopes(
-            scopeValues.value.filter(scope => scopes?.includes(scope)),
-            scopeValues.value,
-          )
-        : [],
+    scopes: props.purpose === 'admission' ? scopeValues.value.filter(scope => scopes?.includes(scope)) : [],
   }
 }
 
@@ -433,22 +418,14 @@ function openImport() {
             <VRow dense>
               <VCol v-for="scope in scopeValues" :key="scope" cols="12" sm="6">
                 <VCheckbox
-                  :model-value="draft.scopes"
+                  v-model="draft.scopes"
                   :mobile-layout="false"
                   :value="scope"
-                  :disabled="isScopeLocked(scope)"
                   :label="t(`channelAuthorization.scopes.${scope}`)"
                   hide-details
-                  @update:model-value="updateDraftScopes($event as InteractionScope[])"
                 />
               </VCol>
             </VRow>
-            <p
-              v-if="draft.scopes.includes('schedule') && scopeValues.includes('agent_chat')"
-              class="text-caption text-medium-emphasis mt-2 mb-0"
-            >
-              {{ t('channelAuthorization.scheduleRequiresAgentChat') }}
-            </p>
             <p v-if="draft.scopes.includes('schedule')" class="text-caption text-medium-emphasis mt-2 mb-0">
               {{ t('channelSettings.ruleScheduleHint') }}
             </p>

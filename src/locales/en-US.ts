@@ -75,7 +75,6 @@ export default {
       'schedule': 'Scheduled tasks',
       'agent_chat': 'Assistant chat',
     },
-    'scheduleRequiresAgentChat': 'Scheduled tasks require assistant chat; enabling them also grants assistant chat.',
   },
   community: {
     'title': 'Community medals',

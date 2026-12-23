@@ -72,7 +72,6 @@ export default {
       'schedule': '定时任务',
       'agent_chat': '助手对话',
     },
-    'scheduleRequiresAgentChat': '定时任务需要助手对话，勾选时会一并授予助手对话。',
   },
   community: {
     'title': '社区勋章',

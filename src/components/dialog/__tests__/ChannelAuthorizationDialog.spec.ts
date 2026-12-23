@@ -141,7 +141,7 @@ describe('ChannelAuthorizationDialog', () => {
       expect(changed).toHaveBeenCalledWith({
         status: 'approved',
         role: 'member',
-        scopes: ['search', 'subscribe', 'schedule', 'agent_chat'],
+        scopes: ['search', 'subscribe', 'schedule'],
       }),
     )
     await fireEvent.click(screen.getByRole('tab', { name: '已授权 (1)' }))
@@ -444,7 +444,7 @@ describe('渠道授权删除与批量操作', () => {
       expect(changed).toHaveBeenCalledWith({
         action: 'approve',
         members: members.map(member => ({ id: member.id, expected_updated_at: member.updated_at })),
-        scopes: ['search', 'subscribe', 'schedule', 'agent_chat'],
+        scopes: ['search', 'subscribe', 'schedule'],
         confirm_approved: false,
       }),
     )
