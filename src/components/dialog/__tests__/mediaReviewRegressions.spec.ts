@@ -14,8 +14,6 @@ import DownloadHistoryDialog from '../DownloadHistoryDialog.vue'
 import SubscribeHistoryDialog from '../SubscribeHistoryDialog.vue'
 import SiteResourceDialog from '../SiteResourceDialog.vue'
 import UserAddEditDialog from '../UserAddEditDialog.vue'
-import AliyunAuthDialog from '../AliyunAuthDialog.vue'
-import U115AuthDialog from '../U115AuthDialog.vue'
 import NotificationChannelInfoDialog from '../NotificationChannelInfoDialog.vue'
 import SourceClassificationDialog from '../SourceClassificationDialog.vue'
 import SearchBarDialog from '../SearchBarDialog.vue'
@@ -24,7 +22,6 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   post: vi.fn(),
   delete: vi.fn(),
-  storage: vi.fn(),
   notification: vi.fn(),
 }))
 vi.mock('@/api', async importOriginal => ({
@@ -33,7 +30,6 @@ vi.mock('@/api', async importOriginal => ({
 }))
 vi.mock('@/api/manage', async importOriginal => ({
   ...(await importOriginal<typeof import('@/api/manage')>()),
-  manageStorage: (...args: unknown[]) => mocks.storage(...args),
   manageNotificationChannel: (...args: unknown[]) => mocks.notification(...args),
 }))
 vi.mock('@/composables/useBackground', () => ({
@@ -85,7 +81,6 @@ beforeEach(() => {
   )
   mocks.post.mockResolvedValue([])
   mocks.delete.mockResolvedValue(null)
-  mocks.storage.mockResolvedValue({})
   mocks.notification.mockResolvedValue({ connected: true })
 })
 afterEach(() => {
@@ -330,35 +325,6 @@ describe('media review regression ownership and serialization', () => {
       }),
     )
   })
-
-  it.each([
-    ['aliyun', AliyunAuthDialog],
-    ['u115', U115AuthDialog],
-  ] as const)(
-    'B002 does not revive %s polling after a pending response arrives on an unmounted dialog',
-    async (kind, component) => {
-      vi.useFakeTimers()
-      const pending = deferred<unknown>()
-      mocks.storage.mockImplementation(async (_storage: string, action: string) =>
-        action === 'generate_qrcode' || action === 'check_login'
-          ? pending.promise
-          : { authUrl: 'https://fixture.invalid', state: 'test' },
-      )
-      const wrapper = mountDialog(component, { conf: {} })
-      if (kind === 'u115') {
-        await flushPromises()
-        const vm = setup<{ checkAuthStatus: () => Promise<void> }>(wrapper)
-        void vm.checkAuthStatus()
-      }
-      wrapper.unmount()
-      pending.resolve(kind === 'aliyun' ? { codeUrl: 'fixture-qr' } : { status: 0 })
-      await flushPromises()
-      await vi.advanceTimersByTimeAsync(10000)
-      expect(mocks.storage.mock.calls.filter(([, action]) => action === 'check_login')).toHaveLength(
-        kind === 'aliyun' ? 0 : 1,
-      )
-    },
-  )
 
   it('B002 stops WechatClawBot polling even when shared host removes it without setting modelValue false', async () => {
     vi.useFakeTimers()

@@ -93,7 +93,6 @@ const systemSettingsDefaults = {
     BANGUMI_PROXY_ENABLE: false,
     BANGUMI_API_DOMAIN: null,
     BANGUMI_IMAGE_DOMAIN: null,
-    ACOUSTID_API_KEY: null,
     THEAUDIODB_API_KEY: '123',
     LRCLIB_BASE_URL: 'https://lrclib.net',
     AMLL_BASE_URL: 'https://api.amll.dev',
@@ -1634,17 +1633,6 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 </div>
 
                 <VRow v-if="SystemSettings.Advanced.MUSIC_ENABLE">
-                  <VCol cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.ACOUSTID_API_KEY"
-                      :label="t('setting.system.acoustIdApiKey')"
-                      :hint="t('setting.system.acoustIdApiKeyHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.acoustIdApiKeyPlaceholder')"
-                      :rules="[(v: string) => !!v || t('setting.system.acoustIdApiKeyRequired')]"
-                      prepend-inner-icon="mdi-music-box-multiple-outline"
-                    />
-                  </VCol>
                   <VCol v-if="isModuleEnabled('TheAudioDbModule')" cols="12" md="6">
                     <VTextField
                       v-model="SystemSettings.Advanced.THEAUDIODB_API_KEY"
