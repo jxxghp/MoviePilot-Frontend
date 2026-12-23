@@ -40,6 +40,7 @@ export const PERMISSION_FEATURE = {
   MANAGE_HISTORY: 'manage.history',
   MANAGE_FILEMANAGER: 'manage.filemanager',
   MANAGE_SITE: 'manage.site',
+  MANAGE_AGENT: 'manage.agent',
 } as const
 
 export const USER_PERMISSION_FEATURES: UserPermissionFeatureOption[] = [
@@ -146,6 +147,13 @@ export const USER_PERMISSION_FEATURES: UserPermissionFeatureOption[] = [
     descriptionKey: 'dialog.userAddEdit.permissions.featureDescriptions.site',
     icon: 'mdi-web',
     path: '/site',
+  },
+  {
+    key: PERMISSION_FEATURE.MANAGE_AGENT,
+    permission: 'manage',
+    titleKey: 'dialog.userAddEdit.permissions.features.agent',
+    descriptionKey: 'dialog.userAddEdit.permissions.featureDescriptions.agent',
+    icon: 'mdi-robot-outline',
   },
 ]
 

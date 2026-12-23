@@ -44,6 +44,14 @@ describe('permission utilities', () => {
     expect(buildPluginPermissionFeatureKey('demo')).toBe('plugin.demo.main')
     expect(buildPluginPermissionFeatureKey('demo', 'settings')).toBe('plugin.demo.settings')
     expect(ADMIN_PERMISSIONS.features?.[PERMISSION_FEATURE.MANAGE_SITE]).toBe(true)
+    expect(ADMIN_PERMISSIONS.features?.[PERMISSION_FEATURE.MANAGE_AGENT]).toBe(true)
+    expect(
+      hasFeaturePermission(
+        { manage: true, features: { [PERMISSION_FEATURE.MANAGE_AGENT]: false } },
+        PERMISSION_FEATURE.MANAGE_AGENT,
+        'manage',
+      ),
+    ).toBe(false)
   })
 
   it('grants every category and admin entry only to superusers', () => {

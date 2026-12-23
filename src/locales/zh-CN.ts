@@ -3406,7 +3406,7 @@ export default {
       aiAgentEnableHint: '启用后可使用智能助手功能，需要配置LLM相关参数',
       aiAgentAdminOnly: '仅管理员可用',
       aiAgentAdminOnlyHint:
-        '仅控制网页端：开启后仅超级管理员可使用智能助手，关闭后普通网页用户也可使用；消息渠道成员不受此开关影响，始终按渠道授权中的“助手对话”能力放行',
+        '仅控制网页端：开启后普通网页用户需在用户管理中获得“管理 → 智能助手”权限（超级管理员始终可用），关闭后普通网页用户也可使用；消息渠道成员不受此开关影响，始终按渠道授权中的“助手对话”能力放行',
       aiAgentSectionTitle: '智能助手配置',
       aiAgentSectionDesc: '启用后可在消息会话中使用 Agent 能力，也可开启失败整理接管和智能推荐。',
       aiAgentStatusDisabled: '未启用',
@@ -4706,7 +4706,7 @@ export default {
         subscribe: '订阅',
         subscribeDesc: '管理电影和电视剧订阅',
         manage: '管理',
-        manageDesc: '访问下载管理和站点管理等功能',
+        manageDesc: '访问下载管理、站点管理和智能助手等功能',
         categoryTitle: '权限分类',
         categoryHint: '先启用权限分类，再选择该分类下允许访问的具体功能',
         summary: '已启用 {categories} 类 / {features} 项功能',
@@ -4731,6 +4731,7 @@ export default {
           history: '媒体整理',
           fileManager: '文件管理',
           site: '站点管理',
+          agent: '智能助手',
         },
         featureDescriptions: {
           recommend: '推荐页与榜单内容入口',
@@ -4746,6 +4747,7 @@ export default {
           history: '整理历史与入库记录',
           fileManager: '文件浏览和文件管理',
           site: '站点列表、站点状态和站点维护',
+          agent: '智能助手对话入口与使用权限',
         },
       },
     },

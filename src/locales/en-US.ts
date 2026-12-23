@@ -3482,7 +3482,7 @@ export default {
       aiAgentEnableHint: 'Enable AI assistant functionality, requires LLM configuration',
       aiAgentAdminOnly: 'Admin Only',
       aiAgentAdminOnlyHint:
-        'Applies to the web UI only: when enabled, only super administrators can use the AI assistant; when disabled, regular web users can use it too. Channel members are not affected by this switch and are always allowed by the "Agent chat" scope in channel authorization.',
+        'Applies to the web UI only: when enabled, regular web users need the "Manage → AI Assistant" permission (super administrators always have access); when disabled, regular web users can use it too. Channel members are not affected by this switch and are always allowed by the "Agent chat" scope in channel authorization.',
       aiAgentSectionTitle: 'AI Assistant Configuration',
       aiAgentSectionDesc:
         'After enabling it, you can use the Agent in message conversations and optionally turn on transfer-failure takeover and AI recommendations.',
@@ -4851,7 +4851,7 @@ export default {
         subscribe: 'Subscribe',
         subscribeDesc: 'Manage movie and TV show subscriptions',
         manage: 'Manage',
-        manageDesc: 'Access download management and site management etc.',
+        manageDesc: 'Access download management, site management, and the AI assistant etc.',
         categoryTitle: 'Permission Categories',
         categoryHint: 'Enable a category first, then choose the concrete features available in it',
         summary: '{categories} categories / {features} features enabled',
@@ -4876,6 +4876,7 @@ export default {
           history: 'Media Organize',
           fileManager: 'File Manager',
           site: 'Site Manager',
+          agent: 'AI Assistant',
         },
         featureDescriptions: {
           recommend: 'Recommendation page and ranking content',
@@ -4891,6 +4892,7 @@ export default {
           history: 'Organize history and import records',
           fileManager: 'File browsing and file management',
           site: 'Site list, status, and maintenance',
+          agent: 'AI assistant chat entry and usage',
         },
       },
     },
