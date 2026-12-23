@@ -1,11 +1,16 @@
 import type { AnnualReportThemeId } from './types'
 
+/** 皮肤关联的视觉材质与空间模式：V3 光学领航（optic）或经典胶片暗房（cinema）。 */
+export type AnnualReportVisualMode = 'optic' | 'cinema'
+
 /**
  * 年度报告暗调皮肤规范。
  * DOM CSS 自定义属性与 2D Canvas 导图共用同一份色板，保证预览与导出图完全一致。
  */
 export interface AnnualReportThemeSpec {
   id: AnnualReportThemeId
+  /** 当前皮肤驱动的空间与材质模式（零新增顶栏开关即可体验两种风格）。 */
+  visualMode: AnnualReportVisualMode
   nameKey: string
   taglineKey: string
   /** 顶部主题切换色点双色渐变。 */
@@ -16,6 +21,7 @@ export interface AnnualReportThemeSpec {
   card: string
   cardBorder: string
   glassTint: string
+  glassHighlight: string
   ink: string
   muted: string
   faint: string
@@ -35,26 +41,28 @@ export interface AnnualReportThemeSpec {
   ringStroke: string
 }
 
-export const DEFAULT_ANNUAL_REPORT_THEME: AnnualReportThemeId = 'nebula'
+export const DEFAULT_ANNUAL_REPORT_THEME: AnnualReportThemeId = 'gala'
 
-/** 三套 MoviePilot 专属暗棚皮肤：星云领航（默认）、胶片鎏金、极光银幕。 */
+/** 三套 MoviePilot 专属光学暗棚皮肤：星云领航、胶片鎏金（默认，位于第 2 位）、极光银幕。 */
 export const ANNUAL_REPORT_THEMES: Record<AnnualReportThemeId, AnnualReportThemeSpec> = {
   nebula: {
     id: 'nebula',
+    visualMode: 'optic',
     nameKey: 'annualReport.themes.nebula',
     taglineKey: 'annualReport.themes.nebulaTagline',
     swatches: ['#8D51F9', '#60A5FA'],
-    bg: '#0D0E11',
-    bgDeep: '#090A0D',
-    surface: '#14161D',
-    card: '#181B24',
-    cardBorder: 'rgba(244, 244, 246, 0.12)',
-    glassTint: 'rgba(23, 25, 34, 0.74)',
-    ink: '#F4F4F6',
-    muted: 'rgba(244, 244, 246, 0.74)',
-    faint: 'rgba(244, 244, 246, 0.6)',
+    bg: '#0B0C10',
+    bgDeep: '#07080B',
+    surface: '#12141B',
+    card: '#161923',
+    cardBorder: 'rgba(244, 244, 248, 0.11)',
+    glassTint: 'rgba(20, 22, 31, 0.56)',
+    glassHighlight: 'rgba(255, 255, 255, 0.11)',
+    ink: '#F5F6FA',
+    muted: 'rgba(240, 242, 250, 0.74)',
+    faint: 'rgba(240, 242, 250, 0.56)',
     accent: '#8D51F9',
-    accentSoft: '#C4A8FF',
+    accentSoft: '#C8B0FF',
     accentFg: '#FFFFFF',
     secondary: '#60A5FA',
     secondarySoft: '#93C5FD',
@@ -63,24 +71,26 @@ export const ANNUAL_REPORT_THEMES: Record<AnnualReportThemeId, AnnualReportTheme
     moon: '#8D51F9',
     moonSoft: '#DDD6FE',
     moonRgba: 'rgba(141, 81, 249, 0.22)',
-    beam1Rgba: 'rgba(141, 81, 249, 0.24)',
+    beam1Rgba: 'rgba(141, 81, 249, 0.22)',
     beam2Rgba: 'rgba(96, 165, 250, 0.16)',
-    ringStroke: 'rgba(196, 168, 255, 0.18)',
+    ringStroke: 'rgba(196, 168, 255, 0.16)',
   },
   gala: {
     id: 'gala',
+    visualMode: 'cinema',
     nameKey: 'annualReport.themes.gala',
     taglineKey: 'annualReport.themes.galaTagline',
     swatches: ['#E8C987', '#E05677'],
-    bg: '#11070A',
-    bgDeep: '#0A0406',
-    surface: '#1B0D12',
-    card: '#221117',
-    cardBorder: 'rgba(249, 236, 224, 0.13)',
-    glassTint: 'rgba(32, 16, 22, 0.76)',
+    bg: '#0F070A',
+    bgDeep: '#090406',
+    surface: '#190C11',
+    card: '#211016',
+    cardBorder: 'rgba(249, 236, 224, 0.12)',
+    glassTint: 'rgba(29, 14, 20, 0.58)',
+    glassHighlight: 'rgba(246, 226, 179, 0.13)',
     ink: '#FAF3EB',
     muted: 'rgba(250, 243, 235, 0.74)',
-    faint: 'rgba(250, 243, 235, 0.6)',
+    faint: 'rgba(250, 243, 235, 0.56)',
     accent: '#E8C987',
     accentSoft: '#F6E2B3',
     accentFg: '#160B0E',
@@ -91,24 +101,26 @@ export const ANNUAL_REPORT_THEMES: Record<AnnualReportThemeId, AnnualReportTheme
     moon: '#E8C987',
     moonSoft: '#F6E2B3',
     moonRgba: 'rgba(232, 201, 135, 0.22)',
-    beam1Rgba: 'rgba(232, 201, 135, 0.2)',
-    beam2Rgba: 'rgba(224, 86, 119, 0.2)',
-    ringStroke: 'rgba(232, 201, 135, 0.18)',
+    beam1Rgba: 'rgba(232, 201, 135, 0.18)',
+    beam2Rgba: 'rgba(224, 86, 119, 0.18)',
+    ringStroke: 'rgba(232, 201, 135, 0.16)',
   },
   aurora: {
     id: 'aurora',
+    visualMode: 'optic',
     nameKey: 'annualReport.themes.aurora',
     taglineKey: 'annualReport.themes.auroraTagline',
     swatches: ['#67E8F9', '#F472B6'],
-    bg: '#070B14',
+    bg: '#060A13',
     bgDeep: '#04070D',
-    surface: '#0E1525',
-    card: '#121C30',
-    cardBorder: 'rgba(232, 244, 252, 0.13)',
-    glassTint: 'rgba(16, 25, 43, 0.76)',
+    surface: '#0D1424',
+    card: '#111B2E',
+    cardBorder: 'rgba(232, 244, 252, 0.12)',
+    glassTint: 'rgba(14, 23, 40, 0.58)',
+    glassHighlight: 'rgba(165, 243, 252, 0.13)',
     ink: '#EEF6FC',
     muted: 'rgba(238, 246, 252, 0.74)',
-    faint: 'rgba(238, 246, 252, 0.6)',
+    faint: 'rgba(238, 246, 252, 0.56)',
     accent: '#67E8F9',
     accentSoft: '#A5F3FC',
     accentFg: '#06101B',
@@ -119,9 +131,9 @@ export const ANNUAL_REPORT_THEMES: Record<AnnualReportThemeId, AnnualReportTheme
     moon: '#67E8F9',
     moonSoft: '#CFFAFE',
     moonRgba: 'rgba(103, 232, 249, 0.2)',
-    beam1Rgba: 'rgba(103, 232, 249, 0.19)',
-    beam2Rgba: 'rgba(244, 114, 182, 0.17)',
-    ringStroke: 'rgba(103, 232, 249, 0.18)',
+    beam1Rgba: 'rgba(103, 232, 249, 0.18)',
+    beam2Rgba: 'rgba(244, 114, 182, 0.16)',
+    ringStroke: 'rgba(103, 232, 249, 0.16)',
   },
 }
 
@@ -140,6 +152,7 @@ export function themeCssVars(theme: AnnualReportThemeSpec): Record<string, strin
     '--mp-ar-card': theme.card,
     '--mp-ar-border': theme.cardBorder,
     '--mp-ar-glass': theme.glassTint,
+    '--mp-ar-highlight': theme.glassHighlight,
     '--mp-ar-ink': theme.ink,
     '--mp-ar-muted': theme.muted,
     '--mp-ar-faint': theme.faint,

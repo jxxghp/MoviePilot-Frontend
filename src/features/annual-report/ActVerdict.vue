@@ -57,12 +57,32 @@ const summaryPills = computed(() => {
       <span class="mp-ar-act-right mp-ar-num">{{ report.period_label }}</span>
     </div>
 
-    <!-- 主角化年度人格（无边框暗棚聚光排版 + 上下极细发丝线，去大框框） -->
+    <!-- 主角化年度领航呼号（无大外框，同心光学轨道与聚光晕自然融入星图背景） -->
     <div class="mp-ar-verdict-stage mp-ar-stagger" style="--mp-ar-d: 40ms">
+      <svg viewBox="0 0 600 260" class="mp-ar-verdict-orbits" aria-hidden="true">
+        <circle
+          cx="300"
+          cy="130"
+          r="102"
+          fill="none"
+          :stroke="theme.ringStroke"
+          stroke-width="1"
+          stroke-dasharray="3 7"
+        />
+        <circle
+          cx="300"
+          cy="130"
+          r="154"
+          fill="none"
+          :stroke="theme.ringStroke"
+          stroke-width="0.8"
+          stroke-opacity="0.55"
+        />
+      </svg>
       <div
         class="mp-ar-verdict-glow"
         :style="{
-          background: `radial-gradient(ellipse 64% 58% at 50% 44%, ${theme.beam1Rgba} 0%, transparent 74%)`,
+          background: `radial-gradient(ellipse 62% 58% at 50% 44%, ${theme.beam1Rgba} 0%, transparent 74%)`,
         }"
         aria-hidden="true"
       />
@@ -86,8 +106,12 @@ const summaryPills = computed(() => {
       </div>
     </div>
 
-    <!-- 彩蛋区：开放式发丝线分栏排版，消除重框盒子与单行卡片内部空洞 -->
-    <div v-if="behaviorEgg || contributorEgg" class="mp-ar-eggs-grid" :class="{ 'is-dual': hasBothEggs }">
+    <!-- 彩蛋区：共享光学舱 + 1px 中缝分栏，彻底消除短文案单卡半空感 -->
+    <div
+      v-if="behaviorEgg || contributorEgg"
+      class="mp-ar-optic-card mp-ar-eggs-deck"
+      :class="{ 'is-dual': hasBothEggs }"
+    >
       <div
         v-if="behaviorEgg"
         class="mp-ar-egg-section mp-ar-stagger"
@@ -135,8 +159,16 @@ const summaryPills = computed(() => {
 
 .mp-ar-verdict-stage {
   position: relative;
-  padding-block: 2rem 2.1rem;
-  border-block: 1px solid var(--mp-ar-border);
+  padding: 1.65rem 1rem 1.85rem;
+}
+
+.mp-ar-verdict-orbits {
+  position: absolute;
+  inset: -1rem 0;
+  inline-size: 100%;
+  block-size: calc(100% + 2rem);
+  pointer-events: none;
+  opacity: 0.72;
 }
 
 .mp-ar-verdict-glow {
@@ -204,24 +236,22 @@ const summaryPills = computed(() => {
   font-weight: 500;
 }
 
-.mp-ar-eggs-grid {
+.mp-ar-eggs-deck {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 1.25rem;
   inline-size: 100%;
-  padding-block-start: 0.25rem;
+  overflow: hidden;
 }
 
 .mp-ar-egg-section {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 0.7rem;
-  padding-block: 0.25rem;
+  gap: 0.65rem;
+  padding: 1.05rem 1.2rem;
 }
 
 .mp-ar-egg-section + .mp-ar-egg-section {
-  padding-block-start: 1.15rem;
   border-block-start: 1px solid var(--mp-ar-border);
 }
 
@@ -283,26 +313,23 @@ const summaryPills = computed(() => {
 
 @media (min-width: 640px) {
   .mp-ar-verdict {
-    gap: 1.75rem;
-    padding-block: 0.5rem;
+    gap: 1.35rem;
+    padding-block: 0.35rem;
   }
 
   .mp-ar-verdict-stage {
-    padding-block: 3rem 3.1rem;
+    padding: 2.35rem 2rem 2.5rem;
   }
 
-  .mp-ar-eggs-grid.is-dual {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0;
+  .mp-ar-eggs-deck.is-dual {
+    grid-template-columns: 0.92fr 1.08fr;
   }
 
-  .mp-ar-eggs-grid.is-dual .mp-ar-egg-section:first-child {
-    padding-inline-end: 2rem;
+  .mp-ar-egg-section {
+    padding: 1.25rem 1.5rem;
   }
 
-  .mp-ar-eggs-grid.is-dual .mp-ar-egg-section + .mp-ar-egg-section {
-    padding-block-start: 0.25rem;
-    padding-inline-start: 2rem;
+  .mp-ar-eggs-deck.is-dual .mp-ar-egg-section + .mp-ar-egg-section {
     border-block-start: 0;
     border-inline-start: 1px solid var(--mp-ar-border);
   }
