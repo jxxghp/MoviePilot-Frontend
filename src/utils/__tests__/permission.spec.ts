@@ -44,6 +44,15 @@ describe('permission utilities', () => {
     expect(buildPluginPermissionFeatureKey('demo')).toBe('plugin.demo.main')
     expect(buildPluginPermissionFeatureKey('demo', 'settings')).toBe('plugin.demo.settings')
     expect(ADMIN_PERMISSIONS.features?.[PERMISSION_FEATURE.MANAGE_SITE]).toBe(true)
+    expect(ADMIN_PERMISSIONS.agent).toBe(true)
+  })
+
+  it('treats the assistant as an independent category', () => {
+    expect(DEFAULT_PERMISSIONS.agent).toBe(false)
+    expect(normalizeUserPermissions({ agent: true }).agent).toBe(true)
+    expect(hasPermission({ agent: true }, 'agent')).toBe(true)
+    expect(hasPermission({ manage: true }, 'agent')).toBe(false)
+    expect(hasPermission({ agent: true }, 'manage')).toBe(false)
   })
 
   it('grants every category and admin entry only to superusers', () => {

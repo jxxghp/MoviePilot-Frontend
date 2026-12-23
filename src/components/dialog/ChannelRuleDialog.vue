@@ -6,7 +6,7 @@ import DialogCloseBtn from '@/@core/components/DialogCloseBtn.vue'
 import ChannelRuleFilterDialog from '@/components/dialog/ChannelRuleFilterDialog.vue'
 import ChannelRuleSummaryCard from '@/components/cards/ChannelRuleSummaryCard.vue'
 import { emptyChannelRuleFilters, matchesChannelRuleFilters, channelRuleFilterCount } from '@/utils/channelRuleFilters'
-import { CHANNEL_SCOPES } from '@/api/authorization'
+import { LEGACY_CHANNEL_SCOPES, normalizeChannelScopes } from '@/api/authorization'
 import type {
   AdmissionRule,
   InteractionMatch,
@@ -24,6 +24,8 @@ const props = defineProps<{
   capabilities?: ChannelPlatformCapabilities
   kinds: RuleKind[]
   rules: (AdmissionRule | InteractionMatch)[]
+  /** 后端声明的可用能力；旧后端缺省时使用内置目录。 */
+  scopes?: InteractionScope[]
 }>()
 const emit = defineEmits<{ close: []; apply: [rules: AdmissionRule[]] }>()
 const { t } = useI18n()
@@ -37,7 +39,18 @@ const importOpen = ref(false)
 let importDialog: SharedDialogController | undefined
 onBeforeUnmount(() => importDialog?.close())
 
-const scopeValues: InteractionScope[] = CHANNEL_SCOPES
+const scopeValues = computed<InteractionScope[]>(() =>
+  props.scopes?.length ? props.scopes : LEGACY_CHANNEL_SCOPES,
+)
+
+/** 勾选定时任务时补齐助手对话，依赖项在定时任务取消前不可单独取消。 */
+function updateDraftScopes(value: InteractionScope[]) {
+  if (draft.value) draft.value.scopes = normalizeChannelScopes(value, scopeValues.value)
+}
+
+function isScopeLocked(scope: InteractionScope) {
+  return scope === 'agent_chat' && !!draft.value?.scopes.includes('schedule')
+}
 const maxRules = 100
 
 const rows = ref<{ id: number; rule: AdmissionRule }[]>(
@@ -114,7 +127,7 @@ function saveRule() {
     ...draft.value,
     name: draft.value.name?.trim(),
     enabled: draft.value.enabled !== false,
-    scopes: scopeValues.filter(scope => draft.value?.scopes.includes(scope)),
+    scopes: scopeValues.value.filter(scope => draft.value?.scopes.includes(scope)),
   }
   rule.target = rule.kind === 'private' ? null : (rule.target?.trim() ?? null)
   const row = rows.value.find(item => item.id === editId.value)
@@ -164,8 +177,8 @@ function readRule(input: unknown): AdmissionRule {
     props.purpose === 'admission' &&
     (!Array.isArray(scopes) ||
       !scopes.length ||
-      scopes.length > scopeValues.length ||
-      scopes.some(scope => !scopeValues.includes(scope)))
+      scopes.length > scopeValues.value.length ||
+      scopes.some(scope => !scopeValues.value.includes(scope)))
   )
     throw new Error('Invalid rule data')
   return {
@@ -173,7 +186,12 @@ function readRule(input: unknown): AdmissionRule {
     kind,
     target: kind === 'private' ? null : target!.trim(),
     enabled: enabled !== false,
-    scopes: props.purpose === 'admission' ? scopeValues.filter(scope => scopes?.includes(scope)) : [],
+    scopes: props.purpose === 'admission'
+      ? normalizeChannelScopes(
+          scopeValues.value.filter(scope => scopes?.includes(scope)),
+          scopeValues.value,
+        )
+      : [],
   }
 }
 
@@ -414,16 +432,24 @@ function openImport() {
           <div v-if="purpose === 'admission'" role="group" :aria-label="t('channelSettings.allowedOperations')">
             <div class="text-subtitle-2 mb-2">{{ t('channelSettings.allowedOperations') }}</div>
             <VRow dense>
-              <VCol v-for="scope in CHANNEL_SCOPES" :key="scope" cols="12" sm="6">
+              <VCol v-for="scope in scopeValues" :key="scope" cols="12" sm="6">
                 <VCheckbox
-                  v-model="draft.scopes"
+                  :model-value="draft.scopes"
                   :mobile-layout="false"
                   :value="scope"
+                  :disabled="isScopeLocked(scope)"
                   :label="t(`channelAuthorization.scopes.${scope}`)"
                   hide-details
+                  @update:model-value="updateDraftScopes($event as InteractionScope[])"
                 />
               </VCol>
             </VRow>
+            <p
+              v-if="draft.scopes.includes('schedule') && scopeValues.includes('agent_chat')"
+              class="text-caption text-medium-emphasis mt-2 mb-0"
+            >
+              {{ t('channelAuthorization.scheduleRequiresAgentChat') }}
+            </p>
             <p v-if="draft.scopes.includes('schedule')" class="text-caption text-medium-emphasis mt-2 mb-0">
               {{ t('channelSettings.ruleScheduleHint') }}
             </p>

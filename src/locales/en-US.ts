@@ -73,7 +73,9 @@ export default {
       'subscribe': 'Subscriptions',
       'download': 'Downloads',
       'schedule': 'Scheduled tasks',
+      'agent_chat': 'Assistant chat',
     },
+    'scheduleRequiresAgentChat': 'Scheduled tasks require assistant chat; enabling them also grants assistant chat.',
   },
   community: {
     'title': 'Community medals',
@@ -1183,7 +1185,10 @@ export default {
     ruleImportFailed:
       'Import failed. Use rules shared from the same channel type and purpose, and check their conditions and permissions.',
     openWarning:
-      'Anyone who can message this bot can search, add subscriptions, and download. When the AI assistant is enabled, they can also chat with it and ask about public information. Check who can reach this bot before enabling.',
+      'Anyone who can message this bot can search, add subscriptions, and download. Turn on "Allow assistant chat for unauthorized users" to let them chat with the assistant. Check who can reach this bot before enabling.',
+    allowPublicAgent: 'Allow assistant chat for unauthorized users',
+    allowPublicAgentHint:
+      'When off, unauthorized users can still search, subscribe, and download, but cannot chat with the assistant.',
     dragCard: 'Drag to reorder',
     editProvider: 'Edit platform configuration',
     noRules: 'No rules yet',
@@ -4848,6 +4853,8 @@ export default {
         subscribeDesc: 'Manage movie and TV show subscriptions',
         manage: 'Manage',
         manageDesc: 'Access download management and site management etc.',
+        agent: 'AI assistant',
+        agentDesc: 'Assistant chat entry and usage permission',
         categoryTitle: 'Permission Categories',
         categoryHint: 'Enable a category first, then choose the concrete features available in it',
         summary: '{categories} categories / {features} features enabled',

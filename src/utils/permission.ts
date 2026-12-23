@@ -1,6 +1,6 @@
 import { isMusicEnabled } from '@/utils/musicFeature'
 // 权限类型定义
-export type UserPermissionCategoryKey = 'discovery' | 'search' | 'subscribe' | 'manage'
+export type UserPermissionCategoryKey = 'discovery' | 'search' | 'subscribe' | 'manage' | 'agent'
 export type UserPermissionKey = UserPermissionCategoryKey | 'admin'
 export type UserPermissionFeatureKey = string
 export type UserPermissionFeatureMap = Record<UserPermissionFeatureKey, boolean>
@@ -19,6 +19,7 @@ export interface UserPermissions {
   search: boolean // 搜索权限
   subscribe: boolean // 订阅权限
   manage: boolean // 管理权限
+  agent: boolean // 智能助手权限
   admin?: boolean // 管理员权限，仅用于前端入口标识，实际由 is_superuser 决定
   features?: UserPermissionFeatureMap // 功能级权限，缺省功能默认继承分类权限
 }
@@ -179,6 +180,7 @@ export function normalizeUserPermissions(
     search: permissionData.search ?? DEFAULT_PERMISSIONS.search,
     subscribe: permissionData.subscribe ?? DEFAULT_PERMISSIONS.subscribe,
     manage: permissionData.manage ?? DEFAULT_PERMISSIONS.manage,
+    agent: permissionData.agent ?? DEFAULT_PERMISSIONS.agent,
     admin: permissionData.admin ?? DEFAULT_PERMISSIONS.admin,
     features,
   }
@@ -201,6 +203,7 @@ export const DEFAULT_PERMISSIONS: UserPermissions = {
   search: true,
   subscribe: true,
   manage: false,
+  agent: false,
   admin: false,
   features: {},
 }
@@ -211,6 +214,7 @@ export const ADMIN_PERMISSIONS: UserPermissions = {
   search: true,
   subscribe: true,
   manage: true,
+  agent: true,
   admin: true,
   features: buildDefaultFeaturePermissions(),
 }
