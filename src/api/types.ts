@@ -2387,7 +2387,7 @@ export interface StorageConf {
   id?: string
   // 名称
   name: string
-  // 类型 local、smb 或插件存储类型
+  // 类型 local、smb、alipan、u115、alist、alistgo 或插件存储类型
   type: string
   // 配置
   config?: Record<string, unknown>
@@ -2399,7 +2399,7 @@ export interface StorageOption {
   id?: string
   // 名称
   name: string
-  // 类型 local、smb 或插件存储类型
+  // 类型 local、smb、alipan、u115、alist、alistgo 或插件存储类型
   type: string
 }
 

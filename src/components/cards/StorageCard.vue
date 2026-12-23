@@ -2,6 +2,10 @@
 import type { StorageConf } from '@/api/types'
 import { formatBytes } from '@core/utils/formatters'
 import storage_png from '@images/misc/storage.png'
+import alipan_png from '@images/misc/alipan.webp'
+import u115_png from '@images/misc/u115.png'
+import alist_png from '@images/misc/openlist.svg'
+import alistgo_png from '@images/misc/alist.svg'
 import custom_png from '@images/misc/database.png'
 import smb_png from '@images/misc/smb.png'
 import { manageStorage } from '@/api/manage'
@@ -12,6 +16,9 @@ import { openSharedDialog } from '@/composables/useSharedDialog'
 import { useCardAccentColor } from '@/composables/useCardAccentColor'
 import { storageReference } from '@/utils/storage'
 
+const AliyunAuthDialog = defineAsyncComponent(() => import('../dialog/AliyunAuthDialog.vue'))
+const U115AuthDialog = defineAsyncComponent(() => import('../dialog/U115AuthDialog.vue'))
+const AlistConfigDialog = defineAsyncComponent(() => import('../dialog/AlistConfigDialog.vue'))
 const SmbConfigDialog = defineAsyncComponent(() => import('../dialog/SmbConfigDialog.vue'))
 const StorageCustomConfigDialog = defineAsyncComponent(() => import('../dialog/StorageCustomConfigDialog.vue'))
 
@@ -55,16 +62,31 @@ const used = computed(() => {
 /** 打开指定类型的共享存储配置弹窗。 */
 function openStorageDialog() {
   if (props.disabled) return
+  const dialogMap: Record<string, Component> = {
+    alipan: AliyunAuthDialog,
+    u115: U115AuthDialog,
+    alist: AlistConfigDialog,
+    alistgo: AlistConfigDialog,
+    smb: SmbConfigDialog,
+  }
+
   if (props.storage.type === 'local') {
     $toast.info(t('storage.noConfigNeeded'))
     return
   }
 
+  const dialog = dialogMap[props.storage.type] || StorageCustomConfigDialog
+  const dialogProps =
+    dialog === StorageCustomConfigDialog
+      ? { storage: props.storage }
+      : dialog === AlistConfigDialog
+        ? { conf: props.storage.config || {}, type: props.storage.type, storage: storageReference(props.storage) }
+        : { conf: props.storage.config || {}, storage: storageReference(props.storage) }
+
   const reference = storageReference(props.storage)
-  const isSmb = props.storage.type === 'smb'
   openSharedDialog(
-    isSmb ? SmbConfigDialog : StorageCustomConfigDialog,
-    isSmb ? { conf: props.storage.config || {}, storage: reference } : { storage: props.storage },
+    dialog,
+    dialogProps,
     {
       done: (storage?: StorageConf) => {
         if (!disposed && reference === storageReference(props.storage)) handleDone(storage)
@@ -79,6 +101,14 @@ const getIcon = computed(() => {
   switch (props.storage.type) {
     case 'local':
       return storage_png
+    case 'alipan':
+      return alipan_png
+    case 'u115':
+      return u115_png
+    case 'alist':
+      return alist_png
+    case 'alistgo':
+      return alistgo_png
     case 'smb':
       return smb_png
     default:
@@ -154,6 +184,14 @@ const storageTypeLabel = computed(() => {
   switch (props.storage.type) {
     case 'local':
       return t('storage.local')
+    case 'alipan':
+      return t('storage.alipan')
+    case 'u115':
+      return t('storage.u115')
+    case 'alist':
+      return t('storage.alist')
+    case 'alistgo':
+      return t('storage.alistgo')
     case 'smb':
       return t('storage.smb')
     default:

@@ -8,6 +8,14 @@ import { useI18n } from 'vue-i18n'
 import { findStorage, resolveStorageReference, storageReference } from '@/utils/storage'
 
 const DEFAULT_DIRECTORY_ACCENT_RGB = '141, 81, 249'
+const STORAGE_ACCENT_COLOR_MAP = {
+  local: '#FFB400',
+  alipan: '#00A7F2',
+  u115: '#17B26A',
+  alist: '#12B8D7',
+  alistgo: '#1BA0D8',
+  smb: '#3B82F6',
+}
 
 // 国际化
 const { t } = useI18n()
@@ -72,6 +80,11 @@ const transferSourceItems = computed(() => [
   { title: t('directory.manualTransfer'), value: 'manual' },
 ])
 
+/** 判断存储类型是否具备预设强调色。 */
+function hasKnownStorageType(storageType?: string): storageType is keyof typeof STORAGE_ACCENT_COLOR_MAP {
+  return !!storageType && Object.prototype.hasOwnProperty.call(STORAGE_ACCENT_COLOR_MAP, storageType)
+}
+
 /** 将十六进制颜色转换为 CSS RGB 通道字符串。 */
 function hexToRgbString(hexColor: string) {
   const normalizedColor = hexColor.replace('#', '')
@@ -103,8 +116,7 @@ function getCustomStoragePaletteColor(storageType?: string) {
 
 /** 获取指定存储类型在目录卡片中使用的强调色。 */
 function getStorageAccentColor(storageType?: string) {
-  if (storageType === 'local') return '#FFB400'
-  if (storageType === 'smb') return '#3B82F6'
+  if (hasKnownStorageType(storageType)) return STORAGE_ACCENT_COLOR_MAP[storageType]
 
   // 自定义存储没有固定品牌图标，使用离散调色板，保证连续 custom1/custom2 也能明显区分。
   return getCustomStoragePaletteColor(storageType)

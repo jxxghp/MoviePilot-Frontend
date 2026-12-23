@@ -422,6 +422,7 @@ describe('AccountSettingSystem', () => {
     mocks.toastSuccess.mockReset()
     mocks.useSilentSettingRefresh.mockReset()
     systemEnv = {
+      ACOUSTID_API_KEY: 'b1auxfOzAg',
       APP_DOMAIN: 'https://moviepilot.example',
       API_TOKEN: '1234567890abcdef',
       DB_TYPE: 'sqlite',
@@ -452,6 +453,9 @@ describe('AccountSettingSystem', () => {
     await fireEvent.click(await screen.findByRole('tab', { name: '媒体' }))
 
     const dialog = within(screen.getByRole('dialog'))
+    const input = await dialog.findByLabelText('AcoustID API Key')
+    expect(input).toHaveValue('b1auxfOzAg')
+    await fireEvent.update(input, 'custom-acoustid-key')
     const amllInput = await dialog.findByLabelText('AMLL TTML 服务地址')
     expect(amllInput).toHaveValue('https://loaded-amll.example')
     await fireEvent.update(amllInput, 'https://custom-amll.example')
@@ -461,6 +465,7 @@ describe('AccountSettingSystem', () => {
       expect(mocks.apiPost).toHaveBeenCalledWith(
         'system/env',
         expect.objectContaining({
+          ACOUSTID_API_KEY: 'custom-acoustid-key',
           AMLL_BASE_URL: 'https://custom-amll.example',
         }),
       )
@@ -1070,6 +1075,7 @@ describe('AccountSettingSystem', () => {
     await fireEvent.click(dialog.getByLabelText('Bangumi代理'))
     await fireEvent.update(dialog.getByLabelText('Bangumi 数据代理地址'), 'https://bangumi-api.example/base')
     await fireEvent.update(dialog.getByLabelText('Bangumi 图片代理地址'), 'https://bangumi-image.example/?url=')
+    await fireEvent.update(dialog.getByLabelText('AcoustID API Key'), 'acoustid-key')
     await fireEvent.update(dialog.getByLabelText('TheAudioDB API Key'), 'audiodb-key')
     await fireEvent.update(dialog.getByLabelText('LRCLIB 服务地址'), 'https://lyrics.example')
     await fireEvent.update(dialog.getByLabelText('AMLL TTML 服务地址'), 'https://amll.example')
@@ -1103,6 +1109,7 @@ describe('AccountSettingSystem', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(findPost('system/env')?.[1]).toEqual(
       expect.objectContaining({
+        ACOUSTID_API_KEY: 'acoustid-key',
         AMLL_BASE_URL: 'https://amll.example',
         BANGUMI_PROXY_ENABLE: true,
         BANGUMI_API_DOMAIN: 'https://bangumi-api.example/base',
@@ -1581,14 +1588,16 @@ describe('AccountSettingSystem', () => {
       const toggle = dialog.getByLabelText('音乐功能')
       expect(toggle).toHaveProperty('checked', enabled ?? true)
       if (enabled === false) await fireEvent.click(toggle)
-      expect(await dialog.findByLabelText('AMLL TTML 服务地址')).toHaveValue('https://saved-lyrics.example')
+      expect(await dialog.findByLabelText('AcoustID API Key')).toHaveValue('b1auxfOzAg')
       await fireEvent.click(toggle)
+      expect(dialog.queryByLabelText('AcoustID API Key')).not.toBeInTheDocument()
       expect(dialog.queryByLabelText('AMLL TTML 服务地址')).not.toBeInTheDocument()
       await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(findPost('system/env')?.[1]).toEqual(
         expect.objectContaining({
           MUSIC_ENABLE: false,
+          ACOUSTID_API_KEY: 'b1auxfOzAg',
           AMLL_BASE_URL: 'https://saved-lyrics.example',
         }),
       )
@@ -1608,7 +1617,7 @@ describe('AccountSettingSystem', () => {
     expect(dialog.queryByLabelText('关闭音乐后保留站点访问')).not.toBeInTheDocument()
     await fireEvent.click(dialog.getByLabelText('音乐功能'))
     expect(dialog.getByLabelText('关闭音乐后保留站点访问')).toHaveProperty('checked', !keepAccess)
-    expect(dialog.queryByLabelText('AMLL TTML 服务地址')).not.toBeInTheDocument()
+    expect(dialog.queryByLabelText('AcoustID API Key')).not.toBeInTheDocument()
 
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
