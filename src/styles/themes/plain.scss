@@ -62,8 +62,24 @@ html[data-theme='plain'] {
     background-color: rgb(var(--v-theme-surface));
   }
 
-  body .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed .layout-navbar {
+  // 离顶后恢复页面背景色保障可读性；未滚动时顶栏保持通透，避免实色背景在详情页等场景截断或遮挡顶部海报。
+  body
+    .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed:is(
+      .window-scrolled,
+      .layout-navbar-away-from-top,
+      .layout-horizontal-nav-scrolled
+    )
+    .layout-navbar {
     background: rgb(var(--v-theme-background)) !important;
+  }
+
+  body
+    .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed:not(.window-scrolled):not(
+      .layout-navbar-away-from-top
+    ):not(.layout-horizontal-nav-scrolled)
+    .layout-navbar {
+    background: transparent !important;
+    box-shadow: none !important;
   }
 
   // 平面模式下，底栏（默认及深色）保留高不透明度磨砂衬底与清晰前景，避免压在亮色海报或正文上失去可读性。

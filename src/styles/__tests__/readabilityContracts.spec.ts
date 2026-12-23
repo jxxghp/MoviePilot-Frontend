@@ -222,6 +222,20 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
     )
   })
 
+  it('平面模式下，顶部导航未滚动时保持透明不遮挡海报，离顶后恢复页面背景色', () => {
+    const plainScss = readFileSync(resolve(root, 'src/styles/themes/plain.scss'), 'utf8')
+    const plainStart = plainScss.indexOf("html[data-theme='plain']")
+    expect(plainStart).toBeGreaterThanOrEqual(0)
+
+    const plainBlock = plainScss.slice(plainStart)
+    expect(plainBlock).toMatch(
+      /\.layout-navbar-fixed:not\(\.window-scrolled\):not\(\s*\.layout-navbar-away-from-top\s*\):not\(\.layout-horizontal-nav-scrolled\)\s+\.layout-navbar\s*\{[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?box-shadow:\s*none\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /\.layout-navbar-fixed:is\(\s*\.window-scrolled,\s*\.layout-navbar-away-from-top,\s*\.layout-horizontal-nav-scrolled\s*\)\s+\.layout-navbar\s*\{[\s\S]*?background:\s*rgb\(var\(--v-theme-background\)\)\s*!important;/u,
+    )
+  })
+
   it('弹出卡片内部嵌套的 VList 清除外层弹层边框与大圆角，避免叠加双层线框', () => {
     const commonScss = readFileSync(resolve(root, 'src/styles/common.scss'), 'utf8')
     expect(commonScss).toMatch(
