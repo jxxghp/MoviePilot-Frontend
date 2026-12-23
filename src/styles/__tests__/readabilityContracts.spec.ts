@@ -235,6 +235,28 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
     )
   })
 
+  it('平面模式关闭玻璃特效时，顶部导航未滚动保持透明，移动端离顶与收起使用渐进模糊渐变', () => {
+    const glassScss = readFileSync(resolve(root, 'src/styles/themes/glass.scss'), 'utf8')
+    const plainStart = glassScss.indexOf("html[data-theme='plain']")
+    const glassStart = glassScss.indexOf("html[data-theme='glass']")
+    expect(plainStart).toBeGreaterThanOrEqual(0)
+    expect(glassStart).toBeGreaterThan(plainStart)
+
+    const plainBlock = glassScss.slice(plainStart, glassStart)
+    expect(plainBlock).toMatch(
+      /\.layout-navbar-fixed:not\(\.window-scrolled\):not\(\s*\.layout-navbar-away-from-top\s*\):not\(\.layout-horizontal-nav-scrolled\)\s+\.layout-navbar\s*\{[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?box-shadow:\s*none\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /\.layout-navbar-fixed:is\(\s*\.window-scrolled,\s*\.layout-navbar-away-from-top,\s*\.layout-horizontal-nav-scrolled\s*\)\s+\.layout-navbar\s*\{[\s\S]*?background:\s*rgb\(var\(--v-theme-background\)\)\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /:is\(\s*\.layout-app-shell,\s*\.layout-mobile-drawer-shell\s*\)\.layout-navbar-away-from-top\s+\.layout-navbar\s*\{[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?&::after\s*\{[\s\S]*?backdrop-filter:\s*blur\(20px\)\s+saturate\(160%\)\s*!important;[\s\S]*?mask-image:\s*linear-gradient\(/u,
+    )
+    expect(plainBlock).toMatch(
+      /\.layout-standalone-pwa-shell,\s*\.layout-window-controls-overlay-shell\s*\)\.layout-navbar-compact\s+\.layout-navbar\s*\{[\s\S]*?overflow:\s*visible\s*!important;[\s\S]*?&::after\s*\{[\s\S]*?block-size:\s*calc\(var\(--layout-navbar-safe-area-top\)\s*\+\s*1\.75rem\);[\s\S]*?mask-image:\s*linear-gradient\(/u,
+    )
+  })
+
   it('弹出卡片内部嵌套的 VList 清除外层弹层边框与大圆角，避免叠加双层线框', () => {
     const commonScss = readFileSync(resolve(root, 'src/styles/common.scss'), 'utf8')
     expect(commonScss).toMatch(
