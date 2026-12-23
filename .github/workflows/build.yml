@@ -104,4 +104,4 @@ jobs:
           printf '%s\n' "$RELEASE_BODY" > "$notes_file"
           gh release create "$TAG_NAME" dist-lite.zip \
             --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
-            --title "MoviePilot Frontend $TAG_NAME" --latest=false --notes-file "$notes_file"
+            --title "$TAG_NAME" --latest=false --notes-file "$notes_file"
