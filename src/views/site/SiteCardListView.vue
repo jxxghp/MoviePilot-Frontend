@@ -317,7 +317,6 @@ async function exportSites() {
       ua: site.ua,
       proxy: site.proxy,
       filter: site.filter,
-      render: site.render,
       public: site.public,
       note: site.note,
       timeout: site.timeout,

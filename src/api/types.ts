@@ -1111,8 +1111,6 @@ export interface Site {
   proxy?: number | boolean
   // 过滤规则
   filter?: string
-  // 是否演染
-  render?: number | boolean
   // 是否公开站点
   public?: number
   // 备注

@@ -31,7 +31,6 @@ function normalizeEnvelope<T>(input: ApiEnvelopeInput<T>): ApiResponse<T> {
 
 export const siteApiUrls = {
   categories: (siteId: number) => new URL(`site/category/${siteId}`, API_BASE_URL).href,
-  cookie: (id: number) => new URL(`site/cookie/${id}`, API_BASE_URL).href,
   delete: (id: number) => new URL(`site/${id}`, API_BASE_URL).href,
   details: (id: number) => new URL(`site/${id}`, API_BASE_URL).href,
   downloaders: new URL('download/clients', API_BASE_URL).href,
@@ -142,10 +141,7 @@ export function siteIconHandler(
 ) {
   return http.get(siteApiUrls.icon(id), async () => {
     await onRequest()
-    return response(
-      apiEnvelope(icon ? { icon } : {}, Boolean(icon), icon ? '' : '站点图标不存在！'),
-      status,
-    )
+    return response(apiEnvelope(icon ? { icon } : {}, Boolean(icon), icon ? '' : '站点图标不存在！'), status)
   })
 }
 
@@ -214,18 +210,6 @@ export function updateSiteHandler(
 ) {
   return http.put(siteApiUrls.list, async ({ request }) => {
     await onRequest((await request.json()) as Site)
-    return HttpResponse.json(normalizeEnvelope(response), { status })
-  })
-}
-
-export function updateSiteCookieHandler(
-  id: number,
-  response: SiteMutationResponse = { success: true },
-  status = 200,
-  onRequest: (payload: { code: string; password: string; username: string }) => void | Promise<void> = () => {},
-) {
-  return http.post(siteApiUrls.cookie(id), async ({ request }) => {
-    await onRequest((await request.json()) as { code: string; password: string; username: string })
     return HttpResponse.json(normalizeEnvelope(response), { status })
   })
 }

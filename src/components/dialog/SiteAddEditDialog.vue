@@ -85,7 +85,6 @@ async function fetchSiteInfo() {
   try {
     siteForm.value = await api.get(`site/${props.siteid}`)
     siteForm.value.proxy = siteForm.value.proxy === 1
-    siteForm.value.render = siteForm.value.render === 1
   } catch (error) {
     console.error(error)
   }
@@ -325,19 +324,11 @@ onMounted(async () => {
             </VCol>
           </VRow>
           <VRow>
-            <VCol cols="12" md="6">
+            <VCol cols="12">
               <VSwitch
                 v-model="siteForm.proxy"
                 :label="t('site.fields.useProxy')"
                 :hint="t('site.hints.useProxy')"
-                persistent-hint
-              />
-            </VCol>
-            <VCol cols="12" md="6">
-              <VSwitch
-                v-model="siteForm.render"
-                :label="t('site.fields.browserSimulation')"
-                :hint="t('site.hints.browserSimulation')"
                 persistent-hint
               />
             </VCol>

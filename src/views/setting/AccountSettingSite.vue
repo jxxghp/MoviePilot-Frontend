@@ -50,9 +50,7 @@ interface SiteSettingState {
     SITEDATA_REFRESH_INTERVAL: number
     SITE_MESSAGE: boolean
     SEARCH_RESOURCE_PAGES: number
-    BROWSER_EMULATION: string
     OCR_HOST: string
-    FLARESOLVERR_URL: string
     /** 站点未单独配置 User-Agent 时优先使用的通用默认 User-Agent。 */
     SITE_USER_AGENT: string
   }
@@ -72,9 +70,7 @@ const siteSetting = ref<SiteSettingState>({
     SITEDATA_REFRESH_INTERVAL: 0,
     SITE_MESSAGE: false,
     SEARCH_RESOURCE_PAGES: 1,
-    BROWSER_EMULATION: 'cloakbrowser',
     OCR_HOST: '',
-    FLARESOLVERR_URL: '',
     SITE_USER_AGENT: '',
   },
 })
@@ -98,12 +94,6 @@ const SiteDataRefreshIntervalItems = [
   { title: t('setting.site.syncInterval.daily'), value: 24 },
   { title: t('setting.site.syncInterval.weekly'), value: 168 },
   { title: t('setting.site.syncInterval.never'), value: 0 },
-]
-
-// 站点访问仿真方式
-const BrowserEmulationItems = [
-  { title: 'CloakBrowser', value: 'cloakbrowser' },
-  { title: 'FlareSolverr', value: 'flaresolverr' },
 ]
 
 // 重置站点
@@ -324,16 +314,6 @@ useSilentSettingRefresh(() => loadSiteSettings(true), {
               </VCol>
 
               <VCol cols="12" md="6">
-                <VSelect
-                  v-model="siteSetting.Site.BROWSER_EMULATION"
-                  :items="BrowserEmulationItems"
-                  :label="t('setting.site.browserEmulation')"
-                  :hint="t('setting.site.browserEmulationHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-web"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
                 <VTextField
                   v-model="siteSetting.Site.OCR_HOST"
                   :label="t('setting.site.ocrHost')"
@@ -341,16 +321,6 @@ useSilentSettingRefresh(() => loadSiteSettings(true), {
                   :hint="t('setting.site.ocrHostHint')"
                   persistent-hint
                   prepend-inner-icon="mdi-text-recognition"
-                />
-              </VCol>
-              <VCol cols="12" md="6" v-if="siteSetting.Site.BROWSER_EMULATION == 'flaresolverr'">
-                <VTextField
-                  v-model="siteSetting.Site.FLARESOLVERR_URL"
-                  :label="t('setting.site.flaresolverrUrl')"
-                  :placeholder="'http://127.0.0.1:8191'"
-                  :hint="t('setting.site.flaresolverrUrlHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-server"
                 />
               </VCol>
               <VCol cols="12" md="6">
