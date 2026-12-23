@@ -1,8 +1,10 @@
-# MoviePilot-Frontend
+# MoviePilot-Frontend Lite
 
 _中文 | [English](README_EN.md)_
 
 [MoviePilot](https://github.com/jxxghp/MoviePilot) 的前端项目，最低支持 Node.js `20.19`，推荐使用 Node.js `24`。
+
+配套后端 `lite` 分支和 `moviepilot-lite` 镜像。保留音乐、社区勋章、插件、SMB、115 等存储。移除 Agent、内置浏览器、FFmpeg、Rclone 相关入口及玻璃主题和 3D Logo。参见 [安装指引](https://wiki.movie-pilot.org/zh/lite)。
 
 ## 特性
 
@@ -43,7 +45,7 @@ yarn build
 
 GitHub Actions 发布时自动生成原始 changelog 列表，保留提交标题、链接及真实 GitHub `@作者`，
 仅过滤 Merge 和自动发布快照，不分类、不总结，不生成其它章节。
-同版本重打包原位更新 Release 和 `dist.zip`。用户功能说明由后端 Release 维护。
+仅在 lite 分支按 lite-v… 标签发布 dist-lite.zip，已有标签不能覆盖，发布新包需递增版本。用户功能说明由后端 Release 维护。
 生成器为 `scripts/release_notes.py`，离线契约用例为 `scripts/test_release_notes.py`。
 
 ### 单元测试
