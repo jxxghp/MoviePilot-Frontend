@@ -51,6 +51,7 @@ describe('AboutDialog version statistics', () => {
           backend_versions: [
             { version: 'backend-hidden', count: 9 },
             { version: 'v3.2.0', count: 25 },
+            { version: 'lite-v3.2.0', count: 11 },
           ],
           frontend_versions: [
             { version: 'frontend-hidden', count: 0 },
@@ -74,6 +75,10 @@ describe('AboutDialog version statistics', () => {
     await fireEvent.click(statisticButton!)
 
     expect(await screen.findByText('2.0.7')).toBeInTheDocument()
+    expect(screen.getByText('关于 MoviePilot Lite')).toBeInTheDocument()
+    const current = screen.getByText('lite-v3.2.0').closest('.version-stat-row')
+    expect(current?.querySelector('.v-chip')).toBeTruthy()
+    expect(container.querySelectorAll('.version-stat-row .v-chip')).toHaveLength(1)
     expect(screen.getByText('12')).toBeInTheDocument()
     expect(screen.getByText('1.0.6')).toBeInTheDocument()
     expect(screen.queryByText('ios-hidden')).not.toBeInTheDocument()

@@ -845,7 +845,7 @@ onUnmounted(() => {
         <!-- 卡片头部：Logo + 标题 + 欢迎语 -->
         <div class="login-head">
           <ThemeLogoMark class="login-logo" decorative />
-          <h1 class="login-title moviepilot-wordmark">MoviePilot</h1>
+          <h1 class="login-title moviepilot-wordmark">MoviePilot <span class="login-edition">Lite</span></h1>
           <p class="login-subtitle">{{ t('login.welcomeBack') || 'Welcome Back' }}</p>
         </div>
 
@@ -1094,6 +1094,13 @@ onUnmounted(() => {
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.login-edition {
+  font-size: var(--mp-text-title);
+  letter-spacing: 0.04em;
+  vertical-align: super;
+  -webkit-text-fill-color: rgb(var(--v-theme-primary));
 }
 
 .login-subtitle {

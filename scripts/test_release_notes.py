@@ -116,9 +116,9 @@ def test_main_emits_workflow_body_without_evaluating_commit_text(tmp_path, monke
     assert ("## 版本对比" in content) is not frontend
 
 
-@pytest.mark.parametrize("status", ["success", "exists", "failure", "unavailable"])
-def test_frontend_lite_publishes_only_new_verified_releases(tmp_path, status) -> None:
-    """离线执行真实发布脚本，拒绝覆盖历史标签或在 CI 失败时发布。"""
+@pytest.mark.parametrize("status", ["success", "exists", "failure", "unavailable", "rebuild", "moved", "stale"])
+def test_frontend_lite_only_rebuilds_verified_tags_manually(tmp_path, status) -> None:
+    """手动重发需同时匹配分支和旧标签；推送、CI 失败或并发改动均不能覆盖旧包。"""
     workflow_path = Path(__file__).resolve().parents[1] / ".github/workflows/build.yml"
     workflow = YAML(typ="safe").load(workflow_path.read_text(encoding="utf-8"))
     steps = workflow["jobs"]["build"]["steps"]
@@ -130,6 +130,7 @@ def test_frontend_lite_publishes_only_new_verified_releases(tmp_path, status) ->
         '#!/bin/bash\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n'
         'if [ "$1" = "api" ]; then\n'
         '  [ "$API_STATUS" != unavailable ] || exit 1\n'
+        '  if [[ "$2" == */commits/lite ]]; then [ "$API_STATUS" = stale ] || echo fixed-sha; exit 0; fi\n'
         '  if [ "$API_STATUS" = failure ]; then echo failure; else echo success; fi\n'
         'else\n'
         '  while [ "$#" -gt 0 ]; do\n'
@@ -140,7 +141,14 @@ def test_frontend_lite_publishes_only_new_verified_releases(tmp_path, status) ->
     )
     gh.chmod(0o755)
     git = bin_path / "git"
-    git.write_text('#!/bin/bash\nprintf "git %s\\n" "$*" >> "$CALL_LOG"\n[ "$API_STATUS" = exists ]\n', encoding="utf-8")
+    git.write_text(
+        '#!/bin/bash\nprintf "git %s\\n" "$*" >> "$CALL_LOG"\n'
+        'case "$1" in\n'
+        '  show-ref) [[ "$API_STATUS" =~ ^(exists|rebuild|moved|stale)$ ]] ;;\n'
+        '  rev-parse) echo old-sha ;;\n'
+        '  push) [ "$API_STATUS" != moved ] ;;\n'
+        'esac\n', encoding="utf-8",
+    )
     git.chmod(0o755)
     log_path = tmp_path / "calls.log"
     notes_path = tmp_path / "notes.md"
@@ -149,6 +157,7 @@ def test_frontend_lite_publishes_only_new_verified_releases(tmp_path, status) ->
         "PATH": f"{bin_path}:{environment['PATH']}",
         "CALL_LOG": str(log_path), "NOTES_LOG": str(notes_path),
         "API_STATUS": str(status), "TAG_NAME": "lite-v3.1.3", "TARGET_SHA": "fixed-sha",
+        "GITHUB_EVENT_NAME": "push" if status == "exists" else "workflow_dispatch",
         "GITHUB_REPOSITORY": "owner/repo", "RELEASE_BODY": "- fix: $() 原文 by @author",
     })
     result = subprocess.run(
@@ -157,9 +166,15 @@ def test_frontend_lite_publishes_only_new_verified_releases(tmp_path, status) ->
     )
     calls = log_path.read_text(encoding="utf-8")
     assert "release delete" not in calls
-    assert "--force" not in calls and "--clobber" not in calls
-    if status != "success":
-        assert result.returncode != 0
+    assert "--force " not in calls
+    if status == "rebuild":
+        assert result.returncode == 0, result.stderr
+        assert "--force-with-lease=refs/tags/lite-v3.1.3:old-sha origin fixed-sha:refs/tags/lite-v3.1.3" in calls
+        assert "release upload lite-v3.1.3 dist-lite.zip --repo owner/repo --clobber" in calls
+        assert "release edit lite-v3.1.3" in calls and "--latest=false" in calls
+    elif status != "success":
+        assert (result.returncode == 0) == (status == "exists")
+        assert "--clobber" not in calls
         assert "release create" not in calls
         assert not notes_path.exists()
     else:

@@ -65,6 +65,9 @@ interface UniqueSiteEntry {
 // 系统环境变量
 const systemEnv = ref<SystemEnvInfo>({})
 
+// 中心统计按发行标签分组，更新检查和版本历史仍使用原始版本号。
+const usageVersion = computed(() => (systemEnv.value.VERSION ? `lite-${systemEnv.value.VERSION}` : ''))
+
 // 系统运行时间的基准秒数和同步时间，用于在弹窗打开后实时递增展示。
 const systemUptimeBaseSeconds = ref<number | null>(null)
 const systemUptimeSyncedAt = ref(0)
@@ -456,7 +459,7 @@ onBeforeUnmount(() => {
       <VCardItem>
         <VCardTitle>
           <VIcon icon="mdi-information" class="me-2" />
-          {{ t('setting.about.title') }}
+          {{ t('setting.about.title') }} Lite
         </VCardTitle>
         <VDialogCloseBtn @click="emit('close')" />
       </VCardItem>
@@ -787,12 +790,7 @@ onBeforeUnmount(() => {
                   <div class="version-stat-row__meta">
                     <div class="d-flex align-center gap-2 min-w-0">
                       <code class="version-stat-code truncate">{{ item.version }}</code>
-                      <VChip
-                        v-if="systemEnv.VERSION && item.version === systemEnv.VERSION"
-                        size="x-small"
-                        color="primary"
-                        variant="tonal"
-                      >
+                      <VChip v-if="item.version === usageVersion" size="x-small" color="primary" variant="tonal">
                         {{ t('setting.about.currentTag') }}
                       </VChip>
                     </div>

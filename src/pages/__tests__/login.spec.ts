@@ -230,6 +230,7 @@ describe('login page orchestration', () => {
 
     expect(await screen.findByRole('button', { name: '登录' })).toBeInTheDocument()
     expect(screen.queryByText('provider unavailable')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'MoviePilot Lite' })).toBeInTheDocument()
     expect(console.error).toHaveBeenCalledOnce()
   })
 

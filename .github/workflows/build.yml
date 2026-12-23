@@ -87,7 +87,16 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TAG_NAME" =~ ^lite-v3\.[0-9]+\.[0-9]+(-[0-9]+)?$ ]]
-          # 只发布已通过同一提交测试的前端，拒绝改写已发布给后端的固定制品。
+          # 同版本只能从 lite 分支手动重打，普通推送不改写已有版本。
+          ref="refs/tags/$TAG_NAME"
+          old_sha=""
+          if git show-ref --verify --quiet "$ref"; then
+            if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+              echo "已发布 ${TAG_NAME}，重打包请手动运行构建。"
+              exit 0
+            fi
+            old_sha=$(git rev-parse "$ref")
+          fi
           for attempt in {1..60}; do
             status=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?branch=lite&event=push&head_sha=$TARGET_SHA" \
               --jq '.workflow_runs[0].conclusion // "pending"')
@@ -95,13 +104,18 @@ jobs:
             sleep 15
           done
           [ "$status" = success ] || { echo "Lite 前端测试未通过：$status" >&2; exit 1; }
-          if git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
-            echo "$TAG_NAME 已存在，请递增 Lite 版本" >&2
-            exit 1
-          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/lite" --jq .sha)" = "$TARGET_SHA"
           notes_file=$(mktemp)
           trap 'rm -f "$notes_file"' EXIT
           printf '%s\n' "$RELEASE_BODY" > "$notes_file"
-          gh release create "$TAG_NAME" dist-lite.zip \
-            --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
-            --title "$TAG_NAME" --latest=false --notes-file "$notes_file"
+          if [ -n "$old_sha" ]; then
+            gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json id >/dev/null
+            git push --force-with-lease="$ref:$old_sha" origin "$TARGET_SHA:$ref"
+            gh release upload "$TAG_NAME" dist-lite.zip --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG_NAME" --latest=false --notes-file "$notes_file"
+          else
+            gh release create "$TAG_NAME" dist-lite.zip \
+              --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
+              --title "$TAG_NAME" --latest=false --notes-file "$notes_file"
+          fi

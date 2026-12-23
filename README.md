@@ -45,7 +45,7 @@ yarn build
 
 GitHub Actions 发布时自动生成原始 changelog 列表，保留提交标题、链接及真实 GitHub `@作者`，
 仅过滤 Merge 和自动发布快照，不分类、不总结，不生成其它章节。
-仅在 lite 分支按 lite-v… 标签发布 dist-lite.zip，已有标签不能覆盖，发布新包需递增版本。用户功能说明由后端 Release 维护。
+仅在 lite 分支按 lite-v… 标签发布 dist-lite.zip。普通推送不覆盖已有标签；同版本重打包时，先在 lite 分支手动运行前端构建，核对产物后再手动运行后端镜像构建。用户功能说明由后端 Release 维护。
 生成器为 `scripts/release_notes.py`，离线契约用例为 `scripts/test_release_notes.py`。
 
 ### 单元测试
