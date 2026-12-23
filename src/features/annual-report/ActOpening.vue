@@ -90,9 +90,9 @@ function slotStyle(offset: number, depth: number) {
     <div class="mp-ar-opening-grid" :class="{ 'is-centered-only': !hasVisualStage }">
       <div class="mp-ar-opening-copy">
         <div class="mp-ar-edition-pill mp-ar-stagger" style="--mp-ar-d: 40ms">
-          <MoviePilotMark :accent-color="theme.accent" :size="18" />
-          <span class="mp-ar-edition-brand">MoviePilot</span>
-          <span class="mp-ar-edition-sep" aria-hidden="true" />
+          <MoviePilotMark :accent-color="theme.accent" :size="18" class="mp-ar-edition-mobile-only" />
+          <span class="mp-ar-edition-brand mp-ar-edition-mobile-only">MoviePilot</span>
+          <span class="mp-ar-edition-sep mp-ar-edition-mobile-only" aria-hidden="true" />
           <span class="mp-ar-edition-year mp-ar-num">{{ report.year }} EDITION</span>
         </div>
 
@@ -106,14 +106,21 @@ function slotStyle(offset: number, depth: number) {
           </p>
         </div>
 
-        <div v-if="hasCompanion && report.companion" class="mp-ar-companion mp-ar-stagger" style="--mp-ar-d: 220ms">
+        <div
+          v-if="hasCompanion && report.companion"
+          class="mp-ar-optic-card mp-ar-companion mp-ar-stagger"
+          style="--mp-ar-d: 220ms"
+        >
           <div class="mp-ar-companion-cell">
             <p class="mp-ar-companion-label">{{ t('annualReport.opening.sinceLabel') }}</p>
             <p class="mp-ar-companion-date mp-ar-num">{{ report.companion.since_date }}</p>
           </div>
           <span class="mp-ar-companion-divider" aria-hidden="true" />
           <div class="mp-ar-companion-cell">
-            <p class="mp-ar-companion-label">{{ t('annualReport.opening.companionLabel') }}</p>
+            <p class="mp-ar-companion-label">
+              <span class="mp-ar-live-dot" aria-hidden="true" />
+              {{ t('annualReport.opening.companionLabel') }}
+            </p>
             <p class="mp-ar-companion-days">
               <AnimatedCounter :value="report.companion.days" class="mp-ar-companion-number" />
               <span class="mp-ar-companion-unit">{{ t('annualReport.units.days') }}</span>
@@ -122,9 +129,29 @@ function slotStyle(offset: number, depth: number) {
         </div>
       </div>
 
-      <!-- 视觉重心：有勋章时展示对称叠扇，无勋章时以年度 Top 1 海报作为开幕片，避免廉价几何占位 -->
+      <!-- 视觉重心：无大框自由悬浮于 MoviePilot 光学轨道之上（有勋章对称叠扇，零勋章展示年度 Top 1 开幕片） -->
       <div v-if="hasVisualStage" class="mp-ar-opening-stage mp-ar-stagger" style="--mp-ar-d: 140ms">
         <div v-if="activeMedal" class="mp-ar-medal-showcase" data-testid="annual-report-medals">
+          <svg viewBox="0 0 380 240" class="mp-ar-stage-orbits" aria-hidden="true">
+            <circle
+              cx="190"
+              cy="116"
+              r="82"
+              fill="none"
+              :stroke="theme.ringStroke"
+              stroke-width="1"
+              stroke-dasharray="3 6"
+            />
+            <circle
+              cx="190"
+              cy="116"
+              r="114"
+              fill="none"
+              :stroke="theme.ringStroke"
+              stroke-width="0.8"
+              stroke-opacity="0.55"
+            />
+          </svg>
           <div
             class="mp-ar-medal-podium"
             :class="{ 'is-multi': slots.length > 1 }"
@@ -219,7 +246,7 @@ function slotStyle(offset: number, depth: number) {
           </div>
         </div>
 
-        <div v-else class="mp-ar-persona-fallback">
+        <div v-else class="mp-ar-optic-card mp-ar-persona-fallback">
           <span class="mp-ar-medal-kicker">{{
             report.is_final ? t('annualReport.opening.finalBadge') : t('annualReport.opening.liveBadge')
           }}</span>
@@ -271,10 +298,11 @@ function slotStyle(offset: number, depth: number) {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.375rem 0.875rem;
+  padding: 0.35rem 0.85rem;
   border: 1px solid var(--mp-ar-border);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--mp-ar-glass);
+  box-shadow: inset 0 1px 0 var(--mp-ar-highlight);
 }
 
 .mp-ar-edition-brand {
@@ -330,20 +358,34 @@ function slotStyle(offset: number, depth: number) {
 .mp-ar-companion {
   display: inline-flex;
   align-items: center;
-  gap: 1.5rem;
-  padding-block: 0.85rem;
-  border-block: 1px solid var(--mp-ar-border);
+  gap: 1.4rem;
+  padding: 0.78rem 1.25rem;
 }
 
 .mp-ar-companion-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
   text-align: start;
 }
 
 .mp-ar-companion-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
   margin: 0;
   color: var(--mp-ar-muted);
   font-size: var(--mp-text-caption);
   letter-spacing: 0.06em;
+}
+
+.mp-ar-live-dot {
+  display: inline-block;
+  inline-size: 0.42rem;
+  block-size: 0.42rem;
+  border-radius: 999px;
+  background: var(--mp-ar-accent-soft);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--mp-ar-accent) 70%, transparent);
 }
 
 .mp-ar-companion-date {
@@ -391,21 +433,32 @@ function slotStyle(offset: number, depth: number) {
   gap: 0.5rem;
   min-block-size: 2.85rem;
   padding-inline: 2rem;
-  border: 0;
+  border: 1px solid color-mix(in oklab, var(--mp-ar-accent-soft) 36%, transparent);
   border-radius: 999px;
-  background: var(--mp-ar-accent);
+  background: linear-gradient(
+    135deg,
+    var(--mp-ar-accent) 0%,
+    color-mix(in oklab, var(--mp-ar-accent) 78%, var(--mp-ar-secondary)) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 28px color-mix(in oklab, var(--mp-ar-accent) 34%, transparent);
   color: var(--mp-ar-accent-fg);
   cursor: pointer;
   font-size: var(--mp-text-body);
   font-weight: 600;
   transition:
     filter 180ms ease,
-    transform 180ms ease;
+    transform 180ms ease,
+    box-shadow 180ms ease;
 }
 
 .mp-ar-primary-btn:hover {
   filter: brightness(1.08);
   transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 14px 34px color-mix(in oklab, var(--mp-ar-accent) 46%, transparent);
 }
 
 .mp-ar-primary-btn:focus-visible {
@@ -426,6 +479,7 @@ function slotStyle(offset: number, depth: number) {
 .mp-ar-medal-showcase,
 .mp-ar-feature-showcase,
 .mp-ar-persona-fallback {
+  position: relative;
   display: flex;
   min-inline-size: 0;
   max-inline-size: 100%;
@@ -433,13 +487,25 @@ function slotStyle(offset: number, depth: number) {
   align-items: center;
   gap: 0.85rem;
   inline-size: 100%;
+  padding: 0.5rem 0.25rem;
   text-align: center;
+}
+
+.mp-ar-stage-orbits {
+  position: absolute;
+  inset-block-start: -0.75rem;
+  inset-inline-start: 50%;
+  inline-size: 25rem;
+  max-inline-size: 112%;
+  block-size: auto;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: 0.72;
 }
 
 .mp-ar-persona-fallback {
   gap: 0.45rem;
-  padding-block: 1.5rem;
-  border-block: 1px solid var(--mp-ar-border);
+  padding: 1.75rem 1.5rem;
 }
 
 .mp-ar-feature-poster-wrap {
@@ -488,7 +554,6 @@ function slotStyle(offset: number, depth: number) {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  clip-path: circle(48%);
   background: transparent;
   cursor: pointer;
   opacity: var(--mp-ar-slot-opacity, 1);
@@ -499,6 +564,10 @@ function slotStyle(offset: number, depth: number) {
     opacity 260ms ease,
     filter 260ms ease;
   filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.42));
+}
+
+.mp-ar-medal-slot > * {
+  clip-path: circle(48%);
 }
 
 .mp-ar-medal-slot:not(.is-center):hover {
@@ -627,6 +696,13 @@ function slotStyle(offset: number, depth: number) {
     gap: 0.28rem;
     padding: 0.24rem 0.56rem;
     font-size: var(--mp-text-subbody);
+  }
+}
+
+@media (min-width: 768px) {
+  /* 桌面顶栏已常驻展示 MoviePilot / 2026，胶囊内隐藏重复品牌前缀以减少左上角冗余。 */
+  .mp-ar-edition-mobile-only {
+    display: none;
   }
 }
 

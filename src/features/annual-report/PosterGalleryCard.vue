@@ -47,6 +47,9 @@ const kicker = computed(() => {
 <template>
   <article class="mp-ar-poster-card" :class="{ 'mp-ar-poster-card--compact': compact }">
     <div class="mp-ar-poster-frame">
+      <span v-if="rank !== undefined && !compact" class="mp-ar-poster-rank-badge mp-ar-num">
+        {{ String(rank).padStart(2, '0') }}
+      </span>
       <img
         v-if="imageUrl"
         :src="imageUrl"
@@ -88,9 +91,6 @@ const kicker = computed(() => {
 
     <div v-if="!compact" class="mp-ar-poster-caption">
       <div class="mp-ar-poster-caption-line">
-        <span v-if="rank !== undefined" class="mp-ar-poster-rank mp-ar-num">
-          {{ String(rank).padStart(2, '0') }}
-        </span>
         <p class="mp-ar-poster-title">{{ item.title }}</p>
       </div>
       <p class="mp-ar-poster-meta mp-ar-num">
@@ -112,10 +112,27 @@ const kicker = computed(() => {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--mp-ar-border);
-  border-radius: 0.75rem;
+  border-radius: 0.82rem;
   aspect-ratio: 2 / 3;
   background: var(--mp-ar-card);
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+  box-shadow:
+    inset 0 1px 0 var(--mp-ar-highlight),
+    0 14px 32px rgba(0, 0, 0, 0.36);
+}
+
+.mp-ar-poster-rank-badge {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0.45rem;
+  inset-inline-start: 0.45rem;
+  padding: 0.14rem 0.42rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 0.45rem;
+  background: rgba(11, 12, 16, 0.86);
+  color: var(--mp-ar-accent-soft);
+  font-size: var(--mp-text-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }
 
 .mp-ar-poster-img {
@@ -234,7 +251,7 @@ const kicker = computed(() => {
   display: none;
 }
 
-@media (min-width: 480px) {
+@media (min-width: 640px) {
   .mp-ar-poster-meta-prefix {
     display: inline;
   }

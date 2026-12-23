@@ -264,7 +264,7 @@ const moonSectorId = computed(() => `mp-ar-moon-sector-${props.theme.id}`)
 
 .mp-ar-astrolabe-svg {
   inline-size: 100%;
-  max-inline-size: 15.5rem;
+  max-inline-size: 13.75rem;
   block-size: auto;
   user-select: none;
 }
