@@ -45,10 +45,11 @@ def test_changelog_preserves_subjects_and_distinct_commits() -> None:
 
 def test_previous_tag_excludes_current_future_and_other_major(monkeypatch) -> None:
     """同版本重打包仍从上一正式版计算，不受较高版本或预发布标签影响。"""
-    monkeypatch.setattr(release_notes, "command", lambda *_: "v2.9.9\nv3.1.2\nv3.1.2-1\nv3.1.3\nv3.1.4\nv3.1.3-beta.1\n")
+    monkeypatch.setattr(release_notes, "command", lambda *_: "v2.9.9\nv3.1.2\nv3.1.2-1\nv3.1.3\nv3.1.4\nv3.1.3-beta.1\nlite-v3.1.1\n")
     assert release_notes.previous_tag("v3.1.3") == "v3.1.2-1"
     assert release_notes.previous_tag("v3.1.2-2") == "v3.1.2-1"
     assert release_notes.previous_tag("v3.0.0") is None
+    assert release_notes.previous_tag("lite-v3.1.3") == "lite-v3.1.1"
 
 
 def test_collect_commits_includes_every_page(monkeypatch) -> None:
@@ -115,9 +116,9 @@ def test_main_emits_workflow_body_without_evaluating_commit_text(tmp_path, monke
     assert ("## 版本对比" in content) is not frontend
 
 
-@pytest.mark.parametrize("status", [200, 404, 500])
-def test_frontend_publish_updates_existing_release_and_fails_closed(tmp_path, status) -> None:
-    """离线执行真实发布脚本，验证重打包不删除 Release，查询失败不修改标签。"""
+@pytest.mark.parametrize("status", ["success", "exists", "failure", "unavailable"])
+def test_frontend_lite_publishes_only_new_verified_releases(tmp_path, status) -> None:
+    """离线执行真实发布脚本，拒绝覆盖历史标签或在 CI 失败时发布。"""
     workflow_path = Path(__file__).resolve().parents[1] / ".github/workflows/build.yml"
     workflow = YAML(typ="safe").load(workflow_path.read_text(encoding="utf-8"))
     steps = workflow["jobs"]["build"]["steps"]
@@ -128,8 +129,8 @@ def test_frontend_publish_updates_existing_release_and_fails_closed(tmp_path, st
     gh.write_text(
         '#!/bin/bash\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n'
         'if [ "$1" = "api" ]; then\n'
-        '  printf "HTTP/2.0 %s status\\n\\n" "$API_STATUS"\n'
-        '  [ "$API_STATUS" = "200" ]\n'
+        '  [ "$API_STATUS" != unavailable ] || exit 1\n'
+        '  if [ "$API_STATUS" = failure ]; then echo failure; else echo success; fi\n'
         'else\n'
         '  while [ "$#" -gt 0 ]; do\n'
         '    if [ "$1" = "--notes-file" ]; then cat "$2" > "$NOTES_LOG"; break; fi\n'
@@ -139,7 +140,7 @@ def test_frontend_publish_updates_existing_release_and_fails_closed(tmp_path, st
     )
     gh.chmod(0o755)
     git = bin_path / "git"
-    git.write_text('#!/bin/bash\nprintf "git %s\\n" "$*" >> "$CALL_LOG"\n', encoding="utf-8")
+    git.write_text('#!/bin/bash\nprintf "git %s\\n" "$*" >> "$CALL_LOG"\n[ "$API_STATUS" = exists ]\n', encoding="utf-8")
     git.chmod(0o755)
     log_path = tmp_path / "calls.log"
     notes_path = tmp_path / "notes.md"
@@ -147,7 +148,7 @@ def test_frontend_publish_updates_existing_release_and_fails_closed(tmp_path, st
     environment.update({
         "PATH": f"{bin_path}:{environment['PATH']}",
         "CALL_LOG": str(log_path), "NOTES_LOG": str(notes_path),
-        "API_STATUS": str(status), "TAG_NAME": "v3.1.3", "TARGET_SHA": "fixed-sha",
+        "API_STATUS": str(status), "TAG_NAME": "lite-v3.1.3", "TARGET_SHA": "fixed-sha",
         "GITHUB_REPOSITORY": "owner/repo", "RELEASE_BODY": "- fix: $() 原文 by @author",
     })
     result = subprocess.run(
@@ -156,18 +157,13 @@ def test_frontend_publish_updates_existing_release_and_fails_closed(tmp_path, st
     )
     calls = log_path.read_text(encoding="utf-8")
     assert "release delete" not in calls
-    if status == 500:
+    assert "--force" not in calls and "--clobber" not in calls
+    if status != "success":
         assert result.returncode != 0
-        assert "git " not in calls and "release edit" not in calls and "release create" not in calls
+        assert "release create" not in calls
         assert not notes_path.exists()
     else:
         assert result.returncode == 0, result.stderr
-        assert "git tag -f v3.1.3 fixed-sha" in calls
         assert notes_path.read_text(encoding="utf-8") == environment["RELEASE_BODY"] + "\n"
-        if status == 200:
-            assert "release edit v3.1.3" in calls
-            assert "release upload v3.1.3 dist.zip --repo owner/repo --clobber" in calls
-            assert "release create" not in calls
-        else:
-            assert "release create v3.1.3" in calls
-            assert "release edit" not in calls
+        assert "release create lite-v3.1.3 dist-lite.zip" in calls
+        assert "--latest=false" in calls

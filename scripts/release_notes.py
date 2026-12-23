@@ -18,13 +18,14 @@ def command(*args: str) -> str:
 
 def previous_tag(tag: str) -> str | None:
     """选取低于当前版本的最近正式标签，兼容历史数字修订后缀，排除本版本和命名预发布标签。"""
-    version = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-(\d+))?", tag)
+    prefix = "lite-" if tag.startswith("lite-") else ""
+    version = re.fullmatch(prefix + r"v(\d+)\.(\d+)\.(\d+)(?:-(\d+))?", tag)
     if version is None:
         raise ValueError(f"不支持的正式版本标签：{tag}")
     current = tuple(int(part or 0) for part in version.groups())
     candidates = []
-    for candidate in command("git", "tag", "--list", "v*").splitlines():
-        match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-(\d+))?", candidate)
+    for candidate in command("git", "tag", "--list", prefix + "v*").splitlines():
+        match = re.fullmatch(prefix + r"v(\d+)\.(\d+)\.(\d+)(?:-(\d+))?", candidate)
         if match is not None:
             number = tuple(int(part or 0) for part in match.groups())
             if number[0] == current[0] and number < current:
@@ -98,7 +99,9 @@ def main() -> None:
     parser.add_argument("--changelog-only", action="store_true")
     args = parser.parse_args()
     previous = previous_tag(args.tag)
-    records = changelog(collect_commits(args.repository, args.source, previous))
+    # 首版只收录从 Lite 分支起点新增的提交，避免把整个完整版历史写进发布说明。
+    start = previous or ("712b81be9d6e9aa1ff7a55a53afcc1ad6458ad73" if args.tag.startswith("lite-") else None)
+    records = changelog(collect_commits(args.repository, args.source, start))
     body = records if args.changelog_only else release_body(
         manual_summary(os.environ.get("RELEASE_BODY", "")),
         records, args.repository, previous, args.tag,

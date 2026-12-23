@@ -1,19 +1,24 @@
-name: Build Moviepilot-Frontend v3
+name: Build MoviePilot-Frontend Lite
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - v3
+      - lite
     paths:
       - 'package.json'
 
 permissions:
   contents: write
+  actions: read
+
+concurrency:
+  group: publish-frontend-lite
+  cancel-in-progress: false
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/v3'
+    if: github.ref == 'refs/heads/lite'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -26,7 +31,9 @@ jobs:
       - name: Release version
         id: release_version
         run: |
-          frontend_version=$(jq -r '.version' package.json)
+          frontend_version=$(jq -er '.version' package.json)
+          [[ "$frontend_version" =~ ^3\.[0-9]+\.[0-9]+(-[0-9]+)?$ ]]
+          echo "TAG_NAME=lite-v$frontend_version" >> "$GITHUB_ENV"
           echo "frontend_version=v$frontend_version" >> "$GITHUB_ENV"
 
       - name: Setup node
@@ -47,17 +54,20 @@ jobs:
 
       - name: Download Icons
         run: |
-          pwd
-          curl -fsSL --retry 3 "https://github.com/jxxghp/MoviePilot-Plugins/archive/refs/heads/main.zip" | busybox unzip -d /tmp -
-          mv /tmp/MoviePilot-Plugins-main/icons public/plugin_icon
-          rm -rf /tmp/MoviePilot-Plugins-main
+          staging=$(mktemp -d "$RUNNER_TEMP/lite-icons.XXXXXX")
+          curl -fsSL --retry 3 "https://github.com/jxxghp/MoviePilot-Plugins/archive/refs/heads/main.zip" -o "$staging/icons.zip"
+          unzip -q "$staging/icons.zip" '*/icons/*' -d "$staging"
+          mv "$staging/MoviePilot-Plugins-main/icons" public/plugin_icon
 
       - name: Build frontend
         id: build_frontend
         run: |
           yarn build
           echo "$frontend_version" > dist/version.txt
-          zip -r dist.zip dist
+          echo lite > dist/edition.txt
+          echo "$GITHUB_SHA" > dist/revision.txt
+          zip -qr dist-lite.zip dist
+          unzip -tq dist-lite.zip
 
       - name: Generate Changelog
         env:
@@ -65,60 +75,33 @@ jobs:
         run: |
           python3 scripts/release_notes.py \
             --repository "$GITHUB_REPOSITORY" \
-            --tag "$frontend_version" \
+            --tag "$TAG_NAME" \
             --source "$GITHUB_SHA" \
             --changelog-only
 
       - name: Publish Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ env.frontend_version }}
           TARGET_SHA: ${{ github.sha }}
           RELEASE_BODY: ${{ env.RELEASE_BODY }}
         run: |
-          release_response=$(mktemp)
-          release_error=$(mktemp)
-          trap 'rm -f "$release_response" "$release_error"' EXIT
-
-          set +e
-          gh api --include \
-            "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG_NAME}" \
-            > "$release_response" 2> "$release_error"
-          set -e
-          release_status=$(awk 'NR == 1 { print $2; exit }' "$release_response")
-
-          if [ "$release_status" = "200" ]; then
-            release_exists=true
-          elif [ "$release_status" = "404" ]; then
-            release_exists=false
-          else
-            echo "Unable to query release ${TAG_NAME} (HTTP ${release_status:-unknown})" >&2
-            cat "$release_error" >&2
+          set -euo pipefail
+          [[ "$TAG_NAME" =~ ^lite-v3\.[0-9]+\.[0-9]+(-[0-9]+)?$ ]]
+          # 只发布已通过同一提交测试的前端，拒绝改写已发布给后端的固定制品。
+          for attempt in {1..60}; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?branch=lite&event=push&head_sha=$TARGET_SHA" \
+              --jq '.workflow_runs[0].conclusion // "pending"')
+            [ "$status" = pending ] || break
+            sleep 15
+          done
+          [ "$status" = success ] || { echo "Lite 前端测试未通过：$status" >&2; exit 1; }
+          if git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
+            echo "$TAG_NAME 已存在，请递增 Lite 版本" >&2
             exit 1
           fi
-
-          git tag -f "$TAG_NAME" "$TARGET_SHA"
-          git push --force origin "refs/tags/${TAG_NAME}"
-
           notes_file=$(mktemp)
-          trap 'rm -f "$release_response" "$release_error" "$notes_file"' EXIT
+          trap 'rm -f "$notes_file"' EXIT
           printf '%s\n' "$RELEASE_BODY" > "$notes_file"
-          if [ "$release_exists" = "true" ]; then
-            gh release edit "$TAG_NAME" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "$TAG_NAME" \
-              --notes-file "$notes_file" \
-              --draft=false \
-              --prerelease=false \
-              --latest
-            gh release upload "$TAG_NAME" dist.zip \
-              --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$TAG_NAME" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$TARGET_SHA" \
-              --title "$TAG_NAME" \
-              --notes-file "$notes_file" \
-              --latest \
-              dist.zip
-          fi
+          gh release create "$TAG_NAME" dist-lite.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$TARGET_SHA" \
+            --title "MoviePilot Frontend $TAG_NAME" --latest=false --notes-file "$notes_file"
