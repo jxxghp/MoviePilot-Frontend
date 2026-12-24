@@ -122,7 +122,7 @@ describe('ChannelAuthorizationDialog', () => {
     const member = createChannelMember()
     const changed = vi.fn()
     server.use(
-      authorizationListHandler([member]),
+      authorizationListHandler([member], [], ['search', 'subscribe', 'download', 'schedule', 'agent_chat']),
       http.put(authorizationApiUrls.member(member.id), async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberUpdate
         changed(payload)
@@ -153,7 +153,7 @@ describe('ChannelAuthorizationDialog', () => {
     const member = createChannelMember()
     const changed = vi.fn()
     server.use(
-      authorizationListHandler([member]),
+      authorizationListHandler([member], undefined, ['search', 'subscribe', 'download', 'schedule', 'agent_chat']),
       http.put(authorizationApiUrls.member(member.id), async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberUpdate
         changed(payload)
@@ -172,6 +172,32 @@ describe('ChannelAuthorizationDialog', () => {
       expect(changed).toHaveBeenCalledWith({
         status: 'approved',
         role: 'admin',
+        scopes: ['search', 'subscribe', 'download', 'schedule', 'agent_chat'],
+      }),
+    )
+  })
+
+  it('后端未下发能力目录时仅显示历史能力，不提交后端不支持的能力', async () => {
+    const member = createChannelMember()
+    const changed = vi.fn()
+    server.use(
+      authorizationListHandler([member]),
+      http.put(authorizationApiUrls.member(member.id), async ({ request }) => {
+        const payload = (await request.json()) as ChannelMemberUpdate
+        changed(payload)
+        return apiJson({ ...member, ...payload })
+      }),
+    )
+    await renderDialog()
+    await fireEvent.click(await screen.findByRole('button', { name: '审批 小明' }))
+    expect(screen.queryByRole('checkbox', { name: '助手对话' })).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: '定时任务' })).toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('checkbox', { name: '定时任务' }))
+    await fireEvent.click(screen.getByRole('button', { name: '批准授权' }))
+    await waitFor(() =>
+      expect(changed).toHaveBeenCalledWith({
+        status: 'approved',
+        role: 'member',
         scopes: ['search', 'subscribe', 'download', 'schedule'],
       }),
     )
@@ -387,7 +413,7 @@ describe('渠道授权删除与批量操作', () => {
     ]
     const changed = vi.fn()
     server.use(
-      authorizationListHandler(members),
+      authorizationListHandler(members, undefined, ['search', 'subscribe', 'download', 'schedule', 'agent_chat']),
       http.post(authorizationApiUrls.list + 'batch', async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberBatchRequest
         changed(payload)

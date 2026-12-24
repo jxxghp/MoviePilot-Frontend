@@ -184,6 +184,44 @@ describe('共享连接设置', () => {
     })
   })
 
+  it('开放准入由开关控制公共助手对话，保存时随交互策略提交', async () => {
+    const data = settings()
+    data.admission_modes = { bot: ['manual', 'open'] }
+    data.rule_kinds = { bot: [] }
+    data.interaction_scopes = ['search', 'subscribe', 'download', 'schedule', 'agent_chat']
+    data.interactions[0] = { ...data.interactions[0], admission: 'open' }
+    requests.load.mockResolvedValue(data)
+    await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'interaction', active: true } })
+    await openCard()
+    const toggle = await screen.findByRole('checkbox', { name: '向未授权用户开放助手对话' })
+    expect(toggle).not.toBeChecked()
+    await fireEvent.click(toggle)
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }))
+    await waitFor(() =>
+      expect(requests.editInteraction).toHaveBeenCalledWith(
+        expect.objectContaining({ connection_id: 'bot', revision: 3 }),
+        true,
+        expect.objectContaining({ admission: 'open', allow_public_agent: true }),
+      ),
+    )
+  })
+
+  it('旧后端未提供交互能力目录时不显示也不提交公共助手开关', async () => {
+    const data = settings()
+    data.admission_modes = { bot: ['manual', 'open'] }
+    data.rule_kinds = { bot: [] }
+    data.interactions[0] = { ...data.interactions[0], admission: 'open' }
+    requests.load.mockResolvedValue(data)
+    await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'interaction', active: true } })
+    await openCard()
+    expect(screen.queryByRole('checkbox', { name: '向未授权用户开放助手对话' })).not.toBeInTheDocument()
+    await fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(requests.editInteraction).toHaveBeenCalled())
+    const options = requests.editInteraction.mock.calls.at(-1)?.[2]
+    expect(options).toEqual(expect.objectContaining({ admission: 'open' }))
+    expect(options).not.toHaveProperty('allow_public_agent')
+  })
+
   it('离开页面后关闭清空确认，重新进入仍读取已保存规则', async () => {
     const user = userEvent.setup()
     requests.load.mockResolvedValue(ruleSettings())

@@ -145,6 +145,7 @@ function applyNotificationRules(rules: NotificationRule[]) {
   notificationRuleEditor.value = false
 }
 const admission = ref<AdmissionMode>('manual')
+const allowPublicAgent = ref(false)
 const admissionRules = ref<AdmissionRule[]>([])
 const autoDownloadRules = ref<InteractionMatch[]>([])
 const autoDownload = ref<AutoDownloadPreference>('off')
@@ -153,6 +154,8 @@ const allowedModes = computed(() =>
   selectedId.value ? settings.value?.rule_kinds && settings.value.admission_modes?.[selectedId.value] : undefined,
 )
 const allowedKinds = computed(() => settings.value?.rule_kinds?.[selectedId.value ?? ''] ?? [])
+const interactionScopes = computed(() => settings.value?.interaction_scopes)
+const supportsPublicAgent = computed(() => interactionScopes.value?.includes('agent_chat') === true)
 const admissionOptions = computed(() =>
   (['manual', 'manual_rules', 'rules', 'open'] as const).map(value => ({
     value,
@@ -223,6 +226,7 @@ function resetFeatureDraft() {
   platformOptions.value = { ...policy?.platform_options }
   notificationRuleEditor.value = false
   admission.value = policy?.admission ?? 'manual'
+  allowPublicAgent.value = policy?.allow_public_agent ?? false
   ruleEditor.value = undefined
   admissionRules.value = [...(policy?.admission_rules ?? [])]
   autoDownloadRules.value = [...(policy?.auto_download_rules ?? [])]
@@ -477,6 +481,7 @@ function saveFeature() {
     const options = allowedModes.value
       ? {
           admission: admission.value,
+          ...(supportsPublicAgent.value ? { allow_public_agent: allowPublicAgent.value } : {}),
           platform_options: { ...platformOptions.value },
           admission_rules: hasAdmissionRules.value ? admissionRules.value : [],
           auto_download: autoDownload.value,
@@ -982,7 +987,19 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 </VBtn>
               </VCol>
               <VCol v-if="admission === 'open'" cols="12">
-                <VAlert type="warning" variant="tonal" role="alert">{{ t('channelSettings.openWarning') }}</VAlert>
+                <VSwitch
+                  v-if="supportsPublicAgent"
+                  v-model="allowPublicAgent"
+                  :label="t('channelSettings.allowPublicAgent')"
+                  :hint="t('channelSettings.allowPublicAgentHint')"
+                  :disabled="saving"
+                  color="primary"
+                  hide-details="auto"
+                  class="mb-2"
+                />
+                <VAlert type="warning" variant="tonal" role="alert">{{
+                  t(supportsPublicAgent ? 'channelSettings.openWarning' : 'channelSettings.legacyOpenWarning')
+                }}</VAlert>
               </VCol>
               <VCol v-if="invalidPolicy" cols="12">
                 <VAlert type="info" variant="tonal">{{ t('channelSettings.incompletePolicy') }}</VAlert>
@@ -1254,6 +1271,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
     :capabilities="capabilities"
     :kinds="allowedKinds"
     :rules="ruleEditor === 'admission' ? admissionRules : autoDownloadRules"
+    :scopes="interactionScopes"
     @close="ruleEditor = undefined"
     @apply="applyRules"
   />

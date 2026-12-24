@@ -56,6 +56,8 @@ export interface InteractionPolicy {
   connection_id: string
   enabled: boolean
   admission: AdmissionMode
+  /** 无需审批模式是否允许未授权成员与助手对话，旧后端不提供。 */
+  allow_public_agent?: boolean
   platform_options?: Record<string, unknown>
   admission_rules?: AdmissionRule[]
   auto_download_rules?: InteractionMatch[]
@@ -65,7 +67,7 @@ export interface InteractionPolicy {
 
 /** 后端能力目录提供的接入方式和可配置的交互偏好。 */
 export type AdmissionMode = 'manual' | 'manual_rules' | 'rules' | 'open'
-export type InteractionScope = 'search' | 'subscribe' | 'download' | 'schedule'
+export type InteractionScope = 'search' | 'subscribe' | 'download' | 'schedule' | 'agent_chat'
 export type AutoDownloadPreference = 'off' | 'specified' | 'all'
 export type RuleKind = 'user' | 'group' | 'private'
 
@@ -84,6 +86,8 @@ export interface AdmissionRule extends InteractionMatch {
 
 export type InteractionPolicyOptions = {
   admission: AdmissionMode
+  /** 无需审批模式是否允许未授权成员与助手对话，旧后端不提供。 */
+  allow_public_agent?: boolean
   platform_options?: Record<string, unknown>
   admission_rules: AdmissionRule[]
   auto_download: AutoDownloadPreference
@@ -114,6 +118,8 @@ export interface ChannelSettings {
   notifications: NotificationRoute[]
   notification_target_kinds?: Record<string, NotificationTargetKind[]>
   interactions: InteractionPolicy[]
+  /** 后端声明的准入规则能力目录，旧后端缺省。 */
+  interaction_scopes?: InteractionScope[]
   admission_modes?: Record<string, AdmissionMode[]>
   rule_kinds?: Record<string, RuleKind[]>
   orders?: Partial<Record<ChannelFeature, string[]>>

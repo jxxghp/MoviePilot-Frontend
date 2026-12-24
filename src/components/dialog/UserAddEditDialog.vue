@@ -91,6 +91,7 @@ const userForm = ref<ExtendedUser>({
     search: true,
     subscribe: true,
     manage: false,
+    agent: false,
     features: buildDefaultFeaturePermissions(),
   },
   settings: {
@@ -130,6 +131,12 @@ const permissionOptions = [
     title: t('dialog.userAddEdit.permissions.manage'),
     description: t('dialog.userAddEdit.permissions.manageDesc'),
     icon: 'mdi-cog-outline',
+  },
+  {
+    key: 'agent',
+    title: t('dialog.userAddEdit.permissions.agent'),
+    description: t('dialog.userAddEdit.permissions.agentDesc'),
+    icon: 'mdi-robot-outline',
   },
 ] as const
 
@@ -696,7 +703,7 @@ onMounted(() => {
                 <span class="permission-category-option__body">
                   <span class="permission-category-option__title-row">
                     <span class="permission-category-option__title">{{ option.title }}</span>
-                    <span class="permission-category-option__count">
+                    <span v-if="getFeatureTotalCount(option.key)" class="permission-category-option__count">
                       {{ getEnabledFeatureCount(option.key) }}/{{ getFeatureTotalCount(option.key) }}
                     </span>
                   </span>
@@ -713,7 +720,7 @@ onMounted(() => {
               </div>
             </div>
 
-            <div class="permission-feature-panel">
+            <div v-if="activePermissionFeatures.length" class="permission-feature-panel">
               <div class="permission-feature-panel__header">
                 <div>
                   <div class="text-subtitle-1 font-weight-medium">

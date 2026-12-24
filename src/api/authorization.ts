@@ -1,7 +1,7 @@
 import api from './index'
 
 /** 渠道成员可授予的业务能力，管理员具有全部能力。 */
-export type ChannelScope = 'search' | 'subscribe' | 'download' | 'schedule'
+export type ChannelScope = 'search' | 'subscribe' | 'download' | 'schedule' | 'agent_chat'
 /** 独立渠道角色不等同于网页登录账号角色。 */
 export type ChannelRole = 'member' | 'admin'
 /** 申请审批与当前启用状态。 */
@@ -37,6 +37,8 @@ export interface ChannelMember {
 export interface ChannelAuthorizationData {
   members: ChannelMember[]
   channels: AuthorizationChannel[]
+  /** 后端支持的渠道能力目录，旧后端缺省。 */
+  scopes?: ChannelScope[]
 }
 
 /** 管理员明确确认的审批或权限变更。 */
@@ -85,8 +87,18 @@ export interface ChannelBindingData {
   expires_at: number
 }
 
-export const CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download', 'schedule']
+export const CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download', 'schedule', 'agent_chat']
+/** 未下发能力目录的旧后端只接受这四项。 */
+export const LEGACY_CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download', 'schedule']
 export const DEFAULT_CHANNEL_SCOPES: ChannelScope[] = ['search', 'subscribe', 'download']
+
+/** 仅保留后端支持的能力。 */
+export function normalizeChannelScopes(
+  scopes: ChannelScope[],
+  available: ChannelScope[] = CHANNEL_SCOPES,
+): ChannelScope[] {
+  return scopes.filter(scope => available.includes(scope))
+}
 
 /** 查询统一申请和成员列表，取消已关闭弹窗的读取请求。 */
 export function getChannelAuthorizations(signal?: AbortSignal): Promise<ChannelAuthorizationData> {

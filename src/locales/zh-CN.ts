@@ -70,6 +70,7 @@ export default {
       'subscribe': '订阅',
       'download': '下载',
       'schedule': '定时任务',
+      'agent_chat': '助手对话',
     },
   },
   community: {
@@ -1146,7 +1147,11 @@ export default {
     clearRules: '清空规则',
     ruleImportFailed: '无法导入。请选择当前渠道和用途分享的规则，检查匹配条件与权限。',
     openWarning:
+      '能向此机器人发送消息的人可以搜索、添加订阅和下载。开启「向未授权用户开放助手对话」后，还可与助手对话。请确认该渠道的使用范围。',
+    legacyOpenWarning:
       '能向此机器人发送消息的人可以搜索、添加订阅和下载。启用智能助手后，还可进行公共 AI 对话。请确认该渠道的使用范围。',
+    allowPublicAgent: '向未授权用户开放助手对话',
+    allowPublicAgentHint: '关闭时未授权用户仍可搜索、订阅和下载，但不能与助手对话。',
     dragCard: '拖拽排序',
     editProvider: '编辑平台配置',
     noRules: '暂无规则',
@@ -4703,6 +4708,8 @@ export default {
         subscribeDesc: '管理电影和电视剧订阅',
         manage: '管理',
         manageDesc: '访问下载管理和站点管理等功能',
+        agent: '智能助手',
+        agentDesc: '助手对话入口与使用权限',
         categoryTitle: '权限分类',
         categoryHint: '先启用权限分类，再选择该分类下允许访问的具体功能',
         summary: '已启用 {categories} 类 / {features} 项功能',

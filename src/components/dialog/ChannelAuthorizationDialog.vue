@@ -5,11 +5,12 @@ import { useDisplay } from 'vuetify'
 import { getApiErrorMessage } from '@/api/client'
 import { nativeChromeActive } from '@/native/layout'
 import {
-  CHANNEL_SCOPES,
+  LEGACY_CHANNEL_SCOPES,
   DEFAULT_CHANNEL_SCOPES,
   createChannelAuthorization,
   batchChannelAuthorizations,
   deleteChannelAuthorization,
+  normalizeChannelScopes,
   type ChannelMemberBatchAction,
   getChannelAuthorizations,
   updateChannelAuthorization,
@@ -45,6 +46,9 @@ const selectedIds = ref<string[]>([])
 /** 确认框冻结本次选择，避免刷新或筛选悄悄扩大操作范围。 */
 const actionDialog = ref<{ action: ChannelMemberBatchAction; members: ChannelMember[]; bulk: boolean } | null>(null)
 const actionScopes = ref<ChannelScope[]>([...DEFAULT_CHANNEL_SCOPES])
+/** 后端下发的能力目录，旧后端沿用历史四项。 */
+const availableScopes = ref<ChannelScope[]>()
+const scopeOptions = computed<ChannelScope[]>(() => availableScopes.value ?? LEGACY_CHANNEL_SCOPES)
 const editing = ref(false)
 const selected = ref<ChannelMember | null>(null)
 const adminConfirmed = ref(false)
@@ -134,7 +138,7 @@ async function performAction(
       const result = await batchChannelAuthorizations({
         action,
         members: records.map(member => ({ id: member.id, expected_updated_at: member.updated_at })),
-        ...(action === 'approve' ? { scopes: [...actionScopes.value] } : {}),
+        ...(action === 'approve' ? { scopes: normalizeChannelScopes(actionScopes.value, scopeOptions.value) } : {}),
         confirm_approved: confirmed,
       })
       if (disposed || !visible.value || current !== generation) return
@@ -186,6 +190,7 @@ async function load() {
     if (disposed || !visible.value || current !== generation) return
     members.value = result.members
     channels.value = result.channels
+    availableScopes.value = result.scopes
   } catch (cause) {
     if (!disposed && visible.value && current === generation)
       error.value = getApiErrorMessage(cause) ?? t('channelAuthorization.loadFailed')
@@ -231,7 +236,7 @@ async function save() {
   const payload: ChannelMemberUpdate = {
     status: 'approved',
     role: form.role,
-    scopes: form.role === 'admin' ? [...CHANNEL_SCOPES] : [...form.scopes],
+    scopes: form.role === 'admin' ? [...scopeOptions.value] : normalizeChannelScopes(form.scopes, scopeOptions.value),
   }
   try {
     const member = selected.value
@@ -392,10 +397,10 @@ onBeforeUnmount(() => {
                 <div class="text-subtitle-2 mb-1">{{ t('channelAuthorization.capabilities') }}</div>
                 <div class="authorization-scopes">
                   <VCheckbox
-                    v-for="scope in CHANNEL_SCOPES"
+                    v-for="scope in scopeOptions"
                     :mobile-layout="false"
                     :key="scope"
-                    :model-value="form.role === 'admin' ? CHANNEL_SCOPES : form.scopes"
+                    :model-value="form.role === 'admin' ? scopeOptions : form.scopes"
                     :value="scope"
                     :label="t(`channelAuthorization.scopes.${scope}`)"
                     :disabled="saving || form.role === 'admin'"
@@ -666,7 +671,7 @@ onBeforeUnmount(() => {
           <div class="text-subtitle-2">{{ t('channelAuthorization.capabilities') }}</div>
           <div class="authorization-scopes">
             <VCheckbox
-              v-for="scope in CHANNEL_SCOPES"
+              v-for="scope in scopeOptions"
               :key="scope"
               v-model="actionScopes"
               :value="scope"
