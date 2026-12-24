@@ -314,7 +314,7 @@ onMounted(async () => {
     inline-size: var(--app-grouped-list-icon-size) !important;
     border: 0 !important;
     background: transparent !important;
-    color: rgb(var(--v-theme-primary)) !important;
+    color: var(--mp-primary-fg) !important;
   }
 
   .settings-list-item :deep(.v-list-item__content) {
