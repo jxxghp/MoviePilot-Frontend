@@ -68,14 +68,112 @@ html[data-theme='plain'] {
     background-color: rgb(var(--v-theme-surface));
   }
 
-  body .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed .layout-navbar {
+  // 离顶后恢复页面背景色保障可读性；未滚动时顶栏保持通透，避免实色背景在详情页等场景截断或遮挡顶部海报。
+  body
+    .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed:is(
+      .window-scrolled,
+      .layout-navbar-away-from-top,
+      .layout-horizontal-nav-scrolled
+    )
+    .layout-navbar {
     background: rgb(var(--v-theme-background)) !important;
   }
 
-  body .footer-nav-card {
-    -webkit-backdrop-filter: blur(12px) !important;
-    backdrop-filter: blur(12px) !important;
+  // 移动与 App 壳层在平面模式下关闭旧的矩形衬底，改用类似 iOS 原生的渐进模糊与透明渐变收边。
+  body
+    .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed:is(.layout-app-shell, .layout-mobile-drawer-shell)
+    .navbar-content-container::before {
+    display: none !important;
+    content: none !important;
+  }
+
+  body
+    .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed:is(
+      .layout-app-shell,
+      .layout-mobile-drawer-shell
+    ).layout-navbar-away-from-top
+    .layout-navbar {
     background: transparent !important;
+    box-shadow: none !important;
+
+    &::after {
+      position: absolute;
+      z-index: -1;
+      -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+      backdrop-filter: blur(20px) saturate(160%) !important;
+      background: linear-gradient(
+        to bottom,
+        rgba(var(--v-theme-background), 0.84) 0%,
+        rgba(var(--v-theme-background), 0.62) 68%,
+        rgba(var(--v-theme-background), 0) 100%
+      );
+      content: '';
+      inset-block: 0 -1.25rem;
+      inset-inline: 0;
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+      pointer-events: none;
+    }
+  }
+
+  // Standalone PWA 与 WCO 下顶栏收起时仅保留顶部安全区，用渐进模糊渐变柔和衔接滚动内容，避免出现硬色边。
+  body
+    .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed.layout-app-shell:is(
+      .layout-standalone-pwa-shell,
+      .layout-window-controls-overlay-shell
+    ).layout-navbar-compact
+    .layout-navbar {
+    overflow: visible !important;
+    background: transparent !important;
+    box-shadow: none !important;
+
+    &::after {
+      background: linear-gradient(
+        to bottom,
+        rgba(var(--v-theme-background), 0.78) 0%,
+        rgba(var(--v-theme-background), 0.42) 55%,
+        rgba(var(--v-theme-background), 0) 100%
+      );
+      block-size: calc(var(--layout-navbar-safe-area-top) + 1.75rem);
+      inset-block: auto -1.75rem;
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 100%);
+    }
+  }
+
+  body
+    .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed:not(.window-scrolled):not(
+      .layout-navbar-away-from-top
+    ):not(.layout-horizontal-nav-scrolled)
+    .layout-navbar {
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  // 非玻璃平面模式下，底栏（默认及深色）保留高不透明度磨砂衬底与清晰前景，避免压在亮色海报或正文上失去可读性。
+  body .footer-nav-card {
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    backdrop-filter: blur(18px) saturate(160%) !important;
+    background: rgba(var(--v-theme-surface), 0.9) !important;
+    box-shadow:
+      0 8px 24px rgba(0, 0, 0, 0.42),
+      0 1px 3px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+
+    .footer-nav-btn {
+      color: rgba(var(--v-theme-on-surface), 0.88) !important;
+      opacity: 1 !important;
+
+      &.footer-nav-btn-active {
+        background: rgba(var(--v-theme-primary), 0.2) !important;
+        color: var(--mp-primary-fg) !important;
+      }
+    }
+
+    &.dynamic-btn-card .footer-nav-btn .v-icon {
+      color: inherit !important;
+    }
   }
 
   // 浅色平面模式关闭玻璃特效后，底栏仍需白雾磨砂衬底与清晰前景，避免压在深色海报上失去可读性。
@@ -83,14 +181,14 @@ html[data-theme='plain'] {
     border: 1px solid rgba(15, 23, 42, 0.1) !important;
     -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
     backdrop-filter: blur(18px) saturate(160%) !important;
-    background: rgba(var(--v-theme-surface), 0.86) !important;
+    background: rgba(var(--v-theme-surface), 0.88) !important;
     box-shadow:
       0 6px 20px rgba(15, 23, 42, 0.1),
       0 1px 3px rgba(15, 23, 42, 0.06),
       inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
 
     .footer-nav-btn {
-      color: rgba(var(--v-theme-on-surface), 0.84) !important;
+      color: rgba(var(--v-theme-on-surface), 0.88) !important;
       opacity: 1 !important;
 
       &.footer-nav-btn-active {
@@ -105,6 +203,36 @@ html[data-theme='plain'] {
   }
 
   @media (prefers-reduced-transparency: reduce) {
+    body
+      .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed:is(
+        .layout-app-shell,
+        .layout-mobile-drawer-shell
+      ).layout-navbar-away-from-top
+      .layout-navbar::after {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      background: rgb(var(--v-theme-background)) !important;
+      inset-block-end: 0;
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+
+    body
+      .layout-wrapper.layout-nav-type-vertical.layout-navbar-fixed.layout-app-shell:is(
+        .layout-standalone-pwa-shell,
+        .layout-window-controls-overlay-shell
+      ).layout-navbar-compact
+      .layout-navbar::after {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      background: rgb(var(--v-theme-background)) !important;
+      block-size: var(--layout-navbar-safe-area-top);
+      inset-block: auto 0;
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
+
+    body .footer-nav-card,
     &[data-glass-color-scheme='light'] body .footer-nav-card {
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;

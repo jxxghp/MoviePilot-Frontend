@@ -206,7 +206,36 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
     expect(posterCardSource).toMatch(/\.poster-card-title\s*\{[\s\S]*?text-wrap:\s*wrap;/u)
   })
 
-  it('浅色平面模式关闭玻璃特效时，底部导航栏保留浅色磨砂底面与清晰前景对比', () => {
+  it('平面模式关闭玻璃特效时，深浅色底部导航栏均保留磨砂底面与清晰前景对比', () => {
+    const glassScss = readFileSync(resolve(root, 'src/styles/themes/glass.scss'), 'utf8')
+    const plainStart = glassScss.indexOf("html[data-theme='plain']")
+    const glassStart = glassScss.indexOf("html[data-theme='glass']")
+    expect(plainStart).toBeGreaterThanOrEqual(0)
+    expect(glassStart).toBeGreaterThan(plainStart)
+
+    const plainBlock = glassScss.slice(plainStart, glassStart)
+    const defaultFooterStart = plainBlock.indexOf('\n  body .footer-nav-card {')
+    const lightFooterStart = plainBlock.indexOf("&[data-glass-color-scheme='light'] body .footer-nav-card {")
+    expect(defaultFooterStart).toBeGreaterThanOrEqual(0)
+    expect(lightFooterStart).toBeGreaterThan(defaultFooterStart)
+
+    const defaultFooterBlock = plainBlock.slice(defaultFooterStart, lightFooterStart)
+    expect(defaultFooterBlock).not.toContain('background: transparent')
+    expect(defaultFooterBlock).toMatch(
+      /background:\s*rgba\(var\(--v-theme-surface\),\s*0\.(?:8[6-9]|9\d?)\)\s*!important;/u,
+    )
+    expect(defaultFooterBlock).toMatch(
+      /\.footer-nav-btn\s*\{[\s\S]*?opacity:\s*1\s*!important;[\s\S]*?&\.footer-nav-btn-active\s*\{[\s\S]*?color:\s*var\(--mp-primary-fg\)\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /&\[data-glass-color-scheme='light'\]\s+body\s+\.footer-nav-card\s*\{[\s\S]*?background:\s*rgba\(var\(--v-theme-surface\),\s*0\.8[6-9]\)\s*!important;/u,
+    )
+    expect(plainBlock).toMatch(
+      /@media\s*\(prefers-reduced-transparency:\s*reduce\)\s*\{[\s\S]*?body\s+\.footer-nav-card,[\s\S]*?&\[data-glass-color-scheme='light'\]\s+body\s+\.footer-nav-card[\s\S]*?background:\s*rgb\(var\(--v-theme-surface\)\)\s*!important;/u,
+    )
+  })
+
+  it('平面模式关闭玻璃特效时，顶部导航未滚动保持透明，移动端离顶与收起使用渐进模糊渐变', () => {
     const glassScss = readFileSync(resolve(root, 'src/styles/themes/glass.scss'), 'utf8')
     const plainStart = glassScss.indexOf("html[data-theme='plain']")
     const glassStart = glassScss.indexOf("html[data-theme='glass']")
@@ -215,13 +244,16 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
 
     const plainBlock = glassScss.slice(plainStart, glassStart)
     expect(plainBlock).toMatch(
-      /&\[data-glass-color-scheme='light'\]\s+body\s+\.footer-nav-card\s*\{[\s\S]*?background:\s*rgba\(var\(--v-theme-surface\),\s*0\.8[0-9]\)\s*!important;/u,
+      /\.layout-navbar-fixed:not\(\.window-scrolled\):not\(\s*\.layout-navbar-away-from-top\s*\):not\(\.layout-horizontal-nav-scrolled\)\s+\.layout-navbar\s*\{[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?box-shadow:\s*none\s*!important;/u,
     )
     expect(plainBlock).toMatch(
-      /\.footer-nav-btn\s*\{[\s\S]*?opacity:\s*1\s*!important;[\s\S]*?&\.footer-nav-btn-active\s*\{[\s\S]*?color:\s*var\(--mp-primary-fg\)\s*!important;/u,
+      /\.layout-navbar-fixed:is\(\s*\.window-scrolled,\s*\.layout-navbar-away-from-top,\s*\.layout-horizontal-nav-scrolled\s*\)\s+\.layout-navbar\s*\{[\s\S]*?background:\s*rgb\(var\(--v-theme-background\)\)\s*!important;/u,
     )
     expect(plainBlock).toMatch(
-      /@media\s*\(prefers-reduced-transparency:\s*reduce\)\s*\{[\s\S]*?&\[data-glass-color-scheme='light'\]\s+body\s+\.footer-nav-card[\s\S]*?background:\s*rgb\(var\(--v-theme-surface\)\)\s*!important;/u,
+      /:is\(\s*\.layout-app-shell,\s*\.layout-mobile-drawer-shell\s*\)\.layout-navbar-away-from-top\s+\.layout-navbar\s*\{[\s\S]*?background:\s*transparent\s*!important;[\s\S]*?&::after\s*\{[\s\S]*?backdrop-filter:\s*blur\(20px\)\s+saturate\(160%\)\s*!important;[\s\S]*?mask-image:\s*linear-gradient\(/u,
+    )
+    expect(plainBlock).toMatch(
+      /\.layout-standalone-pwa-shell,\s*\.layout-window-controls-overlay-shell\s*\)\.layout-navbar-compact\s+\.layout-navbar\s*\{[\s\S]*?overflow:\s*visible\s*!important;[\s\S]*?&::after\s*\{[\s\S]*?block-size:\s*calc\(var\(--layout-navbar-safe-area-top\)\s*\+\s*1\.75rem\);[\s\S]*?mask-image:\s*linear-gradient\(/u,
     )
   })
 

@@ -155,7 +155,7 @@ const allowedModes = computed(() =>
 )
 const allowedKinds = computed(() => settings.value?.rule_kinds?.[selectedId.value ?? ''] ?? [])
 const interactionScopes = computed(() => settings.value?.interaction_scopes)
-const supportsPublicAgent = computed(() => interactionScopes.value !== undefined)
+const supportsPublicAgent = computed(() => interactionScopes.value?.includes('agent_chat') === true)
 const admissionOptions = computed(() =>
   (['manual', 'manual_rules', 'rules', 'open'] as const).map(value => ({
     value,
@@ -986,8 +986,9 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                   {{ t('channelSettings.editRules') }} ({{ autoDownloadRules.length }})
                 </VBtn>
               </VCol>
-              <VCol v-if="admission === 'open' && supportsPublicAgent" cols="12">
+              <VCol v-if="admission === 'open'" cols="12">
                 <VSwitch
+                  v-if="supportsPublicAgent"
                   v-model="allowPublicAgent"
                   :label="t('channelSettings.allowPublicAgent')"
                   :hint="t('channelSettings.allowPublicAgentHint')"
@@ -996,7 +997,9 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                   hide-details="auto"
                   class="mb-2"
                 />
-                <VAlert type="warning" variant="tonal" role="alert">{{ t('channelSettings.openWarning') }}</VAlert>
+                <VAlert type="warning" variant="tonal" role="alert">{{
+                  t(supportsPublicAgent ? 'channelSettings.openWarning' : 'channelSettings.legacyOpenWarning')
+                }}</VAlert>
               </VCol>
               <VCol v-if="invalidPolicy" cols="12">
                 <VAlert type="info" variant="tonal">{{ t('channelSettings.incompletePolicy') }}</VAlert>

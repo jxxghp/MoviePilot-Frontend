@@ -1185,6 +1185,8 @@ export default {
       'Import failed. Use rules shared from the same channel type and purpose, and check their conditions and permissions.',
     openWarning:
       'Anyone who can message this bot can search, add subscriptions, and download. Turn on "Allow assistant chat for unauthorized users" to let them chat with the assistant. Check who can reach this bot before enabling.',
+    legacyOpenWarning:
+      'Anyone who can message this bot can search, add subscriptions, and download. When the AI assistant is enabled, they can also chat with it and ask about public information. Check who can reach this bot before enabling.',
     allowPublicAgent: 'Allow assistant chat for unauthorized users',
     allowPublicAgentHint:
       'When off, unauthorized users can still search, subscribe, and download, but cannot chat with the assistant.',

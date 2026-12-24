@@ -48,9 +48,7 @@ const actionDialog = ref<{ action: ChannelMemberBatchAction; members: ChannelMem
 const actionScopes = ref<ChannelScope[]>([...DEFAULT_CHANNEL_SCOPES])
 /** 后端下发的能力目录，旧后端沿用历史四项。 */
 const availableScopes = ref<ChannelScope[]>()
-const scopeOptions = computed<ChannelScope[]>(() =>
-  availableScopes.value?.length ? availableScopes.value : LEGACY_CHANNEL_SCOPES,
-)
+const scopeOptions = computed<ChannelScope[]>(() => availableScopes.value ?? LEGACY_CHANNEL_SCOPES)
 const editing = ref(false)
 const selected = ref<ChannelMember | null>(null)
 const adminConfirmed = ref(false)

@@ -1148,6 +1148,8 @@ export default {
     ruleImportFailed: '无法导入。请选择当前渠道和用途分享的规则，检查匹配条件与权限。',
     openWarning:
       '能向此机器人发送消息的人可以搜索、添加订阅和下载。开启「向未授权用户开放助手对话」后，还可与助手对话。请确认该渠道的使用范围。',
+    legacyOpenWarning:
+      '能向此机器人发送消息的人可以搜索、添加订阅和下载。启用智能助手后，还可进行公共 AI 对话。请确认该渠道的使用范围。',
     allowPublicAgent: '向未授权用户开放助手对话',
     allowPublicAgentHint: '关闭时未授权用户仍可搜索、订阅和下载，但不能与助手对话。',
     dragCard: '拖拽排序',

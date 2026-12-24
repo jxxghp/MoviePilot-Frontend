@@ -56,6 +56,7 @@ export interface InteractionPolicy {
   connection_id: string
   enabled: boolean
   admission: AdmissionMode
+  /** 无需审批模式是否允许未授权成员与助手对话，旧后端不提供。 */
   allow_public_agent?: boolean
   platform_options?: Record<string, unknown>
   admission_rules?: AdmissionRule[]
@@ -85,6 +86,7 @@ export interface AdmissionRule extends InteractionMatch {
 
 export type InteractionPolicyOptions = {
   admission: AdmissionMode
+  /** 无需审批模式是否允许未授权成员与助手对话，旧后端不提供。 */
   allow_public_agent?: boolean
   platform_options?: Record<string, unknown>
   admission_rules: AdmissionRule[]
@@ -116,6 +118,7 @@ export interface ChannelSettings {
   notifications: NotificationRoute[]
   notification_target_kinds?: Record<string, NotificationTargetKind[]>
   interactions: InteractionPolicy[]
+  /** 后端声明的准入规则能力目录，旧后端缺省。 */
   interaction_scopes?: InteractionScope[]
   admission_modes?: Record<string, AdmissionMode[]>
   rule_kinds?: Record<string, RuleKind[]>

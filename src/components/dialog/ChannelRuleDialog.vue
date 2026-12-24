@@ -39,7 +39,7 @@ const importOpen = ref(false)
 let importDialog: SharedDialogController | undefined
 onBeforeUnmount(() => importDialog?.close())
 
-const scopeValues = computed<InteractionScope[]>(() => (props.scopes?.length ? props.scopes : LEGACY_CHANNEL_SCOPES))
+const scopeValues = computed<InteractionScope[]>(() => props.scopes ?? LEGACY_CHANNEL_SCOPES)
 const maxRules = 100
 
 const rows = ref<{ id: number; rule: AdmissionRule }[]>(
@@ -66,7 +66,7 @@ const validDraft = computed(() => {
     rule.name.trim().length <= 80 &&
     props.kinds.includes(rule.kind) &&
     (rule.kind === 'private' || (!!rule.target?.trim() && rule.target.trim().length <= 160)) &&
-    (props.purpose === 'download' || !!rule.scopes.length)
+    (props.purpose === 'download' || rule.scopes.some(scope => scopeValues.value.includes(scope)))
   )
 })
 
