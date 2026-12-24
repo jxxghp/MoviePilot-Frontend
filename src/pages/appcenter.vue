@@ -146,13 +146,7 @@ onMounted(async () => {
               rounded="0"
             >
               <template #prepend>
-                <VAvatar
-                  size="42"
-                  color="primary"
-                  variant="text"
-                  class="settings-list-icon me-3"
-                  :class="`settings-list-icon--tone-${app.iconColor || 'primary'}`"
-                >
+                <VAvatar size="42" color="primary" variant="text" class="settings-list-icon me-3">
                   <VIcon :icon="app.icon as string" size="24"></VIcon>
                 </VAvatar>
               </template>
@@ -314,30 +308,13 @@ onMounted(async () => {
     background-color: var(--app-grouped-list-active-background);
   }
 
+  // 移动端与桌面端统一使用无底色、无边框的主题色图标，避免多色块堆叠干扰层级。
   .settings-list-icon {
-    --app-grouped-list-icon-rgb: var(--app-grouped-list-icon-primary-rgb);
-
     block-size: var(--app-grouped-list-icon-size) !important;
     inline-size: var(--app-grouped-list-icon-size) !important;
-    border-radius: max(var(--app-control-radius), 0.5rem) !important;
-    background: rgba(var(--app-grouped-list-icon-rgb), var(--app-grouped-list-icon-opacity)) !important;
-    color: var(--app-grouped-list-icon-foreground) !important;
-  }
-
-  .settings-list-icon--tone-info {
-    --app-grouped-list-icon-rgb: var(--app-grouped-list-icon-info-rgb);
-  }
-
-  .settings-list-icon--tone-success {
-    --app-grouped-list-icon-rgb: var(--app-grouped-list-icon-success-rgb);
-  }
-
-  .settings-list-icon--tone-warning {
-    --app-grouped-list-icon-rgb: var(--app-grouped-list-icon-warning-rgb);
-  }
-
-  .settings-list-icon--tone-secondary {
-    --app-grouped-list-icon-rgb: var(--app-grouped-list-icon-secondary-rgb);
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--mp-primary-fg) !important;
   }
 
   .settings-list-item :deep(.v-list-item__content) {
@@ -346,7 +323,7 @@ onMounted(async () => {
   }
 
   .settings-list-icon :deep(.v-icon) {
-    font-size: var(--app-grouped-list-icon-glyph-size) !important;
+    font-size: var(--mp-icon-lg) !important;
   }
 
   .settings-list-title {
