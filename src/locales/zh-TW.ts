@@ -71,6 +71,7 @@ export default {
       'download': '下載',
       'schedule': '定時任務',
       'agent_chat': '助手對話',
+      'library': '媒體庫查詢',
     },
   },
   community: {

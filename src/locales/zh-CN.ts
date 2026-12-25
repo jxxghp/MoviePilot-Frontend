@@ -71,6 +71,7 @@ export default {
       'download': '下载',
       'schedule': '定时任务',
       'agent_chat': '助手对话',
+      'library': '媒体库查询',
     },
   },
   community: {
