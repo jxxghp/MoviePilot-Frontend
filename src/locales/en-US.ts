@@ -4602,6 +4602,8 @@ export default {
       importHasId: 'Import failed! Found rules with IDs, may belong to custom rules!',
       checkRules: 'Check for conflicts',
       localRuleConflict: '{name} · P{priority} selects mutually exclusive rules {ruleIds}',
+      missingRules: 'Add the missing rules or remove their references before saving.',
+      legacyMissingRules: 'Existing groups still reference these missing rules.',
       saveCustomRules: 'Save custom rules',
       saveRuleGroups: 'Save priority groups',
       localRuleIssues: '{count} draft issues need attention',
@@ -4611,6 +4613,7 @@ export default {
       invalidRuleName: 'Rule name {name} cannot exceed 256 characters.',
       invalidGroupName: 'Rule group name {name} cannot exceed 256 characters.',
       ruleGroupNameReserved: 'Rule group name {name} is reserved by a group being renamed.',
+      missingRuleReference: 'Save custom rule {id} before using it in a group.',
       invalidSeeders: 'Seeders must be a nonnegative minimum or an inclusive integer range.',
       invalidSizeRange: 'Enter a nonnegative size, a valid range, or an upper or lower bound.',
       invalidPublishTime: 'Publish time must be a nonnegative number of minutes or a valid inclusive range.',
@@ -4626,6 +4629,8 @@ export default {
       oldConflictFound: '{count} existing conflicts are present in the saved configuration',
       noConflictFound: 'No conflicts found within the scope of the checks.',
       analysisStale: 'The draft changed, so the previous check is no longer current. Check again.',
+      savedRuleReference:
+        'Saved groups still reference {id}. Keep it while saving its replacement, update and save the groups, then delete the old rule.',
       analysisIncomplete: 'Some conditions could not be analyzed. Only confirmed issues are listed.',
     },
     scheduler: {

@@ -1,3 +1,5 @@
+import type { FilterRuleGroup } from '@/api/types'
+
 /** 编辑器中的单级过滤规则及其显示优先级。 */
 export interface FilterCard {
   pri: string
@@ -27,4 +29,49 @@ export function serializeRuleCards(cards: FilterCard[]): string {
     .filter(card => Array.isArray(card.rules) && card.rules.length > 0)
     .map(card => card.rules.map(rule => rule.trim()).join(' & '))
     .join(' > ')
+}
+
+/** 同一条缺失引用只展示一次，按草稿顺序列出所有受影响的组和档位。 */
+interface MissingRuleReference {
+  ruleId: string
+  locations: Array<{ groupName: string; priorities: number[] }>
+}
+
+/** 本地检查结果只用于当前草稿，内置列表不可用时由服务端核对引用。 */
+export interface RuleGroupInspection {
+  missing: MissingRuleReference[]
+}
+
+/** 按完整操作数查找引用，保留 ID 大小写，避免把含空格的历史 ID 拆成多个缺失项。 */
+function collectMissingRules(
+  missing: Map<string, MissingRuleReference>,
+  availableIds: ReadonlySet<string>,
+  groupName: string,
+  priority: number,
+  expression: string,
+) {
+  const operands = new Set(expression.split(/[!&|()]/).map(part => part.trim()))
+  for (const id of operands) {
+    if (availableIds.has(id) || !/^[0-9]*[A-Za-z][A-Za-z0-9]*$/.test(id)) continue
+    const reference: MissingRuleReference = missing.get(id) ?? { ruleId: id, locations: [] }
+    const last = reference.locations.at(-1)
+    if (last?.groupName === groupName) last.priorities.push(priority)
+    else reference.locations.push({ groupName, priorities: [priority] })
+    missing.set(id, reference)
+  }
+}
+
+/** 检查最终 ID 投影后的规则组，原文中的空档位仍占据原来的优先级。 */
+export function inspectRuleGroups(
+  groups: readonly FilterRuleGroup[],
+  availableIds: ReadonlySet<string> | null,
+): RuleGroupInspection {
+  const missing = new Map<string, MissingRuleReference>()
+  for (const group of groups) {
+    const levels = (group.rule_string ?? '').split('>')
+    for (const [index, level] of levels.entries()) {
+      if (availableIds) collectMissingRules(missing, availableIds, group.name, index + 1, level)
+    }
+  }
+  return { missing: [...missing.values()] }
 }

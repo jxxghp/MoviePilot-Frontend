@@ -4,6 +4,7 @@ import type { RuleDraftAnalysis } from '@/api/rule'
 import userEvent from '@testing-library/user-event'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
+import { priorityCustomRuleIds, priorityRuleGroups } from '@tests/support/fixtures/filterRuleGroups'
 import { innerFilterRules } from '@/api/constants'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -318,6 +319,7 @@ describe('AccountSettingRule', () => {
     expect(screen.getByText('RULE4 / 规则4')).toBeInTheDocument()
     await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
     expect(mocks.apiPost).toHaveBeenCalledWith('rule/draft/check', expect.anything())
+    expect(groups.queryByText(/缺失的规则/)).not.toBeInTheDocument()
     expect(mocks.apiGet).toHaveBeenCalledWith('media/category')
   })
 
@@ -378,6 +380,35 @@ describe('AccountSettingRule', () => {
     expect(screen.queryByText('规则组1')).not.toBeInTheDocument()
     expect(mocks.apiDelete).not.toHaveBeenCalled()
     expect(mocks.apiPost).not.toHaveBeenCalled()
+  })
+
+  it('checks an unsaved rule together with its group but requires the rule to be saved first', async () => {
+    const user = userEvent.setup()
+    await renderRuleSettings()
+    await screen.findByText('RULE1 / 规则1')
+    await user.click(getCommandButtons('自定义规则')[0])
+    await fireEvent.update(screen.getByLabelText('group-expression-规则组1'), 'RULE4 & RULE1')
+    const groups = getCard('优先级规则组')
+    const saveGroups = groups.getByRole('button', { name: '保存优先级规则组' })
+    await user.click(saveGroups)
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringMatching(/RULE4.*先保存自定义规则/))
+
+    await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'rule/draft/check',
+      expect.objectContaining({
+        custom_rules: expect.arrayContaining([expect.objectContaining({ id: 'RULE4' })]),
+        rule_groups: expect.arrayContaining([expect.objectContaining({ rule_string: 'RULE4 & RULE1' })]),
+      }),
+    )
+    await user.click(getCard('自定义规则').getByRole('button', { name: '保存自定义规则' }))
+    expect(groups.queryByText(/未发现冲突/)).not.toBeInTheDocument()
+    await user.click(saveGroups)
+    expect(mocks.apiPost).toHaveBeenNthCalledWith(3, 'rule/draft/save', {
+      revision: 'revision-2',
+      rule_groups: expect.arrayContaining([expect.objectContaining({ rule_string: 'RULE4 & RULE1' })]),
+    })
   })
 
   it('rejects a same-batch custom ID swap because original IDs stay reserved', async () => {
@@ -547,6 +578,66 @@ describe('AccountSettingRule', () => {
     await user.click(getCard('自定义规则').getByRole('button', { name: '保存自定义规则' }))
     expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining('做种人数'))
     expect(mocks.apiPost).not.toHaveBeenCalled()
+  })
+
+  it('keeps missing references local until the imported rules are available', async () => {
+    const user = userEvent.setup()
+    await renderRuleSettings()
+    await screen.findByText('规则组1')
+    const groups = getCard('优先级规则组')
+    const check = groups.getByRole('button', { name: '检查互斥与冲突' })
+    const save = groups.getByRole('button', { name: '保存优先级规则组' })
+    await user.click(getCommandButtons('优先级规则组')[1])
+    getImportSave(0)('group', { value: JSON.stringify(priorityRuleGroups) })
+    await user.click(check)
+    expect(groups.getByText('filterMovie')).toBeVisible()
+    expect(groups.getByText('动画电影 · P1, P2, P3, P4, P5, P6')).toBeVisible()
+    expect(groups.getByText('外语电影 · P1, P2, P3, P4, P5, P6, P7, P8, P9')).toBeVisible()
+    expect(groups.getByText('filterSeries')).toBeVisible()
+    await user.click(save)
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+
+    await user.click(getCommandButtons('自定义规则')[1])
+    getImportSave(1)('custom', { value: JSON.stringify(priorityCustomRuleIds.map(id => ({ id, name: id }))) })
+    expect(await groups.findByText(/草稿已变化/)).toBeVisible()
+    expect(groups.queryByText('filterMovie')).not.toBeInTheDocument()
+    await user.click(getCard('自定义规则').getByRole('button', { name: '保存自定义规则' }))
+    await user.click(check)
+    await user.click(save)
+    expect(mocks.apiPost.mock.calls.map(([endpoint]) => endpoint)).toEqual([
+      'rule/draft/save',
+      'rule/draft/check',
+      'rule/draft/save',
+    ])
+    expect(mocks.apiPost.mock.calls[0][1].custom_rules).toEqual(
+      expect.arrayContaining(priorityCustomRuleIds.map(id => expect.objectContaining({ id }))),
+    )
+    expect(mocks.apiPost.mock.calls[1][1].rule_groups.slice(groupsFixture.length)).toEqual(priorityRuleGroups)
+    expect(mocks.apiPost.mock.calls[2][1]).toEqual({
+      revision: 'revision-2',
+      rule_groups: expect.arrayContaining(priorityRuleGroups.map(group => expect.objectContaining(group))),
+    })
+    expect(mocks.apiPost.mock.calls[2][1]).not.toHaveProperty('custom_rules')
+  })
+
+  it('allows unchanged historical references and blocks deleting a saved referenced rule', async () => {
+    const user = userEvent.setup()
+    mockLoadedRules([{ ...groupsFixture[0], rule_string: 'HISTORICAL & RULE1 > ! BLU & !BLU' }])
+    await renderRuleSettings()
+    await fireEvent.update(await screen.findByLabelText('group-name-规则组1'), '旧组')
+    const groups = getCard('优先级规则组')
+    await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+    expect(groups.getByText(/原有规则组仍引用/)).toBeVisible()
+    expect(groups.getByText('旧组 · P1')).toBeVisible()
+    expect(mocks.apiPost).toHaveBeenCalledWith('rule/draft/check', expect.anything())
+    await user.click(screen.getByRole('button', { name: 'remove-custom-RULE1' }))
+    await user.click(getCard('自定义规则').getByRole('button', { name: '保存自定义规则' }))
+    expect(groups.getByText('RULE1')).toBeVisible()
+    expect(mocks.toastError).toHaveBeenCalledWith(expect.stringMatching(/仍引用 RULE1.*最后删除旧规则/))
+    expect(groups.getByText(/请补齐或移除引用/)).toBeVisible()
+    expect(groups.getByText(/条件 !BLU 重复出现/)).toBeVisible()
+    expect(groups.queryByText(/仍可保存/)).not.toBeInTheDocument()
+    expect(mocks.apiPost).toHaveBeenCalledTimes(1)
   })
 
   it('imports only contract fields and rejects malformed imports before adding rows', async () => {

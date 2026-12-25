@@ -25,6 +25,7 @@ import { useI18n } from 'vue-i18n'
 import { useRuleDraftAnalysis } from '@/composables/useRuleDraftAnalysis'
 import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
 import { openSharedDialog } from '@/composables/useSharedDialog'
+import { inspectRuleGroups } from '@/utils/filterRuleGroup'
 
 // 国际化
 const { t } = useI18n()
@@ -341,6 +342,16 @@ function localRuleConflicts(groups: readonly FilterRuleGroup[], rules: readonly 
   return [...new Set(conflicts)]
 }
 
+// 内置声明不可用时，引用校验交给服务端。
+function getBuiltinAndRuleIds(rules: readonly CustomRule[]) {
+  if (!builtinRules.value.length) return null
+  return new Set([...builtinRules.value.map(rule => rule.id), ...rules.map(rule => rule.id.trim())])
+}
+
+const inspection = computed(() =>
+  inspectRuleGroups(ruleSnapshot.value.rule_groups, getBuiltinAndRuleIds(customRules.value)),
+)
+
 const customIssues = computed(() => customRuleIssues(customRules.value))
 const groupIssues = computed(() => groupRuleIssues(filterRuleGroups.value))
 const localConflicts = computed(() =>
@@ -352,6 +363,39 @@ const customDirty = computed(
 const groupsDirty = computed(
   () =>
     JSON.stringify(filterRuleGroups.value.map(copyFilterRuleGroup)) !== JSON.stringify(filterRuleGroupBaseline.value),
+)
+
+/** 只为引用校验计算原表达式改名后的值，草稿本身在用户确认改名时同步。 */
+const savedGroupsAfterCustomChange = computed(() => {
+  const changes = new Map<string, string>()
+  for (const rule of customRules.value) {
+    const originalId = rule[originalCustomRuleId]
+    if (originalId && originalId !== rule.id) changes.set(originalId, rule.id)
+  }
+  if (!changes.size) return filterRuleGroupBaseline.value
+  return filterRuleGroupBaseline.value.map(group => ({
+    ...group,
+    rule_string: group.rule_string?.replace(/[A-Za-z0-9]+/g, token => changes.get(token) ?? token),
+  }))
+})
+
+/** 原组表达式没有变化时，允许保留其中已有的缺失引用。 */
+function blockingMissingRules(missing: typeof inspection.value.missing, previous: readonly FilterRuleGroup[]) {
+  const expressions = new Map(previous.map(group => [group.name, group.rule_string]))
+  const unchanged = new Set<string>()
+  for (const group of ruleSnapshot.value.rule_groups) {
+    if (group.original_name && expressions.get(group.original_name) === group.rule_string) {
+      unchanged.add(checkedGroupName(group.name, group.original_name))
+    }
+  }
+  return missing.find(
+    item =>
+      customBaselineById.value.has(item.ruleId) || item.locations.some(location => !unchanged.has(location.groupName)),
+  )
+}
+
+const hasNewMissingRules = computed(() =>
+  Boolean(blockingMissingRules(inspection.value.missing, savedGroupsAfterCustomChange.value)),
 )
 
 const diagnosticSections = computed(() => {
@@ -391,11 +435,22 @@ function validateRuleDraft(): boolean {
     return false
   }
   markInspected()
-  return true
+  return !hasNewMissingRules.value
 }
 
 function validateSide(side: 'custom' | 'groups') {
-  return (side === 'custom' ? customIssues.value : groupIssues.value)[0]
+  if (side === 'custom') {
+    if (customIssues.value.length) return customIssues.value[0]
+    const available = getBuiltinAndRuleIds(customRules.value)
+    const { missing } = inspectRuleGroups(savedGroupsAfterCustomChange.value, available)
+    const removed = missing.find(item => customBaselineById.value.has(item.ruleId))
+    return removed ? t('setting.rule.savedRuleReference', { id: removed.ruleId }) : ''
+  }
+  if (groupIssues.value.length) return groupIssues.value[0]
+  const available = getBuiltinAndRuleIds(customRuleBaseline.value)
+  const { missing } = inspectRuleGroups(ruleSnapshot.value.rule_groups, available)
+  const blocked = blockingMissingRules(missing, filterRuleGroupBaseline.value)
+  return blocked ? t('setting.rule.missingRuleReference', { id: blocked.ruleId }) : ''
 }
 
 /** 参数校验会给出数组下标，用请求中的规则 ID 或组名定位到具体条目。 */
@@ -891,6 +946,22 @@ useSilentSettingRefresh(loadPageData, {
             </VAlert>
             <VAlert v-if="ruleError" type="error" variant="tonal" class="mt-4">{{ ruleError }}</VAlert>
             <VAlert
+              v-if="inspection.missing.length"
+              :type="hasNewMissingRules ? 'error' : 'warning'"
+              variant="tonal"
+              class="mt-4 text-break"
+            >
+              <div class="font-weight-medium">
+                {{ t(hasNewMissingRules ? 'setting.rule.missingRules' : 'setting.rule.legacyMissingRules') }}
+              </div>
+              <div v-for="item in inspection.missing" :key="item.ruleId" class="mt-2">
+                <strong>{{ item.ruleId }}</strong>
+                <div v-for="location in item.locations" :key="location.groupName" class="text-body-2">
+                  {{ location.groupName }} · P{{ location.priorities.join(', P') }}
+                </div>
+              </div>
+            </VAlert>
+            <VAlert
               v-for="section in diagnosticSections"
               :key="section.title"
               :type="section.type"
@@ -910,7 +981,13 @@ useSilentSettingRefresh(loadPageData, {
               {{ t('setting.rule.analysisStale') }}
             </VAlert>
             <VAlert
-              v-else-if="analysis && analysis.complete && !localIssues.length && !diagnosticSections.length"
+              v-else-if="
+                analysis &&
+                analysis.complete &&
+                !localIssues.length &&
+                !diagnosticSections.length &&
+                !inspection.missing.length
+              "
               type="info"
               variant="tonal"
               class="mt-4"

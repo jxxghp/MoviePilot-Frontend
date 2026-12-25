@@ -4461,6 +4461,8 @@ export default {
       importHasId: '导入失败！发现有规则存在相同ID，可能属于自定义规则！',
       checkRules: '检查互斥与冲突',
       localRuleConflict: '{name} · P{priority} 同时选择互斥规则 {ruleIds}',
+      missingRules: '规则组引用了缺失的规则，请补齐或移除引用后再保存',
+      legacyMissingRules: '原有规则组仍引用以下缺失的规则',
       saveCustomRules: '保存自定义规则',
       saveRuleGroups: '保存优先级规则组',
       localRuleIssues: '草稿中有 {count} 项需要修正',
@@ -4470,6 +4472,7 @@ export default {
       invalidRuleName: '规则名称 {name} 不能超过 256 个字符。',
       invalidGroupName: '规则组名称 {name} 不能超过 256 个字符。',
       ruleGroupNameReserved: '规则组名称 {name} 已由改名中的规则组保留。',
+      missingRuleReference: '规则 {id} 尚未保存或不存在，请先保存自定义规则。',
       invalidSeeders: '做种人数须为非负整数下限或含边界的整数范围。',
       invalidSizeRange: '体积须为非负数、有效区间或带上下限符号的数值。',
       invalidPublishTime: '发布时间须为非负分钟数或有效的闭区间。',
@@ -4483,6 +4486,8 @@ export default {
       oldConflictFound: '当前配置中有 {count} 个原有冲突',
       noConflictFound: '在支持的检查范围内未发现冲突。',
       analysisStale: '草稿已变化，之前的检查结果已失效，请重新检查',
+      savedRuleReference:
+        '已保存的规则组仍引用 {id}。替换时请先保留它并保存新规则，再更新并保存规则组，最后删除旧规则。',
       analysisIncomplete: '部分条件超出了检查范围，已列出能确定的问题。',
     },
     scheduler: {
