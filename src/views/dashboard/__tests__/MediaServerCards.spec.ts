@@ -289,6 +289,64 @@ describe('dashboard media server cards', () => {
     expect(consoleLog).toHaveBeenCalledOnce()
   })
 
+  it('prioritizes bound media server continue-watching items before unbound servers', async () => {
+    mocks.apiGet.mockImplementation((url: string, config?: { params?: { server?: string } }) => {
+      if (url === 'mediaserver/clients') {
+        return [
+          { name: 'unbound-emby', type: 'emby' },
+          { name: 'bound-emby', type: 'emby' },
+        ]
+      }
+      if (url === 'mediaserver/account-bindings') {
+        return [
+          { server: 'unbound-emby', server_type: 'emby', sync_mode: 'userdata', supports_binding: true, bound: false, status: 'unbound', remote_username: null, source: null, updated_at: null },
+          { server: 'bound-emby', server_type: 'emby', sync_mode: 'session', supports_binding: true, bound: true, status: 'bound', remote_username: 'alice', source: 'manual', updated_at: 1700000000 },
+        ]
+      }
+      if (url === 'mediaserver/playing') {
+        if (config?.params?.server === 'bound-emby') {
+          return [{ id: 'b-1', title: '绑定账号剧集' }]
+        }
+        return [{ id: 'u-1', title: '未绑定默认剧集' }]
+      }
+      throw new Error(`Unexpected GET ${url}`)
+    })
+
+    await renderWithProviders(keepAliveHarness(MediaServerPlaying))
+    const boundTitle = await screen.findByText('绑定账号剧集')
+    const unboundTitle = await screen.findByText('未绑定默认剧集')
+    expect(boundTitle.compareDocumentPosition(unboundTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('prioritizes bound media server libraries before unbound servers', async () => {
+    mocks.apiGet.mockImplementation((url: string, config?: { params?: { server?: string } }) => {
+      if (url === 'mediaserver/clients') {
+        return [
+          { name: 'unbound-emby', type: 'emby' },
+          { name: 'bound-emby', type: 'emby' },
+        ]
+      }
+      if (url === 'mediaserver/account-bindings') {
+        return [
+          { server: 'unbound-emby', server_type: 'emby', sync_mode: 'userdata', supports_binding: true, bound: false, status: 'unbound', remote_username: null, source: null, updated_at: null },
+          { server: 'bound-emby', server_type: 'emby', sync_mode: 'session', supports_binding: true, bound: true, status: 'bound', remote_username: 'alice', source: 'manual', updated_at: 1700000000 },
+        ]
+      }
+      if (url === 'mediaserver/library') {
+        if (config?.params?.server === 'bound-emby') {
+          return [{ id: 'lib-b', name: '个人授权电影库' }]
+        }
+        return [{ id: 'lib-u', name: '默认公共电影库' }]
+      }
+      throw new Error(`Unexpected GET ${url}`)
+    })
+
+    await renderWithProviders(keepAliveHarness(MediaServerLibrary))
+    const boundLib = await screen.findByText('个人授权电影库')
+    const unboundLib = await screen.findByText('默认公共电影库')
+    expect(boundLib.compareDocumentPosition(unboundLib) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('keeps recent-library content when a warm refresh fails', async () => {
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {})
     const refresh = deferred<Array<{ id: string; title: string }>>()

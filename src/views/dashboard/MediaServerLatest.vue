@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import api from '@/api'
-import { listMediaServerClients } from '@/api/mediaServer'
+import { listMediaServerAccountBindings, listMediaServerClients } from '@/api/mediaServer'
 import type { MediaServerClient, MediaServerPlayItem } from '@/api/types'
 import PosterCard from '@/components/cards/PosterCard.vue'
 import DashboardRetryButton from '@/components/misc/DashboardRetryButton.vue'
@@ -51,11 +51,19 @@ const {
 let latestLoadId = 0
 
 /**
- * 查询已启用的媒体服务器客户端。
+ * 查询已启用的媒体服务器客户端，并按当前用户是否绑定个人账号稳定排序（已绑定服务器优先）。
  */
 async function loadMediaServerSetting() {
   try {
-    mediaServers.value = await listMediaServerClients()
+    const [clients, bindings] = await Promise.all([
+      listMediaServerClients(),
+      listMediaServerAccountBindings().catch(() => []),
+    ])
+    const boundServers = new Set(bindings.filter(item => item.bound).map(item => item.server))
+    mediaServers.value = clients
+      .map((server, index) => ({ server, index, bound: boundServers.has(server.name) }))
+      .sort((a, b) => Number(b.bound) - Number(a.bound) || a.index - b.index)
+      .map(entry => entry.server)
     return true
   } catch (error) {
     console.log(t('dashboard.errors.loadMediaServer'), error)
