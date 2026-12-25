@@ -137,10 +137,138 @@ describe('SystemUpdatePrompt', () => {
     mocks.post.mockResolvedValue(batchStatus('downloading', 'downloading'))
     await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
     expect(document.querySelector('.system-update-prompt__batch')).not.toBeInTheDocument()
+    expect(document.querySelectorAll('.system-update-prompt__section')).toHaveLength(1)
+    expect(document.querySelectorAll('.system-update-prompt__item')).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'systemUpdate.ignoreVersion' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'systemUpdate.later' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'systemUpdate.updateNow' })).toHaveLength(1)
+    expect(screen.getByText('systemUpdate.downloadAllDescription')).toBeInTheDocument()
     await fireEvent.click(screen.getByRole('button', { name: 'systemUpdate.updateNow' }))
     await waitFor(() => expect(mocks.post).toHaveBeenCalledExactlyOnceWith('system/update/download', { target: 'all' }))
     expect(mocks.startRestart).not.toHaveBeenCalled()
+  })
+
+  it('merges ready application and resource updates into one card and action bar', async () => {
+    mocks.updateStatus!.value = {
+      ...availableStatus,
+      supports_batch_update: true,
+      updates: [
+        {
+          ...availableStatus,
+          type: 'application',
+          state: 'ready',
+          current_version: 'v3.3.9',
+          version: 'v3.3.10',
+          frontend_version: 'v3.3.10',
+        },
+        {
+          ...availableStatus,
+          type: 'resources',
+          state: 'ready',
+          version: '46',
+          current_indexer_version: '3.0.45',
+          indexer_version: '3.0.46',
+        },
+      ],
+    }
+    await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+
+    expect(document.querySelectorAll('.system-update-prompt__section')).toHaveLength(1)
+    expect(document.querySelectorAll('.system-update-prompt__item')).toHaveLength(2)
+    expect(screen.getByText('systemUpdate.readyTitle')).toBeInTheDocument()
+    expect(screen.getByText('systemUpdate.installAllDescription')).toBeInTheDocument()
+    expect(screen.getByText('v3.3.9 → v3.3.10')).toBeInTheDocument()
+    expect(screen.getByText('systemUpdate.frontendLabel: v3.3.10')).toBeInTheDocument()
+    expect(screen.getByText('systemUpdate.indexerResourceLabel: 3.0.45 → 3.0.46')).toBeInTheDocument()
+    expect(screen.queryByText('systemUpdate.applicationReadyTitle')).not.toBeInTheDocument()
+    expect(screen.queryByText('systemUpdate.resourcesReadyTitle')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'systemUpdate.ignoreVersion' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'systemUpdate.restartLater' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'systemUpdate.restartNow' })).toHaveLength(1)
+  })
+
+  it('snoozes and ignores both merged updates from the single action bar', async () => {
+    mocks.updateStatus!.value = batchStatus('ready', 'ready')
+    const view = await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'systemUpdate.restartLater' }))
+    await waitFor(() => expect(document.querySelector('.system-update-prompt')).not.toBeInTheDocument())
+    const snoozed = JSON.parse(localStorage.getItem('moviepilot.system-update-reminders') || '{}')
+    expect(snoozed.application.ready.version).toBe('v3.1.0')
+    expect(snoozed.resources.ready.version).toBe('20|3.0.20')
+
+    localStorage.clear()
+    view.unmount()
+    await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+    await fireEvent.click(screen.getByRole('button', { name: 'systemUpdate.ignoreVersion' }))
+    await waitFor(() => expect(document.querySelector('.system-update-prompt')).not.toBeInTheDocument())
+    const ignored = JSON.parse(localStorage.getItem('moviepilot.system-update-reminders') || '{}')
+    expect(ignored.application.ignored.version).toBe('v3.1.0')
+    expect(ignored.resources.ignored.version).toBe('20|3.0.20')
+  })
+
+  it('shows inline error details on the failed item and a single downloading label when merged', async () => {
+    mocks.updateStatus!.value = {
+      ...batchStatus('downloading', 'downloading'),
+      updates: [
+        { ...availableStatus, type: 'application', state: 'downloading', progress: 40 },
+        {
+          ...availableStatus,
+          type: 'resources',
+          state: 'downloading',
+          version: '20',
+          indexer_version: '3.0.20',
+          progress: 65,
+        },
+      ],
+    }
+    const view = await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+    expect(screen.getAllByText('systemUpdate.downloading')).toHaveLength(1)
+    expect(screen.getByText('40%')).toBeInTheDocument()
+    expect(screen.getByText('65%')).toBeInTheDocument()
+
+    view.unmount()
+    mocks.updateStatus!.value = {
+      ...batchStatus('ready', 'failed'),
+      updates: [
+        { ...availableStatus, type: 'application', state: 'ready' },
+        {
+          ...availableStatus,
+          type: 'resources',
+          state: 'failed',
+          version: '20',
+          indexer_version: '3.0.20',
+          error: '资源下载失败：HTTP 502',
+        },
+      ],
+    }
+    await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+    expect(screen.getByText('systemUpdate.failedTitle')).toBeInTheDocument()
+    expect(screen.getByText('systemUpdate.stateReady')).toBeInTheDocument()
+    expect(screen.getByText('systemUpdate.stateFailed')).toBeInTheDocument()
+    expect(screen.getByText('资源下载失败：HTTP 502')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'common.retry' })).toHaveLength(1)
+  })
+
+  it('keeps per-item controls when an older backend returns multiple updates without batch support', async () => {
+    mocks.updateStatus!.value = {
+      ...availableStatus,
+      supports_batch_update: false,
+      updates: [
+        { ...availableStatus, type: 'application', state: 'available' },
+        { ...availableStatus, type: 'resources', state: 'ready', version: '20', indexer_version: '3.0.20' },
+      ],
+    }
+    mocks.post.mockResolvedValue({ ...availableStatus, state: 'downloading' })
+    await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+
+    expect(screen.queryByText('systemUpdate.downloadAllDescription')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'systemUpdate.updateNow' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'systemUpdate.restartNow' })).toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: 'systemUpdate.updateNow' }))
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledExactlyOnceWith('system/update/download', { target: 'application' }),
+    )
   })
 
   it('uses one existing restart button to install both prepared updates', async () => {

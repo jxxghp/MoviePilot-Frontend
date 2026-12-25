@@ -456,6 +456,15 @@ export default {
   },
   systemUpdate: {
     failedTitle: 'Update failed',
+    batchAvailableTitle: 'Updates available',
+    batchDownloadingTitle: 'Preparing updates',
+    batchInstallingTitle: 'Installing updates',
+    batchCount: '{count} updates',
+    applicationLabel: 'Application',
+    resourcesLabel: 'Site resources',
+    stateReady: 'Ready',
+    stateAvailable: 'Available',
+    stateFailed: 'Failed',
     downloadAllDescription:
       'Check and download the latest application, matching frontend and site resources before confirming a restart.',
     installAllDescription:
