@@ -67,7 +67,7 @@ export interface InteractionPolicy {
 
 /** 后端能力目录提供的接入方式和可配置的交互偏好。 */
 export type AdmissionMode = 'manual' | 'manual_rules' | 'rules' | 'open'
-export type InteractionScope = 'search' | 'subscribe' | 'download' | 'schedule' | 'agent_chat'
+export type InteractionScope = 'search' | 'subscribe' | 'download' | 'schedule' | 'agent_chat' | 'library'
 export type AutoDownloadPreference = 'off' | 'specified' | 'all'
 export type RuleKind = 'user' | 'group' | 'private'
 
