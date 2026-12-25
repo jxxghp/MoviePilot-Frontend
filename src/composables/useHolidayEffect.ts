@@ -1,5 +1,5 @@
 import { useDocumentVisibility, usePreferredReducedMotion } from '@vueuse/core'
-import { computed, readonly, ref } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, readonly, ref } from 'vue'
 import { useHolidayEffectsEnabled } from '@/composables/useThemeCustomizer'
 import {
   detectActiveHoliday,
@@ -9,17 +9,107 @@ import {
   type HolidayMatch,
 } from '@/utils/holiday'
 
+const MIDNIGHT_ROLLOVER_BUFFER_MS = 100
+
 const activeHolidayState = ref<HolidayMatch | null>(null)
 const holidayContextInitialized = ref(false)
 const easterEggBurstCount = ref(0)
 const easterEggBurstColors = ref<readonly string[] | null>(null)
 
-/** 初始化当前日期与 URL 预览参数对应的节日状态（同一会话只解析一次，支持测试手动刷新）。 */
-export function refreshActiveHoliday(date: Date = new Date(), override?: string | null): HolidayMatch | null {
+let lastResolvedDateKey: string | null = null
+let manualContextPinned = false
+let rolloverConsumerCount = 0
+let rolloverAttached = false
+let midnightRefreshTimer: number | null = null
+
+/** 生成本地自然日键值，用于判断页面是否已跨零点。 */
+function getLocalDateKey(date: Date): string {
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
+}
+
+/** 计算距离下一个本地零点的毫秒数。 */
+function getMsUntilNextLocalMidnight(now: Date): number {
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  return Math.max(1000, nextMidnight.getTime() - now.getTime() + MIDNIGHT_ROLLOVER_BUFFER_MS)
+}
+
+/** 清理跨日刷新定时器。 */
+function clearMidnightRefreshTimer(): void {
+  if (midnightRefreshTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(midnightRefreshTimer)
+    midnightRefreshTimer = null
+  }
+}
+
+/** 重新安排下一次本地零点节日刷新，避免长开标签页跨天后停留旧节日。 */
+function scheduleMidnightHolidayRefresh(): void {
+  clearMidnightRefreshTimer()
+  if (typeof window === 'undefined' || rolloverConsumerCount <= 0 || manualContextPinned) return
+
+  midnightRefreshTimer = window.setTimeout(() => {
+    midnightRefreshTimer = null
+    if (manualContextPinned) return
+    refreshActiveHoliday()
+    scheduleMidnightHolidayRefresh()
+  }, getMsUntilNextLocalMidnight(new Date()))
+}
+
+/** 页面休眠唤醒或从后台切回时补查一次自然日变化。 */
+function handleRolloverVisibilityChange(): void {
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
+  if (manualContextPinned) return
+
+  const now = new Date()
+  if (getLocalDateKey(now) !== lastResolvedDateKey) {
+    refreshActiveHoliday()
+  }
+  scheduleMidnightHolidayRefresh()
+}
+
+/** 挂载共享跨日监听器（引用计数，最后消费者卸载时释放）。 */
+function acquireHolidayRolloverWatcher(): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {}
+
+  rolloverConsumerCount += 1
+  if (!rolloverAttached) {
+    rolloverAttached = true
+    document.addEventListener('visibilitychange', handleRolloverVisibilityChange)
+  }
+  scheduleMidnightHolidayRefresh()
+
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    rolloverConsumerCount = Math.max(0, rolloverConsumerCount - 1)
+    if (rolloverConsumerCount === 0) {
+      clearMidnightRefreshTimer()
+      if (rolloverAttached) {
+        document.removeEventListener('visibilitychange', handleRolloverVisibilityChange)
+        rolloverAttached = false
+      }
+    }
+  }
+}
+
+/** 初始化或刷新当前日期与 URL 预览参数对应的节日状态。 */
+export function refreshActiveHoliday(date?: Date, override?: string | null): HolidayMatch | null {
+  const hasExplicitInput = date !== undefined || override !== undefined
+  const resolvedDate = date ?? new Date()
   const resolvedOverride = override !== undefined ? override : readHolidayOverrideFromUrl()
-  const match = detectActiveHoliday(date, resolvedOverride)
+  const match = detectActiveHoliday(resolvedDate, resolvedOverride)
+
+  manualContextPinned = hasExplicitInput
+  lastResolvedDateKey = getLocalDateKey(resolvedDate)
   activeHolidayState.value = match
   holidayContextInitialized.value = true
+
+  if (manualContextPinned) {
+    clearMidnightRefreshTimer()
+  } else {
+    scheduleMidnightHolidayRefresh()
+  }
+
   return match
 }
 
@@ -31,6 +121,14 @@ export function triggerEasterEggBurst(colors?: readonly string[]): void {
 
 /** 测试或调试时重置模块级节日状态。 */
 export function resetHolidayEffectState(): void {
+  clearMidnightRefreshTimer()
+  if (rolloverAttached && typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleRolloverVisibilityChange)
+    rolloverAttached = false
+  }
+  rolloverConsumerCount = 0
+  manualContextPinned = false
+  lastResolvedDateKey = null
   activeHolidayState.value = null
   holidayContextInitialized.value = false
   easterEggBurstCount.value = 0
@@ -54,6 +152,11 @@ export function recordHolidayBurstPlayed(match: HolidayMatch | null): void {
 export function useHolidayEffect() {
   if (!holidayContextInitialized.value && typeof window !== 'undefined') {
     refreshActiveHoliday()
+  }
+
+  if (getCurrentScope()) {
+    const releaseRollover = acquireHolidayRolloverWatcher()
+    onScopeDispose(releaseRollover)
   }
 
   const holidayEffectsEnabled = useHolidayEffectsEnabled()
