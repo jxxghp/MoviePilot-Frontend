@@ -1055,7 +1055,7 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 .system-update-prompt__item-error {
   margin-top: 0.375rem;
   padding-inline-start: 2.375rem;
-  color: rgb(var(--v-theme-error));
+  color: var(--mp-destructive-fg);
   font-size: var(--mp-text-caption);
   line-height: 1.4;
   overflow-wrap: anywhere;
