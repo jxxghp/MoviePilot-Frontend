@@ -74,6 +74,7 @@ export default {
       'download': 'Downloads',
       'schedule': 'Scheduled tasks',
       'agent_chat': 'Assistant chat',
+      'library': 'Library lookup',
     },
   },
   community: {
