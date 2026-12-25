@@ -2,15 +2,21 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useTheme } from 'vuetify'
 import { recordHolidayBurstPlayed, shouldPlayHolidayBurst, useHolidayEffect } from '@/composables/useHolidayEffect'
+import { useGlassEffectsEnabled } from '@/composables/useThemeCustomizer'
 
 interface Snowflake {
   x: number
   y: number
-  radius: number
+  spriteIndex: number
   speedY: number
   drift: number
   phase: number
   opacity: number
+}
+
+interface SnowSprite {
+  canvas: HTMLCanvasElement
+  halfSize: number
 }
 
 interface FireworkRocket {
@@ -68,10 +74,19 @@ const props = withDefaults(
 const MOBILE_BREAKPOINT_PX = 600
 const DESKTOP_SNOW_COUNT = 54
 const MOBILE_SNOW_COUNT = 24
+const GLASS_SNOW_FPS = 20
+const PLAIN_SNOW_FPS = 30
+/** 预留少量时间让下一次 rAF 对齐显示器 VSync，避免实际帧率跌破目标值。 */
+const SNOW_VSYNC_LEAD_MS = 6
+/** 常驻飘雪的前台无操作自动停帧阈值（1 分钟），低于全局 3 分钟空闲阈值以减少持续 GPU 消耗。 */
+const SNOW_IDLE_PAUSE_MS = 60_000
+const SNOW_SPRITE_RADII = [1.6, 2.2, 2.9, 3.6] as const
+const SNOW_ACTIVITY_EVENTS = ['keydown', 'pointerdown', 'pointermove', 'scroll', 'touchstart', 'wheel'] as const
 const MAX_SPARK_TRAIL = 6
 const MAX_ROCKET_TRAIL = 8
 
 const vuetifyTheme = useTheme()
+const glassEffectsEnabled = useGlassEffectsEnabled()
 const {
   activeHoliday,
   easterEggBurstColors,
@@ -82,20 +97,30 @@ const {
 } = useHolidayEffect()
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+const isSnowIdle = ref(false)
 
 const isDarkTheme = computed(() => vuetifyTheme.current.value.dark)
+const isGlassTheme = computed(() => vuetifyTheme.global.name.value === 'glass' || glassEffectsEnabled.value)
+const snowFrameIntervalMs = computed(() => 1000 / (isGlassTheme.value ? GLASS_SNOW_FPS : PLAIN_SNOW_FPS))
 const canAnimate = computed(() => holidayEffectsEnabled.value && !isReducedMotion.value && isPageVisible.value)
-const wantsSnow = computed(
+const canTrackSnowIdle = computed(
   () => canAnimate.value && props.allowsMotion && Boolean(activeHoliday.value?.holiday.ambientSnow),
 )
+const wantsSnow = computed(() => canTrackSnowIdle.value && !isSnowIdle.value)
 
 let frameId: number | null = null
+let snowFrameTimer: number | null = null
+let snowIdleTimer: number | null = null
+let snowActivityAttached = false
+let lastSnowActivityAt = 0
 let lastTimestamp = 0
 let viewportWidth = 0
 let viewportHeight = 0
 let currentDpr = 1
 let launchTimers: number[] = []
 let playedMatchKey: string | null = null
+let snowSprites: SnowSprite[] | null = null
+let snowSpritesDark: boolean | null = null
 
 let snowflakes: Snowflake[] = []
 let rockets: FireworkRocket[] = []
@@ -110,13 +135,115 @@ function clearLaunchTimers() {
   launchTimers = []
 }
 
-/** 取消当前动画帧。 */
+/** 取消下一次飘雪限帧定时器。 */
+function clearSnowFrameTimer() {
+  if (snowFrameTimer !== null) {
+    window.clearTimeout(snowFrameTimer)
+    snowFrameTimer = null
+  }
+}
+
+/** 取消飘雪前台闲置定时器。 */
+function clearSnowIdleTimer() {
+  if (snowIdleTimer !== null) {
+    window.clearTimeout(snowIdleTimer)
+    snowIdleTimer = null
+  }
+}
+
+/** 安排飘雪前台无操作自动暂停；仅在计时到期时核对最近交互时间，避免高频事件重建定时器。 */
+function scheduleSnowIdleCheck() {
+  if (typeof window === 'undefined' || !canTrackSnowIdle.value || snowIdleTimer !== null) return
+
+  const elapsed = Date.now() - lastSnowActivityAt
+  const delay = Math.max(0, SNOW_IDLE_PAUSE_MS - elapsed)
+
+  snowIdleTimer = window.setTimeout(() => {
+    snowIdleTimer = null
+    if (!canTrackSnowIdle.value) return
+
+    const remaining = SNOW_IDLE_PAUSE_MS - (Date.now() - lastSnowActivityAt)
+    if (remaining > 0) {
+      scheduleSnowIdleCheck()
+      return
+    }
+
+    isSnowIdle.value = true
+  }, delay)
+}
+
+/** 收到任意前台交互时刷新飘雪活跃时钟，并唤醒已因静置暂停的飘雪。 */
+function handleSnowActivity() {
+  if (!canTrackSnowIdle.value) return
+
+  lastSnowActivityAt = Date.now()
+  if (isSnowIdle.value) {
+    isSnowIdle.value = false
+  }
+  scheduleSnowIdleCheck()
+}
+
+/** 仅在圣诞飘雪生效期间挂载前台活跃监听，非飘雪场景零事件开销。 */
+function attachSnowActivityListeners() {
+  if (typeof document === 'undefined' || snowActivityAttached) return
+  snowActivityAttached = true
+  for (const eventName of SNOW_ACTIVITY_EVENTS) {
+    document.addEventListener(eventName, handleSnowActivity, { passive: true })
+  }
+}
+
+/** 解绑飘雪活跃监听并清理闲置定时器。 */
+function detachSnowActivityListeners() {
+  clearSnowIdleTimer()
+  if (typeof document === 'undefined' || !snowActivityAttached) return
+  snowActivityAttached = false
+  for (const eventName of SNOW_ACTIVITY_EVENTS) {
+    document.removeEventListener(eventName, handleSnowActivity)
+  }
+}
+
+/** 取消当前动画帧及限帧等待。 */
 function stopFrameLoop() {
+  clearSnowFrameTimer()
   if (frameId !== null) {
     window.cancelAnimationFrame(frameId)
     frameId = null
   }
   lastTimestamp = 0
+}
+
+/** 仅判断是否存在短时高帧率爆发粒子（烟花/礼花）。 */
+function hasBurstRenderables() {
+  return rockets.length > 0 || sparks.length > 0 || confettiPieces.length > 0
+}
+
+/** 预渲染 4 档离屏雪花 Sprite，避免每帧 54 次路径构建与 rgba 字符串解析。 */
+function getSnowSprites(dark: boolean): SnowSprite[] | null {
+  if (snowSprites && snowSpritesDark === dark) return snowSprites
+  if (typeof document === 'undefined') return null
+
+  const fillColor = dark ? '#FFFFFF' : 'rgb(120, 144, 156)'
+  const sprites: SnowSprite[] = []
+
+  for (const radius of SNOW_SPRITE_RADII) {
+    const size = Math.ceil(radius * 2) + 2
+    const halfSize = size / 2
+    const spriteCanvas = document.createElement('canvas')
+    spriteCanvas.width = size
+    spriteCanvas.height = size
+    const spriteCtx = spriteCanvas.getContext('2d')
+    if (!spriteCtx) return null
+
+    spriteCtx.fillStyle = fillColor
+    spriteCtx.beginPath()
+    spriteCtx.arc(halfSize, halfSize, radius, 0, Math.PI * 2)
+    spriteCtx.fill()
+    sprites.push({ canvas: spriteCanvas, halfSize })
+  }
+
+  snowSprites = sprites
+  snowSpritesDark = dark
+  return snowSprites
 }
 
 /** 清空画布像素；释放模式会归零尺寸，确保 Safari/WebKit 立即释放合成缓冲。 */
@@ -141,14 +268,14 @@ function clearCanvas(releaseBuffer = false) {
   ctx.clearRect(0, 0, viewportWidth, viewportHeight)
 }
 
-/** 同步单一画布尺寸与 DPR，避免缩放后出现残影或坐标偏移。 */
+/** 同步单一画布尺寸与 DPR：仅飘雪时固定 dpr=1 降低 75% 像素填充，爆发烟花/礼花保留高清 DPR。 */
 function ensureCanvasReady(): CanvasRenderingContext2D | null {
   const canvas = canvasRef.value
   if (!canvas || typeof window === 'undefined') return null
 
   const nextWidth = Math.max(1, window.innerWidth)
   const nextHeight = Math.max(1, window.innerHeight)
-  const nextDpr = Math.min(window.devicePixelRatio || 1, 2)
+  const nextDpr = hasBurstRenderables() ? Math.min(window.devicePixelRatio || 1, 2) : 1
 
   if (nextWidth !== viewportWidth || nextHeight !== viewportHeight || nextDpr !== currentDpr || !canvas.width) {
     viewportWidth = nextWidth
@@ -177,7 +304,7 @@ function createSnowflake(randomY: boolean): Snowflake {
   return {
     x: Math.random() * Math.max(viewportWidth, 320),
     y: randomY ? Math.random() * Math.max(viewportHeight, 480) : -12,
-    radius: 1.4 + Math.random() * 2.4,
+    spriteIndex: Math.floor(Math.random() * SNOW_SPRITE_RADII.length),
     speedY: 18 + Math.random() * 32,
     drift: 8 + Math.random() * 14,
     phase: Math.random() * Math.PI * 2,
@@ -381,7 +508,7 @@ function playManualEasterEggBurst() {
 
 /** 检查是否仍有需要推进的粒子或待播放飘雪。 */
 function hasActiveRenderables() {
-  return wantsSnow.value || rockets.length > 0 || sparks.length > 0 || confettiPieces.length > 0
+  return wantsSnow.value || hasBurstRenderables()
 }
 
 /** 每帧完整清屏并重绘所有活跃粒子，彻底杜绝 Safari 残影与白块。 */
@@ -395,14 +522,26 @@ function renderFrame(timestamp: number) {
   const ctx = ensureCanvasReady()
   if (!ctx) return
 
-  const deltaSeconds = lastTimestamp ? Math.min(0.05, (timestamp - lastTimestamp) / 1000) : 0.016
+  const burstActive = hasBurstRenderables()
+  const maxDelta = burstActive ? 0.05 : 0.1
+  const fallbackDelta = burstActive ? 0.016 : snowFrameIntervalMs.value / 1000
+  const deltaSeconds = lastTimestamp
+    ? Math.min(maxDelta, Math.max(0, (timestamp - lastTimestamp) / 1000))
+    : fallbackDelta
   lastTimestamp = timestamp
 
   ctx.clearRect(0, 0, viewportWidth, viewportHeight)
 
-  // 1. 柔和飘雪
+  // 1. 柔和飘雪（优先离屏 Sprite 批量贴图，降低单帧光栅与 GC 压力）
   if (wantsSnow.value) {
     const isDark = isDarkTheme.value
+    const alphaScale = isDark ? 1 : 0.62
+    const sprites = getSnowSprites(isDark)
+    const fallbackFill = isDark ? '#FFFFFF' : 'rgb(120, 144, 156)'
+    if (!sprites) {
+      ctx.fillStyle = fallbackFill
+    }
+
     for (const flake of snowflakes) {
       flake.phase += deltaSeconds * 0.9
       flake.y += flake.speedY * deltaSeconds
@@ -414,13 +553,18 @@ function renderFrame(timestamp: number) {
       if (flake.x < -12) flake.x = viewportWidth + 10
       if (flake.x > viewportWidth + 12) flake.x = -10
 
-      ctx.beginPath()
-      ctx.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2)
-      ctx.fillStyle = isDark
-        ? `rgba(255, 255, 255, ${flake.opacity.toFixed(3)})`
-        : `rgba(120, 144, 156, ${(flake.opacity * 0.62).toFixed(3)})`
-      ctx.fill()
+      ctx.globalAlpha = flake.opacity * alphaScale
+      if (sprites) {
+        const sprite = sprites[flake.spriteIndex] ?? sprites[0]
+        ctx.drawImage(sprite.canvas, flake.x - sprite.halfSize, flake.y - sprite.halfSize)
+      } else {
+        const radius = SNOW_SPRITE_RADII[flake.spriteIndex] ?? SNOW_SPRITE_RADII[0]
+        ctx.beginPath()
+        ctx.arc(flake.x, flake.y, radius, 0, Math.PI * 2)
+        ctx.fill()
+      }
     }
+    ctx.globalAlpha = 1
   }
 
   // 2. 升空烟花弹
@@ -535,18 +679,30 @@ function renderFrame(timestamp: number) {
     ctx.restore()
   }
 
-  if (hasActiveRenderables()) {
+  if (hasBurstRenderables()) {
     frameId = window.requestAnimationFrame(renderFrame)
+  } else if (wantsSnow.value) {
+    // 仅飘雪时通过 setTimeout 门控下一帧 rAF，避免高刷屏 120Hz 空唤醒玻璃合成管线。
+    const waitMs = Math.max(16, Math.round(snowFrameIntervalMs.value - SNOW_VSYNC_LEAD_MS))
+    snowFrameTimer = window.setTimeout(() => {
+      snowFrameTimer = null
+      if (frameId === null && canAnimate.value && hasActiveRenderables()) {
+        frameId = window.requestAnimationFrame(renderFrame)
+      }
+    }, waitMs)
   } else {
     lastTimestamp = 0
     clearCanvas(false)
   }
 }
 
-/** 启动主动画循环（幂等）。 */
+/** 启动主动画循环（幂等；突发烟花/礼花会立刻打断飘雪限帧等待）。 */
 function ensureLoopRunning() {
-  if (frameId !== null || !canAnimate.value) return
-  if (!hasActiveRenderables()) return
+  if (!canAnimate.value || !hasActiveRenderables()) return
+  if (hasBurstRenderables() && snowFrameTimer !== null) {
+    clearSnowFrameTimer()
+  }
+  if (frameId !== null || snowFrameTimer !== null) return
   frameId = window.requestAnimationFrame(renderFrame)
 }
 
@@ -600,6 +756,22 @@ function handleResize() {
   ensureCanvasReady()
 }
 
+watch(
+  canTrackSnowIdle,
+  active => {
+    if (active) {
+      isSnowIdle.value = false
+      lastSnowActivityAt = Date.now()
+      attachSnowActivityListeners()
+      scheduleSnowIdleCheck()
+    } else {
+      detachSnowActivityListeners()
+      isSnowIdle.value = false
+    }
+  },
+  { immediate: true },
+)
+
 watch(wantsSnow, active => {
   if (active) {
     if (ensureCanvasReady()) {
@@ -649,7 +821,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
+  detachSnowActivityListeners()
   stopAllEffects()
+  snowSprites = null
+  snowSpritesDark = null
 })
 </script>
 

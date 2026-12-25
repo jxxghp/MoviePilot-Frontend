@@ -24,7 +24,7 @@ import {
   useEffectiveGlassSettings,
 } from '@/composables/useThemeCustomizer'
 import { useHolidayEffect } from '@/composables/useHolidayEffect'
-import { printConsoleEasterEgg } from '@/utils/holiday'
+import { isHolidayLayerExcludedRoute, printConsoleEasterEgg } from '@/utils/holiday'
 import { completeLaunchLoading } from '@/composables/useLaunchLoading'
 import { usePWA } from '@/composables/usePWA'
 import '@/styles/themes/glass.scss'
@@ -310,6 +310,9 @@ const GlassOpticalLayer = defineAsyncComponent(loadGlassOpticalLayer)
 const HolidayEffectLayer = defineAsyncComponent(() => import('@/components/theme/HolidayEffectLayer.vue'))
 const KONAMI_SEQUENCE = 'up up down down left right left right b a'
 const { shouldRenderHolidayLayer, triggerEasterEggBurst } = useHolidayEffect()
+const shouldMountHolidayLayer = computed(
+  () => shouldRenderHolidayLayer.value && !isHolidayLayerExcludedRoute(route.path),
+)
 
 // 组件与 Three 并行预载；非 CSS 玻璃档位在深浅色下均启用光学动态层，保持交互参数完整生效。
 watch(
@@ -1175,8 +1178,8 @@ onUnmounted(() => {
       <PWAInstallPrompt v-if="!nativeTransportAvailable" />
       <!-- GitHub Token 一次性设置提示 -->
       <GithubTokenPrompt />
-      <!-- 节日彩蛋与 Konami 礼花层，仅在命中节日或主动触发时按需加载 -->
-      <HolidayEffectLayer v-if="shouldRenderHolidayLayer" :allows-motion="allowsDecorativeMotion" />
+      <!-- 节日彩蛋与 Konami 礼花层，仅在命中节日或主动触发时按需加载；年度报告独立舞台屏蔽叠加 -->
+      <HolidayEffectLayer v-if="shouldMountHolidayLayer" :allows-motion="allowsDecorativeMotion" />
     </VApp>
   </div>
 </template>
