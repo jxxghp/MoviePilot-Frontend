@@ -5,10 +5,16 @@ import { fireEvent, screen, within } from '@testing-library/vue'
 import { defineComponent, h } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ apiGet: vi.fn() }))
+const mocks = vi.hoisted(() => ({ apiGet: vi.fn(), requestMenuUpdate: vi.fn(), checkStatus: vi.fn() }))
 
 vi.mock('@/api', () => ({ default: { get: mocks.apiGet } }))
 vi.mock('@/composables/useVersionChecker', () => ({ clearCacheAndReload: vi.fn() }))
+vi.mock('@/composables/useSystemUpdateStatus', () => ({
+  useSystemUpdateStatus: () => ({
+    requestMenuUpdate: mocks.requestMenuUpdate,
+    checkStatus: mocks.checkStatus,
+  }),
+}))
 
 const DialogStub = defineComponent({
   /** 展开弹窗内容，使用生产组件验证版本列表与操作。 */
@@ -81,5 +87,22 @@ describe('AboutDialog application release history', () => {
     expect(container.querySelector('div.mb-3')).toBeNull()
     expect(screen.queryByText('最新软件版本')).not.toBeInTheDocument()
     expect(screen.queryByText(/site-adapter-collector/)).not.toBeInTheDocument()
+  })
+
+  it('offers upgrade on the latest card when a newer version is available and hands off to the global update flow', async () => {
+    mocks.requestMenuUpdate.mockClear()
+    mocks.checkStatus.mockClear()
+    mocks.checkStatus.mockResolvedValue({})
+    await renderReleaseHistory([release('v3.1.4'), release('v3.1.2-1')])
+
+    const latestCard = (await screen.findByText('v3.1.4', { selector: 'span.text-lg' })).closest(
+      'div.mb-3',
+    ) as HTMLElement
+    const upgradeButton = within(latestCard).getByRole('button', { name: '升级' })
+    expect(upgradeButton).toBeInTheDocument()
+
+    await fireEvent.click(upgradeButton)
+    expect(mocks.checkStatus).toHaveBeenCalled()
+    expect(mocks.requestMenuUpdate).toHaveBeenCalledWith('application')
   })
 })
