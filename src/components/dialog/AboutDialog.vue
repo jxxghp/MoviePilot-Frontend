@@ -4,6 +4,7 @@ import { formatDateDifference } from '@/@core/utils/formatters'
 import api from '@/api'
 import type { Process as SystemProcess } from '@/api/types'
 import { clearCacheAndReload } from '@/composables/useVersionChecker'
+import { useSystemUpdateStatus } from '@/composables/useSystemUpdateStatus'
 import MarkdownIt from 'markdown-it'
 import mdLinkAttributes from 'markdown-it-link-attributes'
 import { useI18n } from 'vue-i18n'
@@ -20,6 +21,7 @@ const emit = defineEmits(['close'])
 
 // 显示器
 const display = useDisplay()
+const { requestMenuUpdate, checkStatus } = useSystemUpdateStatus()
 
 // 初始化 markdown-it
 const md = new MarkdownIt({
@@ -347,6 +349,24 @@ function showReleaseDialog(title: string, body: string) {
   releaseDialogTitle.value = title
   releaseDialogBody.value = body ? md.render(body) : ''
   releaseDialog.value = true
+}
+
+// 点击「升级」后的进行中状态，避免重复点击并让按钮显示加载态。
+const updating = ref(false)
+
+// 立即升级到最新版本：先触发后端更新检查，检查完成后关闭「关于」对话框并交给全局升级提示处理下载与安装流程。
+async function updateToLatest() {
+  if (updating.value) return
+  updating.value = true
+  try {
+    await checkStatus()
+  } catch (error) {
+    console.error('[AboutDialog] 检查更新失败', error)
+  } finally {
+    updating.value = false
+  }
+  emit('close')
+  requestMenuUpdate('application')
 }
 
 // 查询版本统计
@@ -712,6 +732,18 @@ onBeforeUnmount(() => {
                         <VIcon icon="mdi-text-box-outline" />
                       </template>
                       {{ t('setting.about.viewChangelog') }}
+                    </VBtn>
+                    <VBtn
+                      v-if="release.tag_name === latestRelease && latestRelease !== systemEnv.VERSION"
+                      color="primary"
+                      variant="tonal"
+                      :loading="updating"
+                      @click.stop="updateToLatest"
+                    >
+                      <template #prepend>
+                        <VIcon icon="mdi-download" />
+                      </template>
+                      {{ t('systemUpdate.updateNow') }}
                     </VBtn>
                   </div>
                 </div>
