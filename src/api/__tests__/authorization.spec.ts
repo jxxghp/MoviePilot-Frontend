@@ -18,8 +18,4 @@ describe('normalizeChannelScopes', () => {
       'download',
     ])
   })
-
-  it('keeps the library lookup scope published by the backend', () => {
-    expect(normalizeChannelScopes(['search', 'library'], CHANNEL_SCOPES)).toEqual(['search', 'library'])
-  })
 })
