@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { innerFilterRules } from '@/api/constants'
+import type { BuiltinRule } from '@/api/rule'
 import type { CustomRule, FilterRuleGroup } from '@/api/types'
 import { parseRuleCards } from '@/utils/filterRuleGroup'
 import { useI18n } from 'vue-i18n'
@@ -31,6 +32,8 @@ const props = defineProps({
   },
   // 自定义规则列表
   custom_rules: Array as PropType<CustomRule[]>,
+  // 各优先级共用的内置规则声明。
+  builtinRules: Array as PropType<BuiltinRule[]>,
 })
 
 // 定义触发的自定义事件
@@ -45,6 +48,7 @@ function openGroupInfoDialog() {
       groups: props.groups,
       categories: props.categories,
       custom_rules: props.custom_rules,
+      builtinRules: props.builtinRules,
     },
     {
       change: (...args: unknown[]) => emit('change', ...args),

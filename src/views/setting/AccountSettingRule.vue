@@ -1,26 +1,28 @@
 <!-- eslint-disable sonarjs/no-duplicate-string -->
 <script lang="ts" setup>
 import { useToast } from 'vue-toastification'
+import { nextTick } from 'vue'
 import { copyToClipboard } from '@/@core/utils/navigator'
 import api from '@/api'
+import { ApiRequestError, isApiResponse } from '@/api/client'
 import {
-  createCustomRule,
-  createFilterRuleGroup,
-  deleteCustomRule,
-  deleteFilterRuleGroup,
-  listCustomRules,
-  listFilterRuleGroups,
-  reorderCustomRules,
-  reorderFilterRuleGroups,
-  updateCustomRule,
-  updateFilterRuleGroup,
-  type CustomRuleUpdateInput,
-  type FilterRuleGroupUpdateInput,
+  getRuleDraft,
+  listBuiltinRules,
+  parseCustomRuleDraft,
+  parseRuleGroupDraft,
+  saveRuleDraft,
+  type BuiltinRule,
+  type RuleDraftDiagnostic,
+  type RuleDraftRequest,
+  type RuleDraftState,
+  type RuleDraftAnalysis,
+  type RuleDraftSaveRequest,
 } from '@/api/rule'
 import type { CustomRule, FilterRuleGroup } from '@/api/types'
 import CustomerRuleCard from '@/components/cards/CustomRuleCard.vue'
 import FilterRuleGroupCard from '@/components/cards/FilterRuleGroupCard.vue'
 import { useI18n } from 'vue-i18n'
+import { useRuleDraftAnalysis } from '@/composables/useRuleDraftAnalysis'
 import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
 import { openSharedDialog } from '@/composables/useSharedDialog'
 
@@ -40,26 +42,33 @@ const ImportCodeDialog = defineAsyncComponent(() => import('@/components/dialog/
 
 const originalCustomRuleId = Symbol('originalCustomRuleId')
 const originalRuleGroupName = Symbol('originalRuleGroupName')
+const draftKey = Symbol('draftKey')
 
-type CustomRuleDraft = CustomRule & { [originalCustomRuleId]?: string }
-type FilterRuleGroupDraft = FilterRuleGroup & { [originalRuleGroupName]?: string }
+type CustomRuleDraft = CustomRule & { [originalCustomRuleId]?: string; [draftKey]: string }
+type FilterRuleGroupDraft = FilterRuleGroup & { [originalRuleGroupName]?: string; [draftKey]: string }
+let draftKeySeed = 0
+
+// 两个编辑弹窗共用本次加载的内置声明，不随用户草稿提交。
+const builtinRules = shallowRef<BuiltinRule[]>([])
 
 // 自定义规则列表
 const customRules = ref<CustomRuleDraft[]>([])
 const customRuleBaseline = ref<CustomRule[]>([])
-const savingCustomRules = ref(false)
+const savingSide = ref<'custom' | 'groups' | null>(null)
+const savingRules = computed(() => savingSide.value !== null)
+const ruleRevision = ref('')
+const ruleDraftLoading = ref(false)
+const ruleDraftEditable = computed(() => Boolean(ruleRevision.value) && !ruleDraftLoading.value)
 
 // 所有规则组列表
 const filterRuleGroups = ref<FilterRuleGroupDraft[]>([])
 const filterRuleGroupBaseline = ref<FilterRuleGroup[]>([])
-const savingFilterRuleGroups = ref(false)
 
 // 种子优先规则
 const selectedTorrentPriority = ref<string[]>(['seeder'])
 
 // 二级分类策略
-const mediaCategories = ref<Record<string, unknown>>({})
-
+const mediaCategories = shallowRef<Record<string, string[]>>({})
 // 提示框
 const $toast = useToast()
 
@@ -71,13 +80,10 @@ const TorrentPriorityItems = [
   { title: t('setting.rule.resourceSeeder'), value: 'seeder' },
 ]
 
-// 调用API查询自动分类配置
 async function loadMediaCategories() {
-  try {
-    mediaCategories.value = await api.get('media/category')
-  } catch (error) {
-    console.log(error)
-  }
+  mediaCategories.value = await api
+    .get<Record<string, string[]>>('media/category', { feedback: 'silent' })
+    .catch(() => ({}))
 }
 
 /** 复制自定义规则的公开字段，排除页面草稿身份。 */
@@ -90,6 +96,7 @@ function copyCustomRule(rule: CustomRule): CustomRule {
     size_range: rule.size_range,
     seeders: rule.seeders,
     publish_time: rule.publish_time,
+    conflict_groups: rule.conflict_groups?.length ? [...rule.conflict_groups] : undefined,
   }
 }
 
@@ -103,268 +110,430 @@ function copyFilterRuleGroup(group: FilterRuleGroup): FilterRuleGroup {
   }
 }
 
+const customBaselineById = computed(() => new Map(customRuleBaseline.value.map(rule => [rule.id, rule])))
+const groupBaselineByName = computed(() => new Map(filterRuleGroupBaseline.value.map(group => [group.name, group])))
+
+// 改名前的身份随行保存，删除后导入同 ID 的条目可重新认领原身份。
+const reservedRuleIds = computed(() => new Set(customRules.value.map(rule => rule[originalCustomRuleId])))
+const reservedGroupNames = computed(() => new Set(filterRuleGroups.value.map(group => group[originalRuleGroupName])))
+
+/** 只替换完整的字母数字规则 ID，保留表达式中的空白和其他语法。 */
+function replaceRuleId(expression: string, oldId: string, newId: string): string {
+  return expression.replace(/[A-Za-z0-9]+/g, token => (token === oldId ? newId : token))
+}
+
 /** 为服务端已有自定义规则附加不可序列化的原始身份。 */
-function createCustomRuleDraft(rule: CustomRule, originalId?: string): CustomRuleDraft {
+function createCustomRuleDraft(rule: CustomRule, originalId?: string, existingKey?: string): CustomRuleDraft {
   const draft = copyCustomRule(rule) as CustomRuleDraft
+  draft[draftKey] = existingKey ?? 'custom-' + ++draftKeySeed
   if (originalId) draft[originalCustomRuleId] = originalId
   return draft
 }
 
 /** 为服务端已有规则组附加不可序列化的原始身份。 */
-function createFilterRuleGroupDraft(group: FilterRuleGroup, originalName?: string): FilterRuleGroupDraft {
+function createFilterRuleGroupDraft(
+  group: FilterRuleGroup,
+  originalName?: string,
+  existingKey?: string,
+): FilterRuleGroupDraft {
   const draft = copyFilterRuleGroup(group) as FilterRuleGroupDraft
+  draft[draftKey] = existingKey ?? 'group-' + ++draftKeySeed
   if (originalName) draft[originalRuleGroupName] = originalName
   return draft
 }
 
-/** 比较可选文本字段，空值和缺省值视为同一状态。 */
-function optionalTextChanged(current: string | undefined, baseline: string | undefined): boolean {
-  return (current ?? '') !== (baseline ?? '')
+/** 为排序列表返回不随用户改名变化的身份键。 */
+function customRuleKey(rule: CustomRuleDraft): string {
+  return rule[draftKey]
 }
 
-/** 生成一条已有自定义规则的最小更新载荷。 */
-function buildCustomRuleUpdate(draft: CustomRuleDraft, baseline: CustomRule): CustomRuleUpdateInput {
-  const payload: CustomRuleUpdateInput = {}
-  if (draft.id !== baseline.id) payload.new_rule_id = draft.id
-  if (draft.name !== baseline.name) payload.name = draft.name
-  if (optionalTextChanged(draft.include, baseline.include)) payload.include = draft.include ?? ''
-  if (optionalTextChanged(draft.exclude, baseline.exclude)) payload.exclude = draft.exclude ?? ''
-  if (optionalTextChanged(draft.size_range, baseline.size_range)) payload.size_range = draft.size_range ?? ''
-  if (optionalTextChanged(draft.seeders, baseline.seeders)) payload.seeders = draft.seeders ?? ''
-  if (optionalTextChanged(draft.publish_time, baseline.publish_time)) payload.publish_time = draft.publish_time ?? ''
-  return payload
+/** 为排序列表返回不随用户改名变化的身份键。 */
+function filterRuleGroupKey(group: FilterRuleGroupDraft): string {
+  return group[draftKey]
 }
 
-/** 生成一个已有规则组的最小更新载荷。 */
-function buildFilterRuleGroupUpdate(
-  draft: FilterRuleGroupDraft,
-  baseline: FilterRuleGroup,
-): FilterRuleGroupUpdateInput {
-  const payload: FilterRuleGroupUpdateInput = {}
-  if (draft.name !== baseline.name) payload.new_name = draft.name
-  if (optionalTextChanged(draft.rule_string, baseline.rule_string)) payload.rule_string = draft.rule_string ?? ''
-  if (optionalTextChanged(draft.media_type, baseline.media_type)) payload.media_type = draft.media_type ?? ''
-  if (optionalTextChanged(draft.category, baseline.category)) payload.category = draft.category ?? ''
-  return payload
+/** 完整检查快照使用最终规则 ID，原身份只用于事务映射。 */
+const ruleSnapshot = computed<RuleDraftRequest>(() => ({
+  revision: ruleRevision.value,
+  custom_rules: customRules.value.map(rule => ({
+    ...copyCustomRule(rule),
+    original_id: rule[originalCustomRuleId],
+  })),
+  rule_groups: filterRuleGroups.value.map(group => ({
+    ...copyFilterRuleGroup(group),
+    original_name: group[originalRuleGroupName],
+  })),
+}))
+
+/** 与服务端一致，保留已有组名的原文，只去除新增、改名后的首尾空白。 */
+function checkedGroupName(name: string, originalName?: string) {
+  return name === originalName ? name : name.trim()
 }
 
-/** 判断增量更新载荷是否包含实际变化。 */
-function hasUpdates(payload: CustomRuleUpdateInput | FilterRuleGroupUpdateInput): boolean {
-  return Object.keys(payload).length > 0
+const {
+  analysis,
+  checking,
+  stale,
+  ruleError,
+  markInspected,
+  check,
+  clear: clearAnalysis,
+} = useRuleDraftAnalysis(ruleSnapshot)
+const ruleIdPattern = /^[0-9]*[A-Za-z][A-Za-z0-9]*$/
+const numericRangePattern = /^\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?$/
+const sizePattern = /^(?:[<>]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?)$/
+const rangeFields = [
+  ['size_range', sizePattern, 'setting.rule.invalidSizeRange'],
+  ['seeders', /^\d+(?:\s*-\s*\d+)?$/, 'setting.rule.invalidSeeders'],
+  ['publish_time', numericRangePattern, 'setting.rule.invalidPublishTime'],
+] as const
+
+function isOrderedRange(value: string) {
+  const parts = value.split('-').map(part => Number(part.trim()))
+  return parts.length < 2 || parts[0] <= parts[1]
 }
 
-/** 在本地规则组草稿和基线中同步后端完成的规则 ID 改名。 */
-function replaceCustomRuleReferences(previousId: string, currentId: string) {
-  const escaped = previousId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const pattern = new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'g')
-  for (const groups of [filterRuleGroups.value, filterRuleGroupBaseline.value]) {
-    for (const group of groups) {
-      if (group.rule_string) group.rule_string = group.rule_string.replace(pattern, currentId)
+/** 校验规则组表达式的运算符、括号和完整 ID token。 */
+function isValidRuleExpression(expression: string) {
+  if (!expression.trim()) return true
+  return expression.split('>').every(level => {
+    const tokens = level.match(/[A-Za-z0-9]+|[^ \t\r\n]/g) ?? []
+
+    let expectingOperand = true
+    let depth = 0
+    for (const token of tokens) {
+      if (expectingOperand && token === '!') continue
+      if (expectingOperand && token === '(') {
+        depth += 1
+        continue
+      }
+      if (expectingOperand && ruleIdPattern.test(token)) {
+        expectingOperand = false
+        continue
+      }
+      if (!expectingOperand && (token === '&' || token === '|')) {
+        expectingOperand = true
+        continue
+      }
+      if (!expectingOperand && token === ')' && depth > 0) {
+        depth -= 1
+        continue
+      }
+      return false
     }
-  }
+    return tokens.length > 0 && !expectingOperand && depth === 0
+  })
 }
 
-/** 失败后重新读取规则与规则组，丢弃可能只完成一部分的页面草稿。 */
-async function reloadRuleCollections() {
-  await Promise.allSettled([queryCustomRules(), queryFilterRuleGroups()])
-}
-
-// 保存自定义规则
-async function saveCustomRules() {
-  // 检查是否存在空id规则
-  if (customRules.value.some(item => !item.id)) {
-    $toast.error(t('setting.rule.emptyIdError'))
-    return
-  }
-  // 检查是否存在空的规则名称
-  if (customRules.value.some(item => !item.name)) {
-    $toast.error(t('setting.rule.emptyNameError'))
-    return
-  }
-  // 获取所有规则ID和名称
-  const ids = customRules.value.map(item => item.id)
-  const names = customRules.value.map(item => item.name)
-  // 检查是否存在重名的规则ID
-  if (new Set(ids).size !== ids.length) {
-    $toast.error(t('setting.rule.duplicateIdError'))
-    return
-  }
-  // 检查是否存在重名规则名称
-  if (new Set(names).size !== names.length) {
-    $toast.error(t('setting.rule.duplicateNameError'))
-    return
-  }
-  if (savingCustomRules.value) return
-  savingCustomRules.value = true
-  try {
-    const baselineById = new Map(customRuleBaseline.value.map(rule => [rule.id, rule]))
-    const retainedIds = new Set(
-      customRules.value.map(rule => rule[originalCustomRuleId]).filter((id): id is string => Boolean(id)),
-    )
-    const expectedOrder = customRuleBaseline.value.map(rule => rule.id)
-
-    for (const rule of customRuleBaseline.value) {
-      if (retainedIds.has(rule.id)) continue
-      await deleteCustomRule(rule.id)
-      expectedOrder.splice(expectedOrder.indexOf(rule.id), 1)
+/** 将可及时发现的字段、引用、重复和分类问题投影为本地诊断。 */
+function customRuleIssues(rules: readonly CustomRuleDraft[]) {
+  const issues: string[] = []
+  const ids = new Set<string>()
+  const names = new Set<string>()
+  const builtinIds = new Set(builtinRules.value.map(rule => rule.id))
+  for (const rule of rules) {
+    const id = rule.id.trim()
+    const name = rule.name.trim()
+    const originalId = rule[originalCustomRuleId]
+    const previous = originalId ? customBaselineById.value.get(originalId) : undefined
+    if ((!ruleIdPattern.test(id) || id.length > 64) && rule.id !== previous?.id) {
+      issues.push(t('setting.rule.invalidRuleId'))
     }
+    if (ids.has(id)) issues.push(t('setting.rule.duplicateIdError'))
+    if (id !== originalId && builtinIds.has(id)) issues.push(t('setting.rule.ruleIdOccupied'))
+    if (id !== originalId && reservedRuleIds.value.has(id)) issues.push(t('setting.rule.ruleIdReserved', { id }))
+    if (!name) issues.push(t('setting.rule.emptyNameError'))
+    if (name.length > 256 && rule.name !== previous?.name) issues.push(t('setting.rule.invalidRuleName', { name }))
+    if (names.has(name)) issues.push(t('setting.rule.duplicateNameError'))
+    ids.add(id)
+    names.add(name)
 
-    for (const draft of customRules.value) {
-      const originalId = draft[originalCustomRuleId]
-      if (!originalId) continue
-      const baseline = baselineById.get(originalId)
-      if (!baseline) throw new Error(`Missing baseline for custom rule ${originalId}`)
-      const payload = buildCustomRuleUpdate(draft, baseline)
-      if (!hasUpdates(payload)) continue
-      await updateCustomRule(originalId, payload)
-      if (draft.id !== originalId) {
-        const index = expectedOrder.indexOf(originalId)
-        if (index !== -1) expectedOrder[index] = draft.id
-        replaceCustomRuleReferences(originalId, draft.id)
+    // Python 与 JS 的正则方言不同，语法由后端在检查或保存时按实际执行方式校验。
+    for (const [field, pattern, message] of rangeFields) {
+      const value = rule[field]?.trim()
+      if (value && rule[field] !== previous?.[field] && (!pattern.test(value) || !isOrderedRange(value))) {
+        issues.push(id + ' · ' + t(message))
       }
     }
-
-    for (const draft of customRules.value) {
-      if (draft[originalCustomRuleId]) continue
-      await createCustomRule({
-        rule_id: draft.id,
-        name: draft.name,
-        include: draft.include,
-        exclude: draft.exclude,
-        size_range: draft.size_range,
-        seeders: draft.seeders,
-        publish_time: draft.publish_time,
-      })
-      expectedOrder.push(draft.id)
+    const groups = (rule.conflict_groups ?? []).map(group => group.trim())
+    if (
+      JSON.stringify(rule.conflict_groups) !== JSON.stringify(previous?.conflict_groups) &&
+      (groups.length > 32 ||
+        groups.some(group => !group || group.length > 128) ||
+        new Set(groups).size !== groups.length)
+    ) {
+      issues.push(t('setting.rule.invalidConflictGroups', { id }))
     }
+  }
+  return [...new Set(issues)]
+}
 
-    const desiredOrder = customRules.value.map(rule => rule.id)
-    if (desiredOrder.some((ruleId, index) => expectedOrder[index] !== ruleId)) {
-      await reorderCustomRules(desiredOrder, expectedOrder)
+function groupRuleIssues(groups: readonly FilterRuleGroupDraft[]) {
+  const issues: string[] = []
+  const names = new Set<string>()
+  for (const group of groups) {
+    const originalName = group[originalRuleGroupName]
+    const name = checkedGroupName(group.name, originalName)
+    if (!name.trim()) issues.push(t('setting.rule.emptyGroupNameError'))
+    if (names.has(name)) issues.push(t('setting.rule.duplicateGroupNameError'))
+    names.add(name)
+    if (name.length > 256 && name !== originalName) issues.push(t('setting.rule.invalidGroupName', { name }))
+    const previous = originalName ? groupBaselineByName.value.get(originalName) : undefined
+    if (previous?.rule_string !== group.rule_string && !isValidRuleExpression(group.rule_string ?? '')) {
+      issues.push(t('setting.rule.invalidRuleExpression', { name }))
     }
-    await queryCustomRules()
-    $toast.success(t('setting.rule.customRuleSaveSuccess'))
+  }
+  return [...new Set(issues)]
+}
+
+/** 检查不含 OR 和括号的简单 AND 档位，复杂表达式由服务端检查。 */
+function localRuleConflicts(groups: readonly FilterRuleGroup[], rules: readonly CustomRule[]) {
+  const definitions = new Map<string, Set<string>>()
+  for (const rule of [...builtinRules.value, ...rules]) {
+    definitions.set(rule.id, new Set(rule.conflict_groups ?? []))
+  }
+
+  const conflicts: string[] = []
+  for (const group of groups) {
+    for (const [index, level] of (group.rule_string ?? '').split('>').entries()) {
+      if (/[|()]/.test(level)) continue
+      const positive = new Set<string>()
+      const negative = new Set<string>()
+      const selectedGroups = new Map<string, string>()
+      for (const rawCondition of level.split('&')) {
+        const condition = rawCondition.trim()
+        const negated = condition.startsWith('!')
+        const id = condition.replace(/^!\s*/, '').trim()
+        if (!ruleIdPattern.test(id)) continue
+        if (negated) {
+          negative.add(id)
+          continue
+        }
+        positive.add(id)
+        for (const conflictGroup of definitions.get(id) ?? []) {
+          const previous = selectedGroups.get(conflictGroup)
+          if (previous && previous !== id) {
+            conflicts.push(
+              t('setting.rule.localRuleConflict', {
+                name: group.name,
+                priority: index + 1,
+                ruleIds: [previous, id].join(', '),
+              }),
+            )
+          } else {
+            selectedGroups.set(conflictGroup, id)
+          }
+        }
+      }
+      for (const id of positive) {
+        if (negative.has(id)) {
+          conflicts.push(
+            t('setting.rule.localRuleConflict', {
+              name: group.name,
+              priority: index + 1,
+              ruleIds: [id, '!' + id].join(', '),
+            }),
+          )
+        }
+      }
+    }
+  }
+  return [...new Set(conflicts)]
+}
+
+const customIssues = computed(() => customRuleIssues(customRules.value))
+const groupIssues = computed(() => groupRuleIssues(filterRuleGroups.value))
+const localConflicts = computed(() =>
+  localRuleConflicts(ruleSnapshot.value.rule_groups, ruleSnapshot.value.custom_rules),
+)
+const customDirty = computed(
+  () => JSON.stringify(customRules.value.map(copyCustomRule)) !== JSON.stringify(customRuleBaseline.value),
+)
+const groupsDirty = computed(
+  () =>
+    JSON.stringify(filterRuleGroups.value.map(copyFilterRuleGroup)) !== JSON.stringify(filterRuleGroupBaseline.value),
+)
+
+const diagnosticSections = computed(() => {
+  const result = analysis.value
+  const conflicts = result?.conflicts ?? []
+  return [
+    { type: 'error' as const, title: 'setting.rule.conflictFound', items: conflicts.filter(item => !item.legacy) },
+    { type: 'warning' as const, title: 'setting.rule.oldConflictFound', items: conflicts.filter(item => item.legacy) },
+  ].filter(section => section.items.length)
+})
+
+const localIssues = computed(() => [...customIssues.value, ...groupIssues.value, ...localConflicts.value])
+
+/** 证据字段用于服务端比对新旧冲突，页面用组名、优先级和规则 ID 定位。 */
+function diagnosticLocation(item: RuleDraftDiagnostic) {
+  const priority = item.priority ? t('filterRule.priority') + ' ' + item.priority : ''
+  return [item.group_name, priority, item.rule_ids?.join(', ')].filter(Boolean).join(' · ')
+}
+
+const hasRuleChanges = computed(() => customDirty.value || groupsDirty.value)
+
+/** 读取配置后重建初始草稿及排序键。 */
+function applyRuleState(state: RuleDraftState) {
+  customRuleBaseline.value = state.custom_rules.map(copyCustomRule)
+  filterRuleGroupBaseline.value = state.rule_groups.map(copyFilterRuleGroup)
+  customRules.value = state.custom_rules.map(rule => createCustomRuleDraft(rule, rule.id))
+  filterRuleGroups.value = state.rule_groups.map(group => createFilterRuleGroupDraft(group, group.name))
+  ruleRevision.value = state.revision
+  ruleError.value = ''
+}
+
+/** 手动检查双侧草稿，直接保存只校验会写入的那一侧及其引用。 */
+function validateRuleDraft(): boolean {
+  const issue = customIssues.value[0] ?? groupIssues.value[0]
+  if (issue) {
+    $toast.error(issue)
+    return false
+  }
+  markInspected()
+  return true
+}
+
+function validateSide(side: 'custom' | 'groups') {
+  return (side === 'custom' ? customIssues.value : groupIssues.value)[0]
+}
+
+/** 参数校验会给出数组下标，用请求中的规则 ID 或组名定位到具体条目。 */
+function validationMessage(issue: { location: (string | number)[]; message: string }) {
+  const [, collection, index, ...field] = issue.location
+  const row =
+    typeof index === 'number'
+      ? collection === 'custom_rules'
+        ? customRules.value[index]?.id
+        : filterRuleGroups.value[index]?.name
+      : collection
+  return [row, field.join('.'), issue.message].filter(Boolean).join(' · ')
+}
+
+/** 从普通 API 错误中读取版本冲突、结构化字段错误或事务诊断。 */
+function reportRuleFailure(error: unknown, operation: 'check' | 'save') {
+  const payload = error instanceof ApiRequestError ? (error.payload ?? error.response?.data) : undefined
+  const response = isApiResponse(payload) ? payload : undefined
+  const detail = response?.data as { code?: string; diagnostics?: RuleDraftAnalysis } | undefined
+  if (detail?.diagnostics) markInspected(detail.diagnostics)
+  if (detail?.code === 'revision_conflict') {
+    ruleError.value = t('setting.rule.versionConflict')
+  } else if (Array.isArray(detail) && Array.isArray(detail[0]?.location)) {
+    ruleError.value = validationMessage(detail[0])
+  } else {
+    ruleError.value =
+      response?.message || t(operation === 'check' ? 'setting.rule.draftCheckFailed' : 'setting.rule.draftSaveFailed')
+  }
+  $toast.error(ruleError.value)
+}
+
+/** 只在显式点击时检查当前完整草稿，过期响应由 composable 丢弃。 */
+async function checkRules() {
+  if (!ruleDraftEditable.value || savingRules.value || checking.value || !validateRuleDraft()) return
+  try {
+    await check()
   } catch (error) {
-    console.log(error)
-    await reloadRuleCollections()
-    $toast.error(t('setting.rule.customRuleSaveFailed'))
-  } finally {
-    savingCustomRules.value = false
+    reportRuleFailure(error, 'check')
   }
 }
 
-// 添加自定义规则
-async function addCustomRule() {
-  let id = `RULE${customRules.value.length + 1}`
-  while (customRules.value.some(item => item.id === id)) {
-    id = `RULE${parseInt(id.split('RULE')[1]) + 1}`
+/** 一次只写入一类完整草稿，保留另一侧的编辑及行键。 */
+async function saveRules(side: 'custom' | 'groups') {
+  if (!ruleDraftEditable.value || savingRules.value || checking.value) return
+  const issue = validateSide(side)
+  if (issue) {
+    $toast.error(issue)
+    return
   }
-  let name = `规则${customRules.value.length + 1}`
-  while (customRules.value.some(item => item.name === name)) {
-    name = `规则${parseInt(name.split('规则')[1]) + 1}`
+  savingSide.value = side
+  clearAnalysis()
+  const { revision, custom_rules, rule_groups } = ruleSnapshot.value
+  const request: RuleDraftSaveRequest = side === 'custom' ? { revision, custom_rules } : { revision, rule_groups }
+  try {
+    const result = await saveRuleDraft(request)
+    customRuleBaseline.value = result.custom_rules.map(copyCustomRule)
+    filterRuleGroupBaseline.value = result.rule_groups.map(copyFilterRuleGroup)
+    if (side === 'custom') {
+      customRules.value = result.custom_rules.map((rule, index) =>
+        createCustomRuleDraft(rule, rule.id, customRules.value[index]?.[draftKey]),
+      )
+    } else {
+      filterRuleGroups.value = result.rule_groups.map((group, index) =>
+        createFilterRuleGroupDraft(group, group.name, filterRuleGroups.value[index]?.[draftKey]),
+      )
+    }
+    ruleRevision.value = result.revision
+    // 等本次快照更新完成后再接收诊断。另一侧仍有编辑时，保存结果不能代表当前草稿。
+    await nextTick()
+    if (!hasRuleChanges.value) markInspected(result.diagnostics)
+    $toast.success(t(side === 'custom' ? 'setting.rule.customRuleSaveSuccess' : 'setting.rule.ruleGroupSaveSuccess'))
+  } catch (error) {
+    reportRuleFailure(error, 'save')
+  } finally {
+    savingSide.value = null
   }
-  customRules.value.push({
-    id: id,
-    name: name,
-  })
+}
+
+/** 读取原子快照；自动刷新不能覆盖未保存草稿或正在执行的操作。 */
+async function queryRuleDraft() {
+  if (hasRuleChanges.value || savingRules.value || checking.value) return
+  if (ruleDraftLoading.value) return
+  const before = ruleSnapshot.value
+  ruleDraftLoading.value = true
+  try {
+    // 内置声明缺失时仅按正反条件和自定义声明置灰，仍允许编辑草稿。
+    const [result, builtins] = await Promise.all([getRuleDraft(), listBuiltinRules().catch(() => [])])
+    if (before === ruleSnapshot.value) {
+      builtinRules.value = builtins
+      applyRuleState(result)
+    }
+  } catch {
+    ruleError.value = t('setting.rule.draftLoadFailed')
+  } finally {
+    ruleDraftLoading.value = false
+  }
+}
+
+/** 自动编号跳过列表中的当前值和本批次尚未释放的原身份。 */
+function nextName(prefix: string, current: string[], reserved: ReadonlySet<string | undefined> = new Set()) {
+  const occupied = new Set(current)
+  let index = current.length + 1
+  while (occupied.has(prefix + index) || reserved.has(prefix + index)) index++
+  return prefix + index
+}
+
+function addCustomRule() {
+  if (!ruleDraftEditable.value) return
+  const id = nextName(
+    'RULE',
+    customRules.value.map(rule => rule.id),
+    reservedRuleIds.value,
+  )
+  const name = nextName(
+    '规则',
+    customRules.value.map(rule => rule.name),
+  )
+  customRules.value.push(createCustomRuleDraft({ id, name }, customBaselineById.value.get(id)?.id))
 }
 
 // 移除自定义规则
 function removeCustomRule(rule: CustomRuleDraft) {
+  if (!ruleDraftEditable.value) return
   const index = customRules.value.indexOf(rule)
   if (index !== -1) customRules.value.splice(index, 1)
 }
 
-// 加载规则组
-async function queryFilterRuleGroups() {
-  try {
-    const groups = await listFilterRuleGroups()
-    filterRuleGroupBaseline.value = groups.map(copyFilterRuleGroup)
-    filterRuleGroups.value = groups.map(group => createFilterRuleGroupDraft(group, group.name))
-  } catch (error) {
-    console.log(error)
-  }
-}
-
-// 保存规则组
-async function saveFilterRuleGroups() {
-  // 检查是否存在空的规则组名称
-  if (filterRuleGroups.value.some(item => !item.name)) {
-    $toast.error(t('setting.rule.emptyGroupNameError'))
-    return
-  }
-  // 检查是否存在重名规则组
-  const names = filterRuleGroups.value.map(item => item.name)
-  if (new Set(names).size !== names.length) {
-    $toast.error(t('setting.rule.duplicateGroupNameError'))
-    return
-  }
-  if (savingFilterRuleGroups.value) return
-  savingFilterRuleGroups.value = true
-  try {
-    const baselineByName = new Map(filterRuleGroupBaseline.value.map(group => [group.name, group]))
-    const retainedNames = new Set(
-      filterRuleGroups.value.map(group => group[originalRuleGroupName]).filter((name): name is string => Boolean(name)),
-    )
-    const expectedOrder = filterRuleGroupBaseline.value.map(group => group.name)
-
-    for (const group of filterRuleGroupBaseline.value) {
-      if (retainedNames.has(group.name)) continue
-      await deleteFilterRuleGroup(group.name)
-      expectedOrder.splice(expectedOrder.indexOf(group.name), 1)
-    }
-
-    for (const draft of filterRuleGroups.value) {
-      const originalName = draft[originalRuleGroupName]
-      if (!originalName) continue
-      const baseline = baselineByName.get(originalName)
-      if (!baseline) throw new Error(`Missing baseline for rule group ${originalName}`)
-      const payload = buildFilterRuleGroupUpdate(draft, baseline)
-      if (!hasUpdates(payload)) continue
-      await updateFilterRuleGroup(originalName, payload)
-      if (draft.name !== originalName) {
-        const index = expectedOrder.indexOf(originalName)
-        if (index !== -1) expectedOrder[index] = draft.name
-      }
-    }
-
-    for (const draft of filterRuleGroups.value) {
-      if (draft[originalRuleGroupName]) continue
-      await createFilterRuleGroup({
-        name: draft.name,
-        rule_string: draft.rule_string ?? '',
-        media_type: draft.media_type,
-        category: draft.category,
-      })
-      expectedOrder.push(draft.name)
-    }
-
-    const desiredOrder = filterRuleGroups.value.map(group => group.name)
-    if (desiredOrder.some((name, index) => expectedOrder[index] !== name)) {
-      await reorderFilterRuleGroups(desiredOrder, expectedOrder)
-    }
-    await queryFilterRuleGroups()
-    $toast.success(t('setting.rule.ruleGroupSaveSuccess'))
-  } catch (error) {
-    console.log(error)
-    await queryFilterRuleGroups()
-    $toast.error(t('setting.rule.ruleGroupSaveFailed'))
-  } finally {
-    savingFilterRuleGroups.value = false
-  }
-}
-
 // 添加规则组
 function addFilterRuleGroup() {
-  let name = `规则组${filterRuleGroups.value.length + 1}`
-  while (filterRuleGroups.value.some(item => item.name === name)) {
-    name = `规则组${parseInt(name.split('规则组')[1]) + 1}`
-  }
-  filterRuleGroups.value.push({
-    name: name,
-    media_type: '',
-    category: '',
-  })
+  if (!ruleDraftEditable.value) return
+  const name = nextName(
+    '规则组',
+    filterRuleGroups.value.map(group => group.name),
+    reservedGroupNames.value,
+  )
+  filterRuleGroups.value.push(
+    createFilterRuleGroupDraft({ name, media_type: '', category: '' }, groupBaselineByName.value.get(name)?.name),
+  )
 }
 
 // 分享规则
@@ -406,127 +575,78 @@ async function importRules(ruleType: string) {
 
 // 保存导入的代码
 function saveCodeString(type: string, codeString: { value: string }) {
-  // codeString从子组件传递过来，从对象转换为JSON
-  let parsedCode: unknown
+  if (!ruleDraftEditable.value) return false
   try {
-    parsedCode = JSON.parse(codeString.value)
-  } catch (e) {
-    $toast.error(t('setting.rule.importFailed'))
-    console.error(e)
-    return
-  }
-
-  // 更新数据
-  try {
+    const parsedCode: unknown = JSON.parse(codeString.value)
     if (type === 'custom') {
-      if (!checkValueValidity(parsedCode, type)) return false
-      const newCustomRules = extractCustomRules(parsedCode) || []
-      customRules.value = [...customRules.value, ...newCustomRules]
+      const newCustomRules = parseCustomRuleDraft(parsedCode)
+      const ids = new Set(customRules.value.map(rule => rule.id.trim()))
+      const names = new Set(customRules.value.map(rule => rule.name.trim()))
+      for (const rule of newCustomRules) {
+        const id = rule.id.trim()
+        const name = rule.name.trim()
+        if (!id || ids.has(id)) {
+          $toast.error(t('setting.rule.duplicateIdError'))
+          return false
+        }
+        if (!name || names.has(name)) {
+          $toast.error(t('setting.rule.duplicateNameError'))
+          return false
+        }
+        if (reservedRuleIds.value.has(id)) {
+          $toast.error(t('setting.rule.ruleIdReserved', { id }))
+          return false
+        }
+        rule.id = id
+        rule.name = name
+        ids.add(id)
+        names.add(name)
+      }
+      customRules.value = [
+        ...customRules.value,
+        ...newCustomRules.map(rule => createCustomRuleDraft(rule, customBaselineById.value.get(rule.id)?.id)),
+      ]
     } else if (type === 'group') {
-      if (!checkValueValidity(parsedCode, type)) return false
-      const newFilterRuleGroups = extractFilterRuleGroups(parsedCode) || []
-      filterRuleGroups.value = [...filterRuleGroups.value, ...newFilterRuleGroups]
+      if (Array.isArray(parsedCode) && parsedCode.some(item => item && typeof item === 'object' && 'id' in item)) {
+        $toast.error(t('setting.rule.importHasId'))
+        return false
+      }
+      const newFilterRuleGroups = parseRuleGroupDraft(parsedCode)
+      const names = new Set(filterRuleGroups.value.map(group => group.name.trim()))
+      for (const group of newFilterRuleGroups) {
+        const name = group.name.trim()
+        if (!name || names.has(name)) {
+          $toast.error(t('setting.rule.duplicateGroupNameError'))
+          return false
+        }
+        if (reservedGroupNames.value.has(name)) {
+          $toast.error(t('setting.rule.ruleGroupNameReserved', { name }))
+          return false
+        }
+        group.name = name
+        names.add(name)
+      }
+      filterRuleGroups.value = [
+        ...filterRuleGroups.value,
+        ...newFilterRuleGroups.map(group =>
+          createFilterRuleGroupDraft(group, groupBaselineByName.value.get(group.name)?.name),
+        ),
+      ]
     } else {
       $toast.error(t('setting.rule.importUnknownType'))
-    }
-  } catch (e) {
-    $toast.error(t('setting.rule.importFailed'))
-    console.error(e)
-  }
-}
-
-// 赋值自定义规则，避免存在多余的属性
-function extractCustomRules(value: unknown): CustomRule[] | undefined {
-  try {
-    if (!Array.isArray(value)) return undefined
-    return value.map((item: Partial<CustomRule>) => {
-      return {
-        id: item.id ?? '',
-        name: item.name ?? '',
-        include: item.include,
-        exclude: item.exclude,
-        size_range: item.size_range,
-        seeders: item.seeders,
-        publish_time: item.publish_time,
-      }
-    })
-  } catch (e) {
-    console.error(e)
-  }
-}
-
-// 赋值规则组，避免存在多余的属性
-function extractFilterRuleGroups(value: unknown): FilterRuleGroup[] | undefined {
-  try {
-    if (!Array.isArray(value)) return undefined
-    return value.map((item: Partial<FilterRuleGroup>) => {
-      return {
-        name: item.name ?? '',
-        rule_string: item.rule_string,
-        media_type: item.media_type,
-        category: item.category,
-      }
-    })
-  } catch (e) {
-    console.error(e)
-  }
-}
-
-// 根据ID简单区分规则与规则组
-function checkValueValidity(values: unknown, type: string): boolean {
-  try {
-    if (!values) return true
-    if (!type || !Array.isArray(values)) return false
-
-    for (const value of values) {
-      if (!isValidValue(value, type)) return false
+      return false
     }
     return true
   } catch (e) {
+    $toast.error(t('setting.rule.importFailed'))
     console.error(e)
     return false
   }
-}
-
-function isValidValue(value: unknown, type: string): boolean {
-  if (!value || typeof value !== 'object') return false
-  const keys = Object.keys(value)
-  const uniqueKeys = new Set(keys)
-  const hasName = keys.includes('name')
-  const hasId = keys.includes('id')
-  const noDuplicates = keys.length === uniqueKeys.size
-
-  if (type === 'custom') {
-    return validateCustomRule(hasName, hasId, noDuplicates)
-  } else if (type === 'group') {
-    return validateGroupRule(hasName, hasId, noDuplicates)
-  } else {
-    console.error(`传入了不合法的类型！`)
-    return false
-  }
-}
-
-function validateCustomRule(hasName: boolean, hasId: boolean, noDuplicates: boolean): boolean {
-  if (!hasName || !hasId || !noDuplicates) {
-    if (!noDuplicates) $toast.warning(t('setting.rule.duplicateValue'))
-    if (!hasId) $toast.error(t('setting.rule.importNoId'))
-    return false
-  }
-  return true
-}
-
-function validateGroupRule(hasName: boolean, hasId: boolean, noDuplicates: boolean): boolean {
-  if (!hasName || hasId || !noDuplicates) {
-    if (!noDuplicates) $toast.warning(t('setting.rule.duplicateValue'))
-    if (hasId) $toast.error(t('setting.rule.importHasId'))
-    return false
-  }
-  return true
 }
 
 // 清空规则（组）
 function deleteAllRules(dateType: string) {
-  if (!dateType) return
+  if (!ruleDraftEditable.value || !dateType) return
   if (dateType === 'custom') {
     customRules.value = []
   } else if (dateType === 'group') {
@@ -537,25 +657,58 @@ function deleteAllRules(dateType: string) {
 }
 
 // 规则变化时赋值
-function onRuleChange(rule: CustomRule, id: string) {
-  const index = customRules.value.findIndex(item => item.id === id)
+function onRuleChange(rule: CustomRule, previousId: string, source: CustomRuleDraft) {
+  if (!ruleDraftEditable.value) return
+  const index = customRules.value.indexOf(source)
   if (index === -1) return
-  const draft = createCustomRuleDraft(rule, customRules.value[index][originalCustomRuleId])
-  customRules.value[index] = draft
+  const nextId = rule.id === previousId ? previousId : rule.id.trim()
+  const originalId = source[originalCustomRuleId]
+  if (
+    nextId !== previousId &&
+    (customRules.value.some(item => item.id === nextId) ||
+      (nextId !== originalId && builtinRules.value.some(item => item.id === nextId)))
+  ) {
+    $toast.error(t('setting.rule.ruleIdOccupied'))
+    return
+  }
+  if (nextId !== originalId && reservedRuleIds.value.has(nextId)) {
+    $toast.error(t('setting.rule.ruleIdReserved', { id: nextId }))
+    return
+  }
+  const identity = originalId ?? customBaselineById.value.get(nextId)?.id
+  customRules.value[index] = createCustomRuleDraft({ ...rule, id: nextId }, identity, source[draftKey])
+  if (previousId && nextId && previousId !== nextId) {
+    for (const group of filterRuleGroups.value) {
+      if (group.rule_string == null) continue
+      group.rule_string = replaceRuleId(group.rule_string, previousId, nextId)
+    }
+  }
 }
 
 // 移除规则组
 function removeFilterRuleGroup(rule: FilterRuleGroupDraft) {
+  if (!ruleDraftEditable.value) return
   const index = filterRuleGroups.value.indexOf(rule)
   if (index !== -1) filterRuleGroups.value.splice(index, 1)
 }
 
 // 规则组变化时赋值
-function changeRuleGroup(group: FilterRuleGroup, name: string) {
-  const index = filterRuleGroups.value.findIndex(item => item.name === name)
+function changeRuleGroup(group: FilterRuleGroup, previousName: string, source: FilterRuleGroupDraft) {
+  if (!ruleDraftEditable.value) return
+  const index = filterRuleGroups.value.indexOf(source)
   if (index === -1) return
-  const draft = createFilterRuleGroupDraft(group, filterRuleGroups.value[index][originalRuleGroupName])
-  filterRuleGroups.value[index] = draft
+  const originalName = source[originalRuleGroupName]
+  const name = checkedGroupName(group.name, originalName)
+  if (name !== previousName && filterRuleGroups.value.some(item => item.name === name)) {
+    $toast.error(t('setting.rule.duplicateGroupNameError'))
+    return
+  }
+  if (name !== originalName && reservedGroupNames.value.has(name)) {
+    $toast.error(t('setting.rule.ruleGroupNameReserved', { name }))
+    return
+  }
+  const identity = originalName ?? groupBaselineByName.value.get(name)?.name
+  filterRuleGroups.value[index] = createFilterRuleGroupDraft({ ...group, name }, identity, source[draftKey])
 }
 
 // 查询种子优先规则
@@ -563,17 +716,6 @@ async function queryTorrentPriority() {
   try {
     const result = await api.get<{ value?: string[] }>('system/setting/TorrentsPriority')
     selectedTorrentPriority.value = result.value ?? []
-  } catch (error) {
-    console.log(error)
-  }
-}
-
-// 查询自定义规则项
-async function queryCustomRules() {
-  try {
-    const rules = await listCustomRules()
-    customRuleBaseline.value = rules.map(copyCustomRule)
-    customRules.value = rules.map(rule => createCustomRuleDraft(rule, rule.id))
   } catch (error) {
     console.log(error)
   }
@@ -591,7 +733,7 @@ async function saveTorrentPriority() {
 }
 
 async function loadPageData() {
-  await Promise.all([loadMediaCategories(), queryCustomRules(), queryFilterRuleGroups(), queryTorrentPriority()])
+  await Promise.all([loadMediaCategories(), queryRuleDraft(), queryTorrentPriority()])
 }
 
 // 加载数据
@@ -613,10 +755,12 @@ useSilentSettingRefresh(loadPageData, {
           <VCardSubtitle>{{ t('setting.rule.customRulesDesc') }}</VCardSubtitle>
         </VCardItem>
         <VCardText>
+          <VProgressLinear v-if="ruleDraftLoading" indeterminate color="primary" class="mb-3" />
           <Draggable
+            v-if="ruleDraftEditable"
             v-model="customRules"
             handle=".cursor-move"
-            item-key="name"
+            :item-key="customRuleKey"
             tag="div"
             :component-data="{ 'class': 'grid gap-3 grid-customrule-card' }"
           >
@@ -624,8 +768,9 @@ useSilentSettingRefresh(loadPageData, {
               <CustomerRuleCard
                 :rule="element"
                 :rules="customRules"
+                :builtin-rules="builtinRules"
                 @close="removeCustomRule(element)"
-                @change="onRuleChange"
+                @change="(rule, id) => onRuleChange(rule, id, element)"
               />
             </template>
           </Draggable>
@@ -633,29 +778,34 @@ useSilentSettingRefresh(loadPageData, {
         <VCardText>
           <VForm @submit.prevent="() => {}">
             <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn
-                type="submit"
-                :loading="savingCustomRules"
-                :disabled="savingCustomRules"
-                @click="saveCustomRules"
-                prepend-icon="mdi-content-save"
-              >
-                {{ t('common.save') }}
-              </VBtn>
               <VBtnGroup density="comfortable">
-                <VBtn color="success" variant="tonal" @click="addCustomRule">
+                <VBtn color="success" variant="tonal" :disabled="!ruleDraftEditable" @click="addCustomRule">
                   <VIcon icon="mdi-plus" />
                 </VBtn>
-                <VBtn color="primary" variant="tonal" @click="importRules('custom')">
+                <VBtn color="primary" variant="tonal" :disabled="!ruleDraftEditable" @click="importRules('custom')">
                   <VIcon icon="mdi-import" />
                 </VBtn>
-                <VBtn color="info" variant="tonal" @click="shareRules(customRules, 'custom')">
+                <VBtn
+                  color="info"
+                  variant="tonal"
+                  :disabled="!ruleDraftEditable"
+                  @click="shareRules(customRules, 'custom')"
+                >
                   <VIcon icon="mdi-share" />
                 </VBtn>
-                <VBtn color="error" variant="tonal" @click="deleteAllRules('custom')">
+                <VBtn color="error" variant="tonal" :disabled="!ruleDraftEditable" @click="deleteAllRules('custom')">
                   <VIcon icon="mdi-delete-empty-outline" />
                 </VBtn>
               </VBtnGroup>
+              <VBtn
+                color="primary"
+                :loading="savingRules && savingSide === 'custom'"
+                :disabled="!ruleDraftEditable || savingRules || checking"
+                @click="saveRules('custom')"
+                prepend-icon="mdi-content-save"
+              >
+                {{ t('setting.rule.saveCustomRules') }}
+              </VBtn>
             </div>
           </VForm>
         </VCardText>
@@ -671,9 +821,10 @@ useSilentSettingRefresh(loadPageData, {
         </VCardItem>
         <VCardText>
           <Draggable
+            v-if="ruleDraftEditable"
             v-model="filterRuleGroups"
             handle=".cursor-move"
-            item-key="name"
+            :item-key="filterRuleGroupKey"
             tag="div"
             :component-data="{ 'class': 'grid gap-3 grid-app-card' }"
           >
@@ -682,9 +833,10 @@ useSilentSettingRefresh(loadPageData, {
                 :group="element"
                 :groups="filterRuleGroups"
                 :custom_rules="customRules"
+                :builtin-rules="builtinRules"
                 :categories="mediaCategories"
                 @close="removeFilterRuleGroup(element)"
-                @change="changeRuleGroup"
+                @change="(group, name) => changeRuleGroup(group, name, element)"
               />
             </template>
           </Draggable>
@@ -692,30 +844,79 @@ useSilentSettingRefresh(loadPageData, {
         <VCardText>
           <VForm @submit.prevent="() => {}">
             <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn
-                type="submit"
-                :loading="savingFilterRuleGroups"
-                :disabled="savingFilterRuleGroups"
-                @click="saveFilterRuleGroups"
-                prepend-icon="mdi-content-save"
-              >
-                {{ t('common.save') }}
-              </VBtn>
               <VBtnGroup density="comfortable">
-                <VBtn color="success" variant="tonal" @click="addFilterRuleGroup">
+                <VBtn color="success" variant="tonal" :disabled="!ruleDraftEditable" @click="addFilterRuleGroup">
                   <VIcon icon="mdi-plus" />
                 </VBtn>
-                <VBtn color="primary" variant="tonal" @click="importRules('group')">
+                <VBtn color="primary" variant="tonal" :disabled="!ruleDraftEditable" @click="importRules('group')">
                   <VIcon icon="mdi-import" />
                 </VBtn>
-                <VBtn color="info" variant="tonal" @click="shareRules(filterRuleGroups, 'group')">
+                <VBtn
+                  color="info"
+                  variant="tonal"
+                  :disabled="!ruleDraftEditable"
+                  @click="shareRules(filterRuleGroups, 'group')"
+                >
                   <VIcon icon="mdi-share" />
                 </VBtn>
-                <VBtn color="error" variant="tonal" @click="deleteAllRules('group')">
+                <VBtn color="error" variant="tonal" :disabled="!ruleDraftEditable" @click="deleteAllRules('group')">
                   <VIcon icon="mdi-delete-empty-outline" />
                 </VBtn>
               </VBtnGroup>
+              <VBtn
+                color="info"
+                variant="tonal"
+                :loading="checking"
+                :disabled="!ruleDraftEditable || checking || savingRules"
+                @click="checkRules"
+                prepend-icon="mdi-shield-search"
+              >
+                {{ t('setting.rule.checkRules') }}
+              </VBtn>
+              <VBtn
+                color="primary"
+                :loading="savingRules && savingSide === 'groups'"
+                :disabled="!ruleDraftEditable || savingRules || checking"
+                @click="saveRules('groups')"
+                prepend-icon="mdi-content-save"
+              >
+                {{ t('setting.rule.saveRuleGroups') }}
+              </VBtn>
             </div>
+            <VAlert v-if="localIssues.length" type="warning" variant="tonal" class="mt-4 text-break">
+              <div class="font-weight-medium">
+                {{ t('setting.rule.localRuleIssues', { count: localIssues.length }) }}
+              </div>
+              <div v-for="(issue, index) in localIssues" :key="index" class="mt-1">{{ issue }}</div>
+            </VAlert>
+            <VAlert v-if="ruleError" type="error" variant="tonal" class="mt-4">{{ ruleError }}</VAlert>
+            <VAlert
+              v-for="section in diagnosticSections"
+              :key="section.title"
+              :type="section.type"
+              variant="tonal"
+              class="mt-4 text-break"
+            >
+              <div class="font-weight-medium">{{ t(section.title, { count: section.items.length }) }}</div>
+              <div v-for="(item, index) in section.items" :key="index" class="mt-2">
+                <div>{{ item.message }}</div>
+                <div class="text-body-2">{{ diagnosticLocation(item) }}</div>
+              </div>
+            </VAlert>
+            <VAlert v-if="analysis && !analysis.complete" type="info" variant="tonal" class="mt-4">
+              {{ t('setting.rule.analysisIncomplete') }}
+            </VAlert>
+            <VAlert v-if="stale" type="warning" variant="tonal" class="mt-4">
+              {{ t('setting.rule.analysisStale') }}
+            </VAlert>
+            <VAlert
+              v-else-if="analysis && analysis.complete && !localIssues.length && !diagnosticSections.length"
+              type="info"
+              variant="tonal"
+              class="mt-4"
+            >
+              {{ t('setting.rule.noConflictFound') }}
+            </VAlert>
           </VForm>
         </VCardText>
       </VCard>

@@ -1,8 +1,19 @@
 import { innerFilterRules } from '@/api/constants'
-import { parseRuleCards, serializeRuleCards } from '@/utils/filterRuleGroup'
+import { isCardRuleExpression, parseRuleCards, serializeRuleCards } from '@/utils/filterRuleGroup'
 import { describe, expect, it } from 'vitest'
 
 describe('filter rule group editing', () => {
+  it.each(['', ' !720P & RULE1 > 4K & HDR ', 'RULE1'])('accepts the complete card grammar: %s', expression => {
+    expect(isCardRuleExpression(expression)).toBe(true)
+  })
+
+  it.each(['(4K | 1080P) & HDR', '4K OR 1080P', 'NOT HDR', '!!HDR', '4K && HDR', '4K >'])(
+    'keeps expressions outside the card grammar in raw mode: %s',
+    expression => {
+      expect(isCardRuleExpression(expression)).toBe(false)
+    },
+  )
+
   it('matches saved first and last tokens to preset titles across levels', () => {
     const cards = parseRuleCards('!720P & !BLU & RULE1 > 4K & HDR')
     const titles = new Map(innerFilterRules.map(rule => [rule.value, rule.title]))

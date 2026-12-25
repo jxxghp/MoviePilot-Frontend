@@ -2521,10 +2521,12 @@ export interface CustomRule {
   exclude?: string
   // 大小范围
   size_range?: string
-  // 最少做种人数
+  // 做种人数下限或含端点的整数区间
   seeders?: string
   // 发布时间
   publish_time?: string
+  // 同组规则不能在同一正向 AND 块内同时选择，可加入多个组。
+  conflict_groups?: string[]
 }
 
 // 过滤规则组

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import type { BuiltinRule } from '@/api/rule'
 import type { CustomRule } from '@/api/types'
 import { useI18n } from 'vue-i18n'
 import { openSharedDialog } from '@/composables/useSharedDialog'
@@ -19,6 +20,8 @@ const props = defineProps({
     type: Array as PropType<CustomRule[]>,
     required: true,
   },
+  // 服务端内置规则，用于提示可用的互斥组和校验 ID。
+  builtinRules: Array as PropType<BuiltinRule[]>,
 })
 
 // 定义触发的自定义事件
@@ -31,6 +34,7 @@ function openRuleInfoDialog() {
     {
       rule: props.rule,
       rules: props.rules,
+      builtinRules: props.builtinRules,
     },
     {
       change: (...args: unknown[]) => emit('change', ...args),

@@ -4,6 +4,12 @@ export interface FilterCard {
   rules: string[]
 }
 
+/** 只允许卡片能够完整表示的规则 ID、单项否定、AND 和优先级分隔符。 */
+export function isCardRuleExpression(ruleString: string): boolean {
+  if (!ruleString.trim()) return true
+  return ruleString.split('>').every(level => level.split('&').every(rule => /^!?[A-Za-z0-9]+$/.test(rule.trim())))
+}
+
 /** 将历史和 API 规则串拆为与下拉选项一致的无空格规则 ID。 */
 export function parseRuleCards(ruleString: string): FilterCard[] {
   return ruleString.split('>').map((group, index) => ({

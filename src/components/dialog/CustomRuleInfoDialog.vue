@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { innerFilterRules } from '@/api/constants'
+import type { BuiltinRule } from '@/api/rule'
 import type { CustomRule } from '@/api/types'
 import { cloneDeep } from 'lodash-es'
 import { useToast } from 'vue-toastification'
@@ -25,6 +26,13 @@ const props = defineProps({
     type: Array as PropType<CustomRule[]>,
     required: true,
   },
+  // 内置声明与当前草稿共同提供互斥组候选。
+  builtinRules: Array as PropType<BuiltinRule[]>,
+})
+
+const conflictGroupOptions = computed(() => {
+  const rules = [...(props.builtinRules ?? []), ...props.rules]
+  return [...new Set(rules.flatMap(rule => rule.conflict_groups ?? []))]
 })
 
 // 提示框
@@ -52,11 +60,13 @@ const ruleInfo = ref<CustomRule>({
   size_range: '',
   seeders: '',
   publish_time: '',
+  conflict_groups: [],
 })
 
 /** 初始化规则编辑表单数据。 */
 function initializeRuleInfo() {
   ruleInfo.value = cloneDeep(props.rule)
+  ruleInfo.value.conflict_groups ??= []
 }
 
 /** 保存规则编辑结果并通知父级刷新。 */
@@ -67,23 +77,25 @@ function saveRuleInfo() {
     }
     return
   }
-  if (innerFilterRules.find(option => option.value === ruleInfo.value.id)) {
+  const id = ruleInfo.value.id
+  if (
+    id !== props.rule.id &&
+    (innerFilterRules.some(option => option.value === id) || props.builtinRules?.some(rule => rule.id === id))
+  ) {
     $toast.error(t('customRule.error.idOccupied'))
     return
   }
-  if (innerFilterRules.find(option => option.title === ruleInfo.value.name)) {
+  if (
+    ruleInfo.value.name !== props.rule.name &&
+    innerFilterRules.find(option => option.title === ruleInfo.value.name)
+  ) {
     $toast.error(t('customRule.error.nameOccupied'))
     return
   }
-  if (ruleInfo.value.id !== props.rule.id && props.rules.find(rule => rule.id === ruleInfo.value.id)) {
-    $toast.error(t('customRule.error.idExists', { id: ruleInfo.value.id }))
-    return
-  }
-  if (ruleInfo.value.name !== props.rule.name && props.rules.find(rule => rule.name === ruleInfo.value.name)) {
-    $toast.error(t('customRule.error.nameExists', { name: ruleInfo.value.name }))
-    return
-  }
   ruleInfoDialog.value = false
+  ruleInfo.value.conflict_groups = [
+    ...new Set((ruleInfo.value.conflict_groups ?? []).map(group => group.trim()).filter(Boolean)),
+  ]
   emit('change', ruleInfo.value, props.rule.id)
   emit('done')
 }
@@ -139,6 +151,19 @@ onMounted(() => {
                 persistent-hint
                 active
                 prepend-inner-icon="mdi-label"
+              />
+            </VCol>
+            <VCol cols="12">
+              <VCombobox
+                v-model="ruleInfo.conflict_groups"
+                :items="conflictGroupOptions"
+                :label="t('customRule.field.conflictGroups')"
+                :hint="t('customRule.hint.conflictGroups')"
+                persistent-hint
+                multiple
+                chips
+                closable-chips
+                prepend-inner-icon="mdi-set-none"
               />
             </VCol>
             <VCol cols="12">
