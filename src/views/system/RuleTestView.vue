@@ -489,11 +489,11 @@ onMounted(() => {
 }
 
 .level-matched {
-  color: rgb(var(--v-theme-success));
+  color: var(--mp-success-fg);
 }
 
 .level-failed {
-  color: rgb(var(--v-theme-warning));
+  color: var(--mp-warning-fg);
 }
 
 .level-skipped {
