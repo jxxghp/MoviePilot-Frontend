@@ -5,6 +5,7 @@ import { nextTick } from 'vue'
 import { copyToClipboard } from '@/@core/utils/navigator'
 import api from '@/api'
 import { ApiRequestError, isApiResponse } from '@/api/client'
+import { getClassificationPolicy, type ClassificationCategory } from '@/api/mediaClassification'
 import {
   getRuleDraft,
   listBuiltinRules,
@@ -68,8 +69,11 @@ const filterRuleGroupBaseline = ref<FilterRuleGroup[]>([])
 // 种子优先规则
 const selectedTorrentPriority = ref<string[]>(['seeder'])
 
-// 二级分类策略
+// 下拉项只显示启用名称，范围检查还需要识别已停用名称和旧路径。
 const mediaCategories = shallowRef<Record<string, string[]>>({})
+const scopeCategories = shallowRef<ClassificationCategory[] | null>(null)
+let categoryRequest = 0
+
 // 提示框
 const $toast = useToast()
 
@@ -81,10 +85,30 @@ const TorrentPriorityItems = [
   { title: t('setting.rule.resourceSeeder'), value: 'seeder' },
 ]
 
+/** 活动策略不可用时沿用旧的分类列表；名称列表缺少路径信息，不能据此判定分类失效。 */
 async function loadMediaCategories() {
-  mediaCategories.value = await api
-    .get<Record<string, string[]>>('media/category', { feedback: 'silent' })
-    .catch(() => ({}))
+  const request = ++categoryRequest
+  const policy = await getClassificationPolicy().catch(() => null)
+  if (request !== categoryRequest) return
+  const categories = policy?.categories
+  if (
+    !Array.isArray(categories) ||
+    !categories.every(
+      item => item?.media_type && item.name && typeof item.enabled === 'boolean' && Array.isArray(item.path),
+    )
+  ) {
+    scopeCategories.value = null
+    const names = await api.get<Record<string, string[]>>('media/category', { feedback: 'silent' }).catch(() => ({}))
+    if (request === categoryRequest) mediaCategories.value = names
+    return
+  }
+  const options: Record<string, string[]> = { 电影: [], 电视剧: [], 音乐: [] }
+  for (const item of categories) {
+    const names = options[item.media_type]
+    if (item.enabled && names && !names.includes(item.name)) names.push(item.name)
+  }
+  scopeCategories.value = categories
+  mediaCategories.value = options
 }
 
 /** 复制自定义规则的公开字段，排除页面草稿身份。 */
@@ -349,7 +373,7 @@ function getBuiltinAndRuleIds(rules: readonly CustomRule[]) {
 }
 
 const inspection = computed(() =>
-  inspectRuleGroups(ruleSnapshot.value.rule_groups, getBuiltinAndRuleIds(customRules.value)),
+  inspectRuleGroups(ruleSnapshot.value.rule_groups, getBuiltinAndRuleIds(customRules.value), scopeCategories.value),
 )
 
 const customIssues = computed(() => customRuleIssues(customRules.value))
@@ -976,6 +1000,15 @@ useSilentSettingRefresh(loadPageData, {
                 <div class="text-body-2">{{ diagnosticLocation(item) }}</div>
               </div>
             </VAlert>
+            <VAlert v-if="inspection.scopes.length" type="warning" variant="tonal" class="mt-4 text-break">
+              <div class="font-weight-medium">
+                {{ t('setting.rule.scopeWarnings', { count: inspection.scopes.length }) }}
+              </div>
+              <div v-for="item in inspection.scopes" :key="item.groupName" class="mt-2">
+                <strong>{{ item.groupName }}</strong>
+                <div class="text-body-2">{{ t('setting.rule.' + item.code, { ...item }) }}</div>
+              </div>
+            </VAlert>
             <VAlert v-if="inspection.warnings.length" type="warning" variant="tonal" class="mt-4 text-break">
               <div class="font-weight-medium">
                 {{ t('setting.rule.priorityWarnings', { count: inspection.warnings.length }) }}
@@ -998,7 +1031,8 @@ useSilentSettingRefresh(loadPageData, {
                 !localIssues.length &&
                 !diagnosticSections.length &&
                 !inspection.warnings.length &&
-                !inspection.missing.length
+                !inspection.missing.length &&
+                !inspection.scopes.length
               "
               type="info"
               variant="tonal"

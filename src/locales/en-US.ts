@@ -4602,6 +4602,12 @@ export default {
       importHasId: 'Import failed! Found rules with IDs, may belong to custom rules!',
       checkRules: 'Check for conflicts',
       analysisWarnings: 'Rule analysis suggestions ({count})',
+      scopeWarnings: 'Group scope warnings ({count})',
+      unknownMediaType: 'Unknown media type “{mediaType}”. Choose a supported type.',
+      categoryRequiresType: 'Select a media type for the category “{category}”.',
+      categoryTypeMismatch: '“{category}” is enabled only for other media types. Check the selection “{mediaType}”.',
+      categoryUnavailable:
+        'No enabled category for “{mediaType}” matches “{category}”. Check its name or directory path.',
       priorityWarnings: 'Priority suggestions ({count})',
       duplicateCondition: 'The condition {ruleId} is repeated. Only one occurrence is needed.',
       duplicatePriority: 'This priority has the same conditions as P{previousPriority}.',

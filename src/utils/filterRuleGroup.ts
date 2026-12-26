@@ -1,3 +1,4 @@
+import type { ClassificationCategory, ClassificationMediaType } from '@/api/mediaClassificationTypes'
 import type { FilterRuleGroup } from '@/api/types'
 
 /** 编辑器中的单级过滤规则及其显示优先级。 */
@@ -7,6 +8,14 @@ export interface FilterCard {
 }
 
 const ruleIdPattern = /^[0-9]*[A-Za-z][A-Za-z0-9]*$/
+
+/** 与服务端写入草稿时使用的媒体类型及别名一致，检查时保留原字段。 */
+export function normalizeRuleMediaType(value?: string): ClassificationMediaType | undefined {
+  const type = value?.trim().toLowerCase()
+  if (type === '电影' || type === 'movie' || type === 'film') return '电影'
+  if (type === '电视剧' || type === 'tv' || type === 'series' || type === 'show') return '电视剧'
+  if (type === '音乐' || type === 'music') return '音乐'
+}
 
 function splitConditions(level: string) {
   // 与后端语法一致，单项否定符和 ID 之间可以有空白。
@@ -51,10 +60,42 @@ type PriorityWarning = {
   priority: number
 } & ({ code: 'duplicateCondition'; ruleId: string } | { code: 'duplicatePriority'; previousPriority: number })
 
+/** 适用范围由整组共享，定位到组名即可。 */
+interface ScopeWarning {
+  code: 'unknownMediaType' | 'categoryRequiresType' | 'categoryTypeMismatch' | 'categoryUnavailable'
+  groupName: string
+  mediaType: string
+  category: string
+}
+
+/** 适用范围只依赖活动分类的类型、名称、路径和启用状态。 */
+type RuleCategory = Pick<ClassificationCategory, 'media_type' | 'name' | 'path' | 'enabled'>
+
 /** 本地检查结果只用于当前草稿，内置列表不可用时由服务端核对引用。 */
 export interface RuleGroupInspection {
   missing: MissingRuleReference[]
   warnings: PriorityWarning[]
+  scopes: ScopeWarning[]
+}
+
+/** 与服务端按类型优先匹配同名分类的顺序一致，只有没有同名定义时才兼容旧目录路径。 */
+function inspectScope(group: FilterRuleGroup, categories: readonly RuleCategory[] | null): ScopeWarning | undefined {
+  const mediaType = group.media_type?.trim() ?? ''
+  const category = group.category?.trim() ?? ''
+  const location = { groupName: group.name, mediaType, category }
+  const type = normalizeRuleMediaType(mediaType)
+  if (mediaType && !type) return { ...location, code: 'unknownMediaType' }
+  if (!category) return
+  if (!type) return { ...location, code: 'categoryRequiresType' }
+  if (!categories) return
+
+  const sameType = categories.filter(item => item.media_type === type)
+  const named = sameType.filter(item => item.name === category)
+  if (named.some(item => item.enabled)) return
+  if (!named.length && sameType.some(item => item.enabled && item.path.join('/') === category)) return
+
+  const otherType = categories.some(item => item.enabled && item.name === category && item.media_type !== type)
+  return { ...location, code: otherType ? 'categoryTypeMismatch' : 'categoryUnavailable' }
 }
 
 /** 按完整操作数查找引用，保留 ID 大小写，避免把含空格的历史 ID 拆成多个缺失项。 */
@@ -98,10 +139,14 @@ function inspectConditions(level: string, groupName: string, priority: number, w
 export function inspectRuleGroups(
   groups: readonly FilterRuleGroup[],
   availableIds: ReadonlySet<string> | null,
+  categories: readonly RuleCategory[] | null = null,
 ): RuleGroupInspection {
   const missing = new Map<string, MissingRuleReference>()
   const warnings: PriorityWarning[] = []
+  const scopes: ScopeWarning[] = []
   for (const group of groups) {
+    const scope = inspectScope(group, categories)
+    if (scope) scopes.push(scope)
     const firstLevels = new Map<string, number>()
     const levels = (group.rule_string ?? '').split('>')
     for (const [index, level] of levels.entries()) {
@@ -127,5 +172,5 @@ export function inspectRuleGroups(
       firstLevels.set(key, priority)
     }
   }
-  return { missing: [...missing.values()], warnings }
+  return { missing: [...missing.values()], warnings, scopes }
 }

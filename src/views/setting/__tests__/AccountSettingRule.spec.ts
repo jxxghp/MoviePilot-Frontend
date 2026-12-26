@@ -170,6 +170,9 @@ function mockLoadedRules(groups = groupsFixture) {
   let persistedCustomRules: Array<Record<string, unknown>> = structuredClone(customRulesFixture)
   let persistedGroups: Array<Record<string, unknown>> = structuredClone(groups)
   mocks.apiGet.mockImplementation((endpoint: string) => {
+    if (endpoint === 'media/classification/policy') {
+      return { categories: [{ media_type: '电影', name: '华语', path: ['Movies'], enabled: true }] }
+    }
     if (endpoint === 'media/category') return { 电影: ['华语'] }
     if (endpoint === 'rule/builtin') {
       return { rules: innerFilterRules.filter(rule => !rule.value.startsWith('!')).map(rule => ({ id: rule.value })) }
@@ -291,6 +294,7 @@ describe('AccountSettingRule', () => {
     mocks.apiGet.mockImplementation((endpoint: string) => {
       if (endpoint === 'rule/draft') return pendingDraft
       if (endpoint === 'rule/builtin') throw new Error('Unavailable')
+      if (endpoint === 'media/classification/policy') throw new Error('Unavailable')
       if (endpoint === 'media/category') return { 电影: ['华语'] }
       if (endpoint === 'system/setting/TorrentsPriority') return { value: [] }
       throw new Error('Unexpected GET ' + endpoint)
@@ -321,6 +325,7 @@ describe('AccountSettingRule', () => {
     expect(mocks.apiPost).toHaveBeenCalledWith('rule/draft/check', expect.anything())
     expect(groups.queryByText(/缺失的规则/)).not.toBeInTheDocument()
     expect(mocks.apiGet).toHaveBeenCalledWith('media/category')
+    expect(groups.queryByText(/适用范围提示/)).not.toBeInTheDocument()
   })
 
   it('saves custom rules and rule groups with separate complete requests', async () => {
@@ -689,6 +694,29 @@ describe('AccountSettingRule', () => {
       custom_rules: customRulesFixture.map(rule => ({ ...rule, original_id: rule.id })),
       rule_groups: groupsFixture.map(group => ({ ...group, original_name: group.name })),
     })
+  })
+
+  it('shows scope warnings while editing and saves the group side independently', async () => {
+    const user = userEvent.setup()
+    const group = { ...groupsFixture[0], media_type: '电视剧', category: '华语' }
+    mockLoadedRules([group])
+    await renderRuleSettings()
+    await screen.findByText(group.name)
+    const groups = getCard('优先级规则组')
+    expect(groups.getByText(/分类“华语”仅在其他媒体类型下启用/)).toBeVisible()
+    await user.click(groups.getByRole('button', { name: '保存优先级规则组' }))
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'rule/draft/save',
+      expect.objectContaining({ rule_groups: [{ ...group, original_name: group.name }] }),
+    )
+    expect(groups.getByText(/分类“华语”仅在其他媒体类型下启用/)).toBeVisible()
+    expect(groups.queryByText(/未发现冲突/)).not.toBeInTheDocument()
+    await fireEvent.update(screen.getByLabelText('group-name-规则组1'), '改名')
+    expect(groups.getByText(/分类“华语”仅在其他媒体类型下启用/)).toBeVisible()
+    await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+    const alert = groups.getByRole('alert')
+    expect(alert).toHaveTextContent('改名')
+    expect(alert).toHaveTextContent('电视剧')
   })
 
   it.each([

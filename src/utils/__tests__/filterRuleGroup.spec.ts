@@ -1,4 +1,5 @@
 import { innerFilterRules } from '@/api/constants'
+import type { ClassificationMediaType } from '@/api/mediaClassificationTypes'
 import { inspectRuleGroups, isCardRuleExpression, parseRuleCards, serializeRuleCards } from '@/utils/filterRuleGroup'
 import { priorityCustomRuleIds, priorityRuleGroups } from '@tests/support/fixtures/filterRuleGroups'
 import { describe, expect, it } from 'vitest'
@@ -44,8 +45,57 @@ describe('priority rule group inspection', () => {
   const builtinIds = innerFilterRules.map(rule => rule.value).filter(id => !id.startsWith('!'))
   const availableIds = new Set([...builtinIds, ...priorityCustomRuleIds])
 
+  function categoryOf(media_type: ClassificationMediaType, name: string, path = [name], enabled = true) {
+    return { media_type, name, path, enabled }
+  }
+
   it('resolves all 65 tiers including negations and mixed-case custom IDs', () => {
-    expect(inspectRuleGroups(priorityRuleGroups, availableIds)).toEqual({ missing: [], warnings: [] })
+    const categories = priorityRuleGroups.flatMap(({ media_type, category }) =>
+      media_type === '电影' || media_type === '电视剧' ? [categoryOf(media_type, category)] : [],
+    )
+    expect(inspectRuleGroups(priorityRuleGroups, availableIds, categories)).toEqual({
+      missing: [],
+      warnings: [],
+      scopes: [],
+    })
+  })
+
+  it('recognizes active category names and legacy paths, with same-type names taking precedence', () => {
+    const categories = [
+      categoryOf('电视剧', '日番', ['TV', 'Anime']),
+      categoryOf('电视剧', '历史', ['TV']),
+      categoryOf('电视剧', 'TV', ['Other'], false),
+      categoryOf('电影', '历史', ['Movies']),
+      categoryOf('音乐', '现场', ['Live']),
+    ]
+    const groups = [
+      { name: '通用' },
+      { name: '动画', media_type: ' TV ', category: '日番' },
+      { name: '旧多层路径', media_type: 'series', category: 'TV/Anime' },
+      { name: '旧单层路径', media_type: 'Film', category: 'Movies' },
+      { name: '同名', media_type: '电影', category: '历史' },
+      { name: '音乐', media_type: 'MUSIC', category: '现场' },
+      { name: '错类', media_type: 'movie', category: ' 日番 ' },
+      { name: '停用', media_type: 'show', category: 'TV' },
+      { name: '缺失', media_type: '电视剧', category: '已删除' },
+    ]
+    expect(inspectRuleGroups(groups, null, categories).scopes).toEqual([
+      { groupName: '错类', code: 'categoryTypeMismatch', mediaType: 'movie', category: '日番' },
+      { groupName: '停用', code: 'categoryUnavailable', mediaType: 'show', category: 'TV' },
+      { groupName: '缺失', code: 'categoryUnavailable', mediaType: '电视剧', category: '已删除' },
+    ])
+  })
+
+  it('only checks the media type when category paths are unavailable', () => {
+    const groups = [
+      { name: '未知类型', media_type: '动漫', category: '国漫' },
+      { name: '未选类型', media_type: ' ', category: '日番' },
+      { name: '旧路径', media_type: '电视剧', category: 'TV' },
+    ]
+    expect(inspectRuleGroups(groups, null).scopes).toEqual([
+      { groupName: '未知类型', code: 'unknownMediaType', mediaType: '动漫', category: '国漫' },
+      { groupName: '未选类型', code: 'categoryRequiresType', mediaType: '', category: '日番' },
+    ])
   })
 
   it('reports each repeated literal once per tier and skips malformed and complex conditions', () => {
