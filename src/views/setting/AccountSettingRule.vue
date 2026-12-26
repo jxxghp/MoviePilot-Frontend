@@ -974,6 +974,15 @@ useSilentSettingRefresh(loadPageData, {
                 <div class="text-body-2">{{ diagnosticLocation(item) }}</div>
               </div>
             </VAlert>
+            <VAlert v-if="inspection.warnings.length" type="warning" variant="tonal" class="mt-4 text-break">
+              <div class="font-weight-medium">
+                {{ t('setting.rule.priorityWarnings', { count: inspection.warnings.length }) }}
+              </div>
+              <div v-for="(item, index) in inspection.warnings" :key="index" class="mt-2">
+                <strong>{{ item.groupName }} · P{{ item.priority }}</strong>
+                <div class="text-body-2">{{ t('setting.rule.' + item.code, { ...item }) }}</div>
+              </div>
+            </VAlert>
             <VAlert v-if="analysis && !analysis.complete" type="info" variant="tonal" class="mt-4">
               {{ t('setting.rule.analysisIncomplete') }}
             </VAlert>
@@ -986,6 +995,7 @@ useSilentSettingRefresh(loadPageData, {
                 analysis.complete &&
                 !localIssues.length &&
                 !diagnosticSections.length &&
+                !inspection.warnings.length &&
                 !inspection.missing.length
               "
               type="info"

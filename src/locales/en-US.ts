@@ -4601,6 +4601,8 @@ export default {
       importNoId: 'Import failed! Found rules without IDs, may belong to priority rule groups!',
       importHasId: 'Import failed! Found rules with IDs, may belong to custom rules!',
       checkRules: 'Check for conflicts',
+      priorityWarnings: 'Priority suggestions ({count})',
+      duplicateCondition: 'The condition {ruleId} is repeated. Only one occurrence is needed.',
       localRuleConflict: '{name} · P{priority} selects mutually exclusive rules {ruleIds}',
       missingRules: 'Add the missing rules or remove their references before saving.',
       legacyMissingRules: 'Existing groups still reference these missing rules.',

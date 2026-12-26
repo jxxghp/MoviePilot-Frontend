@@ -4460,6 +4460,8 @@ export default {
       importNoId: '导入失败！发现有规则不存在ID，可能属于优先级规则组！',
       importHasId: '导入失败！发现有规则存在相同ID，可能属于自定义规则！',
       checkRules: '检查互斥与冲突',
+      priorityWarnings: '优先级提示（{count}）',
+      duplicateCondition: '条件 {ruleId} 重复出现，保留一次即可。',
       localRuleConflict: '{name} · P{priority} 同时选择互斥规则 {ruleIds}',
       missingRules: '规则组引用了缺失的规则，请补齐或移除引用后再保存',
       legacyMissingRules: '原有规则组仍引用以下缺失的规则',

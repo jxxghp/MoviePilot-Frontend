@@ -4,11 +4,11 @@ import { priorityCustomRuleIds, priorityRuleGroups } from '@tests/support/fixtur
 import { describe, expect, it } from 'vitest'
 
 describe('filter rule group editing', () => {
-  it.each(['', ' !720P & RULE1 > 4K & HDR ', 'RULE1'])('accepts the complete card grammar: %s', expression => {
+  it.each(['', ' !720P & RULE1 > 4K & HDR ', 'RULE1', '! BLU'])('accepts the complete card grammar: %s', expression => {
     expect(isCardRuleExpression(expression)).toBe(true)
   })
 
-  it.each(['(4K | 1080P) & HDR', '4K OR 1080P', 'NOT HDR', '!!HDR', '4K && HDR', '4K >'])(
+  it.each(['(4K | 1080P) & HDR', '4K OR 1080P', 'NOT HDR', '!!HDR', '4K && HDR', '4K >', '123'])(
     'keeps expressions outside the card grammar in raw mode: %s',
     expression => {
       expect(isCardRuleExpression(expression)).toBe(false)
@@ -35,7 +35,7 @@ describe('filter rule group editing', () => {
   })
 
   it('normalizes legacy spaced values and API strings on the next save', () => {
-    const cards = parseRuleCards(' !720P & !BLU &RULE1> 4K & HDR ')
+    const cards = parseRuleCards(' !720P & ! BLU &RULE1> 4K & HDR ')
     expect(serializeRuleCards(cards)).toBe('!720P & !BLU & RULE1 > 4K & HDR')
   })
 })
@@ -45,7 +45,19 @@ describe('priority rule group inspection', () => {
   const availableIds = new Set([...builtinIds, ...priorityCustomRuleIds])
 
   it('resolves all 65 tiers including negations and mixed-case custom IDs', () => {
-    expect(inspectRuleGroups(priorityRuleGroups, availableIds).missing).toEqual([])
+    expect(inspectRuleGroups(priorityRuleGroups, availableIds)).toEqual({ missing: [], warnings: [] })
+  })
+
+  it('reports each repeated literal once per tier and skips malformed and complex conditions', () => {
+    const groups = [
+      { name: '电影', rule_string: '4K & ! BLU & 4K & !BLU & 4K > HDR & !HDR > (4K | HDR) & HDR > !3D & !\t3D' },
+      { name: '剧集', rule_string: '4K && 4K > filterMovie & FilterMovie > 123 & 123' },
+    ]
+    expect(inspectRuleGroups(groups, null).warnings).toEqual([
+      { code: 'duplicateCondition', groupName: '电影', priority: 1, ruleId: '4K' },
+      { code: 'duplicateCondition', groupName: '电影', priority: 1, ruleId: '!BLU' },
+      { code: 'duplicateCondition', groupName: '电影', priority: 4, ruleId: '!3D' },
+    ])
   })
 
   it('reports every affected tier in both movie groups when filterMovie is removed', () => {

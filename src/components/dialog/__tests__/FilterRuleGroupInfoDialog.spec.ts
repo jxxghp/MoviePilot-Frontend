@@ -64,7 +64,7 @@ describe('FilterRuleGroupInfoDialog', () => {
         modelValue: true,
         group: {
           name: '前置过滤',
-          rule_string: '!720P & !BLU &RULE1> 4K & HDR',
+          rule_string: '!720P & ! BLU &RULE1> 4K & HDR',
           media_type: '',
           category: '',
         },
@@ -75,9 +75,10 @@ describe('FilterRuleGroupInfoDialog', () => {
       global: { stubs: { VDialogCloseBtn: true } },
     })
 
+    expect(screen.getByRole('button', { name: '原文模式' })).toBeVisible()
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(emitted().change).toEqual([
-      [expect.objectContaining({ rule_string: '!720P & !BLU &RULE1> 4K & HDR' }), '前置过滤'],
+      [expect.objectContaining({ rule_string: '!720P & ! BLU &RULE1> 4K & HDR' }), '前置过滤'],
     ])
   })
 

@@ -6,20 +6,28 @@ export interface FilterCard {
   rules: string[]
 }
 
+const ruleIdPattern = /^[0-9]*[A-Za-z][A-Za-z0-9]*$/
+
+function splitConditions(level: string) {
+  // 与后端语法一致，单项否定符和 ID 之间可以有空白。
+  return level.split('&').map(rule => rule.trim().replace(/^![ \t\r\n]+/, '!'))
+}
+
+function isCardCondition(condition: string) {
+  return ruleIdPattern.test(condition.replace(/^!/, ''))
+}
+
 /** 只允许卡片能够完整表示的规则 ID、单项否定、AND 和优先级分隔符。 */
 export function isCardRuleExpression(ruleString: string): boolean {
   if (!ruleString.trim()) return true
-  return ruleString.split('>').every(level => level.split('&').every(rule => /^!?[A-Za-z0-9]+$/.test(rule.trim())))
+  return ruleString.split('>').every(level => splitConditions(level).every(isCardCondition))
 }
 
 /** 将历史和 API 规则串拆为与下拉选项一致的无空格规则 ID。 */
 export function parseRuleCards(ruleString: string): FilterCard[] {
   return ruleString.split('>').map((group, index) => ({
     pri: (index + 1).toString(),
-    rules: group
-      .split('&')
-      .map(rule => rule.trim())
-      .filter(Boolean),
+    rules: splitConditions(group).filter(Boolean),
   }))
 }
 
@@ -37,9 +45,18 @@ interface MissingRuleReference {
   locations: Array<{ groupName: string; priorities: number[] }>
 }
 
+/** 可定位到规则组内具体档位的非阻断提示。 */
+interface PriorityWarning {
+  groupName: string
+  priority: number
+  code: 'duplicateCondition'
+  ruleId: string
+}
+
 /** 本地检查结果只用于当前草稿，内置列表不可用时由服务端核对引用。 */
 export interface RuleGroupInspection {
   missing: MissingRuleReference[]
+  warnings: PriorityWarning[]
 }
 
 /** 按完整操作数查找引用，保留 ID 大小写，避免把含空格的历史 ID 拆成多个缺失项。 */
@@ -52,7 +69,7 @@ function collectMissingRules(
 ) {
   const operands = new Set(expression.split(/[!&|()]/).map(part => part.trim()))
   for (const id of operands) {
-    if (availableIds.has(id) || !/^[0-9]*[A-Za-z][A-Za-z0-9]*$/.test(id)) continue
+    if (availableIds.has(id) || !ruleIdPattern.test(id)) continue
     const reference: MissingRuleReference = missing.get(id) ?? { ruleId: id, locations: [] }
     const last = reference.locations.at(-1)
     if (last?.groupName === groupName) last.priorities.push(priority)
@@ -67,11 +84,26 @@ export function inspectRuleGroups(
   availableIds: ReadonlySet<string> | null,
 ): RuleGroupInspection {
   const missing = new Map<string, MissingRuleReference>()
+  const warnings: PriorityWarning[] = []
   for (const group of groups) {
     const levels = (group.rule_string ?? '').split('>')
     for (const [index, level] of levels.entries()) {
-      if (availableIds) collectMissingRules(missing, availableIds, group.name, index + 1, level)
+      const priority = index + 1
+      if (availableIds) collectMissingRules(missing, availableIds, group.name, priority, level)
+
+      // 只有简单的与表达式才能按条件集合比较，复杂分支仍交给服务端分析。
+      const conditions = splitConditions(level)
+      if (!conditions.every(isCardCondition)) continue
+      const seen = new Set<string>()
+      const repeated = new Set<string>()
+      for (const condition of conditions) {
+        if (seen.has(condition)) repeated.add(condition)
+        seen.add(condition)
+      }
+      for (const ruleId of repeated) {
+        warnings.push({ groupName: group.name, priority, code: 'duplicateCondition', ruleId })
+      }
     }
   }
-  return { missing: [...missing.values()] }
+  return { missing: [...missing.values()], warnings }
 }

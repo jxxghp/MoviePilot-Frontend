@@ -4462,6 +4462,8 @@ export default {
       importNoId: '導入失敗！發現有規則不存在ID，可能屬於優先級規則組！',
       importHasId: '導入失敗！發現有規則存在相同ID，可能屬於自定義規則！',
       checkRules: '檢查互斥與衝突',
+      priorityWarnings: '優先級提示（{count}）',
+      duplicateCondition: '條件 {ruleId} 重複出現，保留一次即可。',
       missingRules: '規則組引用了缺少的規則，請補齊或移除引用後再保存',
       legacyMissingRules: '原有規則組仍引用以下缺少的規則',
       saveCustomRules: '保存自定義規則',

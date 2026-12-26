@@ -691,6 +691,33 @@ describe('AccountSettingRule', () => {
     })
   })
 
+  it.each([{ expression: '4K & 4K > 1080P', priority: 1, warning: /条件 4K 重复出现/ }])(
+    'warns without rewriting or blocking a save for $expression',
+    async ({ expression, priority, warning }) => {
+      const user = userEvent.setup()
+      const group = { ...groupsFixture[0], rule_string: expression }
+      mockLoadedRules([group])
+      await renderRuleSettings()
+      await screen.findByText(group.name)
+      const groups = getCard('优先级规则组')
+      expect(groups.getByText(warning)).toBeVisible()
+      await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+      expect(groups.getByText('规则组1 · P' + priority)).toBeVisible()
+      expect(groups.getByText(warning)).toBeVisible()
+      await user.click(groups.getByRole('button', { name: '保存优先级规则组' }))
+      expect(mocks.apiPost).toHaveBeenLastCalledWith(
+        'rule/draft/save',
+        expect.objectContaining({
+          rule_groups: [{ ...group, original_name: group.name }],
+        }),
+      )
+      expect(groups.getByText(warning)).toBeVisible()
+      await fireEvent.update(screen.getByLabelText('group-name-规则组1'), '新名字')
+      expect(groups.getByText(warning)).toBeVisible()
+      expect(groups.getByText(/草稿已变化/)).toBeVisible()
+    },
+  )
+
   it('checks the full draft from priority groups and shows only definite conflicts', async () => {
     const user = userEvent.setup()
     mocks.apiPost.mockImplementation((endpoint: string) => {
