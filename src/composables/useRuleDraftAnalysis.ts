@@ -2,12 +2,12 @@ import { computed, ref, shallowRef, watch, type ComputedRef } from 'vue'
 import { checkRuleDraft, type RuleDraftAnalysis, type RuleDraftRequest } from '@/api/rule'
 
 /** 页面已生成独立的公开字段快照，合并同一轮编辑产生的多次响应式变更。 */
-export function useRuleDraftAnalysis(snapshot: ComputedRef<RuleDraftRequest>) {
+export function useRuleDraftAnalysis(snapshot: ComputedRef<RuleDraftRequest>, checkGroups: ComputedRef<string[]>) {
   const analysis = shallowRef<RuleDraftAnalysis | null>(null)
   const ruleError = ref('')
   const checking = ref(false)
   const stale = ref(false)
-  const fingerprint = computed(() => JSON.stringify(snapshot.value))
+  const fingerprint = computed(() => JSON.stringify([snapshot.value, checkGroups.value]))
   let generation = 0
   let inspected = false
 
@@ -41,7 +41,8 @@ export function useRuleDraftAnalysis(snapshot: ComputedRef<RuleDraftRequest>) {
     const version = ++generation
     checking.value = true
     try {
-      const result = await checkRuleDraft(request)
+      const names = checkGroups.value
+      const result = await checkRuleDraft(names.length > 1 ? { ...request, check_groups: names } : request)
       if (version === generation && expected === fingerprint.value) markInspected(result)
     } catch (error) {
       if (version === generation && expected === fingerprint.value) throw error

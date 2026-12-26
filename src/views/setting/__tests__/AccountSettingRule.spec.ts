@@ -763,6 +763,58 @@ describe('AccountSettingRule', () => {
     expect(groups.getByText('规则组1 · 优先级 2')).toBeVisible()
   })
 
+  it('simulates the selected order using final group names and keeps it out of saves', async () => {
+    const user = userEvent.setup()
+    mocks.apiPost.mockResolvedValueOnce({
+      ...clearAnalysis,
+      warnings: [
+        {
+          code: 'rule_chain_conflict',
+          message: '经过前置组后两项冲突',
+          group_name: '影片',
+          priority: 2,
+          rule_ids: ['RULE1'],
+        },
+      ],
+      unknowns: [{ code: 'rule_chain_limit', message: '部分组合超限', group_name: '影片', priority: 0 }],
+      complete: false,
+    })
+    await renderRuleSettings()
+    const groups = getCard('优先级规则组')
+    await user.click(await groups.findByRole('button', { name: '按列表顺序全选' }))
+    await user.click(screen.getByLabelText('reverse-规则组1'))
+    await fireEvent.update(screen.getByLabelText('group-name-规则组3'), '影片')
+    await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+    expect(await groups.findByText('经过前置组后两项冲突')).toBeVisible()
+    expect(groups.getByText('影片 · 优先级 2 · RULE1')).toBeVisible()
+    expect(groups.getByText('部分组合超限')).toBeVisible()
+    expect(groups.queryByText(/优先级 0|未发现冲突/)).not.toBeInTheDocument()
+    expect(mocks.apiPost.mock.calls[0][1].check_groups).toEqual(['规则组1', '影片'])
+    await user.click(groups.getByRole('button', { name: '按列表顺序全选' }))
+    expect(groups.queryByText('经过前置组后两项冲突')).not.toBeInTheDocument()
+    expect(groups.getByText(/已失效/)).toBeVisible()
+    await user.click(groups.getByRole('button', { name: '保存优先级规则组' }))
+    expect(mocks.apiPost.mock.calls[1][1]).not.toHaveProperty('check_groups')
+    expect(mocks.apiPost.mock.calls[1][1].rule_groups.map((group: { name: string }) => group.name)).toEqual([
+      '影片',
+      '规则组1',
+    ])
+  })
+
+  it('distinguishes an older server from a clean combination check and drops removed selections', async () => {
+    const user = userEvent.setup()
+    await renderRuleSettings()
+    const groups = getCard('优先级规则组')
+    await user.click(await groups.findByRole('button', { name: '按列表顺序全选' }))
+    await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+    expect(await groups.findByText(/当前服务端仅支持逐组检查/)).toBeVisible()
+    expect(groups.queryByText(/未发现冲突/)).not.toBeInTheDocument()
+    await user.click(screen.getByLabelText('remove-group-规则组1'))
+    await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+    expect(mocks.apiPost.mock.calls[1][1]).not.toHaveProperty('check_groups')
+    expect(groups.getByText(/未发现冲突/)).toBeVisible()
+  })
+
   it('checks the full draft from priority groups and shows only definite conflicts', async () => {
     const user = userEvent.setup()
     mocks.apiPost.mockImplementation((endpoint: string) => {

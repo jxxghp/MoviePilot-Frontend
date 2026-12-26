@@ -1,7 +1,7 @@
 <!-- eslint-disable sonarjs/no-duplicate-string -->
 <script lang="ts" setup>
 import { useToast } from 'vue-toastification'
-import { nextTick } from 'vue'
+import { nextTick, watch } from 'vue'
 import { copyToClipboard } from '@/@core/utils/navigator'
 import api from '@/api'
 import { ApiRequestError, isApiResponse } from '@/api/client'
@@ -190,10 +190,27 @@ const ruleSnapshot = computed<RuleDraftRequest>(() => ({
   })),
 }))
 
+// 选择顺序独立于保存顺序，以草稿行身份跟踪改名和排序，移除的组不再参与检查。
+const checkGroupKeys = ref<string[]>([])
+const checkGroupItems = computed(() =>
+  filterRuleGroups.value.map(group => ({ title: group.name, value: group[draftKey] })),
+)
+
 /** 与服务端一致，保留已有组名的原文，只去除新增、改名后的首尾空白。 */
 function checkedGroupName(name: string, originalName?: string) {
   return name === originalName ? name : name.trim()
 }
+
+const checkGroups = computed(() => {
+  const names = new Map(
+    filterRuleGroups.value.map(group => [group[draftKey], checkedGroupName(group.name, group[originalRuleGroupName])]),
+  )
+  return checkGroupKeys.value.flatMap(key => names.get(key) ?? [])
+})
+watch(checkGroupItems, items => {
+  const keys = new Set(items.map(item => item.value))
+  checkGroupKeys.value = checkGroupKeys.value.filter(key => keys.has(key))
+})
 
 const {
   analysis,
@@ -203,7 +220,9 @@ const {
   markInspected,
   check,
   clear: clearAnalysis,
-} = useRuleDraftAnalysis(ruleSnapshot)
+} = useRuleDraftAnalysis(ruleSnapshot, checkGroups)
+const chainUnsupported = computed(() => checkGroups.value.length > 1 && analysis.value && !analysis.value.warnings)
+
 const ruleIdPattern = /^[0-9]*[A-Za-z][A-Za-z0-9]*$/
 const numericRangePattern = /^\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?$/
 const sizePattern = /^(?:[<>]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?)$/
@@ -426,10 +445,12 @@ const diagnosticSections = computed(() => {
   const result = analysis.value
   const conflicts = result?.conflicts ?? []
   const warnings = result?.warnings ?? []
+  const limits = result?.unknowns.filter(item => item.code === 'rule_chain_limit') ?? []
   return [
     { type: 'error' as const, title: 'setting.rule.conflictFound', items: conflicts.filter(item => !item.legacy) },
     { type: 'warning' as const, title: 'setting.rule.oldConflictFound', items: conflicts.filter(item => item.legacy) },
     { type: 'warning' as const, title: 'setting.rule.analysisWarnings', items: warnings },
+    { type: 'info' as const, title: 'setting.rule.chainLimited', items: limits },
   ].filter(section => section.items.length)
 })
 
@@ -924,6 +945,30 @@ useSilentSettingRefresh(loadPageData, {
         </VCardText>
         <VCardText>
           <VForm @submit.prevent="() => {}">
+            <div v-if="checkGroupItems.length > 1" class="d-flex align-center flex-wrap gap-2">
+              <VSelect
+                v-model="checkGroupKeys"
+                class="flex-grow-1"
+                style="min-inline-size: 0; flex-basis: 20rem"
+                :items="checkGroupItems"
+                :label="t('setting.rule.checkGroupOrder')"
+                :hint="t('setting.rule.checkGroupHint')"
+                :mobile-layout="false"
+                :disabled="!ruleDraftEditable"
+                multiple
+                chips
+                closable-chips
+                clearable
+                persistent-hint
+              />
+              <VBtn
+                variant="text"
+                :disabled="!ruleDraftEditable"
+                @click="checkGroupKeys = checkGroupItems.map(item => item.value)"
+              >
+                {{ t('setting.rule.selectAllGroups') }}
+              </VBtn>
+            </div>
             <div class="d-flex flex-wrap gap-4 mt-4">
               <VBtnGroup density="comfortable">
                 <VBtn color="success" variant="tonal" :disabled="!ruleDraftEditable" @click="addFilterRuleGroup">
@@ -987,6 +1032,9 @@ useSilentSettingRefresh(loadPageData, {
                 </div>
               </div>
             </VAlert>
+            <VAlert v-if="chainUnsupported" type="info" variant="tonal" class="mt-4">
+              {{ t('setting.rule.chainUnsupported') }}
+            </VAlert>
             <VAlert
               v-for="section in diagnosticSections"
               :key="section.title"
@@ -1029,6 +1077,7 @@ useSilentSettingRefresh(loadPageData, {
                 analysis &&
                 analysis.complete &&
                 !localIssues.length &&
+                !chainUnsupported &&
                 !diagnosticSections.length &&
                 !inspection.warnings.length &&
                 !inspection.missing.length &&

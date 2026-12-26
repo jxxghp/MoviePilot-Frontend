@@ -105,6 +105,11 @@ export type RuleDraftSaveRequest =
   | { revision: string; custom_rules: CustomRuleDraftInput[]; rule_groups?: never }
   | { revision: string; rule_groups: FilterRuleGroupDraftInput[]; custom_rules?: never }
 
+/** 可选的组合顺序只用于手动检查，名称对应当前草稿的最终组名。 */
+export interface RuleDraftCheckRequest extends RuleDraftRequest {
+  check_groups?: string[]
+}
+
 /** 后端可解释诊断，位置和证据由唯一分析器提供。 */
 export interface RuleDraftDiagnostic {
   code: string
@@ -184,7 +189,7 @@ export async function getRuleDraft(): Promise<RuleDraftState> {
 }
 
 /** 显式检查完整草稿；编辑动作本身不请求分析接口。 */
-export async function checkRuleDraft(payload: RuleDraftRequest): Promise<RuleDraftAnalysis> {
+export async function checkRuleDraft(payload: RuleDraftCheckRequest): Promise<RuleDraftAnalysis> {
   return api.post<RuleDraftAnalysis>('rule/draft/check', payload, { feedback: 'silent' })
 }
 

@@ -4601,7 +4601,13 @@ export default {
       importNoId: 'Import failed! Found rules without IDs, may belong to priority rule groups!',
       importHasId: 'Import failed! Found rules with IDs, may belong to custom rules!',
       checkRules: 'Check for conflicts',
+      checkGroupOrder: 'Group order for simulation (optional)',
+      checkGroupHint:
+        'Select two or more groups to simulate filtering in that order. This order only applies to the check.',
+      selectAllGroups: 'Select all in list order',
       analysisWarnings: 'Rule analysis suggestions ({count})',
+      chainLimited: 'Some combined conditions could not be evaluated',
+      chainUnsupported: 'This server checks groups individually. Upgrade the server to check groups together.',
       scopeWarnings: 'Group scope warnings ({count})',
       unknownMediaType: 'Unknown media type “{mediaType}”. Choose a supported type.',
       categoryRequiresType: 'Select a media type for the category “{category}”.',
