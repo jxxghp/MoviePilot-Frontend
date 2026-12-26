@@ -104,6 +104,68 @@ const batchReady = computed(
     !updateItems.value.some(item => item.state === 'idle' && item.error),
 )
 
+const isMergedMode = computed(() => visibleItems.value.length > 1)
+const useUnifiedFooter = computed(() => Boolean(status.value?.supports_batch_update) || visibleItems.value.length === 1)
+const primaryItem = computed(() => visibleItems.value[0] || null)
+
+/** 汇总多条可见更新的整体阶段，供统一标题、图标与说明使用。 */
+const summaryState = computed<SystemUpdateState>(() => {
+  const items = visibleItems.value
+  if (!items.length) return 'idle'
+  if (items.length === 1) return items[0].state
+  if (items.some(item => item.state === 'installing')) return 'installing'
+  if (items.some(item => item.state === 'downloading')) return 'downloading'
+  if (items.every(item => item.state === 'ready')) return 'ready'
+  if (items.some(item => item.state === 'failed')) return 'failed'
+  return 'available'
+})
+
+const hasMixedItemStates = computed(() => new Set(visibleItems.value.map(item => item.state)).size > 1)
+const snoozeableItems = computed(() => visibleItems.value.filter(item => reminderPhase(item.state) !== null))
+const allSnoozeableReady = computed(
+  () => snoozeableItems.value.length > 0 && snoozeableItems.value.every(item => item.state === 'ready'),
+)
+const hasVersionedVisibleItem = computed(() => visibleItems.value.some(item => Boolean(itemVersion(item))))
+const hasDownloadingItem = computed(() => visibleItems.value.some(item => item.state === 'downloading'))
+const hasInstallingItem = computed(() => visibleItems.value.some(item => item.state === 'installing'))
+
+const headerIcon = computed(() => {
+  if (summaryState.value === 'failed') return 'mdi-alert-circle-outline'
+  if (isMergedMode.value) {
+    if (summaryState.value === 'ready') return 'mdi-restart'
+    if (summaryState.value === 'downloading') return 'mdi-download-circle-outline'
+    return 'mdi-update'
+  }
+  return primaryItem.value?.type === 'resources' ? 'mdi-database-cog-outline' : 'mdi-update'
+})
+
+const headerColor = computed(() => {
+  if (summaryState.value === 'failed') return 'error'
+  if (!isMergedMode.value && primaryItem.value?.type === 'resources') return 'info'
+  return 'primary'
+})
+
+const headerTitle = computed(() => {
+  if (!isMergedMode.value && primaryItem.value) return titleFor(primaryItem.value)
+  if (summaryState.value === 'installing') return t('systemUpdate.batchInstallingTitle')
+  if (summaryState.value === 'downloading') return t('systemUpdate.batchDownloadingTitle')
+  if (summaryState.value === 'ready') return t('systemUpdate.readyTitle')
+  if (summaryState.value === 'failed') return t('systemUpdate.failedTitle')
+  return t('systemUpdate.batchAvailableTitle')
+})
+
+const headerBadge = computed(() => {
+  if (isMergedMode.value) return t('systemUpdate.batchCount', { count: visibleItems.value.length })
+  return primaryItem.value?.type === 'resources' ? 'RESOURCE' : 'SYSTEM'
+})
+
+const mergedDescription = computed(() => {
+  if (!status.value?.supports_batch_update) return ''
+  if (hasInstallingItem.value || hasDownloadingItem.value || summaryState.value === 'failed') return ''
+  if (summaryState.value === 'ready') return t('systemUpdate.installAllDescription')
+  return t('systemUpdate.downloadAllDescription')
+})
+
 /** 恢复当前浏览器保存的两类更新提醒，并丢弃无效记录。 */
 function readReminders(): ReminderStore {
   try {
@@ -241,6 +303,14 @@ function actionLabel(item: SystemUpdateItemStatus): string {
   return 'systemUpdate.updateNow'
 }
 
+/** 统一主按钮图标与当前动作保持一致。 */
+function actionIcon(item: SystemUpdateItemStatus): string {
+  const state = actionState(item)
+  if (state === 'ready') return 'mdi-restart'
+  if (state === 'failed') return 'mdi-refresh'
+  return 'mdi-download'
+}
+
 /** 行内显示操作进度，保留请求等待、下载和安装阶段的按钮文字。 */
 function isActionBusy(item: SystemUpdateItemStatus): boolean {
   return (
@@ -286,30 +356,37 @@ function clearAvailableReminder(item: SystemUpdateItemStatus) {
   saveReminders({ ...reminders.value, [item.type]: nextBucket })
 }
 
-/** 将当前阶段的提醒推迟一天，保留其他阶段和版本忽略记录。 */
-function postpone(item: SystemUpdateItemStatus) {
-  const version = itemVersion(item)
-  const phase = reminderPhase(item.state)
-  if (!version || !phase) return
+/** 将指定更新当前阶段的提醒推迟一天，保留其他阶段和版本忽略记录。 */
+function postponeItems(items: SystemUpdateItemStatus[]) {
+  const next: ReminderStore = { ...reminders.value }
+  let changed = false
+  const snoozedUntil = Date.now() + SNOOZE_DURATION
+  for (const item of items) {
+    const version = itemVersion(item)
+    const phase = reminderPhase(item.state)
+    if (!version || !phase) continue
+    next[item.type] = {
+      ...(next[item.type] || {}),
+      [phase]: { version, snoozedUntil },
+    }
+    changed = true
+  }
+  if (!changed) return
   reminderClock.value = Date.now()
-  const bucket = reminders.value[item.type] || {}
-  saveReminders({
-    ...reminders.value,
-    [item.type]: {
-      ...bucket,
-      [phase]: { version, snoozedUntil: Date.now() + SNOOZE_DURATION },
-    },
-  })
+  saveReminders(next)
 }
 
-/** 在当前浏览器隐藏该目标版本的所有提示阶段，保留后台更新任务。 */
-function ignoreVersion(item: SystemUpdateItemStatus) {
-  const version = itemVersion(item)
-  if (!version) return
-  saveReminders({
-    ...reminders.value,
-    [item.type]: { ...reminders.value[item.type], ignored: { version } },
-  })
+/** 在当前浏览器隐藏指定更新当前版本的所有提示阶段，保留后台更新任务。 */
+function ignoreItems(items: SystemUpdateItemStatus[]) {
+  const next: ReminderStore = { ...reminders.value }
+  let changed = false
+  for (const item of items) {
+    const version = itemVersion(item)
+    if (!version) continue
+    next[item.type] = { ...(next[item.type] || {}), ignored: { version } }
+    changed = true
+  }
+  if (changed) saveReminders(next)
 }
 
 /** 更新单类状态快照，同时兼容没有明细列表的旧后端响应。 */
@@ -421,6 +498,21 @@ function titleFor(item: SystemUpdateItemStatus): string {
   return item.state === 'ready' ? t('systemUpdate.applicationReadyTitle') : t('systemUpdate.applicationAvailableTitle')
 }
 
+/** 合并列表中的短分类名称，避免重复标题文案。 */
+function itemLabel(item: SystemUpdateItemStatus): string {
+  return item.type === 'resources' ? t('systemUpdate.resourcesLabel') : t('systemUpdate.applicationLabel')
+}
+
+/** 仅在多项状态不一致或异常时展示行内状态标签，保持信息密度适中。 */
+function itemStatusBadge(item: SystemUpdateItemStatus): { text: string; tone: string } | null {
+  if (item.state === 'downloading') return { text: `${item.progress}%`, tone: 'primary' }
+  if (item.state === 'failed') return { text: t('systemUpdate.stateFailed'), tone: 'error' }
+  if (!hasMixedItemStates.value) return null
+  if (item.state === 'ready') return { text: t('systemUpdate.stateReady'), tone: 'success' }
+  if (item.state === 'available') return { text: t('systemUpdate.stateAvailable'), tone: 'neutral' }
+  return null
+}
+
 /** 说明当前更新类型在下载前或安装前的操作效果。 */
 function descriptionFor(item: SystemUpdateItemStatus): string {
   if (item.type === 'resources')
@@ -485,107 +577,215 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 <template>
   <Transition name="system-update-prompt">
     <VCard
-      v-if="visible"
+      v-if="visible && primaryItem"
       class="system-update-prompt"
       :class="{ 'system-update-prompt--avoid-agent': props.avoidAgentAssistant }"
       :style="promptStyle"
     >
-      <div v-for="(item, index) in visibleItems" :key="item.type" class="system-update-prompt__section">
-        <div class="system-update-prompt__accent" :class="`system-update-prompt__accent--${item.type}`" />
-        <VCardItem>
-          <template #prepend>
-            <VAvatar :color="item.type === 'resources' ? 'info' : 'primary'" variant="tonal" size="38">
-              <VIcon :icon="item.type === 'resources' ? 'mdi-database-cog-outline' : 'mdi-update'" size="22" />
-            </VAvatar>
+      <div class="system-update-prompt__section">
+        <div
+          class="system-update-prompt__accent"
+          :class="{
+            'system-update-prompt__accent--error': summaryState === 'failed',
+            'system-update-prompt__accent--resources': !isMergedMode && primaryItem.type === 'resources',
+          }"
+        />
+
+        <!-- 统一头部：多项时合并标题与数量徽标，单项时沿用精确标题与类型标签 -->
+        <div
+          class="system-update-prompt__header"
+          :class="{ 'system-update-prompt__header--centered': isMergedMode || !versionLines(primaryItem).length }"
+        >
+          <VAvatar class="system-update-prompt__avatar" :color="headerColor" variant="tonal" size="36" rounded="lg">
+            <VIcon :icon="headerIcon" size="20" />
+          </VAvatar>
+          <div class="system-update-prompt__header-body">
+            <div class="system-update-prompt__heading">
+              <div class="system-update-prompt__title">{{ headerTitle }}</div>
+              <span
+                class="system-update-prompt__badge"
+                :class="{
+                  'system-update-prompt__badge--error': summaryState === 'failed',
+                  'system-update-prompt__badge--info': !isMergedMode && primaryItem.type === 'resources',
+                }"
+              >
+                {{ headerBadge }}
+              </span>
+            </div>
+            <div v-if="!isMergedMode && versionLines(primaryItem).length" class="system-update-prompt__versions">
+              <span v-for="line in versionLines(primaryItem)" :key="line">{{ line }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 多项合并清单：以紧凑分组列表呈现每项版本、状态及失败详情 -->
+        <div v-if="isMergedMode" class="system-update-prompt__list">
+          <div v-for="(item, index) in visibleItems" :key="item.type" class="system-update-prompt__item">
+            <div class="system-update-prompt__item-row">
+              <VAvatar
+                class="system-update-prompt__item-icon"
+                :color="item.state === 'failed' ? 'error' : item.type === 'resources' ? 'info' : 'primary'"
+                variant="tonal"
+                size="28"
+                rounded="md"
+              >
+                <VIcon :icon="item.type === 'resources' ? 'mdi-database-cog-outline' : 'mdi-update'" size="16" />
+              </VAvatar>
+              <div class="system-update-prompt__item-content">
+                <div class="system-update-prompt__item-head">
+                  <span class="system-update-prompt__item-label">{{ itemLabel(item) }}</span>
+                  <span
+                    v-if="itemStatusBadge(item)"
+                    class="system-update-prompt__status-chip"
+                    :class="`system-update-prompt__status-chip--${itemStatusBadge(item)!.tone}`"
+                  >
+                    {{ itemStatusBadge(item)!.text }}
+                  </span>
+                </div>
+                <div v-if="versionLines(item).length" class="system-update-prompt__item-versions">
+                  <span v-for="line in versionLines(item)" :key="line">{{ line }}</span>
+                </div>
+              </div>
+              <!-- 旧后端不支持 target='all' 时，保留行内独立操作以避免误合并请求 -->
+              <div v-if="!useUnifiedFooter" class="system-update-prompt__item-actions">
+                <VBtn
+                  v-if="['available', 'ready', 'failed'].includes(item.state)"
+                  size="small"
+                  color="primary"
+                  variant="tonal"
+                  :disabled="actionPending || updateBusy"
+                  :aria-busy="isActionBusy(item)"
+                  @click="runUpdate(item)"
+                >
+                  {{ t(actionLabel(item)) }}
+                </VBtn>
+              </div>
+            </div>
+
+            <div v-if="item.state === 'downloading'" class="system-update-prompt__item-progress">
+              <VProgressLinear
+                :model-value="item.progress"
+                :color="item.type === 'resources' ? 'info' : 'primary'"
+                height="5"
+                rounded
+              />
+              <span class="system-update-prompt__item-bytes">
+                {{ formatBytes(item.downloaded_bytes) }} / {{ formatBytes(item.total_bytes) }}
+              </span>
+            </div>
+
+            <div v-else-if="item.state === 'failed'" class="system-update-prompt__item-error">
+              {{ item.error || t('systemUpdate.downloadFailed') }}
+            </div>
+
+            <div v-if="!useUnifiedFooter" class="system-update-prompt__item-meta-actions">
+              <VBtn
+                v-if="itemVersion(item)"
+                variant="text"
+                size="x-small"
+                class="system-update-prompt__meta-btn"
+                @click="ignoreItems([item])"
+              >
+                {{ t('systemUpdate.ignoreVersion') }}
+              </VBtn>
+              <VBtn
+                v-if="['available', 'ready'].includes(item.state)"
+                variant="text"
+                size="x-small"
+                class="system-update-prompt__meta-btn"
+                @click="postponeItems([item])"
+              >
+                {{ t(item.state === 'ready' ? 'systemUpdate.restartLater' : 'systemUpdate.later') }}
+              </VBtn>
+            </div>
+
+            <VDivider v-if="index < visibleItems.length - 1" class="system-update-prompt__item-divider" />
+          </div>
+        </div>
+
+        <!-- 统一正文说明 / 单项进度 / 安装中提示 -->
+        <div class="system-update-prompt__body">
+          <template v-if="isMergedMode">
+            <div v-if="hasInstallingItem" class="system-update-prompt__inline-status">
+              <VProgressCircular indeterminate color="primary" size="18" width="2" />
+              <span>{{ t('systemUpdate.installing') }}</span>
+            </div>
+            <div v-else-if="hasDownloadingItem" class="system-update-prompt__inline-status">
+              <VProgressCircular indeterminate color="primary" size="16" width="2" />
+              <span>{{ t('systemUpdate.downloading') }}</span>
+            </div>
+            <p v-else-if="mergedDescription" class="system-update-prompt__description">{{ mergedDescription }}</p>
           </template>
-          <div class="system-update-prompt__heading">
-            <VCardTitle class="system-update-prompt__title">{{ titleFor(item) }}</VCardTitle>
-            <span class="system-update-prompt__badge">{{ item.type === 'resources' ? 'RESOURCE' : 'SYSTEM' }}</span>
-          </div>
-          <div v-if="versionLines(item).length" class="system-update-prompt__versions">
-            <span v-for="line in versionLines(item)" :key="line">{{ line }}</span>
-          </div>
-        </VCardItem>
 
-        <VCardText v-if="item.state === 'available'" class="pt-1">{{ descriptionFor(item) }}</VCardText>
+          <template v-else>
+            <p
+              v-if="primaryItem.state === 'available' || primaryItem.state === 'ready'"
+              class="system-update-prompt__description"
+            >
+              {{ descriptionFor(primaryItem) }}
+            </p>
+            <div v-else-if="primaryItem.state === 'downloading'" class="system-update-prompt__single-progress">
+              <div class="d-flex justify-space-between text-body-2 mb-2">
+                <span>{{ t('systemUpdate.downloading') }}</span>
+                <span class="system-update-prompt__numeric">{{ primaryItem.progress }}%</span>
+              </div>
+              <VProgressLinear
+                :model-value="primaryItem.progress"
+                :color="primaryItem.type === 'resources' ? 'info' : 'primary'"
+                height="6"
+                rounded
+              />
+              <div class="text-caption text-medium-emphasis mt-2 system-update-prompt__numeric">
+                {{ formatBytes(primaryItem.downloaded_bytes) }} / {{ formatBytes(primaryItem.total_bytes) }}
+              </div>
+            </div>
+            <div v-else-if="primaryItem.state === 'installing'" class="system-update-prompt__inline-status">
+              <VProgressCircular indeterminate color="primary" size="20" width="2" />
+              <span>{{ t('systemUpdate.installing') }}</span>
+            </div>
+            <p v-else-if="primaryItem.state === 'failed'" class="system-update-prompt__description text-error">
+              {{ primaryItem.error || t('systemUpdate.downloadFailed') }}
+            </p>
+          </template>
+        </div>
 
-        <VCardText v-else-if="item.state === 'downloading'" class="pt-1">
-          <div class="d-flex justify-space-between text-body-2 mb-2">
-            <span>{{ t('systemUpdate.downloading') }}</span>
-            <span>{{ item.progress }}%</span>
-          </div>
-          <VProgressLinear
-            :model-value="item.progress"
-            :color="item.type === 'resources' ? 'info' : 'primary'"
-            height="6"
-            rounded
-          />
-          <div class="text-caption text-medium-emphasis mt-2">
-            {{ formatBytes(item.downloaded_bytes) }} / {{ formatBytes(item.total_bytes) }}
-          </div>
-        </VCardText>
-
-        <VCardText v-else-if="item.state === 'ready'" class="pt-1">{{ descriptionFor(item) }}</VCardText>
-
-        <VCardText v-else-if="item.state === 'installing'" class="pt-1 d-flex align-center ga-3">
-          <VProgressCircular indeterminate color="primary" size="22" width="2" />
-          <span>{{ t('systemUpdate.installing') }}</span>
-        </VCardText>
-
-        <VCardText v-else-if="item.state === 'failed'" class="pt-1 text-error">{{
-          item.error || t('systemUpdate.downloadFailed')
-        }}</VCardText>
-
-        <VCardActions class="px-4 pb-4 pt-0">
+        <!-- 统一底部操作栏：整张卡片仅出现一次忽略 / 稍后 / 主操作 -->
+        <VCardActions v-if="useUnifiedFooter" class="system-update-prompt__actions">
           <VBtn
-            v-if="itemVersion(item)"
+            v-if="hasVersionedVisibleItem"
             class="system-update-prompt__ignore"
+            color="default"
             variant="text"
-            @click="ignoreVersion(item)"
+            @click="ignoreItems(visibleItems)"
           >
             {{ t('systemUpdate.ignoreVersion') }}
           </VBtn>
           <div class="system-update-prompt__commands">
-            <VBtn v-if="['available', 'ready'].includes(item.state)" variant="text" @click="postpone(item)">
-              {{ t(item.state === 'ready' ? 'systemUpdate.restartLater' : 'systemUpdate.later') }}
+            <VBtn v-if="snoozeableItems.length" color="default" variant="text" @click="postponeItems(snoozeableItems)">
+              {{ t(allSnoozeableReady ? 'systemUpdate.restartLater' : 'systemUpdate.later') }}
             </VBtn>
             <VBtn
-              v-if="
-                status?.supports_batch_update
-                  ? index === visibleItems.length - 1
-                  : ['available', 'ready', 'failed'].includes(item.state)
-              "
+              v-if="status?.supports_batch_update || ['available', 'ready', 'failed'].includes(primaryItem.state)"
               class="system-update-prompt__primary"
               color="primary"
               :disabled="actionPending || updateBusy"
-              :aria-busy="isActionBusy(item)"
-              @click="runUpdate(item)"
+              :aria-busy="isActionBusy(primaryItem)"
+              @click="runUpdate(primaryItem)"
             >
               <VProgressCircular
-                v-if="isActionBusy(item)"
+                v-if="isActionBusy(primaryItem)"
                 class="mr-2"
                 color="currentColor"
                 indeterminate
-                :size="18"
+                :size="16"
                 :width="2"
                 aria-hidden="true"
               />
-              <VIcon
-                v-else
-                :icon="
-                  actionState(item) === 'ready'
-                    ? 'mdi-restart'
-                    : actionState(item) === 'failed'
-                      ? 'mdi-refresh'
-                      : 'mdi-download'
-                "
-                start
-              />
-              {{ t(actionLabel(item)) }}
+              <VIcon v-else :icon="actionIcon(primaryItem)" start size="18" />
+              {{ t(actionLabel(primaryItem)) }}
             </VBtn>
           </div>
         </VCardActions>
-        <VDivider v-if="index < visibleItems.length - 1" />
       </div>
     </VCard>
   </Transition>
@@ -601,7 +801,7 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
   z-index: 2000;
   right: max(20px, env(safe-area-inset-right));
   bottom: calc(var(--system-update-footer-height) + var(--system-update-prompt-bottom-gap));
-  width: min(25rem, calc(100vw - 2rem));
+  width: min(25.5rem, calc(100vw - 2rem));
   max-height: min(
     80vh,
     calc(
@@ -630,97 +830,307 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
 }
 
 .system-update-prompt__accent {
-  height: 1px;
+  height: 2px;
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(var(--v-theme-primary), 0.42) 32%,
-    rgba(var(--v-theme-primary), 0.9) 50%,
+    rgba(var(--v-theme-primary), 0.35) 25%,
+    rgba(var(--v-theme-primary), 0.85) 50%,
+    rgba(var(--v-theme-primary), 0.35) 75%,
     transparent
   );
-  opacity: 0.9;
 }
 
 .system-update-prompt__accent--resources {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(var(--v-theme-primary), 0.42) 32%,
-    rgba(var(--v-theme-primary), 0.9) 50%,
+    rgba(var(--v-theme-info), 0.35) 25%,
+    rgba(var(--v-theme-info), 0.85) 50%,
+    rgba(var(--v-theme-info), 0.35) 75%,
     transparent
   );
+}
+
+.system-update-prompt__accent--error {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(var(--v-theme-error), 0.35) 25%,
+    rgba(var(--v-theme-error), 0.88) 50%,
+    rgba(var(--v-theme-error), 0.35) 75%,
+    transparent
+  );
+}
+
+.system-update-prompt__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1rem 1.125rem 0.75rem;
+}
+
+.system-update-prompt__header--centered {
+  align-items: center;
+}
+
+.system-update-prompt__header--centered .system-update-prompt__avatar {
+  margin-top: 0;
+}
+
+.system-update-prompt__avatar {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.system-update-prompt__header-body {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .system-update-prompt__heading {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: 0.5rem;
   min-width: 0;
 }
 
+.system-update-prompt__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: rgba(var(--v-theme-on-surface), 0.94);
+  font-size: var(--mp-text-title);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .system-update-prompt__badge {
   flex: 0 0 auto;
-  padding: 3px 0.4375rem;
+  padding: 2px 0.5rem;
   border: 1px solid rgba(var(--v-theme-primary), 0.28);
   border-radius: 999px;
+  background: rgba(var(--v-theme-primary), 0.1);
   color: var(--mp-primary-fg);
   font-size: var(--mp-text-micro);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
   white-space: nowrap;
+}
+
+.system-update-prompt__badge--info {
+  border-color: var(--mp-info-border);
+  background: var(--mp-info-soft);
+  color: var(--mp-info-fg);
+}
+
+.system-update-prompt__badge--error {
+  border-color: var(--mp-destructive-border);
+  background: var(--mp-destructive-soft);
+  color: var(--mp-destructive-fg);
 }
 
 .system-update-prompt__versions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3125rem;
+  margin-top: 0.4375rem;
+}
+
+.system-update-prompt__versions span,
+.system-update-prompt__item-versions span {
+  padding: 2px 0.4375rem;
+  border-radius: 0.375rem;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+  color: rgba(var(--v-theme-on-surface), 0.74);
+  font-size: var(--mp-text-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.system-update-prompt__list {
+  margin: 0 1.125rem;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.09);
+  border-radius: 0.75rem;
+  background: rgba(var(--v-theme-on-surface), 0.035);
+}
+
+.system-update-prompt__item {
+  padding: 0.6875rem 0.75rem 0;
+}
+
+.system-update-prompt__item:last-child {
+  padding-bottom: 0.6875rem;
+}
+
+.system-update-prompt__item-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+
+.system-update-prompt__item-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.system-update-prompt__item-content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.system-update-prompt__item-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.system-update-prompt__item-label {
+  color: rgba(var(--v-theme-on-surface), 0.9);
+  font-size: var(--mp-text-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.system-update-prompt__status-chip {
+  padding: 1px 0.4375rem;
+  border-radius: 999px;
+  font-size: var(--mp-text-micro);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.system-update-prompt__status-chip--primary {
+  background: var(--mp-primary-soft);
+  color: var(--mp-primary-fg);
+}
+
+.system-update-prompt__status-chip--success {
+  background: var(--mp-success-soft);
+  color: var(--mp-success-fg);
+}
+
+.system-update-prompt__status-chip--error {
+  background: var(--mp-destructive-soft);
+  color: var(--mp-destructive-fg);
+}
+
+.system-update-prompt__status-chip--neutral {
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  color: rgba(var(--v-theme-on-surface), 0.68);
+}
+
+.system-update-prompt__item-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
   margin-top: 0.3125rem;
 }
 
-.system-update-prompt__versions span {
-  padding: 3px 0.5rem;
-  border-radius: 0.375rem;
-  background: rgba(var(--v-theme-on-surface), 0.07);
-  color: rgba(var(--v-theme-on-surface), 0.7);
-  font-size: var(--mp-text-caption);
+.system-update-prompt__item-actions {
+  flex: 0 0 auto;
 }
 
-.system-update-prompt__title {
-  flex: 1 1 auto;
-  font-size: var(--mp-text-title);
-  line-height: 1.35;
-  min-width: 0;
+.system-update-prompt__item-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-inline-start: 2.375rem;
+}
+
+.system-update-prompt__item-bytes {
+  flex: 0 0 auto;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  font-size: var(--mp-text-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.system-update-prompt__item-error {
+  margin-top: 0.375rem;
+  padding-inline-start: 2.375rem;
+  color: var(--mp-destructive-fg);
+  font-size: var(--mp-text-caption);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.system-update-prompt__item-meta-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+}
+
+.system-update-prompt__meta-btn {
+  color: rgba(var(--v-theme-on-surface), 0.64);
+}
+
+.system-update-prompt__item-divider {
+  margin-top: 0.6875rem;
+  opacity: 0.55;
+}
+
+.system-update-prompt__body {
+  padding: 0.6875rem 1.125rem 0.875rem;
+}
+
+.system-update-prompt__body:empty {
+  padding-top: 0.25rem;
+  padding-bottom: 0.625rem;
+}
+
+.system-update-prompt__description {
+  margin: 0;
+  color: rgba(var(--v-theme-on-surface), 0.72);
+  font-size: var(--mp-text-subbody);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.system-update-prompt__inline-status {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: rgba(var(--v-theme-on-surface), 0.8);
+  font-size: var(--mp-text-subbody);
+}
+
+.system-update-prompt__numeric {
+  font-variant-numeric: tabular-nums;
 }
 
 .system-update-prompt--avoid-agent {
   bottom: calc(var(--system-update-footer-height) + 220px);
 }
 
-.system-update-prompt :deep(.v-card-text) {
-  overflow-wrap: anywhere;
-}
-
-.system-update-prompt :deep(.v-card-item__content) {
-  min-width: 0;
-}
-
-.system-update-prompt :deep(.v-card-actions) {
+.system-update-prompt__actions {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-  padding-inline: 1.25rem !important;
+  min-height: auto;
+  padding: 0 1.125rem 1rem !important;
 }
 
-.system-update-prompt :deep(.v-card-actions .v-btn) {
-  min-width: 5.5rem;
+.system-update-prompt__actions :deep(.v-btn) {
+  min-width: 5rem;
+  height: 2.25rem;
   border-radius: 0.625rem;
   font-weight: 600;
   letter-spacing: 0;
 }
 
 /* 短标签不沿用其他操作的最小宽度，给小屏重启按钮留出空间。 */
-.system-update-prompt :deep(.v-card-actions .system-update-prompt__ignore) {
+.system-update-prompt__actions :deep(.system-update-prompt__ignore) {
   min-width: 3.25rem;
+  padding-inline: 0.75rem;
 }
 
 .system-update-prompt__commands {
@@ -731,24 +1141,25 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
   margin-inline-start: auto;
 }
 
-.system-update-prompt :deep(.v-card-actions .v-btn:not(.system-update-prompt__primary)) {
+.system-update-prompt__actions :deep(.v-btn:not(.system-update-prompt__primary)) {
   border: 1px solid rgba(var(--v-theme-on-surface), 0.14);
-  color: rgba(var(--v-theme-on-surface), 0.72);
+  color: rgba(var(--v-theme-on-surface), 0.78) !important;
 }
 
-.system-update-prompt :deep(.v-card-actions .system-update-prompt__primary) {
-  min-width: 6.75rem;
-  background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.72), rgb(var(--v-theme-primary)));
+.system-update-prompt__actions :deep(.system-update-prompt__primary) {
+  min-width: 6.5rem;
+  padding-inline: 0.9375rem;
+  background: linear-gradient(135deg, rgba(var(--v-theme-primary), 0.78), rgb(var(--v-theme-primary)));
   color: #fff !important;
   box-shadow: 0 6px 16px rgba(var(--v-theme-primary), 0.24);
 }
 
-.system-update-prompt :deep(.v-card-actions .system-update-prompt__primary .v-btn__content) {
+.system-update-prompt__actions :deep(.system-update-prompt__primary .v-btn__content) {
   color: inherit !important;
 }
 
 /* 禁用时保留文字和进度图标的对比度，用背景和阴影区分可操作状态。 */
-.system-update-prompt :deep(.v-card-actions .system-update-prompt__primary.v-btn--disabled) {
+.system-update-prompt__actions :deep(.system-update-prompt__primary.v-btn--disabled) {
   background: rgba(var(--v-theme-on-surface), 0.12);
   color: rgba(var(--v-theme-on-surface), 0.72) !important;
   box-shadow: none;
@@ -775,10 +1186,27 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
     right: 16px;
   }
 
-  /* 320px 屏幕下也为三个操作保留一行，仍允许较长译文自然换行。 */
-  .system-update-prompt :deep(.v-card-actions) {
+  .system-update-prompt__header {
+    padding: 0.875rem 0.9375rem 0.625rem;
+  }
+
+  .system-update-prompt__list {
+    margin-inline: 0.9375rem;
+  }
+
+  .system-update-prompt__body {
+    padding: 0.625rem 0.9375rem 0.75rem;
+  }
+
+  /* 320px 屏幕下也为三个操作保留紧凑间距，仍允许较长译文自然换行。 */
+  .system-update-prompt__actions {
     gap: 0.375rem;
-    padding-inline: 0.75rem !important;
+    padding: 0 0.9375rem 0.875rem !important;
+  }
+
+  .system-update-prompt__actions :deep(.v-btn) {
+    height: 2.125rem;
+    padding-inline: 0.75rem;
   }
 
   .system-update-prompt__commands {
