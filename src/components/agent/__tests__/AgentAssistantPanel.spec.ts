@@ -3694,7 +3694,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
     wrapper.unmount()
   })
   it.each([true, false])(
-    'keeps ordinary pending input across a nonempty stale legacy snapshot (processing=%s), applies deletes and exact empty replacement, and offers explicit server-only recovery',
+    'keeps ordinary pending input across a nonempty stale legacy snapshot (processing=%s), applies deletes and exact empty replacement, without prompting to discard pending messages',
     async processing => {
       const now = Date.now()
       const turnId = '11111111-1111-4111-8111-111111111111'
@@ -3763,25 +3763,11 @@ describe('AgentAssistantPanel agent host bridge', () => {
       expect(wrapper.text()).not.toContain('旧正文待清空')
       expect(wrapper.text()).not.toContain('服务器已删除的旧行')
       expect(wrapper.find('.agent-assistant-attachment').exists()).toBe(false)
-      expect(wrapper.text()).toContain('agentAssistant.historyUnconfirmedLegacy')
+      expect(wrapper.text()).not.toContain('agentAssistant.historyUnconfirmedLegacy')
       const stored = JSON.parse(localStorage.getItem('moviepilot-agent-assistant-state:user:42') || '{}')
       expect(stored.pendingTurns).toHaveLength(1)
-      await wrapper
-        .findAll('button')
-        .find(button => button.text().includes('agentAssistant.historyReadAgain'))!
-        .trigger('click')
-      await flushPromises()
-      expect(wrapper.text()).toContain('同样文字')
-      await wrapper
-        .findAll('button')
-        .find(button => button.text().includes('agentAssistant.historyServerOnly'))!
-        .trigger('click')
-      await flushPromises()
-      expect(wrapper.text()).not.toContain('同样文字')
-      expect(wrapper.text()).not.toContain('尚未确认的回答')
-      expect(JSON.parse(localStorage.getItem('moviepilot-agent-assistant-state:user:42') || '{}').pendingTurns).toEqual(
-        [],
-      )
+      expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('agentAssistant.historyServerOnly')
       expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST' || init?.method === 'PUT')).toBe(false)
       wrapper.unmount()
     },
@@ -3844,26 +3830,13 @@ describe('AgentAssistantPanel agent host bridge', () => {
     stubLegacyAgentFetch(fetcher)
     const wrapper = mountPanel()
     await flushPromises()
-    expect(wrapper.text()).toContain('agentAssistant.historyUnconfirmedLegacy')
+    expect(wrapper.text()).not.toContain('agentAssistant.historyUnconfirmedLegacy')
     // 触发一次流并保持进行中，使 runnerActive 为 true
     await wrapper.get('textarea').setValue('触发长推理')
     await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    const readAgain = wrapper
-      .findAll('button')
-      .find(button => button.text().includes('agentAssistant.historyReadAgain'))!
-    const serverOnly = wrapper
-      .findAll('button')
-      .find(button => button.text().includes('agentAssistant.historyServerOnly'))!
-    // 推理进行中时，两个按钮都是 disabled，且提示条给出可见的忙碌说明
-    expect(readAgain.attributes('disabled')).toBeDefined()
-    expect(serverOnly.attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('agentAssistant.historyBusyRunning')
-
-    const newChat = wrapper
-      .get('.agent-assistant-history-recovery')
-      .findAll('button')
-      .find(button => button.text() === 'agentAssistant.newChat')!
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
+    const newChat = wrapper.get('[title="agentAssistant.newChat"]')
     expect(newChat.attributes('disabled')).toBeUndefined()
     await newChat.trigger('click')
     const history = JSON.parse(localStorage.getItem('moviepilot-agent-assistant-history:user:42') || '[]')
@@ -3960,35 +3933,111 @@ describe('AgentAssistantPanel agent host bridge', () => {
         return
       }
       expect(messages.text()).toContain(local.content)
-      await wrapper
-        .findAll('button')
-        .find(button => button.text() === 'agentAssistant.historyReadAgain')!
-        .trigger('click')
+      await wrapper.setProps({ modelValue: false })
+      await wrapper.setProps({ modelValue: true })
       await flushPromises()
-      expect(wrapper.text()).toContain('agentAssistant.historyUnconfirmed')
       expect(wrapper.text()).not.toContain('agentAssistant.historyUnconfirmedConflict')
       expect(messages.text()).toContain(local.content)
       if (serverEpoch !== epoch) expect(String(fetcher.mock.lastCall?.[0])).toMatch(/\/sessions\/web-agent%3Arecovery$/)
-
-      await wrapper
-        .findAll('button')
-        .find(button => button.text() === 'agentAssistant.historyServerOnly')!
-        .trigger('click')
-      await flushPromises()
-      expect(String(fetcher.mock.lastCall?.[0])).toMatch(/\/sessions\/web-agent%3Arecovery$/)
-      if (serverMessages.length) expect(wrapper.text()).toContain(remote.content)
-      else expect(wrapper.text()).toContain('agentAssistant.emptyTitle')
-      expect(wrapper.text()).not.toContain(local.content)
+      expect(stored().pendingTurns).toEqual(turns)
       expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
-      expect(stored()).toMatchObject({
-        sessionId,
-        pendingTurns: [],
-        acceptedHistory: { meta },
-      })
-      expect(JSON.parse(localStorage.getItem('moviepilot-agent-assistant-history:user:42') || '[]')).toMatchObject([
-        { sessionId, messages: serverMessages },
-      ])
       expect(fetcher.mock.calls.some(([, init]) => init?.method && init.method !== 'GET')).toBe(false)
+      wrapper.unmount()
+    },
+  )
+
+  it.each(['success', 'switched', 'member', 'wrong-owner', 'web', 'conflict', 'older'])(
+    'continues only an accessible channel snapshot in an independent web conversation (%s)',
+    async scenario => {
+      identityState.user.superUser = scenario !== 'member'
+      const original = 'feishu-session'
+      const target = 'web-agent:42:new-session'
+      const epoch = '33333333-3333-4333-8333-333333333333'
+      const nextEpoch = '44444444-4444-4444-8444-444444444444'
+      const channel = scenario === 'web' ? 'WebAgent' : '飞书'
+      const summary = { session_id: original, channel, user_id: 'ou_actor', title: '渠道问题' }
+      const messages = [{ id: 'actor', role: 'user', content: '原渠道内容', createdAt: 1 }]
+      const meta = { version: 2, display_epoch: epoch, display_revision: '7', turn_receipts: [] }
+      const response = (data: unknown, status = 200) =>
+        new Response(JSON.stringify({ success: status === 200, message: '', data }), {
+          status,
+          headers: {
+            'X-MoviePilot-Agent-History': '2',
+            'X-MoviePilot-Agent-Continue': scenario === 'older' ? '0' : '1',
+          },
+        })
+      let finish: () => void = () => {}
+      const held = new Promise<void>(resolve => {
+        finish = resolve
+      })
+      const written: Record<string, unknown>[] = []
+      const fetcher = vi.fn(async (path: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(path), 'https://fixture.invalid').pathname
+        if (url.endsWith('/history-capabilities')) return createAgentResponse({ history_versions: [2] })
+        if (url.endsWith('/sessions')) return createAgentResponse([summary])
+        if (url.endsWith('/sessions/' + original))
+          return response({ ...summary, original_chat_id: 'group', messages, history_meta: meta })
+        if (init?.method === 'POST') {
+          const body = JSON.parse(String(init.body))
+          written.push(body)
+          if (url.endsWith('/sessions/prepare')) {
+            await held
+            if (scenario === 'conflict') return response(null, 409)
+            return response({
+              session_id: target,
+              client_session_id: body.session_id,
+              channel: 'WebAgent',
+              user_id: scenario === 'wrong-owner' ? '43' : '42',
+              messages: [{ ...messages[0], id: 'copy' }],
+              history_meta: { ...meta, display_epoch: nextEpoch, display_revision: '1' },
+            })
+          }
+          return new Response(null, { status: 409, headers: { 'X-MoviePilot-Agent-History': '2' } })
+        }
+        return createAgentResponse([])
+      })
+      vi.stubGlobal('fetch', fetcher)
+      const wrapper = mountPanel()
+      await flushPromises()
+      await wrapper.get('.agent-assistant-history-item').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('textarea').exists()).toBe(false)
+      expect(wrapper.get('main').text()).toContain('原渠道内容')
+      expect(written).toHaveLength(0)
+      if (scenario === 'member' || scenario === 'web' || scenario === 'older') {
+        expect(wrapper.find('.agent-assistant-continue').exists()).toBe(false)
+        wrapper.unmount()
+        return
+      }
+      await wrapper.get('.agent-assistant-continue').trigger('click')
+      await wrapper.get('.agent-assistant-continue').trigger('click')
+      if (scenario === 'switched') await wrapper.get('[title="agentAssistant.newChat"]').trigger('click')
+      finish()
+      await flushPromises()
+      expect(written).toEqual([
+        {
+          session_id: expect.stringMatching(/^web-/),
+          continue_from: { session_id: original, display_epoch: epoch, display_revision: '7' },
+        },
+      ])
+      const state = JSON.parse(localStorage.getItem('moviepilot-agent-assistant-state:user:42') || '{}')
+      if (scenario === 'success') {
+        expect(state.sessionId).toBe(target)
+        expect(state.messages[0].id).toBe('copy')
+        expect(wrapper.findAll('.agent-assistant-history-item')).toHaveLength(2)
+        await wrapper.get('textarea').setValue('继续追问')
+        await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
+        await flushPromises()
+        expect(written[1]).toMatchObject({ session_id: target, expected_display_epoch: nextEpoch, text: '继续追问' })
+        expect(written[1].original_chat_id).toBeUndefined()
+      } else if (scenario === 'switched') {
+        expect(state.sessionId).not.toBe(target)
+        expect(wrapper.get('main').text()).not.toContain('原渠道内容')
+      } else {
+        expect(state.sessionId).toBe(original)
+        expect(wrapper.find('textarea').exists()).toBe(false)
+        expect(wrapper.text()).toContain('agentAssistant.continueFailed')
+      }
       wrapper.unmount()
     },
   )
@@ -4010,24 +4059,16 @@ describe('AgentAssistantPanel agent host bridge', () => {
     })
     const wrapper = mountPanel()
     await flushPromises()
-    const notice = wrapper.get('.agent-assistant-history-recovery')
-    const serverOnly = notice.findAll('button').find(button => button.text() === 'agentAssistant.historyServerOnly')!
-    await serverOnly.trigger('click')
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true })
     await flushPromises()
-    expect(serverOnly.attributes('disabled')).toBeDefined()
     await vi.advanceTimersByTimeAsync(15_000)
     expect(readSignal?.aborted).toBe(true)
-    expect(serverOnly.attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[title="agentAssistant.newChat"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.text()).toContain(message.content)
 
-    await serverOnly.trigger('click')
+    await wrapper.get('[title="agentAssistant.newChat"]').trigger('click')
     await flushPromises()
-    await notice
-      .findAll('button')
-      .find(button => button.text() === 'agentAssistant.newChat')!
-      .trigger('click')
-    await flushPromises()
-    expect(readSignal?.aborted).toBe(true)
     expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
     expect(wrapper.get('main').text()).not.toContain(message.content)
     expect(JSON.parse(localStorage.getItem('moviepilot-agent-assistant-history:user:42') || '[]')).toContainEqual(
@@ -4045,7 +4086,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
     await oldSession.trigger('click')
     await flushPromises()
     expect(reopened.get('main').text()).toContain(message.content)
-    expect(reopened.text()).toContain('agentAssistant.historyUnconfirmedConflict')
+    expect(reopened.text()).not.toContain('agentAssistant.historyUnconfirmedConflict')
     reopened.unmount()
   })
 
@@ -4137,7 +4178,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
     expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(1200)
     await flushPromises()
-    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(true)
+    expect(wrapper.find('.agent-assistant-history-recovery').exists()).toBe(false)
     expect(wrapper.text()).toContain('本地已经收到的完整回答')
     expect(wrapper.text()).not.toContain('旧服务器片段')
     expect(
@@ -4146,10 +4187,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
     revision = '9'
     state = 'committed'
     content = '最终落库回答'
-    await wrapper
-      .findAll('button')
-      .find(button => button.text().includes('agentAssistant.historyReadAgain'))!
-      .trigger('click')
+    await vi.advanceTimersByTimeAsync(1200)
     await flushPromises()
     expect(wrapper.text()).toContain('最终落库回答')
     expect(wrapper.text()).not.toContain('本地已经收到的完整回答')
@@ -4349,7 +4387,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
       wrapper = mountPanel()
       await flushPromises()
       expect(wrapper.text()).toContain('必须保留 0')
-      expect(wrapper.text()).toContain('agentAssistant.historyUnconfirmedConflict')
+      expect(wrapper.text()).not.toContain('agentAssistant.historyUnconfirmedConflict')
       expect(storedHistory().find(session => session.sessionId === 'pending-0')?.pendingTurns).toHaveLength(1)
       wrapper.unmount()
     },
@@ -4467,7 +4505,7 @@ describe('AgentAssistantPanel agent host bridge', () => {
       await flushPromises()
       expect(wrapper.text()).toContain('本地待确认内容')
       expect(wrapper.text()).not.toContain('不应采用的服务器内容')
-      expect(wrapper.text()).toContain('agentAssistant.historyUnconfirmedConflict')
+      expect(wrapper.text()).not.toContain('agentAssistant.historyUnconfirmedConflict')
       expect(
         JSON.parse(localStorage.getItem('moviepilot-agent-assistant-state:user:42') || '{}').pendingTurns,
       ).toHaveLength(1)

@@ -2,7 +2,6 @@
 import { useDisplay } from 'vuetify'
 import { VDialog, VMenu } from 'vuetify/components'
 import { useI18n } from 'vue-i18n'
-import { useToast } from 'vue-toastification'
 import { useId } from 'vue'
 import { useVisualViewportHeight } from '@/composables/useVisualViewportHeight'
 import api, { isApiResponse } from '@/api'
@@ -199,6 +198,9 @@ interface AgentSessionHistoryItem {
   acceptedHistory?: AgentAcceptedHistory
   /** 读不到可合并的服务端历史时，保留这份本地正文供用户稍后恢复。 */
   historyConflict?: boolean
+  /** 外部发送者编号不能当作 Web 账号。旧服务没有该字段时保留原兼容行为。 */
+  ownerId?: string | null
+  canContinueChannel?: boolean
   sessionId: string
   clientSessionId?: string
   originalChatId?: string
@@ -322,6 +324,7 @@ interface AgentSlashCommand {
 
 /** 服务端详情的版本信息仅由专用传输验证后读取。 */
 interface AgentServerSession {
+  user_id?: string | null
   original_chat_id?: string | null
   history_meta?: AgentHistoryMetadata
   session_id: string
@@ -337,7 +340,6 @@ interface AgentServerSession {
 }
 
 const { t } = useI18n()
-const $toast = useToast()
 const display = useDisplay()
 const authStore = useAuthStore()
 const userStore = useUserStore()
@@ -443,10 +445,33 @@ const pendingTurns = ref<AgentPendingTurn[]>([])
 const acceptedHistory = ref<AgentAcceptedHistory | null>(null)
 // 浏览器缓存仅用于先展示，首次成功读取由服务器重新确立版本水位。
 let historyRestoredFromCache = false
-const historyRecoveryIssue = ref<'legacy' | 'pending' | 'conflict' | null>(null)
+// 同步失败时仍保留缓存，避免翻页或缩减配额时淘汰当前会话。
+const historyConflict = ref(false)
+const activeOrigin = ref<Pick<AgentSessionHistoryItem, 'channel' | 'ownerId'>>({})
+/** 渠道历史和其他账号的 Web 历史都不能直接作为发送目标。 */
+const channelHistory = computed(() => Boolean(activeOrigin.value.channel && activeOrigin.value.channel !== 'WebAgent'))
+const readOnlyHistory = computed(
+  () =>
+    channelHistory.value ||
+    (activeOrigin.value.ownerId !== undefined && activeOrigin.value.ownerId !== String(userStore.getUserID)),
+)
+// 接续许可仅随实时详情返回，不能从本地缓存恢复。
+const channelContinuationAvailable = ref(false)
+const canContinueChannel = computed(
+  () =>
+    channelHistory.value &&
+    channelContinuationAvailable.value &&
+    userStore.superUser &&
+    Boolean(acceptedHistory.value) &&
+    messages.value.some(row => (row.role === 'user' || row.role === 'assistant') && row.content.trim()),
+)
 const historyReadController = shallowRef<AbortController | null>(null)
 const historyReading = computed(() => Boolean(historyReadController.value))
-const historyActionsDisabled = computed(() => historyReading.value || runnerActive.value || sending.value)
+/** 当前会话的来源独立于可翻页的历史列表，避免翻页或重启时丢失只读边界。 */
+function setSessionOrigin(session: Pick<AgentSessionHistoryItem, 'channel' | 'ownerId' | 'canContinueChannel'>) {
+  channelContinuationAvailable.value = session.canContinueChannel === true
+  activeOrigin.value = { channel: session.channel, ownerId: session.ownerId }
+}
 let historyCapability: Promise<boolean> | null = null
 let historyReceiptCursor = 0
 /** 专用请求固定使用组件创建时的认证快照。 */
@@ -633,6 +658,7 @@ function createId(prefix: string) {
 
 // 创建 Web 智能助手本地会话 ID。
 function createSessionId() {
+  setSessionOrigin({})
   newConversation = true
   originalChatId = undefined
   return `web-${Date.now()}-${Math.random().toString(16).slice(2)}`
@@ -1031,6 +1057,7 @@ function normalizeHistorySessions(value: unknown) {
               ? item.title.trim()
               : buildSessionHistoryTitle(messages),
           preview: typeof item?.preview === 'string' ? item.preview : undefined,
+          ownerId: item?.ownerId,
           channel: typeof item?.channel === 'string' ? item.channel : undefined,
           source: typeof item?.source === 'string' ? item.source : undefined,
           originalChatId: typeof item?.originalChatId === 'string' ? item.originalChatId : undefined,
@@ -1065,6 +1092,7 @@ function normalizeServerSession(item: AgentServerSession, withMessages = false):
       item.title?.trim() ||
       (messages.length ? buildSessionHistoryTitle(messages) : t('agentAssistant.untitledSession')),
     preview: item.preview,
+    ownerId: item.user_id,
     channel: item.channel,
     source: item.source,
     isProcessing: item.is_processing,
@@ -1337,6 +1365,7 @@ async function loadServerHistorySession(
   assertAccountActive()
   const session = normalizeServerSession(data as unknown as AgentServerSession, true)
   if (!session) throw new Error(t('agentAssistant.historyLoadFailed'))
+  session.canContinueChannel = data.canContinueChannel === true && !session.isProcessing
   if (versioned && session.sessionId !== targetSessionId && session.clientSessionId !== targetSessionId)
     throw new AgentHistoryError('Agent session changed', 409)
   return session
@@ -1430,7 +1459,8 @@ function acceptServerHistory(session: AgentSessionHistoryItem, keepStreamEpoch =
   remaining.forEach(turn => {
     turn.sessionId = session.sessionId
   })
-  restoreHistoryRecoveryIssue()
+  setSessionOrigin(session)
+  historyConflict.value = false
   restorePendingSteeringMessages()
   refreshMessageList()
   const replaceCache = previousSessionId !== session.sessionId || (!restored.length && !remaining.length)
@@ -1456,61 +1486,63 @@ function cacheServerHistory(session: AgentSessionHistoryItem, previousSessionId:
   persistHistorySessions()
 }
 
-/** 用户明确选择服务器记录后，以已校验的最新响应替换本地缓存和旧版本水位。 */
-function adoptServerHistory(session: AgentSessionHistoryItem) {
-  const previousSessionId = sessionId.value
-  messages.value = normalizeStoredMessages(session.messages)
-  if (!session.isProcessing) finalizeAssistantMessages(messages.value)
-  pendingTurns.value = []
-  newConversation = false
-  originalChatId = session.originalChatId
-  acceptedHistory.value = session.acceptedHistory || null
-  historyRestoredFromCache = false
-  sessionId.value = session.sessionId
-  historyRecoveryIssue.value = null
-  pendingStreamRecovery.value = null
-  restorePendingSteeringMessages()
-  cacheServerHistory(session, previousSessionId)
-  refreshMessageList()
-}
-
-/** 主动恢复只执行 GET。重新读取保留未确认分支，明确放弃时才采用服务器记录。 */
-async function recoverHistory(serverOnly: boolean) {
-  if (!isAccountActive() || historyActionsDisabled.value) return
+/** 从当前渠道版本新建会话，切换账号或聊天后丢弃迟到结果，绝不向原渠道发送。 */
+async function continueChannelHistory() {
+  const meta = acceptedHistory.value?.meta
+  if (!isAccountActive() || !meta || !canContinueChannel.value || historyReading.value || isBusy.value || sending.value)
+    return
+  const target = sessionId.value
+  const seed = createId('web')
   const controller = new AbortController()
   historyReadController.value = controller
-  clearStreamRecoveryTimer()
   const request = ++currentSessionSyncRequest
-  const target = sessionId.value
-  /** 只让仍属于当前会话、且未被发送操作抢占的读取修改界面。 */
   const current = () =>
     isAccountActive() &&
-    historyReadController.value === controller &&
     request === currentSessionSyncRequest &&
     sessionId.value === target &&
-    !runnerActive.value &&
-    !sending.value
+    !controller.signal.aborted
+  streamError.value = ''
   try {
-    const session = await loadServerHistorySession(target, { includeReceipts: !serverOnly, signal: controller.signal })
+    const data = await prepareAgentHistory({ ...historyTransport, signal: controller.signal }, seed, {
+      sessionId: target,
+      meta,
+    })
     if (!current()) return
-    if (!matchesStreamRecoverySession(session, target)) throw new AgentHistoryError('Agent session changed', 409)
-    if (serverOnly) adoptServerHistory(session)
-    else if (!acceptServerHistory(session)) throw new AgentHistoryError('Stale agent history', 409)
-
-    if (session.isProcessing) beginStreamRecovery(session.sessionId, session.updatedAt || Date.now())
-    else if (!pendingTurns.value.length) pendingStreamRecovery.value = null
-    streamError.value = ''
-    persistState({ syncHistory: false })
-  } catch {
-    if (current()) {
-      historyRecoveryIssue.value = 'conflict'
-      $toast.error(t('agentAssistant.historyReadFailed'))
+    const session = normalizeServerSession(data as unknown as AgentServerSession, true)
+    if (
+      !session ||
+      session.clientSessionId !== seed ||
+      session.channel !== 'WebAgent' ||
+      session.originalChatId != null ||
+      session.isProcessing ||
+      session.ownerId !== String(userStore.getUserID) ||
+      !session.sessionId.startsWith('web-agent:' + userStore.getUserID + ':') ||
+      session.sessionId === target ||
+      session.acceptedHistory?.meta.display_epoch === meta.display_epoch ||
+      !session.messages.length
+    )
+      throw new AgentHistoryError('Invalid channel continuation')
+    // 保留来源索引和未确认的本地输入，新会话只采用服务端生成的对话。
+    conversationGeneration++
+    invalidateProtectedDeliveries()
+    clearStreamRecoveryTimer()
+    pendingStreamRecovery.value = null
+    pendingTurns.value = []
+    acceptedHistory.value = null
+    historyRestoredFromCache = false
+    sessionId.value = session.sessionId
+    acceptServerHistory(session)
+    scrollToBottom()
+    nextTick(() => inputRef.value?.focus())
+  } catch (error) {
+    if (!current()) return
+    streamError.value = t('agentAssistant.continueFailed')
+    if (error instanceof AgentHistoryError && error.status === 409) {
+      historyReadController.value = null
+      await synchronizeCurrentSession()
     }
   } finally {
-    if (historyReadController.value === controller) {
-      historyReadController.value = null
-      if (pendingStreamRecovery.value && streamRecoveryTimer === null) scheduleStreamRecovery()
-    }
+    if (historyReadController.value === controller) historyReadController.value = null
   }
 }
 
@@ -1544,7 +1576,6 @@ function matchesStreamRecoverySession(session: AgentSessionHistoryItem, targetSe
 // 将无法继续恢复的流式占位转换成明确错误，避免界面永久停留在空白或加载态。
 function failStreamRecovery() {
   pendingStreamRecovery.value = null
-  if (pendingTurns.value.length) historyRecoveryIssue.value = 'pending'
   const assistantMessage = [...messages.value]
     .reverse()
     .find(message => message.role === 'assistant' && message.status === 'streaming')
@@ -1623,7 +1654,7 @@ async function synchronizeCurrentSession() {
     persistState({ syncHistory: false })
   } catch {
     if (isAccountActive() && requestId === currentSessionSyncRequest && sessionId.value === targetSessionId)
-      historyRecoveryIssue.value = 'conflict'
+      historyConflict.value = true
   }
 }
 
@@ -1709,7 +1740,8 @@ function restoreState() {
         pendingTurns.value = latestSession.pendingTurns || []
         acceptedHistory.value = latestSession.acceptedHistory || null
         historyRestoredFromCache = Boolean(acceptedHistory.value)
-        restoreHistoryRecoveryIssue(latestSession.historyConflict)
+        setSessionOrigin(latestSession)
+        historyConflict.value = Boolean(latestSession.historyConflict)
       } else {
         sessionId.value = createSessionId()
       }
@@ -1747,7 +1779,8 @@ function restoreState() {
         pendingTurns.value = [{ id, sessionId: sessionId.value }]
       }
     }
-    restoreHistoryRecoveryIssue(state.historyConflict === true)
+    setSessionOrigin(state.origin || historySessions.value.find(item => item.sessionId === sessionId.value) || {})
+    historyConflict.value = state.historyConflict === true
     restorePendingSteeringMessages()
     restorePendingStreamRecovery(state.streamRecovery)
     upsertCurrentSessionHistory()
@@ -1757,17 +1790,6 @@ function restoreState() {
     restorePendingSteeringMessages()
     pendingStreamRecovery.value = null
   }
-}
-
-/** 重新打开本地会话时恢复冲突提示，并兼容只有待确认轮次的旧缓存。 */
-function restoreHistoryRecoveryIssue(conflict?: boolean) {
-  historyRecoveryIssue.value = conflict
-    ? 'conflict'
-    : pendingTurns.value.length
-      ? acceptedHistory.value
-        ? 'pending'
-        : 'legacy'
-      : null
 }
 
 // 写入历史索引；空间不足时只减少已确认缓存，未确认会话不参与淘汰。
@@ -1843,14 +1865,15 @@ function upsertCurrentSessionHistory() {
     clientSessionId: existingSession?.clientSessionId || sessionId.value,
     title: buildSessionHistoryTitle(storedMessages),
     preview: existingSession?.preview,
-    channel: existingSession?.channel || 'WebAgent',
+    ownerId: activeOrigin.value.ownerId,
+    channel: activeOrigin.value.channel || existingSession?.channel || 'WebAgent',
     source: existingSession?.source || 'web-agent',
     createdAt,
     updatedAt,
     messages: storedMessages,
     pendingTurns: pendingTurns.value,
     acceptedHistory: acceptedHistory.value || undefined,
-    historyConflict: historyRecoveryIssue.value === 'conflict' || undefined,
+    historyConflict: historyConflict.value || undefined,
   }
 
   historySessions.value = retainHistorySessions(
@@ -1872,6 +1895,7 @@ function persistState(options: { syncHistory?: boolean } = {}) {
       JSON.stringify({
         sessionId: sessionId.value,
         newConversation,
+        origin: activeOrigin.value,
         originalChatId,
         messages: messages.value.filter(
           (message, index) =>
@@ -1882,7 +1906,7 @@ function persistState(options: { syncHistory?: boolean } = {}) {
         streamRecovery: pendingStreamRecovery.value,
         pendingTurns: pendingTurns.value,
         acceptedHistory: acceptedHistory.value,
-        historyConflict: historyRecoveryIssue.value === 'conflict' || undefined,
+        historyConflict: historyConflict.value || undefined,
       }),
     )
   } catch {
@@ -3343,7 +3367,8 @@ async function streamAgentMessage(
     }
     if (agentErrorField(error, 'name') === 'AbortError' && streamRecoveryAbortRequested) return
     if (!pendingTurn || error instanceof AgentHistoryError) {
-      historyRecoveryIssue.value = 'conflict'
+      historyConflict.value = true
+      if (!assistantMessage && echoUser) streamError.value = t('agentAssistant.error')
       if (assistantMessage) {
         assistantMessage.status = 'done'
         removeThinkingSegments(assistantMessage)
@@ -3427,7 +3452,7 @@ async function streamAgentMessage(
 
 // 发送输入框中的文本和附件。
 async function sendMessage() {
-  if (!isAccountActive()) return
+  if (!isAccountActive() || readOnlyHistory.value) return
 
   const rawText = inputText.value
   const text = rawText.trim()
@@ -3697,7 +3722,7 @@ async function streamChoiceDelivery(delivery: AgentChoiceDelivery, resumeTurn?: 
 
 /** 手动复查先查原续流，已接收或已提交只刷新历史。现代选择还需用新回调核对领取状态。 */
 async function recheckChoice(messageId: string, choiceId: string) {
-  if (!isAccountActive() || runnerActive.value || sending.value || historyReading.value) return
+  if (!isAccountActive() || readOnlyHistory.value || runnerActive.value || sending.value || historyReading.value) return
   const turn = recoverableChoice(messageId, choiceId)
   const delivery = turn?.delivery
   if (!turn || !delivery || !turn.epoch) return
@@ -3771,7 +3796,7 @@ async function recheckChoice(messageId: string, choiceId: string) {
   } catch (error) {
     if (!current()) return
     if (error instanceof AgentChoiceDeclined) streamError.value = error.message
-    else historyRecoveryIssue.value = 'conflict'
+    else historyConflict.value = true
   } finally {
     if (isAccountActive() && requestId === sendingRequestId) {
       sending.value = false
@@ -3854,7 +3879,6 @@ async function submitVersionedChoice(messageId: string, choiceId: string, callba
       pendingTurns.value = pendingTurns.value.filter(turn => turn.id !== id)
       streamError.value = error.message
     } else {
-      historyRecoveryIssue.value = 'pending'
       beginStreamRecovery(sessionId.value, Date.now(), true)
       scheduleStreamRecovery(0)
     }
@@ -3865,7 +3889,14 @@ async function submitVersionedChoice(messageId: string, choiceId: string, callba
 // 处理选择按钮点击，保存可读选择描述并把真实值发给 Agent。
 async function handleChoiceClick(message: AgentChatMessage, choice: AgentChoiceCard, button: AgentChoiceButton) {
   if (!isAccountActive()) return
-  if (isBusy.value || sending.value || historyReading.value || choice.status !== 'pending' || choicePending(choice.id))
+  if (
+    readOnlyHistory.value ||
+    isBusy.value ||
+    sending.value ||
+    historyReading.value ||
+    choice.status !== 'pending' ||
+    choicePending(choice.id)
+  )
     return
 
   const requestId = ++sendingRequestId
@@ -3934,7 +3965,7 @@ async function handleChoiceClick(message: AgentChatMessage, choice: AgentChoiceC
   } catch (error) {
     if (!isAccountActive() || requestId !== sendingRequestId) return
     if (acceptedHistory.value || error instanceof AgentHistoryError || !historyCapability) {
-      historyRecoveryIssue.value = 'conflict'
+      historyConflict.value = true
       return
     }
     choice.status = 'expired'
@@ -3977,7 +4008,7 @@ function stopGeneration(options: { stopRemote?: boolean } = {}) {
     refreshMessageList()
   }
   persistState()
-  if (stopRemote && sessionId.value) {
+  if (stopRemote && sessionId.value && !readOnlyHistory.value) {
     api
       .post<unknown>(`message/agent/sessions/${encodeURIComponent(sessionId.value)}/stop`, undefined, {
         feedback: 'silent',
@@ -4006,7 +4037,7 @@ function startNewSession() {
   pendingTurns.value = []
   acceptedHistory.value = null
   historyRestoredFromCache = false
-  historyRecoveryIssue.value = null
+  historyConflict.value = false
   pendingSteeringDrafts.clear()
   pendingSteeringMessages.clear()
   acknowledgedSteeringMessages.clear()
@@ -4047,7 +4078,8 @@ async function loadHistorySession(targetSessionId: string) {
     pendingTurns.value = historySession.pendingTurns || []
     acceptedHistory.value = historySession.acceptedHistory || null
     historyRestoredFromCache = hasCachedHistory && Boolean(acceptedHistory.value)
-    restoreHistoryRecoveryIssue(historySession.historyConflict)
+    setSessionOrigin(historySession)
+    historyConflict.value = Boolean(historySession.historyConflict)
     restorePendingSteeringMessages()
     streamError.value = ''
     historyMenuOpen.value = false
@@ -4219,6 +4251,7 @@ function setDraft(draft: string) {
 async function startDiagnostic(prompt: string) {
   if (!isAccountActive()) return
 
+  if (readOnlyHistory.value) startNewSession()
   const content = prompt.trim()
   if (!content) return
 
@@ -4279,7 +4312,7 @@ function disposeAccountSession() {
   historySessions.value = []
   pendingTurns.value = []
   acceptedHistory.value = null
-  historyRecoveryIssue.value = null
+  historyConflict.value = false
   pendingSteeringDrafts.clear()
   pendingSteeringMessages.clear()
   acknowledgedSteeringMessages.clear()
@@ -4405,7 +4438,7 @@ function observeComposerHeight() {
 }
 
 watch(
-  [composerRef, isOpen, petPickerOpen, historyRecoveryIssue, streamError],
+  [composerRef, isOpen, petPickerOpen, readOnlyHistory, streamError],
   () => {
     nextTick(syncComposerHeight)
   },
@@ -4618,7 +4651,7 @@ onScopeDispose(() => {
             </IconBtn>
             <IconBtn
               data-native-sheet-action="mdi-message-plus-outline"
-              :disabled="isBusy && !historyRecoveryIssue"
+              :disabled="isBusy && !readOnlyHistory && !historyConflict && !pendingTurns.length"
               :title="t('agentAssistant.newChat')"
               :aria-label="t('agentAssistant.newChat')"
               @click="startNewSession"
@@ -4765,7 +4798,7 @@ onScopeDispose(() => {
                     class="agent-assistant-choice__recover"
                     size="small"
                     variant="text"
-                    :disabled="sending || historyReading || runnerActive"
+                    :disabled="readOnlyHistory || sending || historyReading || runnerActive"
                     @click="recheckChoice(message.id, choice.id)"
                     >{{ t('agentAssistant.choiceRecover') }}</VBtn
                   >
@@ -4777,7 +4810,12 @@ onScopeDispose(() => {
                       size="small"
                       variant="flat"
                       :disabled="
-                        isBusy || sending || historyReading || choicePending(choice.id) || choice.status !== 'pending'
+                        readOnlyHistory ||
+                        isBusy ||
+                        sending ||
+                        historyReading ||
+                        choicePending(choice.id) ||
+                        choice.status !== 'pending'
                       "
                       @click="handleChoiceClick(message, choice, button)"
                     >
@@ -4879,35 +4917,6 @@ onScopeDispose(() => {
 
         <footer v-show="!petPickerOpen" ref="composerRef" class="agent-assistant-composer">
           <VAlert
-            v-if="historyRecoveryIssue"
-            type="info"
-            variant="tonal"
-            density="compact"
-            class="mb-3 agent-assistant-composer-alert agent-assistant-history-recovery"
-          >
-            {{
-              t(
-                `agentAssistant.historyUnconfirmed${historyRecoveryIssue === 'legacy' ? 'Legacy' : historyRecoveryIssue === 'conflict' ? 'Conflict' : ''}`,
-              )
-            }}
-            <span v-if="runnerActive">（{{ t('agentAssistant.historyBusyRunning') }}）</span>
-            <div class="agent-assistant-history-recovery__actions">
-              <VBtn size="small" variant="text" :disabled="historyActionsDisabled" @click="recoverHistory(false)">
-                {{ t('agentAssistant.historyReadAgain') }}
-              </VBtn>
-              <VBtn
-                class="agent-assistant-history-server-only"
-                size="small"
-                variant="text"
-                :disabled="historyActionsDisabled"
-                @click="recoverHistory(true)"
-              >
-                {{ t('agentAssistant.historyServerOnly') }}
-              </VBtn>
-              <VBtn size="small" variant="text" @click="startNewSession">{{ t('agentAssistant.newChat') }}</VBtn>
-            </div>
-          </VAlert>
-          <VAlert
             v-if="streamError"
             type="error"
             variant="tonal"
@@ -4916,125 +4925,148 @@ onScopeDispose(() => {
           >
             {{ streamError }}
           </VAlert>
-          <PerfectScrollbar
-            v-if="pendingAttachments.length"
-            class="agent-assistant-pending-files"
-            :options="{ wheelPropagation: false }"
+          <VBtn
+            v-if="canContinueChannel"
+            class="agent-assistant-continue"
+            block
+            variant="tonal"
+            color="primary"
+            prepend-icon="mdi-message-arrow-right-outline"
+            :loading="historyReading"
+            :disabled="isBusy || historyReading"
+            @click="continueChannelHistory"
           >
-            <div v-for="attachment in pendingAttachments" :key="attachment.id" class="agent-assistant-pending-file">
-              <img
-                v-if="attachment.kind === 'image' && attachment.preview_url"
-                class="agent-assistant-pending-file__preview"
-                :src="attachment.preview_url"
-                :alt="attachment.name"
-              />
-              <VIcon v-else :icon="getAttachmentIcon(attachment)" size="18" />
-              <div class="agent-assistant-pending-file__text">
-                <span>{{ attachment.name }}</span>
-                <small>{{ formatAttachmentSize(attachment.size) || attachment.mime_type }}</small>
+            {{ t('agentAssistant.continueChannel') }}
+          </VBtn>
+          <VBtn
+            v-else-if="readOnlyHistory"
+            block
+            variant="tonal"
+            prepend-icon="mdi-message-plus-outline"
+            @click="startNewSession"
+            >{{ t('agentAssistant.newChat') }}</VBtn
+          >
+          <template v-else>
+            <PerfectScrollbar
+              v-if="pendingAttachments.length"
+              class="agent-assistant-pending-files"
+              :options="{ wheelPropagation: false }"
+            >
+              <div v-for="attachment in pendingAttachments" :key="attachment.id" class="agent-assistant-pending-file">
+                <img
+                  v-if="attachment.kind === 'image' && attachment.preview_url"
+                  class="agent-assistant-pending-file__preview"
+                  :src="attachment.preview_url"
+                  :alt="attachment.name"
+                />
+                <VIcon v-else :icon="getAttachmentIcon(attachment)" size="18" />
+                <div class="agent-assistant-pending-file__text">
+                  <span>{{ attachment.name }}</span>
+                  <small>{{ formatAttachmentSize(attachment.size) || attachment.mime_type }}</small>
+                </div>
+                <IconBtn
+                  class="agent-assistant-surface-btn"
+                  size="x-small"
+                  :disabled="sending"
+                  :title="t('agentAssistant.removeAttachment')"
+                  :aria-label="t('agentAssistant.removeAttachment')"
+                  @click="removePendingAttachment(attachment.id)"
+                >
+                  <VIcon icon="mdi-close" size="16" />
+                </IconBtn>
               </div>
-              <IconBtn
-                class="agent-assistant-surface-btn"
-                size="x-small"
-                :disabled="sending"
-                :title="t('agentAssistant.removeAttachment')"
-                :aria-label="t('agentAssistant.removeAttachment')"
-                @click="removePendingAttachment(attachment.id)"
+            </PerfectScrollbar>
+            <div v-if="showSlashCommandMenu" class="agent-assistant-command-menu">
+              <div
+                v-for="command in filteredSlashCommands"
+                :key="command.command"
+                class="agent-assistant-command"
+                role="button"
+                tabindex="0"
+                @click="selectSlashCommand(command)"
+                @keydown.enter.prevent="selectSlashCommand(command)"
               >
-                <VIcon icon="mdi-close" size="16" />
+                <span class="agent-assistant-command__name">{{ command.command }}</span>
+                <span class="agent-assistant-command__desc">{{ command.description }}</span>
+              </div>
+              <div v-if="slashCommandsLoading" class="agent-assistant-command is-loading">
+                {{ t('agentAssistant.commandLoading') }}
+              </div>
+            </div>
+            <div class="agent-assistant-input">
+              <input
+                ref="fileInputRef"
+                :id="fileInputId"
+                class="agent-assistant-file-input"
+                type="file"
+                multiple
+                name="attachments"
+                :disabled="sending || recording"
+                @change="handleFileSelection"
+              />
+              <IconBtn
+                class="agent-assistant-attach agent-assistant-surface-btn"
+                :disabled="sending || recording"
+                :title="t('agentAssistant.attachFile')"
+                :aria-label="t('agentAssistant.attachFile')"
+                :aria-controls="fileInputId"
+                @click="openFilePicker"
+              >
+                <VIcon icon="mdi-plus" />
+              </IconBtn>
+              <textarea
+                ref="inputRef"
+                :id="messageInputId"
+                v-model="inputText"
+                class="agent-assistant-textarea"
+                name="message"
+                rows="1"
+                :disabled="sending || recording"
+                :placeholder="inputPlaceholder"
+                @input="handleInputChange"
+                @keydown="handleInputKeydown"
+                @paste="handleInputPaste"
+                @compositionstart="handleCompositionStart"
+                @compositionend="handleCompositionEnd"
+              />
+              <IconBtn
+                class="agent-assistant-record agent-assistant-surface-btn"
+                :class="{ 'is-recording': recording }"
+                :disabled="!recording && !canRecord"
+                :title="
+                  recording
+                    ? t('agentAssistant.stopRecording', { time: recordingTimeText })
+                    : t('agentAssistant.recordVoice')
+                "
+                :aria-label="
+                  recording
+                    ? t('agentAssistant.stopRecording', { time: recordingTimeText })
+                    : t('agentAssistant.recordVoice')
+                "
+                @click="toggleVoiceRecording"
+              >
+                <VIcon :icon="recording ? 'mdi-stop-circle-outline' : 'mdi-microphone-outline'" />
+              </IconBtn>
+              <IconBtn
+                v-if="isBusy"
+                class="agent-assistant-stop agent-assistant-surface-btn"
+                :title="t('agentAssistant.stop')"
+                :aria-label="t('agentAssistant.stop')"
+                @click="stopGeneration"
+              >
+                <VIcon icon="mdi-stop" />
+              </IconBtn>
+              <IconBtn
+                class="agent-assistant-send agent-assistant-surface-btn"
+                :disabled="!canSend"
+                :title="t('common.send')"
+                :aria-label="t('common.send')"
+                @click="sendMessage"
+              >
+                <VIcon icon="mdi-send" />
               </IconBtn>
             </div>
-          </PerfectScrollbar>
-          <div v-if="showSlashCommandMenu" class="agent-assistant-command-menu">
-            <div
-              v-for="command in filteredSlashCommands"
-              :key="command.command"
-              class="agent-assistant-command"
-              role="button"
-              tabindex="0"
-              @click="selectSlashCommand(command)"
-              @keydown.enter.prevent="selectSlashCommand(command)"
-            >
-              <span class="agent-assistant-command__name">{{ command.command }}</span>
-              <span class="agent-assistant-command__desc">{{ command.description }}</span>
-            </div>
-            <div v-if="slashCommandsLoading" class="agent-assistant-command is-loading">
-              {{ t('agentAssistant.commandLoading') }}
-            </div>
-          </div>
-          <div class="agent-assistant-input">
-            <input
-              ref="fileInputRef"
-              :id="fileInputId"
-              class="agent-assistant-file-input"
-              type="file"
-              multiple
-              name="attachments"
-              :disabled="sending || recording"
-              @change="handleFileSelection"
-            />
-            <IconBtn
-              class="agent-assistant-attach agent-assistant-surface-btn"
-              :disabled="sending || recording"
-              :title="t('agentAssistant.attachFile')"
-              :aria-label="t('agentAssistant.attachFile')"
-              :aria-controls="fileInputId"
-              @click="openFilePicker"
-            >
-              <VIcon icon="mdi-plus" />
-            </IconBtn>
-            <textarea
-              ref="inputRef"
-              :id="messageInputId"
-              v-model="inputText"
-              class="agent-assistant-textarea"
-              name="message"
-              rows="1"
-              :disabled="sending || recording"
-              :placeholder="inputPlaceholder"
-              @input="handleInputChange"
-              @keydown="handleInputKeydown"
-              @paste="handleInputPaste"
-              @compositionstart="handleCompositionStart"
-              @compositionend="handleCompositionEnd"
-            />
-            <IconBtn
-              class="agent-assistant-record agent-assistant-surface-btn"
-              :class="{ 'is-recording': recording }"
-              :disabled="!recording && !canRecord"
-              :title="
-                recording
-                  ? t('agentAssistant.stopRecording', { time: recordingTimeText })
-                  : t('agentAssistant.recordVoice')
-              "
-              :aria-label="
-                recording
-                  ? t('agentAssistant.stopRecording', { time: recordingTimeText })
-                  : t('agentAssistant.recordVoice')
-              "
-              @click="toggleVoiceRecording"
-            >
-              <VIcon :icon="recording ? 'mdi-stop-circle-outline' : 'mdi-microphone-outline'" />
-            </IconBtn>
-            <IconBtn
-              v-if="isBusy"
-              class="agent-assistant-stop agent-assistant-surface-btn"
-              :title="t('agentAssistant.stop')"
-              :aria-label="t('agentAssistant.stop')"
-              @click="stopGeneration"
-            >
-              <VIcon icon="mdi-stop" />
-            </IconBtn>
-            <IconBtn
-              class="agent-assistant-send agent-assistant-surface-btn"
-              :disabled="!canSend"
-              :title="t('common.send')"
-              :aria-label="t('common.send')"
-              @click="sendMessage"
-            >
-              <VIcon icon="mdi-send" />
-            </IconBtn>
-          </div>
+          </template>
         </footer>
       </div>
     </aside>
@@ -5802,32 +5834,6 @@ onScopeDispose(() => {
   backdrop-filter: var(--agent-assistant-composer-filter);
   background: var(--agent-assistant-panel-bg);
   box-shadow: var(--app-surface-shadow);
-}
-
-.agent-assistant-history-recovery__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.15rem 0.5rem;
-  margin-block-start: 0.35rem;
-  margin-inline-start: -0.5rem;
-}
-
-.agent-assistant-history-recovery__actions :deep(.v-btn) {
-  min-inline-size: 0;
-  padding-inline: 0.5rem;
-}
-
-.agent-assistant-history-server-only {
-  block-size: auto;
-  max-inline-size: 100%;
-  min-block-size: var(--v-btn-height);
-  padding-block: 0.25rem;
-}
-
-.agent-assistant-history-server-only :deep(.v-btn__content) {
-  text-align: start;
-  white-space: normal;
 }
 
 .agent-assistant-pending-files {

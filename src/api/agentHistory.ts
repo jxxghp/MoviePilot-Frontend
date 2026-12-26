@@ -308,6 +308,7 @@ async function requestHistory(
   path: string,
   init: RequestInit = {},
   versioned = false,
+  onHeaders?: (headers: Headers) => void,
 ): Promise<unknown> {
   const headers = transport.headers(init.headers)
   if (versioned) headers.set('X-MoviePilot-Agent-History', '2')
@@ -337,6 +338,7 @@ async function requestHistory(
       throw new AgentChoiceDeclined(envelope.message)
     if (!response.ok || !envelope.success)
       throw new AgentHistoryError(envelope.message || 'Agent history request failed', response.status)
+    if (response.headers) onHeaders?.(response.headers)
     return envelope.data
   } finally {
     clearTimeout(timeout)
@@ -432,7 +434,11 @@ function sessionDetail(value: unknown, versioned: boolean, requested: string[]):
 }
 
 /** 仅显式准备会话才允许创建实例，不在 GET 失败后自动重建。 */
-export async function prepareAgentHistory(transport: AgentHistoryTransport, sessionId: string) {
+export async function prepareAgentHistory(
+  transport: AgentHistoryTransport,
+  sessionId: string,
+  source?: { sessionId: string; meta: AgentHistoryMetadata },
+) {
   return sessionDetail(
     await requestHistory(
       transport,
@@ -440,7 +446,14 @@ export async function prepareAgentHistory(transport: AgentHistoryTransport, sess
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionId }),
+        body: JSON.stringify({
+          session_id: sessionId,
+          continue_from: source && {
+            session_id: source.sessionId,
+            display_epoch: source.meta.display_epoch,
+            display_revision: source.meta.display_revision,
+          },
+        }),
       },
       true,
     ),
@@ -464,16 +477,21 @@ export async function readAgentHistory(
     throw new AgentHistoryError('Invalid agent history query')
   const query = new URLSearchParams()
   if (versioned) requested.forEach(id => query.append('client_turn_id', id))
-  return sessionDetail(
+  let canContinueChannel = false
+  const session = sessionDetail(
     await requestHistory(
       transport,
       `sessions/${encodeURIComponent(sessionId)}${query.size ? `?${query}` : ''}`,
       {},
       versioned,
+      headers => {
+        canContinueChannel = versioned && headers.get('X-MoviePilot-Agent-Continue') === '1'
+      },
     ),
     versioned,
     requested,
   )
+  return canContinueChannel ? { ...session, canContinueChannel } : session
 }
 
 /** 显式编辑的 CAS 出口；没有旧版回退、写入重试或自动发送消费者。 */

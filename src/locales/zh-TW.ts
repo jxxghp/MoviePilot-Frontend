@@ -1545,13 +1545,8 @@ export default {
     },
   },
   agentAssistant: {
-    historyUnconfirmed: '本輪記錄待確認',
-    historyUnconfirmedLegacy: '伺服器未提供本輪確認',
-    historyUnconfirmedConflict: '記錄有衝突，本機內容已保留',
-    historyReadAgain: '重新讀取',
-    historyServerOnly: '放棄未確認內容，查看伺服器記錄',
-    historyBusyRunning: '推理進行中，完成後可操作',
-    historyReadFailed: '歷史記錄讀取失敗，請稍後重試',
+    continueChannel: '在 Web 繼續',
+    continueFailed: '暫時無法接續此對話，請稍後再試',
 
     pet: {
       title: '助手形象',
