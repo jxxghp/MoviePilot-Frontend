@@ -2767,6 +2767,7 @@ export default {
     ruleGroupPlaceholder: 'Please select',
     priority: 'Priority: {value}',
     noPriorityRule: 'No priority rule matched!',
+    groupSkipped: 'Rule group skipped',
     requestFailed: 'Rule test request failed',
     waitingResult: 'Waiting for rule test result',
     matched: 'Filter rule matched',
@@ -2774,6 +2775,13 @@ export default {
     analysisTitle: 'Filter Flow',
     analysisSubtitle: 'Rule group, media recognition, filter match, and priority order',
     ruleCount: '{count} rules',
+    levels: {
+      title: 'Results by priority',
+      matched: 'Matched',
+      failed: 'No match',
+      skipped: 'Skipped',
+      checked: 'Checked {ids}',
+    },
     summary: {
       priority: 'Priority',
       ruleGroup: 'Rule Group',

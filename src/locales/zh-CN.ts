@@ -2715,6 +2715,7 @@ export default {
     ruleGroupPlaceholder: '请选择',
     priority: '优先级：{value}',
     noPriorityRule: '未命中任何优先级规则！',
+    groupSkipped: '已跳过该规则组',
     requestFailed: '规则测试请求失败',
     waitingResult: '等待规则测试结果',
     matched: '命中过滤规则',
@@ -2722,6 +2723,13 @@ export default {
     analysisTitle: '过滤链路',
     analysisSubtitle: '规则组、媒体识别、过滤命中和优先级排序',
     ruleCount: '{count} 条',
+    levels: {
+      title: '逐档匹配',
+      matched: '命中',
+      failed: '未命中',
+      skipped: '已跳过',
+      checked: '已检查 {ids}',
+    },
     summary: {
       priority: '优先级',
       ruleGroup: '规则组',

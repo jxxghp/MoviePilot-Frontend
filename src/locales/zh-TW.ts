@@ -2716,6 +2716,7 @@ export default {
     ruleGroupPlaceholder: '請選擇',
     priority: '優先級：{value}',
     noPriorityRule: '未命中任何優先級規則！',
+    groupSkipped: '已略過此規則組',
     requestFailed: '規則測試請求失敗',
     waitingResult: '等待規則測試結果',
     matched: '命中過濾規則',
@@ -2723,6 +2724,13 @@ export default {
     analysisTitle: '過濾鏈路',
     analysisSubtitle: '規則組、媒體識別、過濾命中和優先級排序',
     ruleCount: '{count} 條',
+    levels: {
+      title: '逐級比對',
+      matched: '命中',
+      failed: '未命中',
+      skipped: '已略過',
+      checked: '已檢查 {ids}',
+    },
     summary: {
       priority: '優先級',
       ruleGroup: '規則組',

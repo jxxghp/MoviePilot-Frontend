@@ -2541,6 +2541,18 @@ export interface FilterRuleGroup {
   category?: string
 }
 
+/** 测试资源在单个优先级中的实际执行情况，未执行的档位保留原表达式。 */
+export interface RuleTestLevel {
+  // 从 1 开始的原始档位
+  priority: number
+  expression: string
+  status: 'matched' | 'failed' | 'skipped'
+  // 由过滤器给出命中、失败或跳过的原因
+  reason: string
+  // 按实际检查顺序去重，短路跳过的条件不在其中
+  rule_ids: string[]
+}
+
 // 规则测试结果
 export interface RuleTestData {
   // 原始标题
@@ -2561,6 +2573,8 @@ export interface RuleTestData {
   priority?: number | null
   // 是否命中过滤规则
   matched?: boolean
+  // 请求逐档跟踪时返回，兼容仅返回最终优先级的旧服务端
+  levels?: RuleTestLevel[]
 }
 
 // 订阅下载文件详情

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { requiredValidator } from '@/@validators'
 import api from '@/api'
 import { listFilterRuleGroups } from '@/api/rule'
-import type { FilterRuleGroup, RuleTestData } from '@/api/types'
+import type { FilterRuleGroup, RuleTestData, RuleTestLevel } from '@/api/types'
 import { useI18n } from 'vue-i18n'
 
 /** 规则测试的解析阶段及其业务状态色。 */
@@ -12,6 +12,7 @@ interface PipelineStep {
   title: string
   value: string
   tone?: 'success' | 'warning' | 'primary'
+  levels?: RuleTestLevel[]
 }
 
 /** 提交前由 Vuetify 表单返回的校验结果。 */
@@ -31,7 +32,7 @@ const { t } = useI18n()
 const ruleTestFormRef = ref<RuleTestFormRef>()
 
 // 识别结果
-const ruleTestResponse = ref<RuleTestData>()
+const ruleTestData = ref<RuleTestData>()
 
 // 名称识别表单
 const ruleTestForm = reactive({
@@ -40,17 +41,23 @@ const ruleTestForm = reactive({
   rulegroup: '',
 })
 
-// 识别按钮状态
-const ruleTestLoading = ref(false)
-
-// 识别按钮文本
-const ruleTestText = ref(t('ruleTest.test'))
-
-// 是否显示结果
-const showResult = ref(false)
+const pendingTest = shallowRef<AbortController>()
+const ruleTestLoading = computed(() => Boolean(pendingTest.value))
+const ruleTestText = computed(() => {
+  if (ruleTestLoading.value) return t('ruleTest.testing')
+  return t(ruleTestData.value ? 'ruleTest.testAgain' : 'ruleTest.test')
+})
 
 // 请求错误提示
 const ruleTestError = ref('')
+
+// 逐档结果只对应提交时的资源和规则组，编辑后立即清空并取消旧请求。
+watch(ruleTestForm, () => {
+  pendingTest.value?.abort()
+  ruleTestData.value = undefined
+  ruleTestError.value = ''
+})
+onBeforeUnmount(() => pendingTest.value?.abort())
 
 // 所有规则组列表
 const filterRuleGroups = ref<FilterRuleGroup[]>([])
@@ -66,7 +73,6 @@ const filterRuleGroupItems = computed(() => {
   ]
 })
 const selectedRuleGroup = computed(() => filterRuleGroups.value.find(item => item.name === ruleTestForm.rulegroup))
-const ruleTestData = computed(() => ruleTestResponse.value)
 const metaInfo = computed(() => ruleTestData.value?.meta_info)
 const mediaInfo = computed(() => ruleTestData.value?.media_info)
 const torrentInfo = computed(() => ruleTestData.value?.torrent_info)
@@ -80,6 +86,8 @@ const priorityText = computed(() => {
 const hasPriority = computed(() => typeof ruleTestData.value?.priority === 'number')
 const resultTitle = computed(() => {
   if (isMatched.value) return t('ruleTest.matched')
+  const levels = ruleTestData.value?.levels
+  if (levels?.length && levels.every(level => level.status === 'skipped')) return t('ruleTest.groupSkipped')
   return t('ruleTest.noPriorityRule')
 })
 const resultSubtitle = computed(() => {
@@ -125,9 +133,10 @@ const pipelineSteps = computed<PipelineStep[]>(() => [
   },
   {
     icon: resultIcon.value,
-    title: t('ruleTest.steps.filter.title'),
+    title: ruleTestData.value?.levels?.length ? t('ruleTest.levels.title') : t('ruleTest.steps.filter.title'),
     value: isMatched.value ? torrentInfo.value?.title || ruleTestForm.title : t('ruleTest.steps.filter.pending'),
     tone: isMatched.value ? 'success' : 'warning',
+    levels: ruleTestData.value?.levels,
   },
 ])
 
@@ -151,27 +160,29 @@ async function queryFilterRuleGroups() {
 /** 调用规则测试接口并刷新解析工作台。 */
 async function ruleTest() {
   const validation = await ruleTestFormRef.value?.validate()
-  if (!validation?.valid) return
+  if (!validation?.valid || ruleTestLoading.value) return
 
+  const controller = new AbortController()
+  pendingTest.value = controller
+  ruleTestError.value = ''
+  ruleTestData.value = undefined
   try {
-    ruleTestLoading.value = true
-    ruleTestText.value = t('ruleTest.testing')
-    ruleTestError.value = ''
-    showResult.value = false
-    ruleTestResponse.value = await api.get<RuleTestData>('system/ruletest', {
+    const result = await api.get<RuleTestData>('system/ruletest', {
+      signal: controller.signal,
+      feedback: 'silent',
       params: {
         title: ruleTestForm.title,
         subtitle: ruleTestForm.subtitle,
         rulegroup_name: ruleTestForm.rulegroup,
+        trace: true,
       },
     })
-    ruleTestText.value = t('ruleTest.testAgain')
-    showResult.value = true
+    if (!controller.signal.aborted) ruleTestData.value = result
   } catch (error) {
-    console.error(error)
+    if (controller.signal.aborted) return
     ruleTestError.value = error instanceof Error ? error.message : t('ruleTest.requestFailed')
   } finally {
-    ruleTestLoading.value = false
+    pendingTest.value = undefined
   }
 }
 
@@ -242,7 +253,7 @@ onMounted(() => {
     </section>
 
     <section class="shortcut-panel shortcut-result-panel">
-      <div v-if="showResult" class="result-stack">
+      <div v-if="ruleTestData" class="result-stack">
         <div class="result-hero" :class="{ 'result-hero--matched': isMatched }">
           <div
             class="priority-badge"
@@ -277,7 +288,22 @@ onMounted(() => {
               <div class="text-caption text-medium-emphasis pipeline-label">
                 {{ step.title }}
               </div>
-              <div class="text-body-2 font-weight-medium pipeline-value">
+              <ol v-if="step.levels?.length" :aria-label="step.title" class="priority-levels">
+                <li v-for="level in step.levels" :key="level.priority" class="priority-level">
+                  <div class="text-body-2 font-weight-medium">
+                    <span class="me-2">P{{ level.priority }}</span>
+                    <span class="me-2" :class="'level-' + level.status">{{
+                      t('ruleTest.levels.' + level.status)
+                    }}</span>
+                    <span>{{ level.expression }}</span>
+                  </div>
+                  <div class="text-body-2">{{ level.reason }}</div>
+                  <div v-if="level.rule_ids.length" class="text-caption text-medium-emphasis">
+                    {{ t('ruleTest.levels.checked', { ids: level.rule_ids.join(' → ') }) }}
+                  </div>
+                </li>
+              </ol>
+              <div v-else class="text-body-2 font-weight-medium pipeline-value">
                 {{ step.value }}
               </div>
             </div>
@@ -445,6 +471,33 @@ onMounted(() => {
   margin-block-start: 0.2rem;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.priority-levels {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.priority-level {
+  padding-block: 0.625rem;
+}
+
+.priority-level + .priority-level {
+  border-block-start: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+}
+
+.level-matched {
+  color: rgb(var(--v-theme-success));
+}
+
+.level-failed {
+  color: rgb(var(--v-theme-warning));
+}
+
+.level-skipped {
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
 .empty-state {
