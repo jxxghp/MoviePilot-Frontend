@@ -587,7 +587,9 @@ async function queryRuleDraft() {
     const [result, builtins] = await Promise.all([getRuleDraft(), listBuiltinRules().catch(() => [])])
     if (before === ruleSnapshot.value) {
       builtinRules.value = builtins
-      applyRuleState(result)
+      // 切回标签页会静默刷新。同一版本保留草稿行身份、组合顺序及对应的检查结果。
+      if (result.revision !== ruleRevision.value) applyRuleState(result)
+      else ruleError.value = ''
     }
   } catch {
     ruleError.value = t('setting.rule.draftLoadFailed')

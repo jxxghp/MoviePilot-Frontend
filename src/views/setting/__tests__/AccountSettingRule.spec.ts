@@ -801,6 +801,26 @@ describe('AccountSettingRule', () => {
     ])
   })
 
+  it('retains the selected group order and diagnostics when refreshing the same revision', async () => {
+    const user = userEvent.setup()
+    mocks.apiPost.mockResolvedValue({
+      ...clearAnalysis,
+      warnings: [{ code: 'rule_chain_conflict', message: '前置过滤未通过', group_name: '规则组3', priority: 1 }],
+    })
+    await renderRuleSettings()
+    const groups = getCard('优先级规则组')
+    await user.click(await groups.findByRole('button', { name: '按列表顺序全选' }))
+    const check = groups.getByRole('button', { name: '检查互斥与冲突' })
+    await user.click(check)
+    expect(await groups.findByText('前置过滤未通过')).toBeVisible()
+    const refresh = mocks.useSilentSettingRefresh.mock.calls[0][0]
+    await refresh()
+    expect(groups.getByText('前置过滤未通过')).toBeVisible()
+    expect(groups.queryByText(/已失效/)).not.toBeInTheDocument()
+    await user.click(check)
+    expect(mocks.apiPost.mock.calls[1][1].check_groups).toEqual(['规则组1', '规则组3'])
+  })
+
   it('distinguishes an older server from a clean combination check and drops removed selections', async () => {
     const user = userEvent.setup()
     await renderRuleSettings()
