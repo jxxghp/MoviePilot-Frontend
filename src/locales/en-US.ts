@@ -4603,6 +4603,7 @@ export default {
       checkRules: 'Check for conflicts',
       priorityWarnings: 'Priority suggestions ({count})',
       duplicateCondition: 'The condition {ruleId} is repeated. Only one occurrence is needed.',
+      duplicatePriority: 'This priority has the same conditions as P{previousPriority}.',
       localRuleConflict: '{name} · P{priority} selects mutually exclusive rules {ruleIds}',
       missingRules: 'Add the missing rules or remove their references before saving.',
       legacyMissingRules: 'Existing groups still reference these missing rules.',

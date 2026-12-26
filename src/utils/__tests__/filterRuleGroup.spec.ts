@@ -60,6 +60,19 @@ describe('priority rule group inspection', () => {
     ])
   })
 
+  it('locates the first equivalent tier in the same group regardless of order or repeated conditions', () => {
+    const groups = [
+      { name: '电影', rule_string: '4K & HDR > HDR & 4K > (4K | HDR) > 4K & 4K & HDR' },
+      { name: '剧集', rule_string: 'HDR & 4K > ! BLU & Foo > Foo & BLU > foo & !BLU > > Foo & !BLU' },
+    ]
+    expect(inspectRuleGroups(groups, null).warnings).toEqual([
+      { code: 'duplicatePriority', groupName: '电影', priority: 2, previousPriority: 1 },
+      { code: 'duplicateCondition', groupName: '电影', priority: 4, ruleId: '4K' },
+      { code: 'duplicatePriority', groupName: '电影', priority: 4, previousPriority: 1 },
+      { code: 'duplicatePriority', groupName: '剧集', priority: 6, previousPriority: 2 },
+    ])
+  })
+
   it('reports every affected tier in both movie groups when filterMovie is removed', () => {
     const remainingIds = new Set(availableIds)
     remainingIds.delete('filterMovie')

@@ -4462,6 +4462,7 @@ export default {
       checkRules: '检查互斥与冲突',
       priorityWarnings: '优先级提示（{count}）',
       duplicateCondition: '条件 {ruleId} 重复出现，保留一次即可。',
+      duplicatePriority: '与 P{previousPriority} 重复，两档条件相同。',
       localRuleConflict: '{name} · P{priority} 同时选择互斥规则 {ruleIds}',
       missingRules: '规则组引用了缺失的规则，请补齐或移除引用后再保存',
       legacyMissingRules: '原有规则组仍引用以下缺失的规则',

@@ -45,13 +45,11 @@ interface MissingRuleReference {
   locations: Array<{ groupName: string; priorities: number[] }>
 }
 
-/** 可定位到规则组内具体档位的非阻断提示。 */
-interface PriorityWarning {
+/** 非阻断提示定位到当前档，并给出重复的条件或最早重复档。 */
+type PriorityWarning = {
   groupName: string
   priority: number
-  code: 'duplicateCondition'
-  ruleId: string
-}
+} & ({ code: 'duplicateCondition'; ruleId: string } | { code: 'duplicatePriority'; previousPriority: number })
 
 /** 本地检查结果只用于当前草稿，内置列表不可用时由服务端核对引用。 */
 export interface RuleGroupInspection {
@@ -78,6 +76,24 @@ function collectMissingRules(
   }
 }
 
+/** 提示档内重复项，只用简单且没有正反冲突的与表达式进行跨档比较。 */
+function inspectConditions(level: string, groupName: string, priority: number, warnings: PriorityWarning[]) {
+  const conditions = splitConditions(level)
+  if (!conditions.every(isCardCondition)) return null
+
+  const unique = new Set<string>()
+  const repeated = new Set<string>()
+  for (const condition of conditions) {
+    if (unique.has(condition)) repeated.add(condition)
+    unique.add(condition)
+  }
+  for (const ruleId of repeated) {
+    warnings.push({ groupName, priority, code: 'duplicateCondition', ruleId })
+  }
+  if (conditions.some(condition => unique.has('!' + condition))) return null
+  return unique
+}
+
 /** 检查最终 ID 投影后的规则组，原文中的空档位仍占据原来的优先级。 */
 export function inspectRuleGroups(
   groups: readonly FilterRuleGroup[],
@@ -86,23 +102,29 @@ export function inspectRuleGroups(
   const missing = new Map<string, MissingRuleReference>()
   const warnings: PriorityWarning[] = []
   for (const group of groups) {
+    const firstLevels = new Map<string, number>()
     const levels = (group.rule_string ?? '').split('>')
     for (const [index, level] of levels.entries()) {
       const priority = index + 1
       if (availableIds) collectMissingRules(missing, availableIds, group.name, priority, level)
 
-      // 只有简单的与表达式才能按条件集合比较，复杂分支仍交给服务端分析。
-      const conditions = splitConditions(level)
-      if (!conditions.every(isCardCondition)) continue
-      const seen = new Set<string>()
-      const repeated = new Set<string>()
-      for (const condition of conditions) {
-        if (seen.has(condition)) repeated.add(condition)
-        seen.add(condition)
+      const conditions = inspectConditions(level, group.name, priority, warnings)
+      if (!conditions) continue
+      // 条件顺序不影响 AND 的结果，排序只用于比较，保留草稿原文。
+      const sorted = [...conditions].sort()
+      const key = sorted.join('&')
+      const duplicate = firstLevels.get(key)
+      if (duplicate) {
+        warnings.push({
+          groupName: group.name,
+          priority,
+          code: 'duplicatePriority',
+          previousPriority: duplicate,
+        })
+        continue
       }
-      for (const ruleId of repeated) {
-        warnings.push({ groupName: group.name, priority, code: 'duplicateCondition', ruleId })
-      }
+
+      firstLevels.set(key, priority)
     }
   }
   return { missing: [...missing.values()], warnings }
