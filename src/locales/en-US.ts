@@ -4601,6 +4601,7 @@ export default {
       importNoId: 'Import failed! Found rules without IDs, may belong to priority rule groups!',
       importHasId: 'Import failed! Found rules with IDs, may belong to custom rules!',
       checkRules: 'Check for conflicts',
+      analysisWarnings: 'Rule analysis suggestions ({count})',
       priorityWarnings: 'Priority suggestions ({count})',
       duplicateCondition: 'The condition {ruleId} is repeated. Only one occurrence is needed.',
       duplicatePriority: 'This priority has the same conditions as P{previousPriority}.',

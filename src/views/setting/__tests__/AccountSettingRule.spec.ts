@@ -718,6 +718,23 @@ describe('AccountSettingRule', () => {
     expect(groups.getByText(/草稿已变化/)).toBeVisible()
   })
 
+  it('displays server coverage warnings only after a manual check', async () => {
+    const user = userEvent.setup()
+    mockLoadedRules([{ ...groupsFixture[0], rule_string: '4K > 4K & HDR' }])
+    mocks.apiPost.mockResolvedValueOnce({
+      ...clearAnalysis,
+      warnings: [{ code: 'rule_logic_shadowed', group_name: '规则组1', priority: 2, message: '本档被前档覆盖' }],
+    })
+    await renderRuleSettings()
+    await screen.findByText('规则组1')
+    const groups = getCard('优先级规则组')
+    expect(groups.queryByText('本档被前档覆盖')).not.toBeInTheDocument()
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+    await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+    expect(await groups.findByText('本档被前档覆盖')).toBeVisible()
+    expect(groups.getByText('规则组1 · 优先级 2')).toBeVisible()
+  })
+
   it('checks the full draft from priority groups and shows only definite conflicts', async () => {
     const user = userEvent.setup()
     mocks.apiPost.mockImplementation((endpoint: string) => {

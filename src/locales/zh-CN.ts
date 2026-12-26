@@ -4460,6 +4460,7 @@ export default {
       importNoId: '导入失败！发现有规则不存在ID，可能属于优先级规则组！',
       importHasId: '导入失败！发现有规则存在相同ID，可能属于自定义规则！',
       checkRules: '检查互斥与冲突',
+      analysisWarnings: '规则分析提示（{count}）',
       priorityWarnings: '优先级提示（{count}）',
       duplicateCondition: '条件 {ruleId} 重复出现，保留一次即可。',
       duplicatePriority: '与 P{previousPriority} 重复，两档条件相同。',

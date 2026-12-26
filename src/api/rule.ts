@@ -121,6 +121,8 @@ export interface RuleDraftAnalysis {
   revision: string
   fingerprint: string
   conflicts: RuleDraftDiagnostic[]
+  /** 旧版后端缺少此字段，不能据此判断所选组合已检查。 */
+  warnings?: RuleDraftDiagnostic[]
   unknowns: RuleDraftDiagnostic[]
   complete: boolean
 }

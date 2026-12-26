@@ -4462,6 +4462,7 @@ export default {
       importNoId: '導入失敗！發現有規則不存在ID，可能屬於優先級規則組！',
       importHasId: '導入失敗！發現有規則存在相同ID，可能屬於自定義規則！',
       checkRules: '檢查互斥與衝突',
+      analysisWarnings: '規則分析提示（{count}）',
       priorityWarnings: '優先級提示（{count}）',
       duplicateCondition: '條件 {ruleId} 重複出現，保留一次即可。',
       duplicatePriority: '與 P{previousPriority} 重複，兩個層級的條件相同。',

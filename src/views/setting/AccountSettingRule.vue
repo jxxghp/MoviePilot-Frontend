@@ -401,9 +401,11 @@ const hasNewMissingRules = computed(() =>
 const diagnosticSections = computed(() => {
   const result = analysis.value
   const conflicts = result?.conflicts ?? []
+  const warnings = result?.warnings ?? []
   return [
     { type: 'error' as const, title: 'setting.rule.conflictFound', items: conflicts.filter(item => !item.legacy) },
     { type: 'warning' as const, title: 'setting.rule.oldConflictFound', items: conflicts.filter(item => item.legacy) },
+    { type: 'warning' as const, title: 'setting.rule.analysisWarnings', items: warnings },
   ].filter(section => section.items.length)
 })
 
