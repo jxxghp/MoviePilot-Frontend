@@ -3,6 +3,7 @@ import type { BuiltinRule } from '@/api/rule'
 import type { CustomRule } from '@/api/types'
 import { useI18n } from 'vue-i18n'
 import { openSharedDialog } from '@/composables/useSharedDialog'
+import { watch } from 'vue'
 
 const CustomRuleInfoDialog = defineAsyncComponent(() => import('@/components/dialog/CustomRuleInfoDialog.vue'))
 
@@ -22,19 +23,31 @@ const props = defineProps({
   },
   // 服务端内置规则，用于提示可用的互斥组和校验 ID。
   builtinRules: Array as PropType<BuiltinRule[]>,
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 // 定义触发的自定义事件
 const emit = defineEmits(['close', 'change', 'done'])
+let infoDialogController: ReturnType<typeof openSharedDialog> | null = null
+
+watch(
+  () => props.disabled,
+  disabled => infoDialogController?.updateProps({ disabled }),
+)
 
 /** 打开共享自定义规则配置弹窗。 */
 function openRuleInfoDialog() {
-  openSharedDialog(
+  if (props.disabled) return
+  infoDialogController = openSharedDialog(
     CustomRuleInfoDialog,
     {
       rule: props.rule,
       rules: props.rules,
       builtinRules: props.builtinRules,
+      disabled: props.disabled,
     },
     {
       change: (...args: unknown[]) => emit('change', ...args),
@@ -46,6 +59,7 @@ function openRuleInfoDialog() {
 
 /** 关闭自定义规则卡片。 */
 function onClose() {
+  if (props.disabled) return
   emit('close')
 }
 
@@ -105,6 +119,7 @@ const overflowCount = computed(() => Math.max(0, conditionTags.value.length - 2)
     class="app-card-shell app-card-colorful mp-setting-card mp-setting-card--interactive"
     style="--app-card-accent-rgb: 99, 102, 241"
     @click="openRuleInfoDialog"
+    :inert="props.disabled"
   >
     <div class="mp-setting-card__header">
       <div class="mp-setting-card__icon mp-setting-card__icon--tinted mp-setting-card__icon--sm" aria-hidden="true">

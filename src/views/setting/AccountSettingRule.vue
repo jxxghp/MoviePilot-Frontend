@@ -618,7 +618,7 @@ function nextName(prefix: string, current: string[], reserved: ReadonlySet<strin
 }
 
 function addCustomRule() {
-  if (!ruleDraftEditable.value) return
+  if (!ruleDraftEditable.value || savingRules.value) return
   const id = nextName(
     'RULE',
     customRules.value.map(rule => rule.id),
@@ -633,14 +633,14 @@ function addCustomRule() {
 
 // 移除自定义规则
 function removeCustomRule(rule: CustomRuleDraft) {
-  if (!ruleDraftEditable.value) return
+  if (!ruleDraftEditable.value || savingRules.value) return
   const index = customRules.value.indexOf(rule)
   if (index !== -1) customRules.value.splice(index, 1)
 }
 
 // 添加规则组
 function addFilterRuleGroup() {
-  if (!ruleDraftEditable.value) return
+  if (!ruleDraftEditable.value || savingRules.value) return
   const name = nextName(
     '规则组',
     filterRuleGroups.value.map(group => group.name),
@@ -690,7 +690,7 @@ async function importRules(ruleType: string) {
 
 // 保存导入的代码
 function saveCodeString(type: string, codeString: { value: string }) {
-  if (!ruleDraftEditable.value) return false
+  if (!ruleDraftEditable.value || savingRules.value) return false
   try {
     const parsedCode: unknown = JSON.parse(codeString.value)
     if (type === 'custom') {
@@ -761,7 +761,7 @@ function saveCodeString(type: string, codeString: { value: string }) {
 
 // 清空规则（组）
 function deleteAllRules(dateType: string) {
-  if (!ruleDraftEditable.value || !dateType) return
+  if (!ruleDraftEditable.value || savingRules.value || !dateType) return
   if (dateType === 'custom') {
     customRules.value = []
   } else if (dateType === 'group') {
@@ -773,7 +773,7 @@ function deleteAllRules(dateType: string) {
 
 // 规则变化时赋值
 function onRuleChange(rule: CustomRule, previousId: string, source: CustomRuleDraft) {
-  if (!ruleDraftEditable.value) return
+  if (!ruleDraftEditable.value || savingRules.value) return
   const index = customRules.value.indexOf(source)
   if (index === -1) return
   const nextId = rule.id === previousId ? previousId : rule.id.trim()
@@ -802,14 +802,14 @@ function onRuleChange(rule: CustomRule, previousId: string, source: CustomRuleDr
 
 // 移除规则组
 function removeFilterRuleGroup(rule: FilterRuleGroupDraft) {
-  if (!ruleDraftEditable.value) return
+  if (!ruleDraftEditable.value || savingRules.value) return
   const index = filterRuleGroups.value.indexOf(rule)
   if (index !== -1) filterRuleGroups.value.splice(index, 1)
 }
 
 // 规则组变化时赋值
 function changeRuleGroup(group: FilterRuleGroup, previousName: string, source: FilterRuleGroupDraft) {
-  if (!ruleDraftEditable.value) return
+  if (!ruleDraftEditable.value || savingRules.value) return
   const index = filterRuleGroups.value.indexOf(source)
   if (index === -1) return
   const originalName = source[originalRuleGroupName]
@@ -862,7 +862,7 @@ useSilentSettingRefresh(loadPageData, {
 </script>
 
 <template>
-  <VRow>
+  <VRow :inert="savingRules">
     <VCol cols="12">
       <VCard>
         <VCardItem>
@@ -874,6 +874,7 @@ useSilentSettingRefresh(loadPageData, {
           <Draggable
             v-if="ruleDraftEditable"
             v-model="customRules"
+            :disabled="savingRules"
             handle=".cursor-move"
             :item-key="customRuleKey"
             tag="div"
@@ -884,6 +885,7 @@ useSilentSettingRefresh(loadPageData, {
                 :rule="element"
                 :rules="customRules"
                 :builtin-rules="builtinRules"
+                :disabled="savingRules"
                 @close="removeCustomRule(element)"
                 @change="(rule, id) => onRuleChange(rule, id, element)"
               />
@@ -894,21 +896,36 @@ useSilentSettingRefresh(loadPageData, {
           <VForm @submit.prevent="() => {}">
             <div class="d-flex flex-wrap gap-4 mt-4">
               <VBtnGroup density="comfortable">
-                <VBtn color="success" variant="tonal" :disabled="!ruleDraftEditable" @click="addCustomRule">
+                <VBtn
+                  color="success"
+                  variant="tonal"
+                  :disabled="!ruleDraftEditable || savingRules"
+                  @click="addCustomRule"
+                >
                   <VIcon icon="mdi-plus" />
                 </VBtn>
-                <VBtn color="primary" variant="tonal" :disabled="!ruleDraftEditable" @click="importRules('custom')">
+                <VBtn
+                  color="primary"
+                  variant="tonal"
+                  :disabled="!ruleDraftEditable || savingRules"
+                  @click="importRules('custom')"
+                >
                   <VIcon icon="mdi-import" />
                 </VBtn>
                 <VBtn
                   color="info"
                   variant="tonal"
-                  :disabled="!ruleDraftEditable"
+                  :disabled="!ruleDraftEditable || savingRules"
                   @click="shareRules(customRules, 'custom')"
                 >
                   <VIcon icon="mdi-share" />
                 </VBtn>
-                <VBtn color="error" variant="tonal" :disabled="!ruleDraftEditable" @click="deleteAllRules('custom')">
+                <VBtn
+                  color="error"
+                  variant="tonal"
+                  :disabled="!ruleDraftEditable || savingRules"
+                  @click="deleteAllRules('custom')"
+                >
                   <VIcon icon="mdi-delete-empty-outline" />
                 </VBtn>
               </VBtnGroup>
@@ -927,7 +944,7 @@ useSilentSettingRefresh(loadPageData, {
       </VCard>
     </VCol>
   </VRow>
-  <VRow>
+  <VRow :inert="savingRules">
     <VCol cols="12">
       <VCard>
         <VCardItem>
@@ -938,6 +955,7 @@ useSilentSettingRefresh(loadPageData, {
           <Draggable
             v-if="ruleDraftEditable"
             v-model="filterRuleGroups"
+            :disabled="savingRules"
             handle=".cursor-move"
             :item-key="filterRuleGroupKey"
             tag="div"
@@ -950,6 +968,7 @@ useSilentSettingRefresh(loadPageData, {
                 :custom_rules="customRules"
                 :builtin-rules="builtinRules"
                 :categories="mediaCategories"
+                :disabled="savingRules"
                 @close="removeFilterRuleGroup(element)"
                 @change="(group, name) => changeRuleGroup(group, name, element)"
               />
@@ -967,7 +986,7 @@ useSilentSettingRefresh(loadPageData, {
                 :label="t('setting.rule.checkGroupOrder')"
                 :hint="t('setting.rule.checkGroupHint')"
                 :mobile-layout="false"
-                :disabled="!ruleDraftEditable"
+                :disabled="!ruleDraftEditable || savingRules"
                 multiple
                 chips
                 closable-chips
@@ -976,7 +995,7 @@ useSilentSettingRefresh(loadPageData, {
               />
               <VBtn
                 variant="text"
-                :disabled="!ruleDraftEditable"
+                :disabled="!ruleDraftEditable || savingRules"
                 @click="checkGroupKeys = checkGroupItems.map(item => item.value)"
               >
                 {{ t('setting.rule.selectAllGroups') }}
@@ -984,21 +1003,36 @@ useSilentSettingRefresh(loadPageData, {
             </div>
             <div class="d-flex flex-wrap gap-4 mt-4">
               <VBtnGroup density="comfortable">
-                <VBtn color="success" variant="tonal" :disabled="!ruleDraftEditable" @click="addFilterRuleGroup">
+                <VBtn
+                  color="success"
+                  variant="tonal"
+                  :disabled="!ruleDraftEditable || savingRules"
+                  @click="addFilterRuleGroup"
+                >
                   <VIcon icon="mdi-plus" />
                 </VBtn>
-                <VBtn color="primary" variant="tonal" :disabled="!ruleDraftEditable" @click="importRules('group')">
+                <VBtn
+                  color="primary"
+                  variant="tonal"
+                  :disabled="!ruleDraftEditable || savingRules"
+                  @click="importRules('group')"
+                >
                   <VIcon icon="mdi-import" />
                 </VBtn>
                 <VBtn
                   color="info"
                   variant="tonal"
-                  :disabled="!ruleDraftEditable"
+                  :disabled="!ruleDraftEditable || savingRules"
                   @click="shareRules(filterRuleGroups, 'group')"
                 >
                   <VIcon icon="mdi-share" />
                 </VBtn>
-                <VBtn color="error" variant="tonal" :disabled="!ruleDraftEditable" @click="deleteAllRules('group')">
+                <VBtn
+                  color="error"
+                  variant="tonal"
+                  :disabled="!ruleDraftEditable || savingRules"
+                  @click="deleteAllRules('group')"
+                >
                   <VIcon icon="mdi-delete-empty-outline" />
                 </VBtn>
               </VBtnGroup>

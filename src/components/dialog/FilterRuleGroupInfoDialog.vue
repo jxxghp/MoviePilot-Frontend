@@ -28,6 +28,10 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
   // 单个规则组
   group: {
     type: Object as PropType<FilterRuleGroup>,
@@ -121,6 +125,7 @@ function loadExpression(expression: string) {
 
 /** 显式切换编辑方式，只有可无损转换的简单表达式才能进入卡片模式。 */
 function toggleExpressionMode() {
+  if (props.disabled) return
   if (rawMode.value) {
     if (!canUseCards.value) return
     loadExpression(rawExpression.value)
@@ -132,12 +137,14 @@ function toggleExpressionMode() {
 
 /** 更新指定优先级规则卡片的选中规则。 */
 function updateFilterCardValue(pri: string, rules: string[]) {
+  if (props.disabled) return
   const card = filterRuleCards.value.find(card => card.pri === pri)
   if (card && Array.isArray(rules)) card.rules = rules
 }
 
 /** 移除指定优先级规则卡片并重排优先级。 */
 function filterCardClose(pri: string) {
+  if (props.disabled) return
   filterRuleCards.value = filterRuleCards.value
     .filter(card => card.pri !== pri)
     .map((card, index) => {
@@ -163,6 +170,7 @@ async function shareRules() {
 
 /** 打开共享导入弹窗并导入规则串。 */
 async function importRules(ruleType: string) {
+  if (props.disabled) return
   openSharedDialog(
     ImportCodeDialog,
     {
@@ -178,6 +186,7 @@ async function importRules(ruleType: string) {
 
 /** 保存导入的规则代码并覆盖当前规则卡片。 */
 function saveCodeString(type: string, code: { value?: string }) {
+  if (props.disabled) return
   try {
     const value = code.value
     if (type === 'priority') {
@@ -193,6 +202,7 @@ function saveCodeString(type: string, code: { value?: string }) {
 
 /** 新增一个空的规则优先级卡片。 */
 function addFilterCard() {
+  if (props.disabled) return
   const pri = (filterRuleCards.value.length + 1).toString()
   const newCard: FilterCard = { pri, rules: [] }
   filterRuleCards.value.push(newCard)
@@ -200,6 +210,7 @@ function addFilterCard() {
 
 /** 根据列表的拖动顺序更新优先级。 */
 function dragOrderEnd() {
+  if (props.disabled) return
   filterRuleCards.value.forEach((card, index) => {
     card.pri = (index + 1).toString()
   })
@@ -214,6 +225,7 @@ function opengroupInfoDialog() {
 
 /** 保存规则组编辑结果并通知父级刷新。 */
 function saveGroupInfo() {
+  if (props.disabled) return
   if (!groupInfo.value.name.trim()) {
     $toast.error(t('filterRule.nameRequired'))
     return
@@ -239,7 +251,7 @@ onMounted(() => {
     max-width="80rem"
     :fullscreen="!display.mdAndUp.value"
   >
-    <VCard :title="`${props.group.name} - ${t('filterRule.title')}`">
+    <VCard :title="`${props.group.name} - ${t('filterRule.title')}`" :inert="props.disabled">
       <VDialogCloseBtn v-model="groupInfoDialog" />
       <VDivider />
       <VCardItem class="pt-1">
@@ -247,6 +259,7 @@ onMounted(() => {
           <VCol cols="12" md="6">
             <VTextField
               v-model="groupInfo.name"
+              :disabled="props.disabled"
               :label="t('filterRule.groupName')"
               :placeholder="t('filterRule.nameRequired')"
               :hint="t('filterRule.groupName')"
@@ -258,6 +271,7 @@ onMounted(() => {
           <VCol cols="6" md="3">
             <VAutocomplete
               v-model="groupInfo.media_type"
+              :disabled="props.disabled"
               :label="t('filterRule.mediaType')"
               :items="filterMusicOptions(mediaTypeItems)"
               :hint="t('filterRule.mediaType')"
@@ -269,6 +283,7 @@ onMounted(() => {
           <VCol cols="6" md="3">
             <VAutocomplete
               v-model="groupInfo.category"
+              :disabled="props.disabled"
               :items="getCategories"
               :label="t('filterRule.category')"
               :hint="t('filterRule.category')"
@@ -283,6 +298,7 @@ onMounted(() => {
         <VTextarea
           v-if="rawMode"
           v-model="rawExpression"
+          :disabled="props.disabled"
           :label="t('filterRule.expression')"
           :hint="t('filterRule.expressionHint')"
           persistent-hint
@@ -292,6 +308,7 @@ onMounted(() => {
         <Draggable
           v-else
           v-model="filterRuleCards"
+          :disabled="props.disabled"
           handle=".cursor-move"
           item-key="pri"
           tag="div"
@@ -318,21 +335,41 @@ onMounted(() => {
           color="primary"
           variant="tonal"
           class="app-dialog-actions__icon-btn"
+          :disabled="props.disabled"
           @click="addFilterCard"
         >
           <VIcon icon="mdi-plus" />
         </VBtn>
-        <VBtn color="success" variant="tonal" class="app-dialog-actions__icon-btn" @click="importRules('priority')">
+        <VBtn
+          color="success"
+          variant="tonal"
+          class="app-dialog-actions__icon-btn"
+          :disabled="props.disabled"
+          @click="importRules('priority')"
+        >
           <VIcon icon="mdi-import" />
         </VBtn>
-        <VBtn color="info" variant="tonal" class="app-dialog-actions__icon-btn" @click="shareRules">
+        <VBtn
+          color="info"
+          variant="tonal"
+          class="app-dialog-actions__icon-btn"
+          :disabled="props.disabled"
+          @click="shareRules"
+        >
           <VIcon icon="mdi-share" />
         </VBtn>
-        <VBtn v-if="!rawMode || canUseCards" variant="text" @click="toggleExpressionMode">
+        <VBtn v-if="!rawMode || canUseCards" variant="text" :disabled="props.disabled" @click="toggleExpressionMode">
           {{ t(rawMode ? 'filterRule.cardMode' : 'filterRule.rawMode') }}
         </VBtn>
         <VSpacer />
-        <VBtn color="primary" variant="flat" @click="saveGroupInfo" prepend-icon="mdi-content-save" class="px-5">
+        <VBtn
+          color="primary"
+          variant="flat"
+          :disabled="props.disabled"
+          @click="saveGroupInfo"
+          prepend-icon="mdi-content-save"
+          class="px-5"
+        >
           {{ t('common.save') }}
         </VBtn>
       </VCardActions>

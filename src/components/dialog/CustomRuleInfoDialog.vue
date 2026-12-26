@@ -16,6 +16,10 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
   // 单条规则
   rule: {
     type: Object as PropType<CustomRule>,
@@ -71,6 +75,7 @@ function initializeRuleInfo() {
 
 /** 保存规则编辑结果并通知父级刷新。 */
 function saveRuleInfo() {
+  if (props.disabled) return
   if (!ruleInfo.value.id || !ruleInfo.value.name) {
     if (!ruleInfo.value.id && !ruleInfo.value.name) {
       $toast.error(t('customRule.error.emptyIdName'))
@@ -118,7 +123,7 @@ onMounted(() => {
     max-width="40rem"
     :fullscreen="!display.mdAndUp.value"
   >
-    <VCard>
+    <VCard :inert="props.disabled">
       <VCardItem>
         <template #prepend>
           <VIcon icon="mdi-filter-outline" class="me-2" />
@@ -133,6 +138,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="ruleInfo.id"
+                :disabled="props.disabled"
                 :label="t('customRule.field.ruleId')"
                 :placeholder="t('customRule.placeholder.ruleId')"
                 :hint="t('customRule.hint.ruleId')"
@@ -145,6 +151,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="ruleInfo.name"
+                :disabled="props.disabled"
                 :label="t('customRule.field.ruleName')"
                 :placeholder="t('customRule.placeholder.ruleName')"
                 :hint="t('customRule.hint.ruleName')"
@@ -156,6 +163,7 @@ onMounted(() => {
             <VCol cols="12">
               <VCombobox
                 v-model="ruleInfo.conflict_groups"
+                :disabled="props.disabled"
                 :items="conflictGroupOptions"
                 :label="t('customRule.field.conflictGroups')"
                 :hint="t('customRule.hint.conflictGroups')"
@@ -169,6 +177,7 @@ onMounted(() => {
             <VCol cols="12">
               <VTextField
                 v-model="ruleInfo.include"
+                :disabled="props.disabled"
                 :label="t('customRule.field.include')"
                 :placeholder="t('customRule.placeholder.include')"
                 :hint="t('customRule.hint.include')"
@@ -180,6 +189,7 @@ onMounted(() => {
             <VCol cols="12">
               <VTextField
                 v-model="ruleInfo.exclude"
+                :disabled="props.disabled"
                 :label="t('customRule.field.exclude')"
                 :placeholder="t('customRule.placeholder.exclude')"
                 :hint="t('customRule.hint.exclude')"
@@ -191,6 +201,7 @@ onMounted(() => {
             <VCol cols="6">
               <VTextField
                 v-model="ruleInfo.size_range"
+                :disabled="props.disabled"
                 :label="t('customRule.field.sizeRange')"
                 :placeholder="t('customRule.placeholder.sizeRange')"
                 :hint="t('customRule.hint.sizeRange')"
@@ -202,6 +213,7 @@ onMounted(() => {
             <VCol cols="6">
               <VTextField
                 v-model="ruleInfo.seeders"
+                :disabled="props.disabled"
                 :label="t('customRule.field.seeders')"
                 :placeholder="t('customRule.placeholder.seeders')"
                 :hint="t('customRule.hint.seeders')"
@@ -213,6 +225,7 @@ onMounted(() => {
             <VCol cols="6">
               <VTextField
                 v-model="ruleInfo.publish_time"
+                :disabled="props.disabled"
                 :label="t('customRule.field.publishTime')"
                 :placeholder="t('customRule.placeholder.publishTime')"
                 :hint="t('customRule.hint.publishTime')"
@@ -226,7 +239,14 @@ onMounted(() => {
       </VCardText>
       <VCardActions class="app-dialog-actions">
         <VSpacer />
-        <VBtn color="primary" variant="flat" @click="saveRuleInfo" prepend-icon="mdi-content-save" class="px-5">
+        <VBtn
+          color="primary"
+          variant="flat"
+          :disabled="props.disabled"
+          @click="saveRuleInfo"
+          prepend-icon="mdi-content-save"
+          class="px-5"
+        >
           {{ t('customRule.action.confirm') }}
         </VBtn>
       </VCardActions>

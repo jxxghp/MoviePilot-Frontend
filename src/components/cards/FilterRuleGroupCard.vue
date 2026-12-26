@@ -5,6 +5,7 @@ import type { CustomRule, FilterRuleGroup } from '@/api/types'
 import { parseRuleCards } from '@/utils/filterRuleGroup'
 import { useI18n } from 'vue-i18n'
 import { openSharedDialog } from '@/composables/useSharedDialog'
+import { watch } from 'vue'
 
 const FilterRuleGroupInfoDialog = defineAsyncComponent(
   () => import('@/components/dialog/FilterRuleGroupInfoDialog.vue'),
@@ -34,14 +35,25 @@ const props = defineProps({
   custom_rules: Array as PropType<CustomRule[]>,
   // 各优先级共用的内置规则声明。
   builtinRules: Array as PropType<BuiltinRule[]>,
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 // 定义触发的自定义事件
 const emit = defineEmits(['close', 'change', 'done'])
+let infoDialogController: ReturnType<typeof openSharedDialog> | null = null
+
+watch(
+  () => props.disabled,
+  disabled => infoDialogController?.updateProps({ disabled }),
+)
 
 /** 打开共享过滤规则组配置弹窗。 */
 function openGroupInfoDialog() {
-  openSharedDialog(
+  if (props.disabled) return
+  infoDialogController = openSharedDialog(
     FilterRuleGroupInfoDialog,
     {
       group: props.group,
@@ -49,6 +61,7 @@ function openGroupInfoDialog() {
       categories: props.categories,
       custom_rules: props.custom_rules,
       builtinRules: props.builtinRules,
+      disabled: props.disabled,
     },
     {
       change: (...args: unknown[]) => emit('change', ...args),
@@ -60,6 +73,7 @@ function openGroupInfoDialog() {
 
 /** 关闭过滤规则组卡片。 */
 function onClose() {
+  if (props.disabled) return
   emit('close')
 }
 
@@ -109,6 +123,7 @@ const ruleSummary = computed(() => {
     class="app-card-shell app-card-colorful mp-setting-card mp-setting-card--interactive"
     :style="{ '--app-card-accent-rgb': groupTheme.accentRgb }"
     @click="openGroupInfoDialog"
+    :inert="props.disabled"
   >
     <div class="mp-setting-card__header">
       <div class="mp-setting-card__icon mp-setting-card__icon--tinted" aria-hidden="true">

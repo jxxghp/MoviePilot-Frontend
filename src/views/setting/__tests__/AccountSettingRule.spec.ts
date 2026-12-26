@@ -42,31 +42,35 @@ vi.mock('@/components/cards/CustomRuleCard.vue', async () => {
   return {
     default: defineComponent({
       name: 'CustomRuleCardStub',
-      props: { rule: { type: Object, required: true } },
+      props: { rule: { type: Object, required: true }, disabled: Boolean },
       emits: ['close', 'change'],
       setup(props, { emit }) {
         return () => {
           const rule = props.rule as { id: string; name: string }
-          return h('section', { 'aria-label': 'custom-' + rule.id }, [
+          return h('section', { 'aria-label': 'custom-' + rule.id, inert: props.disabled }, [
             h('span', {}, rule.id + ' / ' + rule.name),
             h('input', {
               'aria-label': 'custom-id-' + rule.id,
               value: rule.id,
+              disabled: props.disabled,
               onInput: event => {
-                emit('change', { ...rule, id: (event.target as HTMLInputElement).value }, rule.id)
+                if (!props.disabled) emit('change', { ...rule, id: (event.target as HTMLInputElement).value }, rule.id)
               },
             }),
             h('input', {
               'aria-label': 'custom-name-' + rule.id,
               value: rule.name,
+              disabled: props.disabled,
               onInput: event => {
-                emit('change', { ...rule, name: (event.target as HTMLInputElement).value }, rule.id)
+                if (!props.disabled)
+                  emit('change', { ...rule, name: (event.target as HTMLInputElement).value }, rule.id)
               },
             }),
             h(
               'button',
               {
                 'aria-label': 'remove-custom-' + rule.id,
+                disabled: props.disabled,
                 onClick: () => emit('close'),
               },
               'remove',
@@ -83,31 +87,37 @@ vi.mock('@/components/cards/FilterRuleGroupCard.vue', async () => {
   return {
     default: defineComponent({
       name: 'FilterRuleGroupCardStub',
-      props: { group: { type: Object, required: true } },
+      props: { group: { type: Object, required: true }, disabled: Boolean },
       emits: ['close', 'change'],
       setup(props, { emit }) {
         return () => {
           const group = props.group as { name: string; rule_string?: string }
-          return h('section', { 'aria-label': 'group-' + group.name }, [
+          return h('section', { 'aria-label': 'group-' + group.name, inert: props.disabled }, [
             h('span', {}, group.name),
             h('input', {
               'aria-label': 'group-name-' + group.name,
               value: group.name,
+              disabled: props.disabled,
               onInput: event => {
-                emit('change', { ...group, name: (event.target as HTMLInputElement).value }, group.name)
+                if (!props.disabled)
+                  emit('change', { ...group, name: (event.target as HTMLInputElement).value }, group.name)
               },
             }),
             h('input', {
               'aria-label': 'group-expression-' + group.name,
               value: group.rule_string ?? '',
+              disabled: props.disabled,
               onInput: event => {
-                emit('change', { ...group, rule_string: (event.target as HTMLInputElement).value }, group.name)
+                if (!props.disabled) {
+                  emit('change', { ...group, rule_string: (event.target as HTMLInputElement).value }, group.name)
+                }
               },
             }),
             h(
               'button',
               {
                 'aria-label': 'remove-group-' + group.name,
+                disabled: props.disabled,
                 onClick: () => emit('close'),
               },
               'remove',
@@ -124,11 +134,11 @@ vi.mock('vuedraggable', async () => {
   return {
     default: defineComponent({
       name: 'DraggableStub',
-      props: { modelValue: { type: Array, default: () => [] } },
+      props: { modelValue: { type: Array, default: () => [] }, disabled: Boolean },
       emits: ['update:modelValue'],
       setup(props, { emit, slots }) {
         const reverse = () => {
-          emit('update:modelValue', [...props.modelValue].reverse())
+          if (!props.disabled) emit('update:modelValue', [...props.modelValue].reverse())
         }
         return () => {
           const items = props.modelValue as Array<{ name?: string }>
@@ -137,6 +147,7 @@ vi.mock('vuedraggable', async () => {
               'button',
               {
                 'aria-label': 'reverse-' + (items[0]?.name ?? 'empty'),
+                disabled: props.disabled,
                 onClick: reverse,
               },
               'reverse',
@@ -384,6 +395,26 @@ describe('AccountSettingRule', () => {
     await user.click(screen.getByRole('button', { name: 'remove-group-规则组1' }))
     expect(screen.queryByText('规则组1')).not.toBeInTheDocument()
     expect(mocks.apiDelete).not.toHaveBeenCalled()
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+  })
+
+  it('updates complete ID tokens across edited groups through successive renames and a revert', async () => {
+    const user = userEvent.setup()
+    await renderRuleSettings()
+    await screen.findByText('RULE1 / 规则1')
+
+    await user.click(getCommandButtons('自定义规则')[1])
+    getImportSave(0)('custom', { value: JSON.stringify([{ id: 'RULE10', name: '长 ID' }]) })
+    await fireEvent.update(screen.getByLabelText('group-name-规则组1'), '自定义编辑')
+    await fireEvent.update(screen.getByLabelText('group-expression-自定义编辑'), ' ! RULE1 & RULE10 > RULE1 ')
+    await fireEvent.update(screen.getByLabelText('group-expression-规则组3'), 'RULE1 | RULE3')
+    await fireEvent.update(screen.getByLabelText('custom-id-RULE1'), 'A1')
+    await fireEvent.update(screen.getByLabelText('custom-id-A1'), 'B2')
+    expect(screen.getByLabelText('group-expression-自定义编辑')).toHaveValue(' ! B2 & RULE10 > B2 ')
+    expect(screen.getByLabelText('group-expression-规则组3')).toHaveValue('B2 | RULE3')
+    await fireEvent.update(screen.getByLabelText('custom-id-B2'), 'RULE1')
+    expect(screen.getByLabelText('group-expression-自定义编辑')).toHaveValue(' ! RULE1 & RULE10 > RULE1 ')
+    expect(screen.getByLabelText('group-expression-规则组3')).toHaveValue('RULE1 | RULE3')
     expect(mocks.apiPost).not.toHaveBeenCalled()
   })
 
@@ -958,6 +989,57 @@ describe('AccountSettingRule', () => {
 
     await waitFor(() => expect(screen.queryByText('迟到结果')).not.toBeInTheDocument())
     expect(screen.getByText(/草稿已变化/)).toBeInTheDocument()
+  })
+
+  it('locks both editors during save and syncs later ID edits into imported expressions', async () => {
+    const user = userEvent.setup()
+    const rule = { id: 'TempFilm', name: '电影过滤' }
+    const group = { name: '电影', rule_string: ' 4K & TempFilm > 1080P & TempFilm ' }
+    let finishSave!: () => void
+    const pending = new Promise<void>(resolve => {
+      finishSave = resolve
+    })
+    mocks.apiPost.mockImplementationOnce(async () => {
+      await pending
+      return {
+        revision: 'revision-2',
+        custom_rules: [...customRulesFixture, rule],
+        rule_groups: structuredClone(groupsFixture),
+        diagnostics: { ...clearAnalysis, revision: 'revision-2' },
+      }
+    })
+    await renderRuleSettings()
+    await screen.findByText('规则组1')
+    await user.click(getCommandButtons('自定义规则')[1])
+    getImportSave(0)('custom', { value: JSON.stringify([rule]) })
+    await user.click(getCommandButtons('优先级规则组')[1])
+    getImportSave(1)('group', { value: JSON.stringify([group]) })
+    const groups = getCard('优先级规则组')
+    await user.click(getCard('自定义规则').getByRole('button', { name: '保存自定义规则' }))
+    expect(screen.getByLabelText('custom-id-TempFilm')).toBeDisabled()
+    expect(screen.getByLabelText('group-name-电影')).toBeDisabled()
+    expect(screen.getByLabelText('reverse-规则1')).toBeDisabled()
+    expect(screen.getByLabelText('reverse-规则组1')).toBeDisabled()
+    expect(groups.getByRole('button', { name: '检查互斥与冲突' })).toBeDisabled()
+    expect(groups.getByRole('button', { name: '保存优先级规则组' })).toBeDisabled()
+    expect(getCard('下载规则').getByRole('button', { name: '保存' })).toBeEnabled()
+    expect(mocks.apiPost).toHaveBeenCalledTimes(1)
+    finishSave()
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('自定义规则保存成功'))
+
+    await fireEvent.update(screen.getByLabelText('custom-id-TempFilm'), 'FinalFilm')
+    await fireEvent.update(screen.getByLabelText('group-name-电影'), '电影终稿')
+    await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
+    expect(groups.queryByText(/引用了缺失的规则/)).not.toBeInTheDocument()
+    const [endpoint, checked] = mocks.apiPost.mock.calls[1]
+    expect(endpoint).toBe('rule/draft/check')
+    expect(checked.revision).toBe('revision-2')
+    expect(checked.custom_rules.at(-1)).toMatchObject({ id: 'FinalFilm', original_id: 'TempFilm' })
+    expect(checked.rule_groups.at(-1)).toMatchObject({
+      name: '电影终稿',
+      rule_string: ' 4K & FinalFilm > 1080P & FinalFilm ',
+    })
+    expect(checked.rule_groups.at(-1).original_name).toBeUndefined()
   })
 
   it('keeps edits when a single-side save is rejected with conflict diagnostics', async () => {
