@@ -444,7 +444,18 @@ const hasNewMissingRules = computed(() =>
 const diagnosticSections = computed(() => {
   const result = analysis.value
   const conflicts = result?.conflicts ?? []
-  const warnings = result?.warnings ?? []
+  const duplicatePriorities = new Set(
+    inspection.value.warnings
+      .filter(item => item.code === 'duplicatePriority')
+      .map(item => JSON.stringify([item.groupName, item.priority])),
+  )
+  const warnings = (result?.warnings ?? []).filter(
+    item =>
+      item.code !== 'rule_logic_shadowed' ||
+      !item.group_name ||
+      !item.priority ||
+      !duplicatePriorities.has(JSON.stringify([item.group_name, item.priority])),
+  )
   const limits = result?.unknowns.filter(item => item.code === 'rule_chain_limit') ?? []
   return [
     { type: 'error' as const, title: 'setting.rule.conflictFound', items: conflicts.filter(item => !item.legacy) },

@@ -746,21 +746,38 @@ describe('AccountSettingRule', () => {
     expect(groups.getByText(/草稿已变化/)).toBeVisible()
   })
 
-  it('displays server coverage warnings only after a manual check', async () => {
+  it('shows backend shadow warnings without local cross-priority shadow analysis', async () => {
     const user = userEvent.setup()
-    mockLoadedRules([{ ...groupsFixture[0], rule_string: '4K > 4K & HDR' }])
+    mockLoadedRules([
+      { ...groupsFixture[0], rule_string: '4K > 4K > 4K & HDR > 4K & (HDR | H265)' },
+      { ...groupsFixture[1], rule_string: '(4K | HDR) > HDR > 4K & 4K' },
+    ])
+    const covered = { code: 'rule_logic_shadowed', group_name: '电影' }
     mocks.apiPost.mockResolvedValueOnce({
       ...clearAnalysis,
-      warnings: [{ code: 'rule_logic_shadowed', group_name: '规则组1', priority: 2, message: '本档被前档覆盖' }],
+      warnings: [
+        { ...covered, priority: 2, message: '重复档被覆盖' },
+        { ...covered, priority: 3, message: '简单条件被覆盖' },
+        { ...covered, priority: 4, message: '复杂条件被覆盖' },
+        { ...covered, group_name: '规则组3', priority: 2, message: '其他组的同档被覆盖' },
+        { ...covered, group_name: '规则组3', priority: 3, message: '含重复条件的档位被覆盖' },
+        { code: 'rule_chain_conflict', group_name: '电影', priority: 2, message: '与前置组冲突' },
+      ],
     })
     await renderRuleSettings()
-    await screen.findByText('规则组1')
+    await fireEvent.update(await screen.findByLabelText('group-name-规则组1'), ' 电影 ')
     const groups = getCard('优先级规则组')
-    expect(groups.queryByText('本档被前档覆盖')).not.toBeInTheDocument()
+    expect(groups.getByText(/与 P1 重复/)).toBeVisible()
+    expect(groups.queryByText(/遮蔽|被覆盖/)).not.toBeInTheDocument()
     expect(mocks.apiPost).not.toHaveBeenCalled()
     await user.click(groups.getByRole('button', { name: '检查互斥与冲突' }))
-    expect(await groups.findByText('本档被前档覆盖')).toBeVisible()
-    expect(groups.getByText('规则组1 · 优先级 2')).toBeVisible()
+    expect(await groups.findByText('复杂条件被覆盖')).toBeVisible()
+    expect(groups.getByText(/与 P1 重复/)).toBeVisible()
+    expect(groups.queryByText('重复档被覆盖')).not.toBeInTheDocument()
+    expect(groups.getByText('简单条件被覆盖')).toBeVisible()
+    expect(groups.getByText('其他组的同档被覆盖')).toBeVisible()
+    expect(groups.getByText('含重复条件的档位被覆盖')).toBeVisible()
+    expect(groups.getByText('与前置组冲突')).toBeVisible()
   })
 
   it('simulates the selected order using final group names and keeps it out of saves', async () => {
