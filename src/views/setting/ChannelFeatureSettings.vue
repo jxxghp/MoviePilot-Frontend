@@ -1251,6 +1251,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
     :provider="connection.provider"
     :capabilities="capabilities"
     :kinds="allowedKinds"
+    :scopes="settings?.interaction_scopes"
     :rules="ruleEditor === 'admission' ? admissionRules : autoDownloadRules"
     @close="ruleEditor = undefined"
     @apply="applyRules"

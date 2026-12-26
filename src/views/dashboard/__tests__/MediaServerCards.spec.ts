@@ -76,6 +76,7 @@ vi.mock('@/components/cards/LibraryCard.vue', async () => {
   }
 })
 
+/** 手动控制刷新结果到达的时机。 */
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (reason?: unknown) => void
@@ -87,6 +88,7 @@ function deferred<T>() {
   return { promise, reject, resolve }
 }
 
+/** 模拟仪表板缓存和重新激活卡片的页面生命周期。 */
 function keepAliveHarness(component: Component) {
   return defineComponent({
     components: { TestedCard: component },
@@ -103,6 +105,7 @@ function keepAliveHarness(component: Component) {
   })
 }
 
+/** 切换卡片可见性，触发缓存组件重新读取数据。 */
 async function reactivateCard() {
   await fireEvent.click(screen.getByRole('button', { name: '停用卡片' }))
   await fireEvent.click(screen.getByRole('button', { name: '启用卡片' }))
@@ -287,6 +290,58 @@ describe('dashboard media server cards', () => {
     expect(screen.getByText('旧继续观看')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '刷新失败，当前显示上次数据' })).toBeInTheDocument()
     expect(consoleLog).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    [MediaServerPlaying, 'mediaserver/playing'],
+    [MediaServerLatest, 'mediaserver/latest'],
+    [MediaServerLibrary, 'mediaserver/library'],
+  ] as const)('优先展示绑定当前账号的服务器（用例 %#）', async (component, endpoint) => {
+    mocks.apiGet.mockImplementation((url: string, config?: { params?: { server?: string } }) => {
+      if (url === 'mediaserver/clients') {
+        return [
+          { name: 'unbound-emby', type: 'emby' },
+          { name: 'bound-emby', type: 'emby' },
+        ]
+      }
+      if (url === 'mediaserver/account-bindings') {
+        return [
+          {
+            server: 'unbound-emby',
+            server_type: 'emby',
+            sync_mode: 'userdata',
+            supports_binding: true,
+            bound: false,
+            status: 'unbound',
+            remote_username: null,
+            source: null,
+            updated_at: null,
+          },
+          {
+            server: 'bound-emby',
+            server_type: 'emby',
+            sync_mode: 'session',
+            supports_binding: true,
+            bound: true,
+            status: 'bound',
+            remote_username: 'alice',
+            source: 'manual',
+            updated_at: 1700000000,
+          },
+        ]
+      }
+      if (url === endpoint) {
+        const isBound = config?.params?.server === 'bound-emby'
+        const title = isBound ? '个人媒体' : '公共媒体'
+        return [{ id: isBound ? 'b-1' : 'u-1', title, name: title }]
+      }
+      throw new Error(`Unexpected GET ${url}`)
+    })
+
+    await renderWithProviders(keepAliveHarness(component))
+    const boundTitle = await screen.findByText('个人媒体')
+    const unboundTitle = await screen.findByText('公共媒体')
+    expect(boundTitle.compareDocumentPosition(unboundTitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('keeps recent-library content when a warm refresh fails', async () => {

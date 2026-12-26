@@ -118,11 +118,11 @@ describe('ChannelAuthorizationDialog', () => {
     }
   })
 
-  it('在同一窗口审批默认成员，并按明确选择提交所选业务权限', async () => {
+  it('在同一窗口审批默认成员，并按明确选择提交媒体库查询能力', async () => {
     const member = createChannelMember()
     const changed = vi.fn()
     server.use(
-      authorizationListHandler([member]),
+      authorizationListHandler([member], [], ['search', 'subscribe', 'download', 'library']),
       http.put(authorizationApiUrls.member(member.id), async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberUpdate
         changed(payload)
@@ -133,13 +133,15 @@ describe('ChannelAuthorizationDialog', () => {
     await fireEvent.click(await screen.findByRole('button', { name: '审批 小明' }))
     expect(screen.getByLabelText('平台用户 ID')).toHaveValue('10001')
     expect(screen.getByLabelText('平台用户 ID')).toHaveAttribute('readonly')
+    expect(screen.getByRole('checkbox', { name: '媒体库查询' })).not.toBeChecked()
     await fireEvent.click(screen.getByRole('checkbox', { name: '下载' }))
+    await fireEvent.click(screen.getByRole('checkbox', { name: '媒体库查询' }))
     await fireEvent.click(screen.getByRole('button', { name: '批准授权' }))
     await waitFor(() =>
       expect(changed).toHaveBeenCalledWith({
         status: 'approved',
         role: 'member',
-        scopes: ['search', 'subscribe'],
+        scopes: ['search', 'subscribe', 'library'],
       }),
     )
     await fireEvent.click(screen.getByRole('tab', { name: '已授权 (1)' }))
@@ -151,7 +153,7 @@ describe('ChannelAuthorizationDialog', () => {
     const member = createChannelMember()
     const changed = vi.fn()
     server.use(
-      authorizationListHandler([member]),
+      authorizationListHandler([member], undefined, ['search', 'subscribe', 'download', 'library']),
       http.put(authorizationApiUrls.member(member.id), async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberUpdate
         changed(payload)
@@ -170,6 +172,30 @@ describe('ChannelAuthorizationDialog', () => {
       expect(changed).toHaveBeenCalledWith({
         status: 'approved',
         role: 'admin',
+        scopes: ['search', 'subscribe', 'download', 'library'],
+      }),
+    )
+  })
+
+  it('后端未下发能力目录时仅显示历史能力，不提交后端不支持的能力', async () => {
+    const member = createChannelMember()
+    const changed = vi.fn()
+    server.use(
+      authorizationListHandler([member]),
+      http.put(authorizationApiUrls.member(member.id), async ({ request }) => {
+        const payload = (await request.json()) as ChannelMemberUpdate
+        changed(payload)
+        return apiJson({ ...member, ...payload })
+      }),
+    )
+    await renderDialog()
+    await fireEvent.click(await screen.findByRole('button', { name: '审批 小明' }))
+    expect(screen.queryByRole('checkbox', { name: '媒体库查询' })).not.toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: '批准授权' }))
+    await waitFor(() =>
+      expect(changed).toHaveBeenCalledWith({
+        status: 'approved',
+        role: 'member',
         scopes: ['search', 'subscribe', 'download'],
       }),
     )
@@ -385,7 +411,7 @@ describe('渠道授权删除与批量操作', () => {
     ]
     const changed = vi.fn()
     server.use(
-      authorizationListHandler(members),
+      authorizationListHandler(members, undefined, ['search', 'subscribe', 'download', 'library']),
       http.post(authorizationApiUrls.list + 'batch', async ({ request }) => {
         const payload = (await request.json()) as ChannelMemberBatchRequest
         changed(payload)
@@ -400,13 +426,14 @@ describe('渠道授权删除与批量操作', () => {
     await fireEvent.click(screen.getByRole('button', { name: '批量操作' }))
     await fireEvent.click(await screen.findByText('批量通过审批', { selector: '.v-list-item-title' }))
     expect(await screen.findByText(/批量通过统一授予普通成员角色/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: '媒体库查询' })).not.toBeChecked()
     for (const name of ['资源搜索', '订阅', '下载']) {
       await fireEvent.click(screen.getByRole('checkbox', { name }))
     }
     const confirm = screen.getByRole('button', { name: '确认' })
     expect(confirm).toBeDisabled()
     expect(changed).not.toHaveBeenCalled()
-    for (const name of ['资源搜索', '订阅']) {
+    for (const name of ['资源搜索', '订阅', '媒体库查询']) {
       await fireEvent.click(screen.getByRole('checkbox', { name }))
     }
     expect(confirm).toBeEnabled()
@@ -415,7 +442,7 @@ describe('渠道授权删除与批量操作', () => {
       expect(changed).toHaveBeenCalledWith({
         action: 'approve',
         members: members.map(member => ({ id: member.id, expected_updated_at: member.updated_at })),
-        scopes: ['search', 'subscribe'],
+        scopes: ['search', 'subscribe', 'library'],
         confirm_approved: false,
       }),
     )

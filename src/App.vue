@@ -22,7 +22,7 @@ import {
   restoreThemeCustomizerSettingsFromServer,
 } from '@/composables/useThemeCustomizer'
 import { useHolidayEffect } from '@/composables/useHolidayEffect'
-import { printConsoleEasterEgg } from '@/utils/holiday'
+import { isHolidayLayerExcludedRoute, printConsoleEasterEgg } from '@/utils/holiday'
 import { completeLaunchLoading } from '@/composables/useLaunchLoading'
 import { usePWA } from '@/composables/usePWA'
 import '@/styles/themes/plain.scss'
@@ -58,16 +58,19 @@ const LAUNCH_MIN_VISIBLE_MS = 320
 const LAUNCH_MAX_WAIT_MS = 1200
 const LAUNCH_EXIT_DURATION_MS = 180
 
+/** 用同一时间基准计算启动耗时，兼容没有高精度时钟的宿主。 */
 function getLaunchNow() {
   return globalThis.performance?.now?.() ?? Date.now()
 }
 
 const launchStartedAt = Number.parseFloat(document.documentElement.dataset.launchStartedAt || '') || getLaunchNow()
 
+/** 计算启动层还可等待后台任务的毫秒数。 */
 function getRemainingLaunchBudget() {
   return Math.max(0, LAUNCH_MAX_WAIT_MS - (getLaunchNow() - launchStartedAt))
 }
 
+/** 在剩余启动时间内等待任务，超时后允许页面先显示。 */
 async function waitForLaunchTask(task: Promise<unknown>, timeoutMs: number, label: string) {
   // 即使预算已耗尽，也接住后台任务拒绝，避免降级后产生未处理异常。
   const settledTask = task.catch(error => console.warn(`[Launch] ${label} failed`, error))
@@ -85,6 +88,7 @@ async function waitForLaunchTask(task: Promise<unknown>, timeoutMs: number, labe
   }
 }
 
+/** 补足启动层最短展示时间，避免快速加载时界面闪烁。 */
 async function waitForMinimumLaunchVisibility() {
   const remaining = LAUNCH_MIN_VISIBLE_MS - (getLaunchNow() - launchStartedAt)
   if (remaining > 0) {
@@ -122,6 +126,7 @@ const { requestPermissionAndSync } = useWebPushNotifications(() =>
 provide(WEB_PUSH_PERMISSION_REQUEST_KEY, requestPermissionAndSync)
 const browserPushToast = useToast()
 const { t: translateBrowserPush } = useI18n()
+/** 提醒用户浏览器推送权限已被撤销。 */
 function showBrowserPushRevocationWarning() {
   browserPushToast.warning(translateBrowserPush('notification.webpush.revocationUnconfirmed'))
 }
@@ -171,6 +176,9 @@ const renderedBackgroundLayers = computed(() => (isLoginWallpaperRoute.value ? b
 const HolidayEffectLayer = defineAsyncComponent(() => import('@/components/theme/HolidayEffectLayer.vue'))
 const KONAMI_SEQUENCE = 'up up down down left right left right b a'
 const { shouldRenderHolidayLayer, triggerEasterEggBurst } = useHolidayEffect()
+const shouldMountHolidayLayer = computed(
+  () => shouldRenderHolidayLayer.value && !isHolidayLayerExcludedRoute(route.path),
+)
 
 let backgroundRetryTimer: number | null = null
 let backgroundRequestController: AbortController | null = null
@@ -258,6 +266,7 @@ function clearBackgroundCrossfadeTimer() {
   }
 }
 
+/** 切换背景来源时重置淡入淡出状态。 */
 function resetBackgroundCrossfade() {
   clearBackgroundCrossfadeTimer()
   isBackgroundCrossfading.value = false
@@ -307,6 +316,7 @@ function preloadNextBackgroundImage() {
   void preloadImage(backgroundImages.value[nextIndex])
 }
 
+/** 取消下一张壁纸的延迟预加载。 */
 function cancelNextBackgroundPreload() {
   const idleWindow = window as typeof window & {
     cancelIdleCallback?: (handle: number) => void
@@ -382,6 +392,7 @@ function stopBackgroundRotation() {
   removeBackgroundTimer('background-rotation')
 }
 
+/** 取消壁纸轮换的宽限计时。 */
 function clearBackgroundRotationGrace() {
   if (backgroundRotationGraceTimer !== null) {
     window.clearTimeout(backgroundRotationGraceTimer)
@@ -389,6 +400,7 @@ function clearBackgroundRotationGrace() {
   }
 }
 
+/** 在短暂切换期间保留壁纸轮换状态，避免重复启动计时器。 */
 function startBackgroundRotationGrace() {
   if (backgroundRotationGraceActive.value) return
 
@@ -782,8 +794,8 @@ onUnmounted(() => {
       <PWAInstallPrompt v-if="!nativeTransportAvailable" />
       <!-- GitHub Token 一次性设置提示 -->
       <GithubTokenPrompt />
-      <!-- 节日彩蛋与 Konami 礼花层，仅在命中节日或主动触发时按需加载 -->
-      <HolidayEffectLayer v-if="shouldRenderHolidayLayer" :allows-motion="allowsDecorativeMotion" />
+      <!-- 节日彩蛋与 Konami 礼花层，仅在命中节日或主动触发时按需加载；年度报告独立舞台屏蔽叠加 -->
+      <HolidayEffectLayer v-if="shouldMountHolidayLayer" :allows-motion="allowsDecorativeMotion" />
     </VApp>
   </div>
 </template>

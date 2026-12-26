@@ -2,6 +2,7 @@ import {
   createHolidayPlayedStorageKey,
   detectActiveHoliday,
   hasHolidayEffectPlayed,
+  isHolidayLayerExcludedRoute,
   markHolidayEffectPlayed,
   readHolidayOverrideFromUrl,
 } from '@/utils/holiday'
@@ -58,5 +59,13 @@ describe('holiday detection and playback guard', () => {
     expect(hasHolidayEffectPlayed(key)).toBe(false)
     markHolidayEffectPlayed(key)
     expect(hasHolidayEffectPlayed(key)).toBe(true)
+  })
+
+  it('excludes standalone fullscreen annual report route from global holiday layer', () => {
+    expect(isHolidayLayerExcludedRoute('/annual-report')).toBe(true)
+    expect(isHolidayLayerExcludedRoute('/annual-report?theme=gala')).toBe(true)
+    expect(isHolidayLayerExcludedRoute('/annual-report/preview')).toBe(true)
+    expect(isHolidayLayerExcludedRoute('/dashboard')).toBe(false)
+    expect(isHolidayLayerExcludedRoute('/login')).toBe(false)
   })
 })

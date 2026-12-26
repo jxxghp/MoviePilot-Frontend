@@ -65,7 +65,7 @@ export interface InteractionPolicy {
 
 /** 后端能力目录提供的接入方式和可配置的交互偏好。 */
 export type AdmissionMode = 'manual' | 'manual_rules' | 'rules' | 'open'
-export type InteractionScope = 'search' | 'subscribe' | 'download'
+export type InteractionScope = 'search' | 'subscribe' | 'download' | 'library'
 export type AutoDownloadPreference = 'off' | 'specified' | 'all'
 export type RuleKind = 'user' | 'group' | 'private'
 
@@ -114,6 +114,8 @@ export interface ChannelSettings {
   notifications: NotificationRoute[]
   notification_target_kinds?: Record<string, NotificationTargetKind[]>
   interactions: InteractionPolicy[]
+  /** 后端声明的准入规则能力目录，旧后端缺省。 */
+  interaction_scopes?: InteractionScope[]
   admission_modes?: Record<string, AdmissionMode[]>
   rule_kinds?: Record<string, RuleKind[]>
   orders?: Partial<Record<ChannelFeature, string[]>>

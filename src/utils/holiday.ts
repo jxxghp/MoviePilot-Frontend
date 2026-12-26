@@ -306,6 +306,12 @@ export function detectActiveHoliday(date: Date = new Date(), override?: string |
   return null
 }
 
+/** 判断当前路由是否为独立全屏舞台，需屏蔽全局节日粒子叠层。 */
+export function isHolidayLayerExcludedRoute(path: string): boolean {
+  const normalized = path.split('?')[0].split('#')[0]
+  return normalized === '/annual-report' || normalized.startsWith('/annual-report/')
+}
+
 /** 读取指定节日自动动画是否已播放过。 */
 export function hasHolidayEffectPlayed(storageKey: string): boolean {
   if (typeof localStorage === 'undefined') return false

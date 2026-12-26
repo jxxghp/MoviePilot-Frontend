@@ -184,6 +184,20 @@ describe('共享连接设置', () => {
     })
   })
 
+  it.each([true, false])('首次使用规则按后端目录展示媒体库查询能力，支持状态为 %s', async supported => {
+    const data = ruleSettings()
+    if (supported) data.interaction_scopes = ['search', 'subscribe', 'download', 'library']
+    requests.load.mockResolvedValue(data)
+    await renderWithProviders(ChannelFeatureSettings, { props: { feature: 'interaction', active: true } })
+    await openCard()
+    await fireEvent.click(await screen.findByRole('button', { name: /编辑首次使用规则/ }))
+    await fireEvent.click(await screen.findByText('准入白名单'))
+    expect(await screen.findByRole('checkbox', { name: '资源搜索' })).toBeChecked()
+    const library = screen.queryByRole('checkbox', { name: '媒体库查询' })
+    if (supported) expect(library).not.toBeChecked()
+    else expect(library).not.toBeInTheDocument()
+  })
+
   it('离开页面后关闭清空确认，重新进入仍读取已保存规则', async () => {
     const user = userEvent.setup()
     requests.load.mockResolvedValue(ruleSettings())
