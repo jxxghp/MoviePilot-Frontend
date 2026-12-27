@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { innerFilterRules } from '@/api/constants'
-import { CustomRule } from '@/api/types'
-import { cloneDeep } from 'lodash-es'
+import type { BuiltinRule } from '@/api/rule'
+import type { CustomRule } from '@/api/types'
 import { useI18n } from 'vue-i18n'
 
 // 获取i18n实例
@@ -12,10 +12,19 @@ const props = defineProps({
   pri: String,
   rules: Array as PropType<string[]>,
   custom_rules: Array as PropType<CustomRule[]>,
+  // API 返回的内置规则 ID 和互斥组，本地预设只负责标题和顺序。
+  builtinRules: Array as PropType<BuiltinRule[]>,
 })
 
 // 定义触发的自定义事件
 const emit = defineEmits(['close', 'changed'])
+
+/** 优先级选择器中的规则及其声明的互斥组。 */
+interface RuleOption {
+  title: string
+  value: string
+  conflict_groups?: string[]
+}
 
 /** 关闭当前优先级规则卡片。 */
 function onClose() {
@@ -27,19 +36,35 @@ function filtersChanged(value: string[]) {
   emit('changed', props.pri, value)
 }
 
-// 过滤规则下拉框
-// 同时包含内置规则与用户自定义规则；使用 computed 而非 onMounted 一次性赋值，
-// 是为了在父组件异步加载完 custom_rules 或后续新增/删除规则时，
-// 选项与已选 chip 的显示名（title）能跟随刷新，避免回退到原始 ID（如 "zhong"）。
-const selectFilterOptions = computed<{ [key: string]: string }[]>(() => {
-  const options = cloneDeep(innerFilterRules)
-  props.custom_rules?.forEach(rule => {
-    options.push({
-      title: rule.name,
-      value: rule.id,
-    })
-  })
+// 兼容旧配置，同 ID 的自定义规则覆盖内置定义，标题和互斥组随草稿更新。
+const ruleOptions = computed(() => {
+  const options = new Map<string, RuleOption>(innerFilterRules.map(rule => [rule.value, rule]))
+  for (const rule of props.builtinRules ?? []) {
+    const title = options.get(rule.id)?.title ?? rule.id
+    options.set(rule.id, { title, value: rule.id, conflict_groups: rule.conflict_groups })
+  }
+  for (const rule of props.custom_rules ?? []) {
+    options.set(rule.id, { title: rule.name, value: rule.id, conflict_groups: rule.conflict_groups })
+  }
   return options
+})
+
+const selectFilterOptions = computed(() => {
+  const selected = new Set(props.rules ?? [])
+  // 每张卡片对应一个 AND 层，只有正向规则占用互斥组。
+  const selectedGroups = new Set(
+    [...selected]
+      .filter(rule => !rule.startsWith('!'))
+      .flatMap(rule => ruleOptions.value.get(rule)?.conflict_groups ?? []),
+  )
+
+  return Array.from(ruleOptions.value.values(), ({ title, value, conflict_groups = [] }) => {
+    const opposite = value.startsWith('!') ? value.slice(1) : `!${value}`
+    // 已保存或导入的冲突项仍可取消选择。
+    const disabled =
+      !selected.has(value) && (selected.has(opposite) || conflict_groups.some(group => selectedGroups.has(group)))
+    return { title, value, props: { disabled, 'aria-disabled': disabled } }
+  })
 })
 </script>
 

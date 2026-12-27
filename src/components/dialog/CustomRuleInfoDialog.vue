@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { innerFilterRules } from '@/api/constants'
+import type { BuiltinRule } from '@/api/rule'
 import type { CustomRule } from '@/api/types'
 import { cloneDeep } from 'lodash-es'
 import { useToast } from 'vue-toastification'
@@ -15,6 +16,10 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
   // 单条规则
   rule: {
     type: Object as PropType<CustomRule>,
@@ -25,6 +30,13 @@ const props = defineProps({
     type: Array as PropType<CustomRule[]>,
     required: true,
   },
+  // 内置声明与当前草稿共同提供互斥组候选。
+  builtinRules: Array as PropType<BuiltinRule[]>,
+})
+
+const conflictGroupOptions = computed(() => {
+  const rules = [...(props.builtinRules ?? []), ...props.rules]
+  return [...new Set(rules.flatMap(rule => rule.conflict_groups ?? []))]
 })
 
 // 提示框
@@ -52,38 +64,43 @@ const ruleInfo = ref<CustomRule>({
   size_range: '',
   seeders: '',
   publish_time: '',
+  conflict_groups: [],
 })
 
 /** 初始化规则编辑表单数据。 */
 function initializeRuleInfo() {
   ruleInfo.value = cloneDeep(props.rule)
+  ruleInfo.value.conflict_groups ??= []
 }
 
 /** 保存规则编辑结果并通知父级刷新。 */
 function saveRuleInfo() {
+  if (props.disabled) return
   if (!ruleInfo.value.id || !ruleInfo.value.name) {
     if (!ruleInfo.value.id && !ruleInfo.value.name) {
       $toast.error(t('customRule.error.emptyIdName'))
     }
     return
   }
-  if (innerFilterRules.find(option => option.value === ruleInfo.value.id)) {
+  const id = ruleInfo.value.id
+  if (
+    id !== props.rule.id &&
+    (innerFilterRules.some(option => option.value === id) || props.builtinRules?.some(rule => rule.id === id))
+  ) {
     $toast.error(t('customRule.error.idOccupied'))
     return
   }
-  if (innerFilterRules.find(option => option.title === ruleInfo.value.name)) {
+  if (
+    ruleInfo.value.name !== props.rule.name &&
+    innerFilterRules.find(option => option.title === ruleInfo.value.name)
+  ) {
     $toast.error(t('customRule.error.nameOccupied'))
     return
   }
-  if (ruleInfo.value.id !== props.rule.id && props.rules.find(rule => rule.id === ruleInfo.value.id)) {
-    $toast.error(t('customRule.error.idExists', { id: ruleInfo.value.id }))
-    return
-  }
-  if (ruleInfo.value.name !== props.rule.name && props.rules.find(rule => rule.name === ruleInfo.value.name)) {
-    $toast.error(t('customRule.error.nameExists', { name: ruleInfo.value.name }))
-    return
-  }
   ruleInfoDialog.value = false
+  ruleInfo.value.conflict_groups = [
+    ...new Set((ruleInfo.value.conflict_groups ?? []).map(group => group.trim()).filter(Boolean)),
+  ]
   emit('change', ruleInfo.value, props.rule.id)
   emit('done')
 }
@@ -106,7 +123,7 @@ onMounted(() => {
     max-width="40rem"
     :fullscreen="!display.mdAndUp.value"
   >
-    <VCard>
+    <VCard :inert="props.disabled">
       <VCardItem>
         <template #prepend>
           <VIcon icon="mdi-filter-outline" class="me-2" />
@@ -121,6 +138,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="ruleInfo.id"
+                :disabled="props.disabled"
                 :label="t('customRule.field.ruleId')"
                 :placeholder="t('customRule.placeholder.ruleId')"
                 :hint="t('customRule.hint.ruleId')"
@@ -133,6 +151,7 @@ onMounted(() => {
             <VCol cols="12" md="6">
               <VTextField
                 v-model="ruleInfo.name"
+                :disabled="props.disabled"
                 :label="t('customRule.field.ruleName')"
                 :placeholder="t('customRule.placeholder.ruleName')"
                 :hint="t('customRule.hint.ruleName')"
@@ -142,8 +161,23 @@ onMounted(() => {
               />
             </VCol>
             <VCol cols="12">
+              <VCombobox
+                v-model="ruleInfo.conflict_groups"
+                :disabled="props.disabled"
+                :items="conflictGroupOptions"
+                :label="t('customRule.field.conflictGroups')"
+                :hint="t('customRule.hint.conflictGroups')"
+                persistent-hint
+                multiple
+                chips
+                closable-chips
+                prepend-inner-icon="mdi-set-none"
+              />
+            </VCol>
+            <VCol cols="12">
               <VTextField
                 v-model="ruleInfo.include"
+                :disabled="props.disabled"
                 :label="t('customRule.field.include')"
                 :placeholder="t('customRule.placeholder.include')"
                 :hint="t('customRule.hint.include')"
@@ -155,6 +189,7 @@ onMounted(() => {
             <VCol cols="12">
               <VTextField
                 v-model="ruleInfo.exclude"
+                :disabled="props.disabled"
                 :label="t('customRule.field.exclude')"
                 :placeholder="t('customRule.placeholder.exclude')"
                 :hint="t('customRule.hint.exclude')"
@@ -166,6 +201,7 @@ onMounted(() => {
             <VCol cols="6">
               <VTextField
                 v-model="ruleInfo.size_range"
+                :disabled="props.disabled"
                 :label="t('customRule.field.sizeRange')"
                 :placeholder="t('customRule.placeholder.sizeRange')"
                 :hint="t('customRule.hint.sizeRange')"
@@ -177,6 +213,7 @@ onMounted(() => {
             <VCol cols="6">
               <VTextField
                 v-model="ruleInfo.seeders"
+                :disabled="props.disabled"
                 :label="t('customRule.field.seeders')"
                 :placeholder="t('customRule.placeholder.seeders')"
                 :hint="t('customRule.hint.seeders')"
@@ -188,6 +225,7 @@ onMounted(() => {
             <VCol cols="6">
               <VTextField
                 v-model="ruleInfo.publish_time"
+                :disabled="props.disabled"
                 :label="t('customRule.field.publishTime')"
                 :placeholder="t('customRule.placeholder.publishTime')"
                 :hint="t('customRule.hint.publishTime')"
@@ -201,7 +239,14 @@ onMounted(() => {
       </VCardText>
       <VCardActions class="app-dialog-actions">
         <VSpacer />
-        <VBtn color="primary" variant="flat" @click="saveRuleInfo" prepend-icon="mdi-content-save" class="px-5">
+        <VBtn
+          color="primary"
+          variant="flat"
+          :disabled="props.disabled"
+          @click="saveRuleInfo"
+          prepend-icon="mdi-content-save"
+          class="px-5"
+        >
           {{ t('customRule.action.confirm') }}
         </VBtn>
       </VCardActions>

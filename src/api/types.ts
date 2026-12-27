@@ -2521,10 +2521,12 @@ export interface CustomRule {
   exclude?: string
   // 大小范围
   size_range?: string
-  // 最少做种人数
+  // 做种人数下限或含端点的整数区间
   seeders?: string
   // 发布时间
   publish_time?: string
+  // 同组规则不能在同一正向 AND 块内同时选择，可加入多个组。
+  conflict_groups?: string[]
 }
 
 // 过滤规则组
@@ -2537,6 +2539,18 @@ export interface FilterRuleGroup {
   media_type?: string
   // # 适用媒体类别 None-全部 对应二级分类
   category?: string
+}
+
+/** 测试资源在单个优先级中的实际执行情况，未执行的档位保留原表达式。 */
+export interface RuleTestLevel {
+  // 从 1 开始的原始档位
+  priority: number
+  expression: string
+  status: 'matched' | 'failed' | 'skipped'
+  // 由过滤器给出命中、失败或跳过的原因
+  reason: string
+  // 按实际检查顺序去重，短路跳过的条件不在其中
+  rule_ids: string[]
 }
 
 // 规则测试结果
@@ -2559,6 +2573,8 @@ export interface RuleTestData {
   priority?: number | null
   // 是否命中过滤规则
   matched?: boolean
+  // 请求逐档跟踪时返回，兼容仅返回最终优先级的旧服务端
+  levels?: RuleTestLevel[]
 }
 
 // 订阅下载文件详情
