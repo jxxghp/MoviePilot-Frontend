@@ -77,7 +77,11 @@ function createDeferred() {
   return { promise, resolve }
 }
 
-async function renderDialog(media: SubscribeShare = createSubscribeShare(), settings: Record<string, unknown> = {}) {
+async function renderDialog(
+  media: SubscribeShare = createSubscribeShare(),
+  settings: Record<string, unknown> = {},
+  manage = true,
+) {
   const events = {
     close: vi.fn(),
     delete: vi.fn(),
@@ -100,6 +104,10 @@ async function renderDialog(media: SubscribeShare = createSubscribeShare(), sett
           USER_UNIQUE_ID: 'current-user',
           ...settings,
         },
+      },
+      user: {
+        superUser: false,
+        permissions: { discovery: true, search: true, subscribe: true, manage },
       },
     },
     props: {
@@ -133,6 +141,19 @@ describe('ForkSubscribeDialog follow behavior', () => {
     expect(await screen.findByRole('button', { name: '取消关注' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '关注' })).not.toBeInTheDocument()
     expect(requested).toHaveBeenCalledOnce()
+  })
+
+  it('hides follow actions and skips the list request without manage permission', async () => {
+    const media = createSubscribeShare({ share_uid: 'followed-user' })
+    const requested = vi.fn()
+    server.use(followedSubscribersHandler(['followed-user'], 200, requested))
+
+    await renderDialog(media, {}, false)
+    await waitFor(() => expect(screen.getByRole('button', { name: '订阅' })).toBeInTheDocument())
+
+    expect(requested).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: '关注' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '取消关注' })).not.toBeInTheDocument()
   })
 
   it('places long recognition words in a full-width metadata row', async () => {
@@ -285,18 +306,23 @@ describe('ForkSubscribeDialog fork, delete, and navigation behavior', () => {
   })
 
   it.each([
-    ['the share owner', 'owned-share', false, false],
-    ['a share manager', 'other-user', true, true],
-    ['another ordinary user', 'other-user', false, false],
+    ['the share owner', 'owned-share', false, false, false],
+    ['a share manager', 'other-user', true, true, true],
+    ['a manage user without global share management', 'other-user', false, true, false],
+    ['another ordinary user', 'other-user', false, false, false],
   ])(
-    'controls delete visibility by share management permission for %s',
-    async (_case, shareUid, canManage, visible) => {
+    'controls delete visibility by manage permission and share management setting for %s',
+    async (_case, shareUid, shareManage, manage, visible) => {
       server.use(followedSubscribersHandler([]))
 
-      await renderDialog(createSubscribeShare({ share_uid: shareUid }), {
-        SUBSCRIBE_SHARE_MANAGE: canManage,
-        USER_UNIQUE_ID: 'owned-share',
-      })
+      await renderDialog(
+        createSubscribeShare({ share_uid: shareUid }),
+        {
+          SUBSCRIBE_SHARE_MANAGE: shareManage,
+          USER_UNIQUE_ID: 'owned-share',
+        },
+        manage,
+      )
       await waitFor(() => expect(screen.getByRole('button', { name: '订阅' })).toBeInTheDocument())
 
       if (visible) expect(screen.getByRole('button', { name: '取消分享' })).toBeInTheDocument()

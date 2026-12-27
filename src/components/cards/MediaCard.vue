@@ -28,7 +28,7 @@ import type { MediaInfo, Site } from '@/api/types'
 import router from '@/router'
 import { useUserStore, useGlobalSettingsStore } from '@/stores'
 import { mediaTypeDict } from '@/api/constants'
-import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
+import { buildUserPermissionContext, hasMediaSubscribePermission, hasPermission } from '@/utils/permission'
 import { openSharedDialog } from '@/composables/useSharedDialog'
 import {
   getMediaSubscribeIdentity,
@@ -84,7 +84,7 @@ const globalSettings = globalSettingsStore.globalSettings
 const userStore = useUserStore()
 const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canSearch = computed(() => hasPermission(userPermissions.value, 'search'))
-const canSubscribe = computed(() => hasPermission(userPermissions.value, 'subscribe'))
+const canSubscribe = computed(() => hasMediaSubscribePermission(userPermissions.value, props.media?.type))
 
 // 图片加载状态
 const isImageLoaded = ref(false)
