@@ -283,6 +283,8 @@ export function getSubscribeMovieTabs(t: Composer['t']): NavMenuTabItem[] {
       title: t('subscribeTabs.movie.popular'),
       tab: 'popular',
       icon: 'mdi-fire',
+      permission: 'subscribe',
+      feature: PERMISSION_FEATURE.SUBSCRIBE_SHARE,
     },
   ]
 }
@@ -299,11 +301,15 @@ export function getSubscribeTvTabs(t: Composer['t']): NavMenuTabItem[] {
       title: t('subscribeTabs.tv.popular'),
       tab: 'popular',
       icon: 'mdi-fire',
+      permission: 'subscribe',
+      feature: PERMISSION_FEATURE.SUBSCRIBE_SHARE,
     },
     {
       title: t('subscribeTabs.tv.share'),
       tab: 'share',
       icon: 'mdi-share-variant',
+      permission: 'subscribe',
+      feature: PERMISSION_FEATURE.SUBSCRIBE_SHARE,
     },
   ]
 }

@@ -73,7 +73,10 @@ const moduleCatalog = getModuleCatalog()
 const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canAdmin = computed(() => hasPermission(userPermissions.value, 'admin'))
 const showAgentAssistant = computed(
-  () => globalSettingsStore.get('AI_AGENT_ENABLE') === true && globalSettingsStore.get('AI_AGENT_HIDE_ENTRY') !== true,
+  () =>
+    globalSettingsStore.get('AI_AGENT_ENABLE') === true &&
+    globalSettingsStore.get('AI_AGENT_HIDE_ENTRY') !== true &&
+    hasPermission(userPermissions.value, 'agent'),
 )
 
 // App 底部主导航对应的主页面路径；位于这些主页面时不展示返回按钮，进入子级后逐级返回至此。

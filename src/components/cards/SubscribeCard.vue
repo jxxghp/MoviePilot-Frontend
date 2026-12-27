@@ -12,7 +12,8 @@ import router from '@/router'
 import { useNow } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
-import { useGlobalSettingsStore } from '@/stores'
+import { useGlobalSettingsStore, useUserStore } from '@/stores'
+import { buildUserPermissionContext, hasFeaturePermission, PERMISSION_FEATURE } from '@/utils/permission'
 import { openSharedDialog } from '@/composables/useSharedDialog'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 import { loadPosterTone, type PosterTone } from '@/utils/posterTone'
@@ -72,6 +73,11 @@ const props = defineProps({
 // 全局设置
 const globalSettingsStore = useGlobalSettingsStore()
 const globalSettings = globalSettingsStore.globalSettings
+const userStore = useUserStore()
+const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
+const hasSharePermission = computed(() =>
+  hasFeaturePermission(userPermissions.value, PERMISSION_FEATURE.SUBSCRIBE_SHARE, 'subscribe'),
+)
 
 // 定义触发的自定义事件
 const emit = defineEmits(['remove', 'save', 'select'])
@@ -609,7 +615,7 @@ const dropdownItems = computed(() => [
       click: shareSubscribe,
       color: 'success',
     },
-    show: props.media?.type === '电视剧',
+    show: props.media?.type === '电视剧' && hasSharePermission.value,
   },
   {
     title: t('subscriptionActivity.title'),
