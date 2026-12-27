@@ -34,7 +34,7 @@ vi.mock('vue-toastification', () => ({
 }))
 
 /** 在独立应用上下文中创建宿主管理入口，权限和回调均按用例隔离。 */
-async function managerScope(permission = true) {
+async function managerScope(permission = true, features?: Record<string, boolean>) {
   let manager: NativeSubscriptionManager | undefined
   const rendered = await renderWithProviders(
     defineComponent({
@@ -43,15 +43,23 @@ async function managerScope(permission = true) {
         return () => null
       },
     }),
-    { initialState: { user: { permissions: { subscribe: permission }, superUser: false, userName: 'tester' } } },
+    {
+      initialState: {
+        user: {
+          permissions: { subscribe: permission, ...(features ? { features } : {}) },
+          superUser: false,
+          userName: 'tester',
+        },
+      },
+    },
   )
   if (!manager) throw new Error('管理入口未初始化')
   return { ...rendered, manager }
 }
 
 /** 仅需要入口函数的用例沿用简洁构造。 */
-async function managerHarness(permission = true) {
-  return (await managerScope(permission)).manager
+async function managerHarness(permission = true, features?: Record<string, boolean>) {
+  return (await managerScope(permission, features)).manager
 }
 
 describe('plugin native subscription management', () => {
@@ -71,6 +79,16 @@ describe('plugin native subscription management', () => {
     const manager = await managerHarness()
     for (const id of [-1, 0, 1.2, NaN])
       expect((await manager({ action: 'edit', subscriptionId: id })).success).toBe(false)
+    expect(mocks.get).not.toHaveBeenCalled()
+    expect(mocks.openDialog).not.toHaveBeenCalled()
+  })
+
+  it('rejects the share action without subscribe.share feature before requesting data', async () => {
+    const denied = await managerHarness(true, { 'subscribe.share': false })
+    expect(await denied({ action: 'share', subscriptionId: 7 })).toMatchObject({
+      success: false,
+      code: 'PERMISSION_DENIED',
+    })
     expect(mocks.get).not.toHaveBeenCalled()
     expect(mocks.openDialog).not.toHaveBeenCalled()
   })

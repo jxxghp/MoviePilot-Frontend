@@ -8,7 +8,13 @@ import { usePWA } from '@/composables/usePWA'
 import { useUserStore } from '@/stores'
 import { openSharedDialog } from '@/composables/useSharedDialog'
 import { useConfirm } from '@/composables/useConfirm'
-import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
+import {
+  buildUserPermissionContext,
+  filterItemsByPermission,
+  hasFeaturePermission,
+  hasPermission,
+  PERMISSION_FEATURE,
+} from '@/utils/permission'
 import { refreshSubscriptionMetadata, refreshSubscriptions, searchAllSubscriptions } from '@/api/subscription'
 import { useToast } from 'vue-toastification'
 
@@ -51,13 +57,22 @@ const subscribeBatchState = ref<SubscribeBatchState>({
   allSelected: false,
 })
 
+const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
+const canAdmin = computed(() => hasPermission(userPermissions.value, 'admin'))
+const canSubscribe = computed(() => hasPermission(userPermissions.value, 'subscribe'))
+const canShare = computed(() =>
+  hasFeaturePermission(userPermissions.value, PERMISSION_FEATURE.SUBSCRIBE_SHARE, 'subscribe'),
+)
+
 // 获取标签页
 const subscribeTabs = computed(() => {
-  if (subType === '电影') {
-    return getSubscribeMovieTabs(t)
-  }
-  if (subType === '音乐') return getSubscribeMusicTabs(t)
-  return getSubscribeTvTabs(t)
+  const rawTabs =
+    subType === '电影'
+      ? getSubscribeMovieTabs(t)
+      : subType === '音乐'
+        ? getSubscribeMusicTabs(t)
+        : getSubscribeTvTabs(t)
+  return filterItemsByPermission(rawTabs, userPermissions.value)
 })
 
 // 订阅过滤弹窗
@@ -256,12 +271,9 @@ function selectSubscribeSort(value: SubscribeSortBy) {
 const filterActivator = computed(() => '[data-menu-activator="filter-btn"]')
 const searchActivator = computed(() => '[data-menu-activator="share-filter-btn"]')
 
-const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
-const canAdmin = computed(() => hasPermission(userPermissions.value, 'admin'))
-const canSubscribe = computed(() => hasPermission(userPermissions.value, 'subscribe'))
 const showDefaultRuleAction = computed(() => activeTab.value === 'mysub' && canAdmin.value)
 const showSubscribeHistoryAction = computed(() => activeTab.value === 'mysub' && canAdmin.value)
-const showShareStatisticsAction = computed(() => activeTab.value === 'share' && canSubscribe.value)
+const showShareStatisticsAction = computed(() => activeTab.value === 'share' && canShare.value)
 const showSubscriptionMaintenanceAction = computed(() => activeTab.value === 'mysub' && canSubscribe.value)
 const subscribeRoutePath = computed(() => {
   if (subType === '电影') return '/subscribe/movie'
@@ -689,6 +701,7 @@ registerHeaderTab({
         sections: [],
       }),
       permission: 'subscribe',
+      feature: PERMISSION_FEATURE.SUBSCRIBE_SHARE,
       action: () => {
         searchShareDialog.value = true
       },
@@ -699,8 +712,8 @@ registerHeaderTab({
 
 // 注册动态标签页
 onMounted(() => {
-  // 设置初始activeTab值
-  if (!activeTab.value && subscribeTabs.value.length > 0) {
+  // 设置初始activeTab值，无权限的标签回退到首个可用标签
+  if (!subscribeTabs.value.some(item => item.tab === activeTab.value) && subscribeTabs.value.length > 0) {
     activeTab.value = subscribeTabs.value[0].tab
   }
 })

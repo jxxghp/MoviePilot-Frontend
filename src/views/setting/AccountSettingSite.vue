@@ -262,30 +262,41 @@ useSilentSettingRefresh(() => loadSiteSettings(true), {
             </VRow>
           </VForm>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="site-setting-actions d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveSiteSetting(siteSetting.CookieCloud)" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
-              <VBtn
-                variant="tonal"
-                prepend-icon="mdi-cloud-sync-outline"
-                :loading="syncingCookieCloud"
-                :disabled="syncingCookieCloud"
-                @click="syncCookieCloud"
-              >
-                {{ t('setting.site.syncNow') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group mp-setting-toolbar__group--stack">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveSiteSetting(siteSetting.CookieCloud)"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+                <VBtn
+                  variant="tonal"
+                  prepend-icon="mdi-cloud-sync-outline"
+                  :loading="syncingCookieCloud"
+                  :disabled="syncingCookieCloud"
+                  @click="syncCookieCloud"
+                >
+                  {{ t('setting.site.syncNow') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
   <VRow>
     <VCol cols="12">
-      <VCard :title="t('setting.site.siteOptions')">
+      <VCard>
+        <VCardItem>
+          <VCardTitle>{{ t('setting.site.siteOptions') }}</VCardTitle>
+          <VCardSubtitle>{{ t('setting.site.siteOptionsDesc') }}</VCardSubtitle>
+        </VCardItem>
         <VCardText>
           <VForm>
             <VRow>
@@ -346,45 +357,56 @@ useSilentSettingRefresh(() => loadSiteSettings(true), {
             </VRow>
           </VForm>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveSiteSetting(siteSetting.Site)" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveSiteSetting(siteSetting.Site)"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
   <VRow>
     <VCol cols="12">
-      <VCard :title="t('setting.site.siteReset')">
+      <VCard class="mp-setting-danger-card">
+        <VCardItem>
+          <VCardTitle>{{ t('setting.site.siteReset') }}</VCardTitle>
+          <VCardSubtitle>{{ t('setting.site.siteResetDesc') }}</VCardSubtitle>
+        </VCardItem>
         <VCardText>
-          <div>
-            <VCheckbox
-              v-model="isConfirmResetSites"
-              :label="t('setting.site.confirmReset')"
-              :hint="t('setting.site.confirmResetHint')"
-              persistent-hint
-            />
-          </div>
-
-          <VBtn :disabled="!isConfirmResetSites || resetSitesDisabled" color="error" class="mt-3" @click="resetSites">
-            {{ resetSitesText }}
-          </VBtn>
+          <VCheckbox
+            v-model="isConfirmResetSites"
+            :label="t('setting.site.confirmReset')"
+            :hint="t('setting.site.confirmResetHint')"
+            persistent-hint
+          />
         </VCardText>
+        <div class="mp-setting-card-footer">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group mp-setting-toolbar__group--stack">
+              <VBtn
+                :disabled="!isConfirmResetSites || resetSitesDisabled"
+                color="error"
+                prepend-icon="mdi-delete-alert-outline"
+                @click="resetSites"
+              >
+                {{ resetSitesText }}
+              </VBtn>
+            </div>
+          </div>
+        </div>
       </VCard>
     </VCol>
   </VRow>
   <!-- 进度框 -->
 </template>
-
-<style scoped>
-@media (max-width: 600px) {
-  .site-setting-actions :deep(.v-btn) {
-    inline-size: 100%;
-  }
-}
-</style>

@@ -12,7 +12,13 @@ import SearchSiteDialog from '@/components/dialog/SearchSiteDialog.vue'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
 import { VDialog, VMenu } from 'vuetify/components'
-import { buildUserPermissionContext, hasPermission, filterMenusByPermission } from '@/utils/permission'
+import {
+  buildUserPermissionContext,
+  filterMenusByPermission,
+  hasFeaturePermission,
+  hasPermission,
+  PERMISSION_FEATURE,
+} from '@/utils/permission'
 import { useMediaSources } from '@/composables/useMediaSources'
 import type { NativePanelEntry, NativePanelSource } from '@/native/registry'
 import { nativePanelId } from '@/native/panel'
@@ -59,6 +65,10 @@ const hasDiscoveryPermission = computed(() => {
 
 const hasSubscribePermission = computed(() => {
   return hasPermission(userPermissions.value, 'subscribe')
+})
+
+const hasSharePermission = computed(() => {
+  return hasFeaturePermission(userPermissions.value, PERMISSION_FEATURE.SUBSCRIBE_SHARE, 'subscribe')
 })
 
 const hasManagePermission = computed(() => {
@@ -788,7 +798,7 @@ function nativePanel(): NativePanelSource {
         })),
     )
   }
-  if (keyword && hasSubscribePermission.value)
+  if (keyword && hasSharePermission.value)
     actions.push({
       id: 'shares',
       title: t('subscribe.searchShares'),
@@ -1166,7 +1176,7 @@ onMounted(() => {
           </template>
 
           <VListItem
-            v-if="hasSubscribePermission"
+            v-if="hasSharePermission"
             density="comfortable"
             link
             @click="searchSubscribeShares"

@@ -295,9 +295,10 @@ const rustAccelHint = computed(() =>
 )
 const activeTab = ref('system')
 
-// 元数据语言
+// 元数据语言：zh 不区分简繁，标题图可能选到港台版本，需要简体时使用 zh-CN
 const tmdbLanguageItems = [
-  { title: t('setting.system.tmdbLanguage.zhCN'), value: 'zh' },
+  { title: t('setting.system.tmdbLanguage.zh'), value: 'zh' },
+  { title: t('setting.system.tmdbLanguage.zhCN'), value: 'zh-CN' },
   { title: t('setting.system.tmdbLanguage.zhTW'), value: 'zh-TW' },
   { title: t('setting.system.tmdbLanguage.en'), value: 'en' },
 ]
@@ -1092,30 +1093,34 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
             </VRow>
           </VForm>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="setting-actions mt-4">
-              <VBtn
-                type="submit"
-                @click="saveBasicSettings"
-                prepend-icon="mdi-content-save"
-                :loading="savingBasic"
-                class="text-no-wrap"
-              >
-                {{ t('common.save') }}
-              </VBtn>
-              <VBtn
-                color="error"
-                @click="advancedDialog = true"
-                prepend-icon="mdi-cog"
-                append-icon="mdi-dots-horizontal"
-                class="text-no-wrap setting-actions__secondary"
-              >
-                {{ t('setting.system.advancedSettings') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  :loading="savingBasic"
+                  @click="saveBasicSettings"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
+              <div class="mp-setting-toolbar__secondary mp-setting-toolbar__secondary--stack">
+                <VBtn
+                  color="error"
+                  variant="tonal"
+                  prepend-icon="mdi-cog"
+                  append-icon="mdi-dots-horizontal"
+                  @click="advancedDialog = true"
+                >
+                  {{ t('setting.system.advancedSettings') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -1126,9 +1131,13 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
         <VCardItem>
           <VCardTitle>{{ t('setting.system.downloaders') }}</VCardTitle>
           <VCardSubtitle>{{ t('setting.system.downloadersDesc') }}</VCardSubtitle>
+          <template #append>
+            <span class="mp-setting-count">{{ downloaders.length }}</span>
+          </template>
         </VCardItem>
         <VCardText>
           <Draggable
+            v-if="downloaders.length"
             v-model="downloaders"
             handle=".cursor-move"
             item-key="name"
@@ -1145,33 +1154,44 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
               />
             </template>
           </Draggable>
+          <div v-else class="mp-setting-empty">
+            <VIcon icon="mdi-download-network-outline" size="18" />
+            <span>{{ t('common.noData') }}</span>
+          </div>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveDownloaderSetting" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
-              <VBtn color="success" variant="tonal">
-                <VIcon icon="mdi-plus" />
-                <VMenu activator="parent" close-on-content-click :native-menu="nativeAddDownloaderMenu">
-                  <VList>
-                    <VListItem
-                      v-for="item in availableDownloaderOptions"
-                      :key="item.value"
-                      @click="addDownloader(item.value)"
-                    >
-                      <VListItemTitle>{{ item.title }}</VListItemTitle>
-                    </VListItem>
-                    <VListItem @click="addDownloader('custom')">
-                      <VListItemTitle>{{ t('setting.system.custom') }}</VListItemTitle>
-                    </VListItem>
-                  </VList>
-                </VMenu>
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveDownloaderSetting"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+                <VBtn color="success" variant="tonal" :aria-label="t('common.add')">
+                  <VIcon icon="mdi-plus" />
+                  <VMenu activator="parent" close-on-content-click :native-menu="nativeAddDownloaderMenu">
+                    <VList>
+                      <VListItem
+                        v-for="item in availableDownloaderOptions"
+                        :key="item.value"
+                        @click="addDownloader(item.value)"
+                      >
+                        <VListItemTitle>{{ item.title }}</VListItemTitle>
+                      </VListItem>
+                      <VListItem @click="addDownloader('custom')">
+                        <VListItemTitle>{{ t('setting.system.custom') }}</VListItemTitle>
+                      </VListItem>
+                    </VList>
+                  </VMenu>
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -1181,9 +1201,15 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
         <VCardItem>
           <VCardTitle>{{ t('setting.system.mediaServers') }}</VCardTitle>
           <VCardSubtitle>{{ t('setting.system.mediaServersDesc') }}</VCardSubtitle>
+          <template #append>
+            <span class="mp-setting-count">
+              {{ mediaServers.filter(item => isMusicEnabled() || item.type !== 'navidrome').length }}
+            </span>
+          </template>
         </VCardItem>
         <VCardText>
           <Draggable
+            v-if="mediaServers.some(item => isMusicEnabled() || item.type !== 'navidrome')"
             v-model="mediaServers"
             handle=".cursor-move"
             item-key="name"
@@ -1201,39 +1227,46 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
               />
             </template>
           </Draggable>
+          <div v-else class="mp-setting-empty">
+            <VIcon icon="mdi-server-outline" size="18" />
+            <span>{{ t('common.noData') }}</span>
+          </div>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn
-                type="submit"
-                @click="saveMediaServerSetting"
-                :loading="savingMediaServerSetting"
-                :disabled="savingMediaServerSetting"
-                prepend-icon="mdi-content-save"
-              >
-                {{ t('common.save') }}
-              </VBtn>
-              <VBtn color="success" variant="tonal">
-                <VIcon icon="mdi-plus" />
-                <VMenu activator="parent" close-on-content-click :native-menu="nativeAddMediaServerMenu">
-                  <VList>
-                    <VListItem
-                      v-for="item in availableMediaServerOptions"
-                      :key="item.value"
-                      @click="addMediaServer(item.value)"
-                    >
-                      <VListItemTitle>{{ item.title }}</VListItemTitle>
-                    </VListItem>
-                    <VListItem @click="addMediaServer('custom')">
-                      <VListItemTitle>{{ t('setting.system.custom') }}</VListItemTitle>
-                    </VListItem>
-                  </VList>
-                </VMenu>
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  :loading="savingMediaServerSetting"
+                  :disabled="savingMediaServerSetting"
+                  prepend-icon="mdi-content-save"
+                  @click="saveMediaServerSetting"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+                <VBtn color="success" variant="tonal" :aria-label="t('common.add')">
+                  <VIcon icon="mdi-plus" />
+                  <VMenu activator="parent" close-on-content-click :native-menu="nativeAddMediaServerMenu">
+                    <VList>
+                      <VListItem
+                        v-for="item in availableMediaServerOptions"
+                        :key="item.value"
+                        @click="addMediaServer(item.value)"
+                      >
+                        <VListItemTitle>{{ item.title }}</VListItemTitle>
+                      </VListItem>
+                      <VListItem @click="addMediaServer('custom')">
+                        <VListItemTitle>{{ t('setting.system.custom') }}</VListItemTitle>
+                      </VListItem>
+                    </VList>
+                  </VMenu>
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -2518,17 +2551,5 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
   margin-block-start: 1.75rem;
   padding-block-start: 1.5rem;
   border-block-start: 1px solid var(--mp-border);
-}
-
-.setting-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
-}
-
-.setting-actions__secondary {
-  flex-shrink: 0;
 }
 </style>

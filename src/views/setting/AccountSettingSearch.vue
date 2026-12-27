@@ -293,15 +293,22 @@ useSilentSettingRefresh(() => loadPageData(true), {
             </VCol>
           </VRow>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveSearchSetting" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveSearchSetting"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -311,9 +318,16 @@ useSilentSettingRefresh(() => loadPageData(true), {
         <VCardItem>
           <VCardTitle>{{ t('setting.search.downloadSite') }}</VCardTitle>
           <VCardSubtitle>{{ t('setting.search.downloadSiteDesc') }}</VCardSubtitle>
+          <template v-if="allSites.length" #append>
+            <span class="mp-setting-count">{{ selectedSites.length }} / {{ allSites.length }}</span>
+          </template>
         </VCardItem>
         <VCardText>
-          <VChipGroup v-model="selectedSites" column multiple>
+          <div v-if="!allSites.length" class="mp-setting-empty">
+            <VIcon icon="mdi-web-off" size="18" />
+            <span>{{ t('site.noSites') }}</span>
+          </div>
+          <VChipGroup v-else v-model="selectedSites" column multiple class="mp-setting-chip-group">
             <VChip
               v-for="site in allSites"
               :key="site.id"
@@ -326,15 +340,22 @@ useSilentSettingRefresh(() => loadPageData(true), {
             </VChip>
           </VChipGroup>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveSelectedSites()" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveSelectedSites()"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -344,10 +365,16 @@ useSilentSettingRefresh(() => loadPageData(true), {
         <VCardItem>
           <VCardTitle>{{ t('setting.search.musicSite') }}</VCardTitle>
           <VCardSubtitle>{{ t('setting.search.musicSiteDesc') }}</VCardSubtitle>
+          <template v-if="musicSites.length" #append>
+            <span class="mp-setting-count">{{ selectedMusicSites.length }} / {{ musicSites.length }}</span>
+          </template>
         </VCardItem>
         <VCardText>
-          <span v-if="!musicSites.length" class="text-medium-emphasis">{{ t('site.noSites') }}</span>
-          <VChipGroup v-else v-model="selectedMusicSites" column multiple>
+          <div v-if="!musicSites.length" class="mp-setting-empty">
+            <VIcon icon="mdi-music-note-off-outline" size="18" />
+            <span>{{ t('site.noSites') }}</span>
+          </div>
+          <VChipGroup v-else v-model="selectedMusicSites" column multiple class="mp-setting-chip-group">
             <VChip
               v-for="site in musicSites"
               :key="site.id"
@@ -360,15 +387,22 @@ useSilentSettingRefresh(() => loadPageData(true), {
             </VChip>
           </VChipGroup>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveSelectedSites(true)" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveSelectedSites(true)"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>

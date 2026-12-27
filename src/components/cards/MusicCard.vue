@@ -3,7 +3,7 @@ import type { MediaInfo } from '@/api/types'
 import { getMediaSubscribeStatusKey, getMediaStatus } from '@/api/mediaStatus'
 import { isApiRequestCancellation } from '@/api'
 import { useGlobalSettingsStore, useUserStore } from '@/stores'
-import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
+import { buildUserPermissionContext, hasFeaturePermission, hasPermission, PERMISSION_FEATURE } from '@/utils/permission'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 import { useMediaSubscribe } from '@/composables/useMediaSubscribe'
 import { setCachedMediaSubscribeStatus } from '@/utils/mediaStatusCache'
@@ -30,7 +30,9 @@ const userStore = useUserStore()
 const globalSettingsStore = useGlobalSettingsStore()
 const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canSearch = computed(() => hasPermission(userPermissions.value, 'search'))
-const canSubscribe = computed(() => hasPermission(userPermissions.value, 'subscribe'))
+const canSubscribe = computed(() =>
+  hasFeaturePermission(userPermissions.value, PERMISSION_FEATURE.SUBSCRIBE_MUSIC, 'subscribe'),
+)
 const isActionableMedia = computed(() => props.music?.music_type !== 'artist')
 
 // 封面加载失败后改用专辑占位图标

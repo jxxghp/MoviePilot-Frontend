@@ -20,7 +20,7 @@ export type {
 } from '@/sdk/plugin'
 import router from '@/router'
 import { useUserStore } from '@/stores'
-import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
+import { buildUserPermissionContext, hasFeaturePermission, hasPermission, PERMISSION_FEATURE } from '@/utils/permission'
 import { buildMusicDetailRoute } from '@/utils/music'
 
 const SubscribeEditDialog = defineAsyncComponent(() => import('@/components/dialog/SubscribeEditDialog.vue'))
@@ -52,6 +52,12 @@ export function usePluginSubscriptionManager(
   })
   const canManage = () =>
     hasPermission(buildUserPermissionContext(userStore.superUser, userStore.permissions), 'subscribe')
+  const canShare = () =>
+    hasFeaturePermission(
+      buildUserPermissionContext(userStore.superUser, userStore.permissions),
+      PERMISSION_FEATURE.SUBSCRIBE_SHARE,
+      'subscribe',
+    )
   const inactiveResult = () => ({ success: false, code: 'HOST_DISPOSED', cancelled: true }) as const
 
   /** 刷新插件列表的异常不应把已经成功的宿主变更误报为失败。 */
@@ -74,6 +80,9 @@ export function usePluginSubscriptionManager(
     )
       return { success: false, code: 'INVALID_REQUEST', message: t('subscribe.requestFailed') }
     if (!canManage()) {
+      return { success: false, code: 'PERMISSION_DENIED', message: t('subscribe.native.permissionDenied') }
+    }
+    if (request.action === 'share' && !canShare()) {
       return { success: false, code: 'PERMISSION_DENIED', message: t('subscribe.native.permissionDenied') }
     }
     const id = request.subscriptionId

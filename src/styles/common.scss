@@ -1156,6 +1156,150 @@ html[data-color-scheme='dark'] :is(.mp-setting-card__icon--tinted, .mp-setting-c
   white-space: nowrap;
 }
 
+// 设置页区块卡片：统一所有设置标签页的标题换行、计数胶囊、空态与底部操作栏。
+.settings-content-window .v-card > .v-card-item {
+  padding-block: 1.125rem 0.875rem;
+  padding-inline: 1.25rem;
+}
+
+.settings-content-window .v-card > .v-card-item .v-card-item__content {
+  min-inline-size: 0;
+}
+
+.settings-content-window .v-card > .v-card-item .v-card-title {
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.settings-content-window .v-card > .v-card-item .v-card-subtitle {
+  color: var(--mp-muted-fg);
+  line-height: 1.45;
+  margin-block-start: 0.1875rem;
+  opacity: 1;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.settings-content-window .v-card > .v-card-item .v-card-item__append {
+  align-self: flex-start;
+  padding-inline-start: 0.75rem;
+}
+
+.settings-content-window .v-card > .v-card-text {
+  padding-inline: 1.25rem;
+}
+
+.mp-setting-count {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  border: 1px solid var(--mp-border);
+  border-radius: 9999px;
+  background: var(--mp-list-group-bg);
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.25;
+  padding-block: 0.1875rem;
+  padding-inline: 0.625rem;
+  white-space: nowrap;
+}
+
+.mp-setting-empty {
+  display: flex;
+  align-items: center;
+  border: 1px dashed var(--mp-border);
+  border-radius: max(0.5rem, calc(var(--app-surface-radius) - 0.25rem));
+  background: var(--mp-list-group-bg);
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-subbody);
+  gap: 0.5rem;
+  line-height: 1.45;
+  padding-block: 0.875rem;
+  padding-inline: 1rem;
+}
+
+.mp-setting-card-footer {
+  border-block-start: 1px solid var(--mp-border-subtle);
+  padding-block: 0.875rem;
+  padding-inline: 1.25rem;
+}
+
+.mp-setting-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.mp-setting-toolbar__group,
+.mp-setting-toolbar__secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  min-inline-size: 0;
+}
+
+.mp-setting-toolbar :is(.v-btn) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.mp-setting-toolbar :is(.v-btn__content) {
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.mp-setting-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+}
+
+.mp-setting-danger-card {
+  border: 1px solid var(--mp-destructive-border) !important;
+}
+
+@media (width <= 600px) {
+  .settings-content-window .v-card > .v-card-item {
+    padding-block: 1rem 0.75rem;
+    padding-inline: 1rem;
+  }
+
+  .settings-content-window .v-card > .v-card-text {
+    padding-inline: 1rem;
+  }
+
+  .mp-setting-card-footer {
+    padding-block: 0.875rem;
+    padding-inline: 1rem;
+  }
+
+  .mp-setting-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.625rem;
+  }
+
+  .mp-setting-toolbar__group,
+  .mp-setting-toolbar__secondary {
+    inline-size: 100%;
+  }
+
+  .mp-setting-toolbar__group > .mp-setting-toolbar__primary {
+    flex: 1 1 auto;
+  }
+
+  .mp-setting-toolbar__group--stack > .v-btn,
+  .mp-setting-toolbar__secondary--stack > .v-btn {
+    flex: 1 1 100%;
+  }
+}
+
 // Toast通知样式
 .Vue-Toastification__container {
   z-index: 2500;

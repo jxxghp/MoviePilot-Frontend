@@ -18,7 +18,7 @@ export function loadMediaSources(force = false): Promise<void> {
   if (mediaSourceLoadPromise) return mediaSourceLoadPromise
   let loaded = false
   mediaSourceLoadPromise = api
-    .get<MediaSourceInfo[]>('media/source', { timeout: 8000 })
+    .get<MediaSourceInfo[]>('media/source', { timeout: 8000, feedback: 'silent' })
     .then(sources => {
       setMediaSourceCatalog(Array.isArray(sources) ? sources : [])
       loaded = true

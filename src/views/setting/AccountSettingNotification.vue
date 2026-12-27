@@ -758,15 +758,22 @@ useSilentSettingRefresh(loadPageData, {
             </div>
           </div>
         </div>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-2">
-              <VBtn type="submit" @click="saveNotificationSwitchs" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveNotificationSwitchs"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -797,15 +804,22 @@ useSilentSettingRefresh(loadPageData, {
             </VCol>
           </VRow>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveNotificationTime" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveNotificationTime"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -839,6 +853,10 @@ useSilentSettingRefresh(loadPageData, {
   padding-block: 0.6875rem;
   padding-inline: 1.25rem;
   transition: background-color 0.15s ease;
+}
+
+.notification-scope-row:last-child {
+  border-block-end: none;
 }
 
 @media (hover: hover) {

@@ -257,6 +257,22 @@ export function hasFeaturePermission(
   return features[feature] !== false
 }
 
+/** 将媒体类型映射为订阅功能权限键。 */
+export function getSubscribeFeatureKey(mediaType?: string): UserPermissionFeatureKey | undefined {
+  const normalized = String(mediaType ?? '').toLowerCase()
+  if (normalized === 'movie' || normalized === '电影') return PERMISSION_FEATURE.SUBSCRIBE_MOVIE
+  if (normalized === 'tv' || normalized === '电视剧') return PERMISSION_FEATURE.SUBSCRIBE_TV
+  if (normalized === 'music' || normalized === '音乐') return PERMISSION_FEATURE.SUBSCRIBE_MUSIC
+  return undefined
+}
+
+/** 按媒体类型检查订阅功能级权限，未知类型回退到订阅分类权限。 */
+export function hasMediaSubscribePermission(userPermissions: unknown, mediaType?: string): boolean {
+  const feature = getSubscribeFeatureKey(mediaType)
+  if (feature) return hasFeaturePermission(userPermissions, feature, 'subscribe')
+  return hasPermission(userPermissions, 'subscribe')
+}
+
 /** 批量检查是否拥有任一权限分类。 */
 export function hasAnyPermission(userPermissions: unknown, permissionList: UserPermissionKey[]): boolean {
   return permissionList.some(permission => hasPermission(userPermissions, permission))

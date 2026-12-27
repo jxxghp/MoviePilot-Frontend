@@ -8,7 +8,8 @@ import router from '@/router'
 import { useToast } from 'vue-toastification'
 import { VBtn } from 'vuetify/lib/components/index.mjs'
 import { useI18n } from 'vue-i18n'
-import { useGlobalSettingsStore } from '@/stores'
+import { useGlobalSettingsStore, useUserStore } from '@/stores'
+import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 
 // 国际化
@@ -27,6 +28,11 @@ const emit = defineEmits(['fork', 'delete', 'close'])
 const globalSettingsStore = useGlobalSettingsStore()
 const globalSettings = globalSettingsStore.globalSettings
 
+// 用户权限
+const userStore = useUserStore()
+const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
+const canManage = computed(() => hasPermission(userPermissions.value, 'manage'))
+
 // 提示框
 const $toast = useToast()
 
@@ -36,8 +42,8 @@ const processing = ref(false)
 // 删除中
 const deleting = ref(false)
 
-// 分享管理权限与后端删除接口一致
-const canDeleteShare = computed(() => Boolean(globalSettings.SUBSCRIBE_SHARE_MANAGE))
+// 关注与删除分享接口均要求管理权限，取消分享还受全局管理开关控制
+const canDeleteShare = computed(() => canManage.value && Boolean(globalSettings.SUBSCRIBE_SHARE_MANAGE))
 
 // 是否折叠
 const isExpanded = ref(false)
@@ -55,6 +61,10 @@ function toggleExpand() {
 
 // 加载follow用户列表
 async function queryFollowUsers() {
+  if (!canManage.value) {
+    followUsers.value = []
+    return
+  }
   try {
     followUsers.value = await listFollowedSubscribers()
   } catch (error) {
@@ -169,7 +179,7 @@ async function doDelete() {
 }
 
 onMounted(() => {
-  queryFollowUsers()
+  if (canManage.value) queryFollowUsers()
 })
 </script>
 <template>
@@ -246,7 +256,7 @@ onMounted(() => {
                       {{ t('subscribe.normalSub') }}
                     </VBtn>
                     <VBtn
-                      v-if="isFollowed && props.media?.share_uid"
+                      v-if="canManage && isFollowed && props.media?.share_uid"
                       color="warning"
                       @click="unfollowUser"
                       prepend-icon="mdi-account-remove"
@@ -255,7 +265,7 @@ onMounted(() => {
                       {{ t('subscribe.unfollow') }}
                     </VBtn>
                     <VBtn
-                      v-else-if="props.media?.share_uid"
+                      v-else-if="canManage && props.media?.share_uid"
                       @click="followUser"
                       color="info"
                       prepend-icon="mdi-account-plus"
