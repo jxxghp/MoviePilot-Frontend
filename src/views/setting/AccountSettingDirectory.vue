@@ -449,9 +449,13 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
         <VCardItem>
           <VCardTitle>{{ t('setting.directory.storage') }}</VCardTitle>
           <VCardSubtitle>{{ t('setting.directory.storageDesc') }}</VCardSubtitle>
+          <template v-if="storagesLoaded" #append>
+            <span class="mp-setting-count">{{ storages.length }}</span>
+          </template>
         </VCardItem>
         <VCardText>
           <Draggable
+            v-if="storages.length"
             v-model="storages"
             handle=".cursor-move"
             :item-key="storageReference"
@@ -469,35 +473,47 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
               />
             </template>
           </Draggable>
+          <div v-else-if="storagesLoaded" class="mp-setting-empty">
+            <VIcon icon="mdi-harddisk" size="18" />
+            <span>{{ t('common.noData') }}</span>
+          </div>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn
-                type="submit"
-                :loading="storageSaving"
-                :disabled="storageSaving || !storagesLoaded"
-                @click="saveStorages()"
-                prepend-icon="mdi-content-save"
-              >
-                {{ t('common.save') }}
-              </VBtn>
-              <VBtn color="success" variant="tonal" :disabled="storageSaving || !storagesLoaded">
-                <VIcon icon="mdi-plus" />
-                <VMenu activator="parent" close-on-content-click :native-menu="nativeAddStorageMenu">
-                  <VList>
-                    <VListItem v-for="item in storageOptions" :key="item.value" @click="addStorage(item.value)">
-                      <VListItemTitle>{{ item.title }}</VListItemTitle>
-                    </VListItem>
-                    <VListItem @click="addStorage('custom')">
-                      <VListItemTitle>{{ t('storage.custom') }}</VListItemTitle>
-                    </VListItem>
-                  </VList>
-                </VMenu>
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  :loading="storageSaving"
+                  :disabled="storageSaving || !storagesLoaded"
+                  prepend-icon="mdi-content-save"
+                  @click="saveStorages()"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+                <VBtn
+                  color="success"
+                  variant="tonal"
+                  :aria-label="t('common.add')"
+                  :disabled="storageSaving || !storagesLoaded"
+                >
+                  <VIcon icon="mdi-plus" />
+                  <VMenu activator="parent" close-on-content-click :native-menu="nativeAddStorageMenu">
+                    <VList>
+                      <VListItem v-for="item in storageOptions" :key="item.value" @click="addStorage(item.value)">
+                        <VListItemTitle>{{ item.title }}</VListItemTitle>
+                      </VListItem>
+                      <VListItem @click="addStorage('custom')">
+                        <VListItemTitle>{{ t('storage.custom') }}</VListItemTitle>
+                      </VListItem>
+                    </VList>
+                  </VMenu>
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -507,6 +523,11 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
         <VCardItem>
           <VCardTitle>{{ t('setting.directory.directory') }}</VCardTitle>
           <VCardSubtitle>{{ t('setting.directory.directoryDesc') }}</VCardSubtitle>
+          <template #append>
+            <span class="mp-setting-count">
+              {{ directories.filter(item => isMediaTypeEnabled(item.media_type)).length }}
+            </span>
+          </template>
         </VCardItem>
         <VCardText>
           <VAlert
@@ -528,6 +549,7 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
             {{ directorySaveError }}
           </VAlert>
           <Draggable
+            v-if="directories.some(item => isMediaTypeEnabled(item.media_type))"
             v-model="directories"
             handle=".cursor-move"
             item-key="pri"
@@ -547,23 +569,35 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
               />
             </template>
           </Draggable>
+          <div v-else class="mp-setting-empty">
+            <VIcon icon="mdi-folder-plus-outline" size="18" />
+            <span>{{ t('common.noData') }}</span>
+          </div>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveDirectories" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
-              <VBtn color="success" variant="tonal" @click="addDirectory">
-                <VIcon icon="mdi-plus" />
-              </VBtn>
-              <VSpacer />
-              <VBtn color="info" variant="tonal" prepend-icon="mdi-file-tree" @click="openClassificationSettings">
-                {{ t('setting.directory.classification.manage') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveDirectories"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+                <VBtn color="success" variant="tonal" :aria-label="t('common.add')" @click="addDirectory">
+                  <VIcon icon="mdi-plus" />
+                </VBtn>
+              </div>
+              <div class="mp-setting-toolbar__secondary mp-setting-toolbar__secondary--stack">
+                <VBtn color="info" variant="tonal" prepend-icon="mdi-file-tree" @click="openClassificationSettings">
+                  {{ t('setting.directory.classification.manage') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -667,15 +701,22 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
             </VCol>
           </VRow>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveSystemSettings(SystemSettings.Basic)" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveSystemSettings(SystemSettings.Basic)"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>

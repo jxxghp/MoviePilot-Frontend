@@ -115,6 +115,20 @@ const handleResize = () => {
   }, 150)
 }
 
+// 仅在横向标签轨道内滚动当前激活项到可视区，不触发外层页面纵向滚动。
+const scrollActiveTabIntoView = () => {
+  const container = tabsContainerRef.value
+  if (!container) return
+  const activeEl = container.querySelector<HTMLElement>('.header-tab.active')
+  if (!activeEl) return
+  const targetLeft = activeEl.offsetLeft - (container.clientWidth - activeEl.offsetWidth) / 2
+  const maxScrollLeft = Math.max(0, container.scrollWidth - container.clientWidth)
+  const clampedLeft = Math.max(0, Math.min(maxScrollLeft, targetLeft))
+  if (Math.abs(container.scrollLeft - clampedLeft) > 1) {
+    container.scrollTo({ left: clampedLeft, behavior: 'auto' })
+  }
+}
+
 onMounted(async () => {
   // Add resize listener for tabs indicator
   window.addEventListener('resize', handleResize)
@@ -122,8 +136,20 @@ onMounted(async () => {
   tabsContainerRef.value?.addEventListener('scroll', updateTabsIndicator)
   // Initial check for tabs indicator after DOM update
   await nextTick() // Ensure element is rendered
+  scrollActiveTabIntoView()
   updateTabsIndicator()
 })
+
+// 语言切换、动态页签或激活标签变化后同步滚动位置并重新评估横向溢出箭头。
+watch(
+  [() => props.items, currentValue],
+  async () => {
+    await nextTick()
+    scrollActiveTabIntoView()
+    updateTabsIndicator()
+  },
+  { deep: true },
+)
 
 onUnmounted(() => {
   // Remove resize listener

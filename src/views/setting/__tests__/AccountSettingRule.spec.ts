@@ -256,9 +256,13 @@ function getCard(title: string) {
 }
 
 function getCommandButtons(title: string) {
-  const card = screen.getByText(title).closest('.v-card')
-  expect(card).not.toBeNull()
-  return Array.from((card as HTMLElement).querySelectorAll<HTMLButtonElement>('.v-btn-group button.v-btn'))
+  const card = getCard(title)
+  return [
+    card.getByRole('button', { name: '添加' }),
+    card.getByRole('button', { name: '导入' }),
+    card.getByRole('button', { name: '分享' }),
+    card.getByRole('button', { name: '清空' }),
+  ] as HTMLButtonElement[]
 }
 
 function getImportSave(callIndex: number) {

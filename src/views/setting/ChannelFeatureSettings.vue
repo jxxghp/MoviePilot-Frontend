@@ -728,6 +728,9 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
         <VCardItem>
           <VCardTitle>{{ t(`channelSettings.${feature}Title`) }}</VCardTitle>
           <VCardSubtitle class="text-wrap">{{ t(`channelSettings.${feature}Description`) }}</VCardSubtitle>
+          <template v-if="state === 'ready'" #append>
+            <span class="mp-setting-count">{{ cards.length }}</span>
+          </template>
         </VCardItem>
         <VProgressLinear v-if="state === 'loading'" indeterminate />
         <VCardText v-else>
@@ -801,16 +804,20 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 </div>
               </template>
             </Draggable>
-            <p v-else class="mb-0 text-medium-emphasis">{{ t('channelSettings.noConnections') }}</p>
+            <div v-else class="mp-setting-empty">
+              <VIcon icon="mdi-message-off-outline" size="18" />
+              <span>{{ t('channelSettings.noConnections') }}</span>
+            </div>
           </template>
         </VCardText>
-        <VCardText v-if="state === 'ready'">
+        <div v-if="state === 'ready'" class="mp-setting-card-footer">
           <VForm @submit.prevent="saveCards">
-            <div class="channel-settings-toolbar mt-2">
-              <div class="d-flex flex-wrap align-center ga-3">
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
                 <VBtn
                   v-if="feature === 'connection' || settings?.orders"
                   type="submit"
+                  class="mp-setting-toolbar__primary"
                   prepend-icon="mdi-content-save"
                   :loading="saving"
                   :disabled="saving || (!newConnections.length && !orderChanged)"
@@ -837,7 +844,10 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
                   </VMenu>
                 </VBtn>
               </div>
-              <div v-if="feature === 'connection'" class="channel-settings-toolbar__secondary d-flex flex-wrap ga-3">
+              <div
+                v-if="feature === 'connection'"
+                class="mp-setting-toolbar__secondary mp-setting-toolbar__secondary--stack"
+              >
                 <VBtn
                   color="info"
                   variant="tonal"
@@ -849,7 +859,7 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
               </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -1294,13 +1304,5 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
 .channel-card-drag {
   cursor: grab;
   touch-action: none;
-}
-
-.channel-settings-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1rem;
 }
 </style>

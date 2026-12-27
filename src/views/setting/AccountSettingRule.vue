@@ -467,6 +467,36 @@ const diagnosticSections = computed(() => {
 
 const localIssues = computed(() => [...customIssues.value, ...groupIssues.value, ...localConflicts.value])
 
+const noConflictVisible = computed(
+  () =>
+    !stale.value &&
+    Boolean(
+      analysis.value &&
+      analysis.value.complete &&
+      !localIssues.value.length &&
+      !chainUnsupported.value &&
+      !diagnosticSections.value.length &&
+      !inspection.value.warnings.length &&
+      !inspection.value.missing.length &&
+      !inspection.value.scopes.length,
+    ),
+)
+
+const hasDiagnostics = computed(() =>
+  Boolean(
+    localIssues.value.length ||
+    ruleError.value ||
+    inspection.value.missing.length ||
+    chainUnsupported.value ||
+    diagnosticSections.value.length ||
+    inspection.value.scopes.length ||
+    inspection.value.warnings.length ||
+    (analysis.value && !analysis.value.complete) ||
+    stale.value ||
+    noConflictVisible.value,
+  ),
+)
+
 /** 证据字段用于服务端比对新旧冲突，页面用组名、优先级和规则 ID 定位。 */
 function diagnosticLocation(item: RuleDraftDiagnostic) {
   const priority = item.priority ? t('filterRule.priority') + ' ' + item.priority : ''
@@ -868,11 +898,14 @@ useSilentSettingRefresh(loadPageData, {
         <VCardItem>
           <VCardTitle>{{ t('setting.rule.customRules') }}</VCardTitle>
           <VCardSubtitle>{{ t('setting.rule.customRulesDesc') }}</VCardSubtitle>
+          <template v-if="ruleDraftEditable" #append>
+            <span class="mp-setting-count">{{ customRules.length }}</span>
+          </template>
         </VCardItem>
         <VCardText>
           <VProgressLinear v-if="ruleDraftLoading" indeterminate color="primary" class="mb-3" />
           <Draggable
-            v-if="ruleDraftEditable"
+            v-if="ruleDraftEditable && customRules.length"
             v-model="customRules"
             :disabled="savingRules"
             handle=".cursor-move"
@@ -891,56 +924,70 @@ useSilentSettingRefresh(loadPageData, {
               />
             </template>
           </Draggable>
+          <div v-else-if="ruleDraftEditable" class="mp-setting-empty">
+            <VIcon icon="mdi-filter-variant-plus" size="18" />
+            <span>{{ t('setting.rule.emptyCustomRules') }}</span>
+          </div>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtnGroup density="comfortable">
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  color="primary"
+                  class="mp-setting-toolbar__primary"
+                  :loading="savingRules && savingSide === 'custom'"
+                  :disabled="!ruleDraftEditable || savingRules || checking"
+                  prepend-icon="mdi-content-save"
+                  @click="saveRules('custom')"
+                >
+                  {{ t('setting.rule.saveCustomRules') }}
+                </VBtn>
                 <VBtn
                   color="success"
                   variant="tonal"
+                  prepend-icon="mdi-plus"
                   :disabled="!ruleDraftEditable || savingRules"
                   @click="addCustomRule"
                 >
-                  <VIcon icon="mdi-plus" />
+                  {{ t('common.add') }}
                 </VBtn>
+              </div>
+              <div class="mp-setting-toolbar__secondary rule-utility-actions">
                 <VBtn
-                  color="primary"
+                  color="default"
                   variant="tonal"
+                  class="rule-utility-btn rule-utility-btn--neutral"
+                  prepend-icon="mdi-import"
                   :disabled="!ruleDraftEditable || savingRules"
                   @click="importRules('custom')"
                 >
-                  <VIcon icon="mdi-import" />
+                  {{ t('setting.rule.importAction') }}
                 </VBtn>
                 <VBtn
-                  color="info"
+                  color="default"
                   variant="tonal"
-                  :disabled="!ruleDraftEditable || savingRules"
+                  class="rule-utility-btn rule-utility-btn--neutral"
+                  prepend-icon="mdi-share-variant-outline"
+                  :disabled="!ruleDraftEditable || savingRules || !customRules.length"
                   @click="shareRules(customRules, 'custom')"
                 >
-                  <VIcon icon="mdi-share" />
+                  {{ t('common.share') }}
                 </VBtn>
                 <VBtn
                   color="error"
-                  variant="tonal"
-                  :disabled="!ruleDraftEditable || savingRules"
+                  variant="text"
+                  class="rule-utility-btn rule-utility-btn--danger"
+                  prepend-icon="mdi-delete-sweep-outline"
+                  :disabled="!ruleDraftEditable || savingRules || !customRules.length"
                   @click="deleteAllRules('custom')"
                 >
-                  <VIcon icon="mdi-delete-empty-outline" />
+                  {{ t('setting.rule.clearAction') }}
                 </VBtn>
-              </VBtnGroup>
-              <VBtn
-                color="primary"
-                :loading="savingRules && savingSide === 'custom'"
-                :disabled="!ruleDraftEditable || savingRules || checking"
-                @click="saveRules('custom')"
-                prepend-icon="mdi-content-save"
-              >
-                {{ t('setting.rule.saveCustomRules') }}
-              </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -950,10 +997,13 @@ useSilentSettingRefresh(loadPageData, {
         <VCardItem>
           <VCardTitle>{{ t('setting.rule.priorityRuleGroups') }}</VCardTitle>
           <VCardSubtitle>{{ t('setting.rule.priorityRuleGroupsDesc') }}</VCardSubtitle>
+          <template v-if="ruleDraftEditable" #append>
+            <span class="mp-setting-count">{{ filterRuleGroups.length }}</span>
+          </template>
         </VCardItem>
         <VCardText>
           <Draggable
-            v-if="ruleDraftEditable"
+            v-if="ruleDraftEditable && filterRuleGroups.length"
             v-model="filterRuleGroups"
             :disabled="savingRules"
             handle=".cursor-move"
@@ -974,112 +1024,180 @@ useSilentSettingRefresh(loadPageData, {
               />
             </template>
           </Draggable>
+          <div v-else-if="ruleDraftEditable" class="mp-setting-empty">
+            <VIcon icon="mdi-layers-plus" size="18" />
+            <span>{{ t('setting.rule.emptyRuleGroups') }}</span>
+          </div>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div v-if="checkGroupItems.length > 1" class="d-flex align-center flex-wrap gap-2">
-              <VSelect
-                v-model="checkGroupKeys"
-                class="flex-grow-1"
-                style="min-inline-size: 0; flex-basis: 20rem"
-                :items="checkGroupItems"
-                :label="t('setting.rule.checkGroupOrder')"
-                :hint="t('setting.rule.checkGroupHint')"
-                :mobile-layout="false"
-                :disabled="!ruleDraftEditable || savingRules"
-                multiple
-                chips
-                closable-chips
-                clearable
-                persistent-hint
-              />
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  color="primary"
+                  class="mp-setting-toolbar__primary"
+                  :loading="savingRules && savingSide === 'groups'"
+                  :disabled="!ruleDraftEditable || savingRules || checking"
+                  prepend-icon="mdi-content-save"
+                  @click="saveRules('groups')"
+                >
+                  {{ t('setting.rule.saveRuleGroups') }}
+                </VBtn>
+                <VBtn
+                  color="success"
+                  variant="tonal"
+                  prepend-icon="mdi-plus"
+                  :disabled="!ruleDraftEditable || savingRules"
+                  @click="addFilterRuleGroup"
+                >
+                  {{ t('common.add') }}
+                </VBtn>
+              </div>
+              <div class="mp-setting-toolbar__secondary rule-utility-actions">
+                <VBtn
+                  color="default"
+                  variant="tonal"
+                  class="rule-utility-btn rule-utility-btn--neutral"
+                  prepend-icon="mdi-import"
+                  :disabled="!ruleDraftEditable || savingRules"
+                  @click="importRules('group')"
+                >
+                  {{ t('setting.rule.importAction') }}
+                </VBtn>
+                <VBtn
+                  color="default"
+                  variant="tonal"
+                  class="rule-utility-btn rule-utility-btn--neutral"
+                  prepend-icon="mdi-share-variant-outline"
+                  :disabled="!ruleDraftEditable || savingRules || !filterRuleGroups.length"
+                  @click="shareRules(filterRuleGroups, 'group')"
+                >
+                  {{ t('common.share') }}
+                </VBtn>
+                <VBtn
+                  color="error"
+                  variant="text"
+                  class="rule-utility-btn rule-utility-btn--danger"
+                  prepend-icon="mdi-delete-sweep-outline"
+                  :disabled="!ruleDraftEditable || savingRules || !filterRuleGroups.length"
+                  @click="deleteAllRules('group')"
+                >
+                  {{ t('setting.rule.clearAction') }}
+                </VBtn>
+              </div>
+            </div>
+          </VForm>
+        </div>
+        <div class="rule-check-panel">
+          <div class="rule-check-panel__header">
+            <div class="rule-check-panel__heading">
+              <span class="rule-check-panel__icon" aria-hidden="true">
+                <VIcon icon="mdi-shield-check-outline" size="18" />
+              </span>
+              <div class="rule-check-panel__copy">
+                <div class="rule-check-panel__title">{{ t('setting.rule.checkPanelTitle') }}</div>
+                <div class="rule-check-panel__desc">
+                  {{
+                    checkGroupItems.length > 1
+                      ? t('setting.rule.checkGroupHint')
+                      : t('setting.rule.checkPanelSingleDesc')
+                  }}
+                </div>
+              </div>
+            </div>
+            <div class="rule-check-panel__actions">
               <VBtn
+                v-if="checkGroupItems.length > 1"
                 variant="text"
+                size="small"
+                color="primary"
+                class="rule-check-panel__select-all"
                 :disabled="!ruleDraftEditable || savingRules"
                 @click="checkGroupKeys = checkGroupItems.map(item => item.value)"
               >
                 {{ t('setting.rule.selectAllGroups') }}
               </VBtn>
-            </div>
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtnGroup density="comfortable">
-                <VBtn
-                  color="success"
-                  variant="tonal"
-                  :disabled="!ruleDraftEditable || savingRules"
-                  @click="addFilterRuleGroup"
-                >
-                  <VIcon icon="mdi-plus" />
-                </VBtn>
-                <VBtn
-                  color="primary"
-                  variant="tonal"
-                  :disabled="!ruleDraftEditable || savingRules"
-                  @click="importRules('group')"
-                >
-                  <VIcon icon="mdi-import" />
-                </VBtn>
-                <VBtn
-                  color="info"
-                  variant="tonal"
-                  :disabled="!ruleDraftEditable || savingRules"
-                  @click="shareRules(filterRuleGroups, 'group')"
-                >
-                  <VIcon icon="mdi-share" />
-                </VBtn>
-                <VBtn
-                  color="error"
-                  variant="tonal"
-                  :disabled="!ruleDraftEditable || savingRules"
-                  @click="deleteAllRules('group')"
-                >
-                  <VIcon icon="mdi-delete-empty-outline" />
-                </VBtn>
-              </VBtnGroup>
               <VBtn
                 color="info"
                 variant="tonal"
+                density="comfortable"
+                class="rule-check-panel__trigger"
                 :loading="checking"
                 :disabled="!ruleDraftEditable || checking || savingRules"
-                @click="checkRules"
                 prepend-icon="mdi-shield-search"
+                @click="checkRules"
               >
                 {{ t('setting.rule.checkRules') }}
               </VBtn>
-              <VBtn
-                color="primary"
-                :loading="savingRules && savingSide === 'groups'"
-                :disabled="!ruleDraftEditable || savingRules || checking"
-                @click="saveRules('groups')"
-                prepend-icon="mdi-content-save"
-              >
-                {{ t('setting.rule.saveRuleGroups') }}
-              </VBtn>
             </div>
-            <VAlert v-if="localIssues.length" type="warning" variant="tonal" class="mt-4 text-break">
-              <div class="font-weight-medium">
+          </div>
+          <div v-if="checkGroupItems.length > 1" class="rule-check-panel__selector">
+            <VSelect
+              v-model="checkGroupKeys"
+              density="comfortable"
+              hide-details
+              :items="checkGroupItems"
+              :label="t('setting.rule.checkGroupOrder')"
+              :mobile-layout="false"
+              :disabled="!ruleDraftEditable || savingRules"
+              multiple
+              chips
+              closable-chips
+              clearable
+            />
+          </div>
+          <div v-if="hasDiagnostics" class="rule-diagnostics">
+            <VAlert
+              v-if="localIssues.length"
+              type="warning"
+              variant="tonal"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
+            >
+              <div class="rule-diagnostic-alert__title">
                 {{ t('setting.rule.localRuleIssues', { count: localIssues.length }) }}
               </div>
-              <div v-for="(issue, index) in localIssues" :key="index" class="mt-1">{{ issue }}</div>
+              <div v-for="(issue, index) in localIssues" :key="index" class="rule-diagnostic-alert__entry">
+                {{ issue }}
+              </div>
             </VAlert>
-            <VAlert v-if="ruleError" type="error" variant="tonal" class="mt-4">{{ ruleError }}</VAlert>
+            <VAlert
+              v-if="ruleError"
+              type="error"
+              variant="tonal"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
+            >
+              {{ ruleError }}
+            </VAlert>
             <VAlert
               v-if="inspection.missing.length"
               :type="hasNewMissingRules ? 'error' : 'warning'"
               variant="tonal"
-              class="mt-4 text-break"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
             >
-              <div class="font-weight-medium">
+              <div class="rule-diagnostic-alert__title">
                 {{ t(hasNewMissingRules ? 'setting.rule.missingRules' : 'setting.rule.legacyMissingRules') }}
               </div>
-              <div v-for="item in inspection.missing" :key="item.ruleId" class="mt-2">
-                <strong>{{ item.ruleId }}</strong>
-                <div v-for="location in item.locations" :key="location.groupName" class="text-body-2">
+              <div v-for="item in inspection.missing" :key="item.ruleId" class="rule-diagnostic-alert__entry">
+                <strong class="rule-diagnostic-alert__key">{{ item.ruleId }}</strong>
+                <div
+                  v-for="location in item.locations"
+                  :key="location.groupName"
+                  class="rule-diagnostic-alert__meta num"
+                >
                   {{ location.groupName }} · P{{ location.priorities.join(', P') }}
                 </div>
               </div>
             </VAlert>
-            <VAlert v-if="chainUnsupported" type="info" variant="tonal" class="mt-4">
+            <VAlert
+              v-if="chainUnsupported"
+              type="info"
+              variant="tonal"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
+            >
               {{ t('setting.rule.chainUnsupported') }}
             </VAlert>
             <VAlert
@@ -1087,57 +1205,71 @@ useSilentSettingRefresh(loadPageData, {
               :key="section.title"
               :type="section.type"
               variant="tonal"
-              class="mt-4 text-break"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
             >
-              <div class="font-weight-medium">{{ t(section.title, { count: section.items.length }) }}</div>
-              <div v-for="(item, index) in section.items" :key="index" class="mt-2">
+              <div class="rule-diagnostic-alert__title">{{ t(section.title, { count: section.items.length }) }}</div>
+              <div v-for="(item, index) in section.items" :key="index" class="rule-diagnostic-alert__entry">
                 <div>{{ item.message }}</div>
-                <div class="text-body-2">{{ diagnosticLocation(item) }}</div>
+                <div v-if="diagnosticLocation(item)" class="rule-diagnostic-alert__meta num">
+                  {{ diagnosticLocation(item) }}
+                </div>
               </div>
             </VAlert>
-            <VAlert v-if="inspection.scopes.length" type="warning" variant="tonal" class="mt-4 text-break">
-              <div class="font-weight-medium">
+            <VAlert
+              v-if="inspection.scopes.length"
+              type="warning"
+              variant="tonal"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
+            >
+              <div class="rule-diagnostic-alert__title">
                 {{ t('setting.rule.scopeWarnings', { count: inspection.scopes.length }) }}
               </div>
-              <div v-for="item in inspection.scopes" :key="item.groupName" class="mt-2">
-                <strong>{{ item.groupName }}</strong>
-                <div class="text-body-2">{{ t('setting.rule.' + item.code, { ...item }) }}</div>
+              <div v-for="item in inspection.scopes" :key="item.groupName" class="rule-diagnostic-alert__entry">
+                <strong class="rule-diagnostic-alert__key">{{ item.groupName }}</strong>
+                <div class="rule-diagnostic-alert__meta">{{ t('setting.rule.' + item.code, { ...item }) }}</div>
               </div>
             </VAlert>
-            <VAlert v-if="inspection.warnings.length" type="warning" variant="tonal" class="mt-4 text-break">
-              <div class="font-weight-medium">
+            <VAlert
+              v-if="inspection.warnings.length"
+              type="warning"
+              variant="tonal"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
+            >
+              <div class="rule-diagnostic-alert__title">
                 {{ t('setting.rule.priorityWarnings', { count: inspection.warnings.length }) }}
               </div>
-              <div v-for="(item, index) in inspection.warnings" :key="index" class="mt-2">
-                <strong>{{ item.groupName }} · P{{ item.priority }}</strong>
-                <div class="text-body-2">{{ t('setting.rule.' + item.code, { ...item }) }}</div>
+              <div v-for="(item, index) in inspection.warnings" :key="index" class="rule-diagnostic-alert__entry">
+                <strong class="rule-diagnostic-alert__key num">{{ item.groupName }} · P{{ item.priority }}</strong>
+                <div class="rule-diagnostic-alert__meta">{{ t('setting.rule.' + item.code, { ...item }) }}</div>
               </div>
             </VAlert>
-            <VAlert v-if="analysis && !analysis.complete" type="info" variant="tonal" class="mt-4">
-              {{ t('setting.rule.analysisIncomplete') }}
-            </VAlert>
-            <VAlert v-if="stale" type="warning" variant="tonal" class="mt-4">
+            <div v-if="analysis && !analysis.complete" class="rule-diagnostic-footnote" role="status">
+              <VIcon icon="mdi-information-outline" size="16" class="rule-diagnostic-footnote__icon" />
+              <span>{{ t('setting.rule.analysisIncomplete') }}</span>
+            </div>
+            <VAlert
+              v-if="stale"
+              type="warning"
+              variant="tonal"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
+            >
               {{ t('setting.rule.analysisStale') }}
             </VAlert>
             <VAlert
-              v-else-if="
-                analysis &&
-                analysis.complete &&
-                !localIssues.length &&
-                !chainUnsupported &&
-                !diagnosticSections.length &&
-                !inspection.warnings.length &&
-                !inspection.missing.length &&
-                !inspection.scopes.length
-              "
-              type="info"
+              v-else-if="noConflictVisible"
+              type="success"
               variant="tonal"
-              class="mt-4"
+              density="compact"
+              class="rule-diagnostic-alert text-break"
             >
               {{ t('setting.rule.noConflictFound') }}
             </VAlert>
-          </VForm>
-        </VCardText>
+          </div>
+        </div>
       </VCard>
     </VCol>
   </VRow>
@@ -1167,16 +1299,220 @@ useSilentSettingRefresh(loadPageData, {
             </VRow>
           </VForm>
         </VCardText>
-        <VCardText>
+        <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="d-flex flex-wrap gap-4 mt-4">
-              <VBtn type="submit" @click="saveTorrentPriority" prepend-icon="mdi-content-save">
-                {{ t('common.save') }}
-              </VBtn>
+            <div class="mp-setting-toolbar">
+              <div class="mp-setting-toolbar__group">
+                <VBtn
+                  type="submit"
+                  class="mp-setting-toolbar__primary"
+                  prepend-icon="mdi-content-save"
+                  @click="saveTorrentPriority"
+                >
+                  {{ t('common.save') }}
+                </VBtn>
+              </div>
             </div>
           </VForm>
-        </VCardText>
+        </div>
       </VCard>
     </VCol>
   </VRow>
 </template>
+
+<style scoped>
+.rule-utility-actions {
+  gap: 0.375rem;
+}
+
+.rule-utility-btn {
+  font-size: var(--mp-text-subbody);
+}
+
+.rule-utility-btn--neutral {
+  border: 1px solid var(--mp-border);
+  background: var(--mp-list-group-bg) !important;
+  color: var(--mp-fg) !important;
+}
+
+.rule-check-panel {
+  display: flex;
+  flex-direction: column;
+  border-block-start: 1px solid var(--mp-border-subtle);
+  background: var(--mp-list-group-bg);
+  gap: 0.875rem;
+  padding-block: 1rem;
+  padding-inline: 1.25rem;
+}
+
+.rule-check-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.rule-check-panel__heading {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-inline-size: 0;
+}
+
+.rule-check-panel__icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--mp-info-border);
+  border-radius: 0.625rem;
+  background: var(--mp-info-soft);
+  block-size: 2rem;
+  color: var(--mp-info-fg);
+  inline-size: 2rem;
+  margin-block-start: 0.125rem;
+}
+
+.rule-check-panel__copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.rule-check-panel__title {
+  color: var(--mp-fg);
+  font-size: var(--mp-text-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.rule-check-panel__desc {
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.rule-check-panel__actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.rule-check-panel__actions :deep(.v-btn) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.rule-check-panel__actions :deep(.v-btn__content) {
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.rule-check-panel__selector {
+  min-inline-size: 0;
+}
+
+.rule-diagnostics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.rule-diagnostic-alert {
+  border: 1px solid var(--mp-border);
+  border-radius: max(0.5rem, calc(var(--app-surface-radius) - 0.25rem));
+  font-size: var(--mp-text-subbody);
+}
+
+.rule-diagnostic-alert__title {
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.rule-diagnostic-alert__entry {
+  line-height: 1.45;
+  margin-block-start: 0.375rem;
+  padding-block-start: 0.375rem;
+  border-block-start: 1px solid var(--mp-border-subtle);
+}
+
+.rule-diagnostic-alert__entry:first-of-type {
+  border-block-start: none;
+  padding-block-start: 0;
+}
+
+.rule-diagnostic-alert__key {
+  font-weight: 600;
+}
+
+.rule-diagnostic-alert__meta {
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+  margin-block-start: 0.125rem;
+  overflow-wrap: anywhere;
+}
+
+.rule-diagnostic-footnote {
+  display: flex;
+  align-items: flex-start;
+  border: 1px solid var(--mp-info-border);
+  border-radius: max(0.5rem, calc(var(--app-surface-radius) - 0.25rem));
+  background: var(--mp-info-soft);
+  color: var(--mp-info-fg);
+  font-size: var(--mp-text-caption);
+  gap: 0.5rem;
+  line-height: 1.45;
+  padding-block: 0.5625rem;
+  padding-inline: 0.75rem;
+}
+
+.rule-diagnostic-footnote__icon {
+  flex: 0 0 auto;
+  margin-block-start: 0.125rem;
+}
+
+@media (width <= 600px) {
+  .rule-utility-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.375rem;
+  }
+
+  .rule-utility-btn {
+    padding-inline: 0.5rem !important;
+  }
+
+  .rule-check-panel {
+    padding-block: 0.875rem;
+    padding-inline: 1rem;
+  }
+
+  .rule-check-panel__header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rule-check-panel__heading {
+    flex: 0 0 auto;
+  }
+
+  .rule-check-panel__actions {
+    flex-direction: column;
+    align-items: stretch;
+    inline-size: 100%;
+  }
+
+  .rule-check-panel__actions :deep(.v-btn) {
+    inline-size: 100%;
+  }
+}
+</style>
