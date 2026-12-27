@@ -69,7 +69,7 @@ const userStore = useUserStore()
 const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canSearch = computed(() => hasPermission(userPermissions.value, 'search'))
 const canSubscribe = computed(() =>
-  hasMediaSubscribePermission(userPermissions.value, mediaDetail.value.type || props.type),
+  hasMediaSubscribePermission(userPermissions.value, mediaDetail.value.type || mediaProps.type),
 )
 
 // 获取主题信息
