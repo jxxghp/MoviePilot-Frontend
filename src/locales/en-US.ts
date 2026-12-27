@@ -4012,6 +4012,7 @@ export default {
       fsProxyStallTimeoutHint:
         'How long a copy may make no progress at all. The check is based on whether progress advances rather than total elapsed time, so copying a large file for hours is never misjudged — only a completely stalled transfer is aborted. Only applies when "Isolate Local File Operations" is enabled. Takes effect immediately after saving.',
       tmdbLanguage: {
+        zh: 'Chinese',
         zhCN: 'Simplified Chinese',
         zhTW: 'Traditional Chinese',
         en: 'English',

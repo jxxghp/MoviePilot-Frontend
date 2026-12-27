@@ -1630,6 +1630,19 @@ describe('AccountSettingSystem', () => {
     )
   })
 
+  it('keeps the default zh TMDB locale and saves Simplified Chinese as zh-CN', async () => {
+    systemEnv.TMDB_LOCALE = 'zh'
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    expect(dialog.getByLabelText('TMDB 元数据语言')).toHaveDisplayValue('中文')
+
+    await selectOption('TMDB 元数据语言', '简体中文')
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ TMDB_LOCALE: 'zh-CN' }))
+  })
+
   it('shows Fanart image proxy between data source switch and language only when Fanart is enabled', async () => {
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')

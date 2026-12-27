@@ -727,9 +727,10 @@ const agentOutputLanguageItems = computed(() => [
 
 const activeTab = ref('system')
 
-// 元数据语言
+// 元数据语言：zh 不区分简繁，标题图可能选到港台版本，需要简体时使用 zh-CN
 const tmdbLanguageItems = [
-  { title: t('setting.system.tmdbLanguage.zhCN'), value: 'zh' },
+  { title: t('setting.system.tmdbLanguage.zh'), value: 'zh' },
+  { title: t('setting.system.tmdbLanguage.zhCN'), value: 'zh-CN' },
   { title: t('setting.system.tmdbLanguage.zhTW'), value: 'zh-TW' },
   { title: t('setting.system.tmdbLanguage.en'), value: 'en' },
 ]
