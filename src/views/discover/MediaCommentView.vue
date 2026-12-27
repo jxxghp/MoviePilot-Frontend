@@ -242,7 +242,7 @@ const { stop } = useIntersectionObserver(
               </VAvatar>
             </template>
             <VListItemTitle class="comment-author">
-              {{ item.title }}
+              {{ item.author?.name }}
               <VRating
                 v-if="item.rating"
                 :model-value="getRatingStars(item.rating)"
@@ -253,11 +253,12 @@ const { stop } = useIntersectionObserver(
                 class="ms-2"
               />
             </VListItemTitle>
+            <!-- 影评标题单独一行：VListItemTitle 是单行截断容器，长标题会被裁掉 -->
+            <div v-if="item.title" class="comment-title">{{ item.title }}</div>
             <!-- 摘要用普通块级元素承载：VListItemSubtitle 是 -webkit-box 行数截断容器，会把正文压成一行 -->
             <div class="comment-text">{{ item.abstract }}</div>
             <VListItemSubtitle class="comment-meta">
-              <span v-if="item.author?.name">{{ item.author.name }}</span>
-              <span v-if="item.create_time" class="ms-2">{{ item.create_time }}</span>
+              <span v-if="item.create_time">{{ item.create_time }}</span>
               <span v-if="item.useful_count" class="ms-2">
                 {{ $t('media.usefulCount', { count: item.useful_count }) }}
               </span>
@@ -313,6 +314,17 @@ const { stop } = useIntersectionObserver(
   font-size: var(--mp-text-body);
   font-weight: 600;
   color: var(--mp-primary-fg);
+}
+
+.comment-title {
+  display: block;
+  margin-block-start: 0.25rem;
+  font-size: var(--mp-text-body);
+  font-weight: 600;
+  line-height: 1.4;
+  /* 影评标题可能较长，允许折行而不是被单行截断 */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .comment-text {

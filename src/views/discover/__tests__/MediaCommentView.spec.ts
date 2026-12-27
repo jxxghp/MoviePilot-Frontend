@@ -193,6 +193,44 @@ describe('MediaCommentView', () => {
     expect(screen.getByText('2166 有用')).toBeTruthy()
   })
 
+  it('shows the author on the title line and the review title on its own line', async () => {
+    server.use(
+      http.get(INTERESTS_URL, () => apiJson({ start: 0, count: 0, total: 0, items: [] })),
+      http.get(REVIEWS_URL, () =>
+        apiJson({
+          start: 0,
+          count: 1,
+          total: 1,
+          items: [
+            {
+              id: '13923501',
+              title: '《无暇赴死》或许很好',
+              abstract: '以下严重剧透注意。',
+              rating: 3,
+              author: { id: '1', name: 'Argenore' },
+            },
+          ],
+        }),
+      ),
+    )
+
+    await renderComments()
+    triggerIntersection()
+    const { fireEvent } = await import('@testing-library/vue')
+    await waitFor(() => expect(screen.getByText('影评')).toBeTruthy())
+    await fireEvent.click(screen.getByText('影评'))
+
+    await waitFor(() => {
+      expect(screen.getByText('Argenore')).toBeTruthy()
+    })
+    // 作者名回到首行，与短评保持一致；影评标题单独成行，长标题不被单行截断
+    expect(screen.getByText('Argenore').closest('.comment-author')).not.toBeNull()
+    const titleNode = screen.getByText('《无暇赴死》或许很好')
+    expect(titleNode.classList.contains('comment-title')).toBe(true)
+    expect(titleNode.closest('.comment-author')).toBeNull()
+    expect(titleNode.closest('.comment-meta')).toBeNull()
+  })
+
   it('shows empty state when the endpoint returns no items', async () => {
     server.use(interestsResponse({ start: 0, count: 0, total: 0, items: [] }))
 
