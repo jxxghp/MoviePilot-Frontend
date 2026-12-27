@@ -11,7 +11,7 @@ import NoDataFound from '@/components/states/NoDataFound.vue'
 import { useMediaSubscribe } from '@/composables/useMediaSubscribe'
 import { useMusicSiteSearch } from '@/composables/useMusicSiteSearch'
 import { useUserStore } from '@/stores'
-import { buildUserPermissionContext, hasPermission } from '@/utils/permission'
+import { buildUserPermissionContext, hasFeaturePermission, hasPermission, PERMISSION_FEATURE } from '@/utils/permission'
 import {
   buildMusicArtistRoute,
   buildMusicResourceRoute,
@@ -33,7 +33,9 @@ const props = defineProps<{
 const userStore = useUserStore()
 const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canSearch = computed(() => hasPermission(userPermissions.value, 'search'))
-const canSubscribe = computed(() => hasPermission(userPermissions.value, 'subscribe'))
+const canSubscribe = computed(() =>
+  hasFeaturePermission(userPermissions.value, PERMISSION_FEATURE.SUBSCRIBE_MUSIC, 'subscribe'),
+)
 
 const isRefreshed = ref(false)
 const album = ref<MusicAlbumInfo>()
