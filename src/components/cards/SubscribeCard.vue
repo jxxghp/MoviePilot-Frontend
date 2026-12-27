@@ -13,11 +13,7 @@ import { useNow } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
 import { useGlobalSettingsStore, useUserStore } from '@/stores'
-import {
-  buildUserPermissionContext,
-  hasFeaturePermission,
-  PERMISSION_FEATURE,
-} from '@/utils/permission'
+import { buildUserPermissionContext, hasFeaturePermission, PERMISSION_FEATURE } from '@/utils/permission'
 import { openSharedDialog } from '@/composables/useSharedDialog'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 import { loadPosterTone, type PosterTone } from '@/utils/posterTone'
