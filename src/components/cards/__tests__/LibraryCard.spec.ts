@@ -239,6 +239,19 @@ describe('LibraryCard composite image lifecycle', () => {
     expect(revokeObjectURL).not.toHaveBeenCalled()
   })
 
+  it('renders semantic artwork placeholder instead of raster no-image when a media server has no cover', async () => {
+    mountCard({
+      server: 'Unbranded Server',
+      name: '电影',
+      server_type: 'generic',
+      image_list: [],
+    })
+    await flushPromises()
+    expect(wrapper!.find('img').exists()).toBe(false)
+    expect(wrapper!.find('.library-card-fallback-stage').exists()).toBe(true)
+    expect(wrapper!.find('.mp-art-fallback--movie').exists()).toBe(true)
+  })
+
   it('ignores late display-image events after unmount', async () => {
     mountCard()
     await loadPosters()

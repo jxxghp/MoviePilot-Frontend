@@ -1742,6 +1742,8 @@ export default {
     noWorkflowDescription: 'Click the add button to create a workflow task.',
   },
   dashboard: {
+    mediaServerSource: 'Media server',
+    allMediaServers: 'All servers',
     uploadSpeed: 'Upload speed',
     downloadSpeed: 'Download speed',
     storage: 'Storage',

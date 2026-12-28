@@ -52,11 +52,6 @@
       "count": 4
     }
   },
-  "src/components/dialog/SiteCookieUpdateDialog.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/components/dialog/SiteImportDialog.vue": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1

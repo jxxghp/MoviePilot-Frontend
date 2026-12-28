@@ -1703,6 +1703,8 @@ export default {
     noWorkflowDescription: '點擊添加按鈕創建工作流任務。',
   },
   dashboard: {
+    mediaServerSource: '媒體伺服器',
+    allMediaServers: '全部伺服器',
     storage: '存儲空間',
     storageSummary: '可用 {available} / 總容量 {total}',
     mediaStatistic: '媒體統計',

@@ -8,6 +8,12 @@ import DashboardMediaState from '@/components/misc/DashboardMediaState.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useDashboardSnapshot } from '@/composables/useDashboardSnapshot'
 import { useI18n } from 'vue-i18n'
+import { useUserStore } from '@/stores'
+import {
+  dashboardMediaServer,
+  syncDashboardMediaServer,
+  updateDashboardMediaServer,
+} from '@/utils/dashboardMediaServer'
 
 // 国际化
 const { t } = useI18n()
@@ -19,9 +25,32 @@ interface DashboardMediaServerLibrary extends MediaServerLibrary {
 
 const { readSnapshot, writeSnapshot } = useDashboardSnapshot<DashboardMediaServerLibrary[]>('media-library-v1')
 const currentSnapshot = readSnapshot()
+const userStore = useUserStore()
+syncDashboardMediaServer(userStore.userID)
 
 // 媒体库列表
 const libraryList = ref<DashboardMediaServerLibrary[]>(currentSnapshot?.value ?? [])
+const serverOptions = computed(() =>
+  [...new Set(libraryList.value.map(item => item.dashboardServer))].map(server => ({
+    value: server,
+    title: server,
+  })),
+)
+const activeServer = computed(() =>
+  serverOptions.value.some(option => option.value === dashboardMediaServer.value) ? dashboardMediaServer.value : '',
+)
+const activeServerLabel = computed(() => (activeServer.value ? activeServer.value : t('dashboard.allMediaServers')))
+const visibleLibraries = computed(() =>
+  activeServer.value
+    ? libraryList.value.filter(item => item.dashboardServer === activeServer.value)
+    : libraryList.value,
+)
+
+/** 保存主动切换，未加载完的快照不会覆盖用户本来的选择。 */
+function selectServer(server: string) {
+  updateDashboardMediaServer(userStore.userID, server)
+}
+
 // 空结果同样是成功快照；刷新失败不能把已确认的空状态改写成首次加载失败。
 const hasSnapshot = ref(currentSnapshot !== undefined)
 const isLoading = ref(!currentSnapshot)
@@ -146,21 +175,68 @@ onActivated(() => {
   <VCard v-else class="dashboard-media-card dashboard-grid-fill">
     <VCardItem class="dashboard-media-header">
       <VCardTitle>{{ t('dashboard.library') }}</VCardTitle>
-      <template v-if="loadFailed" #append>
-        <DashboardRetryButton deferred :label="t('dashboard.staleData')" @retry="loadData" />
+      <template #append>
+        <div class="d-flex align-center gap-2">
+          <VMenu v-if="serverOptions.length > 1" location="bottom end">
+            <template #activator="{ props: menuProps }">
+              <VBtn
+                v-bind="menuProps"
+                size="small"
+                variant="tonal"
+                rounded="pill"
+                class="dashboard-server-trigger"
+                :aria-label="t('dashboard.mediaServerSource')"
+                :prepend-icon="activeServer ? 'mdi-server-outline' : 'mdi-server-network'"
+                append-icon="mdi-chevron-down"
+              >
+                {{ activeServerLabel }}
+              </VBtn>
+            </template>
+            <VList density="compact" min-width="160">
+              <VListItem
+                :active="activeServer === ''"
+                prepend-icon="mdi-server-network"
+                :title="t('dashboard.allMediaServers')"
+                @click="selectServer('')"
+              >
+                <template v-if="activeServer === ''" #append>
+                  <VIcon icon="mdi-check" size="16" color="primary" />
+                </template>
+              </VListItem>
+              <VListItem
+                v-for="server in serverOptions"
+                :key="server.value"
+                :active="activeServer === server.value"
+                prepend-icon="mdi-server-outline"
+                :title="server.title"
+                @click="selectServer(server.value)"
+              >
+                <template v-if="activeServer === server.value" #append>
+                  <VIcon icon="mdi-check" size="16" color="primary" />
+                </template>
+              </VListItem>
+            </VList>
+          </VMenu>
+          <DashboardRetryButton v-if="loadFailed" deferred :label="t('dashboard.staleData')" @retry="loadData" />
+        </div>
       </template>
     </VCardItem>
     <div class="dashboard-media-content px-5 pb-3">
       <ProgressiveCardGrid
         class="dashboard-media-grid"
-        :items="libraryList"
+        :items="visibleLibraries"
         :get-item-key="item => `${item.dashboardServer}:${item.id ?? item.link ?? item.name}`"
         :min-item-width="240"
         :estimated-item-height="160"
         tabindex="0"
       >
         <template #default="{ item }">
-          <LibraryCard :media="item" height="10rem" />
+          <LibraryCard
+            :media="item"
+            height="10rem"
+            :show-server-badge="serverOptions.length > 1 && !activeServer"
+            :server-label="item.dashboardServer"
+          />
         </template>
       </ProgressiveCardGrid>
     </div>
