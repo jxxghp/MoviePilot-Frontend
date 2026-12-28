@@ -86,13 +86,26 @@ const rawEpisodeSrc = computed(() =>
   ),
 )
 
+const isImageLoaded = ref(false)
 const imageError = ref(false)
 watch([rawPosterSrc, rawEpisodeSrc], () => {
+  isImageLoaded.value = false
   imageError.value = false
 })
 
+function handleImageLoad() {
+  isImageLoaded.value = true
+}
+
+function handleImageError() {
+  isImageLoaded.value = false
+  imageError.value = true
+}
+
 const hasPosterImage = computed(() => Boolean(rawPosterSrc.value) && !imageError.value)
 const hasEpisodeImage = computed(() => Boolean(rawEpisodeSrc.value) && !imageError.value)
+const isPosterReady = computed(() => !hasPosterImage.value || isImageLoaded.value)
+const isEpisodeReady = computed(() => !hasEpisodeImage.value || isImageLoaded.value)
 
 const placeholderKind = computed<ArtworkPlaceholderKind>(() => {
   switch (props.item.item_type) {
@@ -177,33 +190,42 @@ function handleQuickPlay(event: Event) {
     @keydown.enter.prevent="handleOpen"
     @keydown.space.prevent="handleOpen"
   >
-    <div class="ll-episode-card__media">
+    <div class="ll-episode-card__media" :class="{ 'll-media--loaded': isEpisodeReady }">
       <VImg
         v-if="hasEpisodeImage"
         :src="rawEpisodeSrc"
         :aspect-ratio="16 / 9"
+        transition="fade-transition"
         cover
         class="ll-card-img"
-        @error="imageError = true"
-      />
+        @load="handleImageLoad"
+        @error="handleImageError"
+      >
+        <template #placeholder>
+          <div class="w-full h-full">
+            <VSkeletonLoader class="ll-card-skeleton object-cover" />
+          </div>
+        </template>
+      </VImg>
       <div v-else class="ll-episode-card__fallback">
-        <MediaArtworkPlaceholder :kind="placeholderKind" />
+        <MediaArtworkPlaceholder :kind="placeholderKind" orientation="landscape" :icon-size="42" />
       </div>
-      <div class="ll-episode-card__scrim" aria-hidden="true" />
+      <div v-if="isEpisodeReady" class="ll-episode-card__scrim" aria-hidden="true" />
 
-      <span v-if="episodeCode" class="ll-pill ll-pill--tl num">
+      <span v-if="isEpisodeReady && episodeCode" class="ll-pill ll-pill--tl num">
         {{ episodeCode }}
       </span>
 
-      <span v-if="item.played" class="ll-watch-circle ll-watch-circle--tr" aria-hidden="true">
+      <span v-if="isEpisodeReady && item.played" class="ll-watch-circle ll-watch-circle--tr" aria-hidden="true">
         <VIcon icon="mdi-check" size="13" />
       </span>
 
-      <span v-if="durationText" class="ll-pill ll-pill--bl num">
+      <span v-if="isEpisodeReady && durationText" class="ll-pill ll-pill--bl num">
         {{ durationText }}
       </span>
 
       <button
+        v-if="isEpisodeReady"
         type="button"
         class="ll-episode-card__play"
         :aria-label="`${t('localLibrary.play')} ${item.title}`"
@@ -212,7 +234,7 @@ function handleQuickPlay(event: Event) {
         <VIcon icon="mdi-play" size="18" />
       </button>
 
-      <div v-if="progressValue > 0" class="ll-progress-track" aria-hidden="true">
+      <div v-if="isEpisodeReady && progressValue > 0" class="ll-progress-track" aria-hidden="true">
         <div class="ll-progress-fill" :style="{ inlineSize: `${progressValue}%` }" />
       </div>
     </div>
@@ -239,17 +261,33 @@ function handleQuickPlay(event: Event) {
     @keydown.enter.prevent="handleOpen"
     @keydown.space.prevent="handleOpen"
   >
-    <div class="ll-poster-card__media">
+    <div class="ll-poster-card__media" :class="{ 'll-media--loaded': isPosterReady }">
       <VImg
         v-if="hasPosterImage"
         :src="rawPosterSrc"
         :aspect-ratio="isMusicItem ? 1 : 2 / 3"
+        transition="fade-transition"
         cover
         class="ll-card-img"
-        @error="imageError = true"
-      />
+        :class="isMusicItem ? 'aspect-square' : 'aspect-w-2 aspect-h-3'"
+        @load="handleImageLoad"
+        @error="handleImageError"
+      >
+        <template #placeholder>
+          <div class="w-full h-full">
+            <VSkeletonLoader
+              class="ll-card-skeleton object-cover"
+              :class="isMusicItem ? 'aspect-square' : 'aspect-w-2 aspect-h-3'"
+            />
+          </div>
+        </template>
+      </VImg>
       <div v-else class="ll-poster-card__fallback" :class="{ 'll-poster-card__fallback--square': isMusicItem }">
-        <MediaArtworkPlaceholder :kind="placeholderKind" />
+        <MediaArtworkPlaceholder
+          :kind="placeholderKind"
+          :orientation="isMusicItem ? 'square' : 'portrait'"
+          :icon-size="isMusicItem ? 56 : 64"
+        />
       </div>
 
       <div class="ll-poster-card__hover" aria-hidden="true">
@@ -260,7 +298,7 @@ function handleQuickPlay(event: Event) {
 
       <!-- 单曲卡片右下角快捷播放按钮：直接唤起迷你音乐播放器 -->
       <button
-        v-if="isAudioTrack"
+        v-if="isPosterReady && isAudioTrack"
         type="button"
         class="ll-audio-quick-play"
         :aria-label="`${t('localLibrary.play')} ${item.title}`"
@@ -269,19 +307,19 @@ function handleQuickPlay(event: Event) {
         <VIcon icon="mdi-play" size="16" />
       </button>
 
-      <!-- 右上角状态角标：优先未看集数绿圈，其次已看绿勾，无状态时展示评分胶囊 -->
-      <span v-if="hasUnplayedBadge" class="ll-watch-count ll-watch-circle--tr num">
+      <!-- 右上角状态角标：与 MediaCard 一致，待封面就绪后呈现 -->
+      <span v-if="isPosterReady && hasUnplayedBadge" class="ll-watch-count ll-watch-circle--tr num">
         {{ item.unplayed_count }}
       </span>
-      <span v-else-if="item.played" class="ll-watch-circle ll-watch-circle--tr" aria-hidden="true">
+      <span v-else-if="isPosterReady && item.played" class="ll-watch-circle ll-watch-circle--tr" aria-hidden="true">
         <VIcon icon="mdi-check" size="13" />
       </span>
-      <span v-else-if="item.rating && item.rating > 0" class="ll-rating-pill ll-watch-circle--tr num">
+      <span v-else-if="isPosterReady && item.rating && item.rating > 0" class="ll-rating-pill ll-watch-circle--tr num">
         <VIcon icon="mdi-star" size="11" class="ll-rating-pill__star" />
         <span>{{ item.rating.toFixed(1) }}</span>
       </span>
 
-      <div v-if="progressValue > 0" class="ll-progress-track" aria-hidden="true">
+      <div v-if="isPosterReady && progressValue > 0" class="ll-progress-track" aria-hidden="true">
         <div class="ll-progress-fill" :style="{ inlineSize: `${progressValue}%` }" />
       </div>
     </div>
@@ -318,13 +356,29 @@ function handleQuickPlay(event: Event) {
   position: relative;
   overflow: hidden;
   border-radius: 12px;
-  border: 1px solid var(--mp-border);
+  border: 1px solid transparent;
   background: var(--mp-muted);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
   transition:
     transform 180ms var(--mp-motion-ease-standard, ease),
     box-shadow 180ms var(--mp-motion-ease-standard, ease),
     border-color 180ms var(--mp-motion-ease-standard, ease);
+}
+
+.ll-poster-card__media.ll-media--loaded,
+.ll-episode-card__media.ll-media--loaded {
+  border-color: var(--mp-border);
+}
+
+.ll-card-skeleton {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.ll-card-skeleton :deep(.v-skeleton-loader__bone) {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 0;
 }
 
 .ll-poster-card:hover .ll-poster-card__media {
@@ -517,7 +571,7 @@ function handleQuickPlay(event: Event) {
   position: relative;
   overflow: hidden;
   border-radius: 13px;
-  border: 1px solid var(--mp-border);
+  border: 1px solid transparent;
   background: var(--mp-muted);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
   transition:

@@ -40,7 +40,6 @@ function getChipColor(type: string) {
 }
 
 const hasImageSource = computed(() => Boolean(props.media?.image) && !imageLoadError.value)
-const hasRealImage = computed(() => hasImageSource.value && isImageLoaded.value)
 
 watch(
   () => props.media?.image,
@@ -108,9 +107,9 @@ const nativeCardMenu = computed(() =>
             'poster-card--loaded': isImageLoaded,
           }"
         >
-          <!-- 无封面或加载失败时渲染语义渐变底图，不再显示默认灰图 -->
-          <div v-if="!hasRealImage" class="poster-card__fallback" aria-hidden="true">
-            <MediaArtworkPlaceholder :kind="placeholderKind" />
+          <!-- 无封面或加载失败时渲染与 MediaCard 一致的竖版语义占位图 -->
+          <div v-if="!hasImageSource" class="poster-card__fallback" aria-hidden="true">
+            <MediaArtworkPlaceholder :kind="placeholderKind" orientation="portrait" :icon-size="64" />
           </div>
           <!-- 媒体服务器缩略图统一采用匿名 CORS，由浏览器按代理响应头复用 HTTP 缓存。 -->
           <VImg

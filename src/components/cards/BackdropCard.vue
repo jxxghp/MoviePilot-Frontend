@@ -111,7 +111,7 @@ const getImgUrl = computed(() => {
         >
           <template #image>
             <div v-if="!hasImageSource" class="backdrop-card-fallback-stage">
-              <MediaArtworkPlaceholder :kind="placeholderKind" />
+              <MediaArtworkPlaceholder :kind="placeholderKind" orientation="landscape" :icon-size="56" />
               <VCardText
                 class="backdrop-card-overlay w-full flex flex-col justify-end absolute bottom-0 cursor-pointer pa-3"
               >

@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
           <template #image>
             <canvas ref="canvasRef" width="640" height="360" class="w-full h-full hidden" />
             <div v-if="!imgUrl" class="library-card-fallback-stage">
-              <MediaArtworkPlaceholder :kind="placeholderKind" />
+              <MediaArtworkPlaceholder :kind="placeholderKind" orientation="landscape" :icon-size="56" />
               <div class="library-card-shade" aria-hidden="true" />
               <div v-if="props.showServerBadge && resolvedServerLabel" class="library-card-server-badge">
                 <VIcon

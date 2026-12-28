@@ -1339,7 +1339,7 @@ onBeforeUnmount(() => {
             :src="localResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster)"
             :alt="nextEpisode.title"
           />
-          <MediaArtworkPlaceholder v-else kind="episode" compact />
+          <MediaArtworkPlaceholder v-else kind="episode" orientation="landscape" compact />
           <span v-if="formatEpisodeCode(nextEpisode)" class="cinema-upnext__code num">
             {{ formatEpisodeCode(nextEpisode) }}
           </span>
@@ -1791,7 +1791,7 @@ onBeforeUnmount(() => {
                 :src="localResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster)"
                 :alt="ep.title"
               />
-              <MediaArtworkPlaceholder v-else kind="episode" compact />
+              <MediaArtworkPlaceholder v-else kind="episode" orientation="landscape" compact />
               <span v-if="formatEpisodeCode(ep)" class="cinema-queue-row__code num">
                 {{ formatEpisodeCode(ep) }}
               </span>

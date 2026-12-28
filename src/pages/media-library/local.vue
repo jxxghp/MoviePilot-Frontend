@@ -1400,7 +1400,7 @@ onBeforeUnmount(() => {
               </template>
             </VAlert>
 
-            <!-- 初次加载骨架屏（零布局抖动） -->
+            <!-- 初次加载骨架屏（与 MediaCard 一致使用 VSkeletonLoader，零布局抖动） -->
             <div
               v-if="shelf === tab && busy && items.length === 0"
               class="ll-poster-grid"
@@ -1408,9 +1408,21 @@ onBeforeUnmount(() => {
               aria-busy="true"
             >
               <div v-for="n in skeletonCount" :key="n" class="ll-skeleton-card">
-                <div class="ll-skeleton-box ll-skeleton-card__poster" />
-                <div class="ll-skeleton-box ll-skeleton-card__title" />
-                <div class="ll-skeleton-box ll-skeleton-card__sub" />
+                <div
+                  class="ll-skeleton-card__poster-wrap"
+                  :class="{
+                    'll-skeleton-card__poster-wrap--square': itemType === 'MusicAlbum' || itemType === 'Audio',
+                  }"
+                >
+                  <VSkeletonLoader
+                    class="ll-skeleton-fill object-cover"
+                    :class="
+                      itemType === 'MusicAlbum' || itemType === 'Audio' ? 'aspect-square' : 'aspect-w-2 aspect-h-3'
+                    "
+                  />
+                </div>
+                <VSkeletonLoader class="ll-skeleton-card__title" />
+                <VSkeletonLoader class="ll-skeleton-card__sub" />
               </div>
             </div>
 
@@ -1511,13 +1523,15 @@ onBeforeUnmount(() => {
 
       <!-- 详情页骨架屏 -->
       <div v-if="busy && !detail && !parent" class="ll-hero-skeleton mb-6" aria-busy="true">
-        <div class="ll-skeleton-box ll-hero-skeleton__poster" />
+        <div class="ll-hero-skeleton__poster">
+          <VSkeletonLoader class="ll-skeleton-fill object-cover aspect-w-2 aspect-h-3" />
+        </div>
         <div class="ll-hero-skeleton__body">
-          <div class="ll-skeleton-box ll-skeleton-line ll-skeleton-line--title" />
-          <div class="ll-skeleton-box ll-skeleton-line ll-skeleton-line--meta" />
-          <div class="ll-skeleton-box ll-skeleton-line ll-skeleton-line--cta" />
-          <div class="ll-skeleton-box ll-skeleton-line ll-skeleton-line--text" />
-          <div class="ll-skeleton-box ll-skeleton-line ll-skeleton-line--text-short" />
+          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--title" />
+          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--meta" />
+          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--cta" />
+          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--text" />
+          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--text-short" />
         </div>
       </div>
 
@@ -1549,10 +1563,17 @@ onBeforeUnmount(() => {
                         ? 16 / 9
                         : 2 / 3
                   "
+                  transition="fade-transition"
                   cover
                   class="ll-hero-poster__img"
                   @error="heroImageError = true"
-                />
+                >
+                  <template #placeholder>
+                    <div class="w-full h-full">
+                      <VSkeletonLoader class="ll-skeleton-fill" />
+                    </div>
+                  </template>
+                </VImg>
                 <div
                   v-else
                   class="ll-hero-poster__fallback"
@@ -1562,7 +1583,17 @@ onBeforeUnmount(() => {
                       detail.item_type === 'Episode' && (detail.thumb || detail.backdrop),
                   }"
                 >
-                  <MediaArtworkPlaceholder :kind="resolveArtworkKind(detail.item_type)" :icon-size="48" />
+                  <MediaArtworkPlaceholder
+                    :kind="resolveArtworkKind(detail.item_type)"
+                    :orientation="
+                      isAudioDetail
+                        ? 'square'
+                        : detail.item_type === 'Episode' && (detail.thumb || detail.backdrop)
+                          ? 'landscape'
+                          : 'portrait'
+                    "
+                    :icon-size="56"
+                  />
                 </div>
               </div>
 
@@ -1748,9 +1779,11 @@ onBeforeUnmount(() => {
 
           <div v-if="siblingLoading" class="ll-episode-strip" aria-busy="true">
             <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
-              <div class="ll-skeleton-box ll-skeleton-episode__thumb" />
-              <div class="ll-skeleton-box ll-skeleton-card__title" />
-              <div class="ll-skeleton-box ll-skeleton-card__sub" />
+              <div class="ll-skeleton-episode__thumb">
+                <VSkeletonLoader class="ll-skeleton-fill object-cover" />
+              </div>
+              <VSkeletonLoader class="ll-skeleton-card__title" />
+              <VSkeletonLoader class="ll-skeleton-card__sub" />
             </div>
           </div>
 
@@ -1807,16 +1840,27 @@ onBeforeUnmount(() => {
                   v-if="hasHeroPoster"
                   :src="heroPosterSrc"
                   :aspect-ratio="isAlbumView ? 1 : 2 / 3"
+                  transition="fade-transition"
                   cover
                   class="ll-hero-poster__img"
                   @error="heroImageError = true"
-                />
+                >
+                  <template #placeholder>
+                    <div class="w-full h-full">
+                      <VSkeletonLoader class="ll-skeleton-fill" />
+                    </div>
+                  </template>
+                </VImg>
                 <div
                   v-else
                   class="ll-hero-poster__fallback"
                   :class="{ 'll-hero-poster__fallback--square': isAlbumView }"
                 >
-                  <MediaArtworkPlaceholder :kind="resolveArtworkKind(parent.item_type)" :icon-size="48" />
+                  <MediaArtworkPlaceholder
+                    :kind="resolveArtworkKind(parent.item_type)"
+                    :orientation="isAlbumView ? 'square' : 'portrait'"
+                    :icon-size="56"
+                  />
                 </div>
               </div>
 
@@ -1990,9 +2034,11 @@ onBeforeUnmount(() => {
 
             <div v-if="episodesLoading" class="ll-episode-strip" aria-busy="true">
               <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
-                <div class="ll-skeleton-box ll-skeleton-episode__thumb" />
-                <div class="ll-skeleton-box ll-skeleton-card__title" />
-                <div class="ll-skeleton-box ll-skeleton-card__sub" />
+                <div class="ll-skeleton-episode__thumb">
+                  <VSkeletonLoader class="ll-skeleton-fill object-cover" />
+                </div>
+                <VSkeletonLoader class="ll-skeleton-card__title" />
+                <VSkeletonLoader class="ll-skeleton-card__sub" />
               </div>
             </div>
 
@@ -2150,9 +2196,11 @@ onBeforeUnmount(() => {
 
           <div v-if="detailChildLoading" class="ll-episode-strip" aria-busy="true">
             <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
-              <div class="ll-skeleton-box ll-skeleton-episode__thumb" />
-              <div class="ll-skeleton-box ll-skeleton-card__title" />
-              <div class="ll-skeleton-box ll-skeleton-card__sub" />
+              <div class="ll-skeleton-episode__thumb">
+                <VSkeletonLoader class="ll-skeleton-fill object-cover" />
+              </div>
+              <VSkeletonLoader class="ll-skeleton-card__title" />
+              <VSkeletonLoader class="ll-skeleton-card__sub" />
             </div>
           </div>
 
@@ -2947,27 +2995,19 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-/* 骨架屏与微光加载态 */
-@keyframes ll-shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-
-  100% {
-    background-position: -200% 0;
-  }
+/* 骨架屏与加载态：与 MediaCard 统一复用 VSkeletonLoader 骨架动画 */
+.ll-skeleton-fill {
+  inline-size: 100%;
+  block-size: 100%;
 }
 
-.ll-skeleton-box {
-  border-radius: 10px;
-  background: linear-gradient(
-    90deg,
-    var(--mp-muted) 25%,
-    color-mix(in oklab, var(--mp-fg) 8%, var(--mp-muted)) 50%,
-    var(--mp-muted) 75%
-  );
-  background-size: 200% 100%;
-  animation: ll-shimmer 1.5s ease-in-out infinite;
+.ll-skeleton-fill :deep(.v-skeleton-loader__bone),
+.ll-skeleton-card__title :deep(.v-skeleton-loader__bone),
+.ll-skeleton-card__sub :deep(.v-skeleton-loader__bone),
+.ll-skeleton-line :deep(.v-skeleton-loader__bone) {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
 }
 
 .ll-skeleton-card,
@@ -2977,13 +3017,19 @@ onBeforeUnmount(() => {
   gap: 7px;
 }
 
-.ll-skeleton-card__poster {
+.ll-skeleton-card__poster-wrap {
   aspect-ratio: 2 / 3;
+  overflow: hidden;
   border-radius: 12px;
+}
+
+.ll-skeleton-card__poster-wrap--square {
+  aspect-ratio: 1;
 }
 
 .ll-skeleton-episode__thumb {
   aspect-ratio: 16 / 9;
+  overflow: hidden;
   border-radius: 13px;
 }
 
@@ -2991,12 +3037,14 @@ onBeforeUnmount(() => {
   block-size: 14px;
   inline-size: 82%;
   border-radius: 6px;
+  overflow: hidden;
 }
 
 .ll-skeleton-card__sub {
   block-size: 11px;
   inline-size: 46%;
   border-radius: 6px;
+  overflow: hidden;
 }
 
 .ll-hero-skeleton {
@@ -3011,6 +3059,7 @@ onBeforeUnmount(() => {
 .ll-hero-skeleton__poster {
   inline-size: 184px;
   aspect-ratio: 2 / 3;
+  overflow: hidden;
   border-radius: 14px;
   flex-shrink: 0;
 }
@@ -3024,6 +3073,7 @@ onBeforeUnmount(() => {
 
 .ll-skeleton-line {
   border-radius: 8px;
+  overflow: hidden;
 }
 
 .ll-skeleton-line--title {
@@ -3152,8 +3202,8 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ll-skeleton-box {
-    animation: none;
+  .ll-hero-backdrop {
+    transition: none;
   }
 }
 </style>
