@@ -3,12 +3,18 @@ import { useDisplay } from 'vuetify'
 import api from '@/api'
 import { getApiErrorMessage } from '@/api/client'
 import PathField from '@/components/field/PathField.vue'
-import { hasLocalLibrary, type LocalFolder, type LibrarySettings } from '@/utils/localLibrary'
+import {
+  localLibraryActive,
+  setLocalLibraryVisible,
+  type LocalFolder,
+  type LibrarySettings,
+} from '@/utils/localLibrary'
 
 const { t } = useI18n()
 const { mdAndUp } = useDisplay()
 const opened = ref(false)
 const busy = ref(false)
+const pendingEnabled = ref<boolean>()
 const settings = ref<LibrarySettings>()
 const draft = ref<LocalFolder>()
 const removing = ref(false)
@@ -17,7 +23,8 @@ const notice = ref('')
 const endpoint = 'mediaserver/local-libraries'
 const ratingPresets = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'TV-Y', 'TV-G', 'TV-PG', 'TV-14', 'TV-MA']
 
-const scan = computed(() => settings.value?.scan)
+const active = computed(() => localLibraryActive(settings.value))
+const scan = computed(() => (active.value ? settings.value?.scan : undefined))
 const scanning = computed(() => scan.value?.state === 'running' || scan.value?.state === 'queued')
 const scanTargetName = computed(() => {
   const id = scan.value?.library_id
@@ -45,7 +52,10 @@ async function pollScan() {
   try {
     const next = await api.get<LibrarySettings>(endpoint, { feedback: 'silent' })
     if (settings.value !== current || !opened.value || busy.value || draft.value) return
-    current.scan = next.scan
+    if (next.revision !== current.revision) {
+      settings.value = next
+      setLocalLibraryVisible(active.value)
+    } else current.scan = next.scan
     if (scanning.value) pollTimer = setTimeout(pollScan, 1500)
   } catch (e) {
     if (settings.value === current && opened.value && !busy.value && !draft.value)
@@ -97,7 +107,7 @@ async function load() {
   busy.value = true
   try {
     settings.value = await api.get<LibrarySettings>(endpoint, { feedback: 'silent' })
-    hasLocalLibrary.value = settings.value.folders.length > 0
+    setLocalLibraryVisible(active.value)
   } catch (e) {
     error.value = getApiErrorMessage(e) || t('localLibrary.failed')
   } finally {
@@ -128,9 +138,21 @@ function toggleRatings(id: number, enabled: boolean | null) {
   else delete draft.value.allowed_ratings[id]
 }
 
-/** 一次只写一个目录；保存失败保留草稿，版本过期时可显式重载。 */
-async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string) {
+/** 总开关使用独立操作，失败时继续展示上次确认的值。 */
+async function toggleLibrary(enabled: boolean | null) {
+  if (enabled === null || settings.value?.enabled === undefined || enabled === settings.value.enabled) return
+  pendingEnabled.value = enabled
+  try {
+    await submit('set_enabled', undefined, enabled)
+  } finally {
+    pendingEnabled.value = undefined
+  }
+}
+
+/** 一次只写一个目录或者总开关，保存失败保留草稿，版本过期时可显式重载。 */
+async function submit(action: 'save' | 'remove' | 'refresh' | 'set_enabled', libraryId?: string, enabled?: boolean) {
   if (busy.value || !settings.value) return
+  if (action === 'refresh' && !active.value) return
   const row = draft.value
   const body =
     action === 'save' && row
@@ -146,7 +168,9 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
             Object.entries(row.allowed_ratings).filter(([id]) => row.users.includes(Number(id))),
           ),
         }
-      : { id: libraryId || row?.id || '' }
+      : action === 'set_enabled'
+        ? { enabled }
+        : { id: libraryId || row?.id || '' }
   busy.value = true
   error.value = ''
   notice.value = ''
@@ -156,8 +180,9 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
       { ...body, action, revision: settings.value.revision },
       { feedback: 'silent' },
     )
-    hasLocalLibrary.value = settings.value.folders.length > 0
+    setLocalLibraryVisible(active.value)
     resetEditor()
+    if (action === 'set_enabled') return
     notice.value =
       action === 'refresh'
         ? settings.value.scan
@@ -363,8 +388,24 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
           </div>
         </div>
 
-        <!-- 媒体库列表与空状态 -->
+        <!-- 关闭后仍可维护原目录，不显示扫描进度和刷新入口。 -->
         <template v-else-if="settings">
+          <VSheet v-if="settings.enabled !== undefined" rounded="lg" border class="pa-3 mb-4 d-flex align-center gap-3">
+            <div class="flex-grow-1">
+              <div class="text-body-1 font-weight-medium">{{ t('localLibrary.enable') }}</div>
+              <div class="text-caption text-medium-emphasis mt-1">{{ t('localLibrary.enableHint') }}</div>
+            </div>
+            <VSwitch
+              :model-value="pendingEnabled ?? settings.enabled"
+              :aria-label="t('localLibrary.enable')"
+              :disabled="busy"
+              color="primary"
+              class="flex-shrink-0"
+              hide-details
+              inset
+              @update:model-value="toggleLibrary"
+            />
+          </VSheet>
           <VSheet
             v-if="scan && scan.state !== 'idle'"
             rounded="lg"
@@ -503,7 +544,7 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
                 </div>
               </div>
               <VBtn
-                v-if="settings.scan"
+                v-if="scan"
                 icon="mdi-refresh"
                 variant="text"
                 size="small"
@@ -566,7 +607,7 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
         </template>
         <template v-else-if="settings">
           <VBtn
-            v-if="settings.folders.length"
+            v-if="active"
             variant="tonal"
             prepend-icon="mdi-refresh"
             :disabled="scanning"

@@ -1,5 +1,7 @@
 export default {
   localLibrary: {
+    'enable': '启用本地媒体库',
+    'enableHint': '开启并添加目录后，授权成员可见媒体库菜单。关闭后保留目录和观看记录。',
     'offline': '暂时无法访问「{names}」，请检查存储连接或挂载。',
     'preparing': '正在建立媒体库索引，完成后会自动显示内容。',
     'sourceLocal': '本地',
@@ -28,7 +30,7 @@ export default {
     'sectionAccess': '成员与分级权限',
     'sectionPlayback': '版本合并与转码',
     'emptyTitle': '尚未配置本地媒体库',
-    'emptySubtitle': '添加影视目录后，家人即可在 Web 与移动端浏览、收藏和续播。',
+    'emptySubtitle': '添加本机或已接入存储中的影视目录。',
     'refreshOne': '刷新「{name}」',
     'scanning': '正在扫描媒体库 {progress}%',
     'scanQueued': '索引任务已排队，准备开始扫描…',

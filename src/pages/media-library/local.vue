@@ -14,6 +14,7 @@ import { useUserStore } from '@/stores'
 import {
   formatEpisodeCode,
   hasLocalLibrary,
+  setLocalLibraryVisible,
   LOCAL_SERVER,
   librarySelection,
   localResource,
@@ -301,7 +302,7 @@ registerHeaderTab({
       color: computed(() => (keyword.value || searchOpen.value ? 'primary' : 'gray')),
       class: 'settings-icon-button',
       action: toggleSearchBar,
-      show: computed(() => !route.query.item && shelf.value === 'browse'),
+      show: computed(() => hasLocalLibrary.value && !route.query.item && shelf.value === 'browse'),
     },
     {
       get title() {
@@ -319,7 +320,7 @@ registerHeaderTab({
       action: () => {
         void handleHeaderRefreshAction()
       },
-      show: computed(() => !route.query.item),
+      show: computed(() => hasLocalLibrary.value && !route.query.item),
     },
   ],
 })
@@ -937,7 +938,13 @@ async function load(append = false, startOffset = 0) {
       })
       if (sequence !== id) return
       folders.value = rows ?? []
-      hasLocalLibrary.value = folders.value.length > 0
+      setLocalLibraryVisible(folders.value.length > 0)
+      if (!folders.value.length) {
+        clearTimeout(scanPollTimer)
+        scanStatus.value = undefined
+        indexEntries.value = []
+        return
+      }
       const explicit = typeof route.query.library === 'string'
       const folder = explicit ? String(route.query.library) : itemid ? '' : librarySelection(userID, LOCAL_SERVER)
       selected.value = folder && folders.value.some(row => row.id === folder) ? folder : ''

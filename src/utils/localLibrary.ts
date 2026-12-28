@@ -24,6 +24,8 @@ export interface LocalFolder {
 
 /** 同次读取的配置版本和有效成员。 */
 export interface LibrarySettings {
+  /** 旧版服务未提供总开关时，沿用已配置目录即启用的行为。 */
+  enabled?: boolean
   folders: LocalFolder[]
   revision: string
   members: Record<string, string>
@@ -39,6 +41,29 @@ export interface LibrarySettings {
     removed: number
     message?: string
   }
+}
+
+/** 配置界面始终允许管理目录，只有开关和目录同时就绪才提供菜单和扫描。 */
+export function localLibraryActive(settings?: LibrarySettings): boolean {
+  return settings?.enabled !== false && Boolean(settings?.folders?.length)
+}
+
+let visibilityRevision = 0
+
+/** 应用新授权并作废此前尚未返回的菜单请求。 */
+export function setLocalLibraryVisible(visible: boolean): void {
+  visibilityRevision++
+  hasLocalLibrary.value = visible
+}
+
+/** 在身份变化或页面重新可见时核对本人权限，晚到的响应不能覆盖刚保存的总开关。 */
+export async function refreshLocalLibraryVisibility(
+  clients: () => Promise<{ name: string; type: string }[]>,
+): Promise<void> {
+  const revision = ++visibilityRevision
+  const rows = await clients()
+  if (visibilityRevision === revision)
+    setLocalLibraryVisible(rows.some(row => row.name === LOCAL_SERVER && row.type === 'local'))
 }
 
 /** 判断目标服务器是否为内置本地媒体库。 */

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { hasLocalLibrary, LOCAL_SERVER } from '@/utils/localLibrary'
+import { hasLocalLibrary, refreshLocalLibraryVisibility, setLocalLibraryVisible } from '@/utils/localLibrary'
 import { listMediaServerClients } from '@/api/mediaServer'
 
 import VerticalNavSectionTitle from '@/@layouts/components/VerticalNavSectionTitle.vue'
@@ -582,18 +582,18 @@ watch(
 watch(
   () => userStore.userID,
   (id, _old, onCleanup) => {
-    let active = true
-    hasLocalLibrary.value = false
-    onCleanup(() => {
-      active = false
-      hasLocalLibrary.value = false
-    })
+    setLocalLibraryVisible(false)
     if (typeof id !== 'number' || id < 0) return
-    void listMediaServerClients()
-      .then(rows => {
-        if (active) hasLocalLibrary.value = rows.some(row => row.name === LOCAL_SERVER && row.type === 'local')
-      })
-      .catch(() => {})
+    /** 从其他设备或标签页修改总开关后，回到当前标签时重新核对服务。 */
+    function refreshVisibility() {
+      if (!document.hidden) void refreshLocalLibraryVisibility(listMediaServerClients).catch(() => {})
+    }
+    document.addEventListener('visibilitychange', refreshVisibility)
+    onCleanup(() => {
+      document.removeEventListener('visibilitychange', refreshVisibility)
+      setLocalLibraryVisible(false)
+    })
+    refreshVisibility()
   },
   { immediate: true },
 )

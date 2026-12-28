@@ -1,5 +1,7 @@
 export default {
   localLibrary: {
+    'enable': '啟用本機媒體庫',
+    'enableHint': '啟用並新增目錄後，授權成員可見媒體庫選單。關閉後保留目錄和觀看記錄。',
     'offline': '暫時無法存取「{names}」，請檢查儲存連線或掛載。',
     'preparing': '正在建立媒體庫索引，完成後會自動顯示內容。',
     'sourceLocal': '本地',
@@ -28,7 +30,7 @@ export default {
     'sectionAccess': '成員與分級權限',
     'sectionPlayback': '版本合併與轉碼',
     'emptyTitle': '尚未設定本機媒體庫',
-    'emptySubtitle': '新增影音目錄後，家人即可在 Web 與行動端瀏覽、收藏與續播。',
+    'emptySubtitle': '新增本機或已連接儲存空間中的影視目錄。',
     'refreshOne': '重新整理「{name}」',
     'scanning': '正在掃描媒體庫 {progress}%',
     'scanQueued': '索引任務已排隊，準備開始掃描…',

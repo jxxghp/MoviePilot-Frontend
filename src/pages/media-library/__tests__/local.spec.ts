@@ -1,7 +1,13 @@
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@tests/support/render'
-import { formatEpisodeCode, hasLocalLibrary, LOCAL_SERVER, localResource } from '@/utils/localLibrary'
+import {
+  formatEpisodeCode,
+  hasLocalLibrary,
+  LOCAL_SERVER,
+  localResource,
+  refreshLocalLibraryVisibility,
+} from '@/utils/localLibrary'
 import { getNavMenus } from '@/router/i18n-menu'
 import Library from '@/pages/media-library/local.vue'
 import PlayerPage from '@/pages/media-library/play.vue'
@@ -370,6 +376,60 @@ describe('本地媒体库', () => {
     expect(await screen.findByText('正常影片')).toBeTruthy()
   })
 
+  it('关闭后保留目录并撤下菜单和刷新入口，旧客户端清单晚到也不会恢复菜单', async () => {
+    const row = { id: 'a', name: '家庭', root: '/volume/movies', users: [], allowed_ratings: {}, merge_group: '' }
+    const snapshot = { enabled: true, folders: [row], revision: 'r1', members: {}, scan: { state: 'idle' } }
+    calls.get.mockResolvedValue(snapshot)
+    calls.post.mockResolvedValueOnce({ ...snapshot, enabled: false, revision: 'r2' }).mockResolvedValueOnce(snapshot)
+    const t = ((key: string) => key) as never
+    await renderWithProviders(Settings)
+    await fireEvent.click(screen.getByText('本地媒体库'))
+    const input = await screen.findByLabelText('启用本地媒体库')
+    expect(getNavMenus(t).some(item => item.to === '/media-library/local')).toBe(true)
+    let resolve!: (rows: { name: string; type: string }[]) => void
+    const earlier = refreshLocalLibraryVisibility(() => new Promise(done => (resolve = done)))
+    await fireEvent.click(input)
+    await waitFor(() => expect(hasLocalLibrary.value).toBe(false))
+    resolve([{ name: LOCAL_SERVER, type: 'local' }])
+    await earlier
+    expect(calls.post).toHaveBeenCalledWith(
+      'mediaserver/local-libraries',
+      { revision: 'r1', action: 'set_enabled', enabled: false },
+      { feedback: 'silent' },
+    )
+    expect(getNavMenus(t).some(item => item.to === '/media-library/local')).toBe(false)
+    expect(screen.queryByRole('button', { name: '刷新「家庭」' })).toBeNull()
+    expect(screen.queryByText('刷新索引')).toBeNull()
+    expect(screen.getByText('家庭')).toBeTruthy()
+    await fireEvent.click(input)
+    await waitFor(() => expect(hasLocalLibrary.value).toBe(true))
+    expect(calls.post).toHaveBeenLastCalledWith(
+      'mediaserver/local-libraries',
+      { revision: 'r2', action: 'set_enabled', enabled: true },
+      { feedback: 'silent' },
+    )
+    expect(await screen.findByRole('button', { name: '刷新「家庭」' })).toBeTruthy()
+  })
+
+  it('空库开启仍然隐藏菜单，切换失败保留服务器已确认的状态', async () => {
+    const snapshot = { enabled: false, folders: [], revision: 'r1', members: {} }
+    calls.get.mockResolvedValue(snapshot)
+    calls.post
+      .mockResolvedValueOnce({ ...snapshot, enabled: true, revision: 'r2' })
+      .mockRejectedValueOnce(new Error('冲突'))
+    await renderWithProviders(Settings)
+    await fireEvent.click(screen.getByText('本地媒体库'))
+    const input = (await screen.findByLabelText('启用本地媒体库')) as HTMLInputElement
+    await fireEvent.click(input)
+    await waitFor(() => expect(input.checked).toBe(true))
+    expect(hasLocalLibrary.value).toBe(false)
+    expect(screen.queryByText('刷新索引')).toBeNull()
+    await fireEvent.click(input)
+    expect(await screen.findByText('重新读取')).toBeTruthy()
+    expect(input.checked).toBe(true)
+    expect(hasLocalLibrary.value).toBe(false)
+  })
+
   it('单库刷新只提交目录编号并在完成后显示实际变更数', async () => {
     const row = { id: 'a', name: '家庭', root: '/volume/movies', users: [], allowed_ratings: {}, merge_group: '' }
     const snapshot = { folders: [row], revision: 'r1', members: {} }
@@ -378,6 +438,7 @@ describe('本地媒体库', () => {
     await renderWithProviders(Settings)
     await fireEvent.click(screen.getByText('本地媒体库'))
     await fireEvent.click(await screen.findByRole('button', { name: '刷新「家庭」' }))
+    expect(screen.queryByLabelText('启用本地媒体库')).toBeNull()
     expect(calls.post).toHaveBeenCalledWith(
       'mediaserver/local-libraries',
       { id: 'a', revision: 'r1', action: 'refresh' },

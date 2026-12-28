@@ -1,5 +1,8 @@
 export default {
   localLibrary: {
+    'enable': 'Enable local library',
+    'enableHint':
+      'Enable this and add a folder to show the library menu to authorized members. Turning it off keeps folders and watch history.',
     'offline': 'Cannot reach {names}. Check the storage connection or mount.',
     'preparing': 'Building the library index. Items will appear automatically.',
     'sourceLocal': 'Local',
@@ -28,7 +31,7 @@ export default {
     'sectionAccess': 'Access & ratings',
     'sectionPlayback': 'Merge & transcoding',
     'emptyTitle': 'No local libraries configured',
-    'emptySubtitle': 'Add a folder so family members can browse, favorite, and resume playback on web and mobile.',
+    'emptySubtitle': 'Add a media folder on this server or connected storage.',
     'refreshOne': 'Refresh {name}',
     'scanning': 'Scanning library {progress}%',
     'scanQueued': 'Indexing queued, preparing to scan…',
