@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
 import { formatEpisodeCode, localResource } from '@/utils/localLibrary'
-import noImage from '@images/no-image.jpeg'
 
 /** 本地媒体库海报卡、专辑方卡与单集横版剧照卡共用的轻量条目结构。 */
 export interface LocalLibraryCardItem {
@@ -80,14 +80,38 @@ const rawPosterSrc = computed(() =>
   localResource(props.item.poster || props.item.image || props.item.thumb || props.fallbackArtwork),
 )
 
-const posterSrc = computed(() => rawPosterSrc.value || noImage)
-
-const episodeSrc = computed(
-  () =>
-    localResource(
-      props.item.thumb || props.item.backdrop || props.fallbackArtwork || props.item.poster || props.item.image,
-    ) || noImage,
+const rawEpisodeSrc = computed(() =>
+  localResource(
+    props.item.thumb || props.item.backdrop || props.fallbackArtwork || props.item.poster || props.item.image,
+  ),
 )
+
+const imageError = ref(false)
+watch([rawPosterSrc, rawEpisodeSrc], () => {
+  imageError.value = false
+})
+
+const hasPosterImage = computed(() => Boolean(rawPosterSrc.value) && !imageError.value)
+const hasEpisodeImage = computed(() => Boolean(rawEpisodeSrc.value) && !imageError.value)
+
+const placeholderKind = computed<ArtworkPlaceholderKind>(() => {
+  switch (props.item.item_type) {
+    case 'Movie':
+      return 'movie'
+    case 'Series':
+      return 'series'
+    case 'Season':
+      return 'season'
+    case 'Episode':
+      return 'episode'
+    case 'MusicAlbum':
+      return 'album'
+    case 'Audio':
+      return 'audio'
+    default:
+      return props.variant === 'episode' ? 'episode' : 'media'
+  }
+})
 
 const hasUnplayedBadge = computed(
   () => !props.item.played && typeof props.item.unplayed_count === 'number' && props.item.unplayed_count > 0,
@@ -154,7 +178,17 @@ function handleQuickPlay(event: Event) {
     @keydown.space.prevent="handleOpen"
   >
     <div class="ll-episode-card__media">
-      <VImg :src="episodeSrc" :aspect-ratio="16 / 9" cover class="ll-card-img" />
+      <VImg
+        v-if="hasEpisodeImage"
+        :src="rawEpisodeSrc"
+        :aspect-ratio="16 / 9"
+        cover
+        class="ll-card-img"
+        @error="imageError = true"
+      />
+      <div v-else class="ll-episode-card__fallback">
+        <MediaArtworkPlaceholder :kind="placeholderKind" />
+      </div>
       <div class="ll-episode-card__scrim" aria-hidden="true" />
 
       <span v-if="episodeCode" class="ll-pill ll-pill--tl num">
@@ -206,10 +240,17 @@ function handleQuickPlay(event: Event) {
     @keydown.space.prevent="handleOpen"
   >
     <div class="ll-poster-card__media">
-      <div v-if="isMusicItem && !rawPosterSrc" class="ll-music-placeholder">
-        <VIcon :icon="isAudioTrack ? 'mdi-music-note' : 'mdi-album'" size="40" class="ll-music-placeholder__icon" />
+      <VImg
+        v-if="hasPosterImage"
+        :src="rawPosterSrc"
+        :aspect-ratio="isMusicItem ? 1 : 2 / 3"
+        cover
+        class="ll-card-img"
+        @error="imageError = true"
+      />
+      <div v-else class="ll-poster-card__fallback" :class="{ 'll-poster-card__fallback--square': isMusicItem }">
+        <MediaArtworkPlaceholder :kind="placeholderKind" />
       </div>
-      <VImg v-else :src="posterSrc" :aspect-ratio="isMusicItem ? 1 : 2 / 3" cover class="ll-card-img" />
 
       <div class="ll-poster-card__hover" aria-hidden="true">
         <span class="ll-poster-card__hover-icon">
@@ -298,17 +339,18 @@ function handleQuickPlay(event: Event) {
   box-shadow: 0 0 0 2px var(--mp-primary-soft);
 }
 
-.ll-music-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 1;
-  background: linear-gradient(135deg, var(--mp-primary-soft), var(--mp-muted));
+.ll-poster-card__fallback {
+  aspect-ratio: 2 / 3;
+  inline-size: 100%;
 }
 
-.ll-music-placeholder__icon {
-  color: var(--mp-primary-fg);
-  opacity: 0.72;
+.ll-poster-card__fallback--square {
+  aspect-ratio: 1;
+}
+
+.ll-episode-card__fallback {
+  aspect-ratio: 16 / 9;
+  inline-size: 100%;
 }
 
 .ll-card-img {

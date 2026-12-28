@@ -4,12 +4,12 @@ import { getApiErrorMessage } from '@/api/client'
 import AppFilterBar from '@/components/filter/AppFilterBar.vue'
 import LocalAudioMiniPlayer, { type MiniAudioTrack } from '@/components/LocalAudioMiniPlayer.vue'
 import LocalLibraryCard, { type LocalLibraryCardItem } from '@/components/cards/LocalLibraryCard.vue'
+import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
 import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
 import { formatEpisodeCode, hasLocalLibrary, LOCAL_SERVER, librarySelection, localResource } from '@/utils/localLibrary'
-import noImage from '@images/no-image.jpeg'
 
 /** 媒体源内的单条视音频或字幕轨道结构。 */
 interface MediaStream {
@@ -231,6 +231,46 @@ const heroBackdrop = computed(() => {
   const target = currentItem.value
   return localResource(target?.backdrop || target?.thumb || target?.poster || target?.image)
 })
+
+const heroPosterSrc = computed(() => {
+  if (detail.value) {
+    return localResource(
+      detail.value.item_type === 'Episode'
+        ? detail.value.thumb || detail.value.backdrop || detail.value.poster
+        : detail.value.poster || detail.value.thumb,
+    )
+  }
+  if (parent.value) {
+    return localResource(parent.value.poster || parent.value.image)
+  }
+  return ''
+})
+
+const heroImageError = ref(false)
+watch(heroPosterSrc, () => {
+  heroImageError.value = false
+})
+
+const hasHeroPoster = computed(() => Boolean(heroPosterSrc.value) && !heroImageError.value)
+
+function resolveArtworkKind(itemType?: string): ArtworkPlaceholderKind {
+  switch (itemType) {
+    case 'Movie':
+      return 'movie'
+    case 'Series':
+      return 'series'
+    case 'Season':
+      return 'season'
+    case 'Episode':
+      return 'episode'
+    case 'MusicAlbum':
+      return 'album'
+    case 'Audio':
+      return 'audio'
+    default:
+      return 'media'
+  }
+}
 
 const posterGridStyle = computed(() => ({
   '--ll-card-min': `${posterMinWidth.value}px`,
@@ -1351,21 +1391,9 @@ onBeforeUnmount(() => {
                   'll-hero-poster--square': isAudioDetail,
                 }"
               >
-                <div
-                  v-if="isAudioDetail && !localResource(detail.poster || detail.thumb)"
-                  class="ll-hero-music-fallback"
-                >
-                  <VIcon icon="mdi-music-note" size="56" class="ll-hero-music-fallback__icon" />
-                </div>
                 <VImg
-                  v-else
-                  :src="
-                    localResource(
-                      detail.item_type === 'Episode'
-                        ? detail.thumb || detail.backdrop || detail.poster
-                        : detail.poster || detail.thumb,
-                    ) || noImage
-                  "
+                  v-if="hasHeroPoster"
+                  :src="heroPosterSrc"
                   :aspect-ratio="
                     isAudioDetail
                       ? 1
@@ -1375,7 +1403,19 @@ onBeforeUnmount(() => {
                   "
                   cover
                   class="ll-hero-poster__img"
+                  @error="heroImageError = true"
                 />
+                <div
+                  v-else
+                  class="ll-hero-poster__fallback"
+                  :class="{
+                    'll-hero-poster__fallback--square': isAudioDetail,
+                    'll-hero-poster__fallback--landscape':
+                      detail.item_type === 'Episode' && (detail.thumb || detail.backdrop),
+                  }"
+                >
+                  <MediaArtworkPlaceholder :kind="resolveArtworkKind(detail.item_type)" :icon-size="48" />
+                </div>
               </div>
 
               <div class="ll-hero-meta">
@@ -1615,16 +1655,21 @@ onBeforeUnmount(() => {
           <div class="ll-hero-body">
             <div class="ll-hero-content">
               <div class="ll-hero-poster" :class="isAlbumView ? 'll-hero-poster--square' : 'll-hero-poster--series'">
-                <div v-if="isAlbumView && !localResource(parent.poster || parent.image)" class="ll-hero-music-fallback">
-                  <VIcon icon="mdi-album" size="56" class="ll-hero-music-fallback__icon" />
-                </div>
                 <VImg
-                  v-else
-                  :src="localResource(parent.poster || parent.image) || noImage"
+                  v-if="hasHeroPoster"
+                  :src="heroPosterSrc"
                   :aspect-ratio="isAlbumView ? 1 : 2 / 3"
                   cover
                   class="ll-hero-poster__img"
+                  @error="heroImageError = true"
                 />
+                <div
+                  v-else
+                  class="ll-hero-poster__fallback"
+                  :class="{ 'll-hero-poster__fallback--square': isAlbumView }"
+                >
+                  <MediaArtworkPlaceholder :kind="resolveArtworkKind(parent.item_type)" :icon-size="48" />
+                </div>
               </div>
 
               <div class="ll-hero-meta">
@@ -2495,20 +2540,20 @@ onBeforeUnmount(() => {
   inline-size: 320px;
 }
 
-.ll-hero-music-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 1;
+.ll-hero-poster__fallback {
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
   border-radius: 14px;
   border: 1px solid var(--mp-border);
-  background: linear-gradient(135deg, var(--mp-primary-soft), var(--mp-muted));
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
 }
 
-.ll-hero-music-fallback__icon {
-  color: var(--mp-primary-fg);
-  opacity: 0.78;
+.ll-hero-poster__fallback--square {
+  aspect-ratio: 1;
+}
+
+.ll-hero-poster__fallback--landscape {
+  aspect-ratio: 16 / 9;
 }
 
 .ll-hero-poster__img {

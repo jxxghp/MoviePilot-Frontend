@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { MediaServerPlayItem } from '@/api/types'
-import noImage from '@images/no-image.jpeg'
+import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
 import { openMediaServerItem } from '@/utils/appDeepLink'
 import { vNativeCardMenu } from '@/native/card'
 import { nativeChromeActive } from '@/native/layout'
@@ -58,10 +58,28 @@ const nativeCardMenu = computed(() =>
   ),
 )
 
+const hasImageSource = computed(() => Boolean(props.media?.image) && !imageLoadError.value)
+
+watch(
+  () => props.media?.image,
+  () => {
+    imageLoaded.value = false
+    imageLoadError.value = false
+  },
+)
+
+const placeholderKind = computed<ArtworkPlaceholderKind>(() => {
+  const type = props.media?.type || ''
+  if (type === '电影') return 'movie'
+  if (type === '电视剧') return 'series'
+  if (type === '音乐') return 'album'
+  return 'episode'
+})
+
 // 计算图片地址
 const getImgUrl = computed(() => {
   const image = props.media?.image || ''
-  if (!image || imageLoadError.value) return noImage
+  if (!image || imageLoadError.value) return ''
   return getProxyImageUrl(image, {
     useCache: globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE,
     useCookies: props.media?.use_cookies,
@@ -92,7 +110,19 @@ const getImgUrl = computed(() => {
           @click="goPlay"
         >
           <template #image>
+            <div v-if="!hasImageSource" class="backdrop-card-fallback-stage">
+              <MediaArtworkPlaceholder :kind="placeholderKind" />
+              <VCardText
+                class="backdrop-card-overlay w-full flex flex-col justify-end absolute bottom-0 cursor-pointer pa-3"
+              >
+                <h1 class="backdrop-card-title mb-1 line-clamp-2 overflow-hidden text-ellipsis">
+                  {{ props.media?.title }}
+                </h1>
+                <span v-if="props.media?.subtitle" class="backdrop-card-subtitle">{{ props.media?.subtitle }}</span>
+              </VCardText>
+            </div>
             <VImg
+              v-else
               :src="getImgUrl"
               :aspect-ratio="3 / 2"
               class="backdrop-card-image"
@@ -145,6 +175,12 @@ const getImgUrl = computed(() => {
 }
 
 .backdrop-card-image {
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+.backdrop-card-fallback-stage {
+  position: relative;
   block-size: 100%;
   inline-size: 100%;
 }

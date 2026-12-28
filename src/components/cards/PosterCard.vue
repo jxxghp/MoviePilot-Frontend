@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { PropType } from 'vue'
 import type { MediaServerPlayItem } from '@/api/types'
-import noImage from '@images/no-image.jpeg'
+import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
 import { openMediaServerItem } from '@/utils/appDeepLink'
 import { vNativeCardMenu } from '@/native/card'
 import { nativeChromeActive } from '@/native/layout'
@@ -39,9 +39,28 @@ function getChipColor(type: string) {
   else return 'poster-card-chip--other'
 }
 
+const hasImageSource = computed(() => Boolean(props.media?.image) && !imageLoadError.value)
+const hasRealImage = computed(() => hasImageSource.value && isImageLoaded.value)
+
+watch(
+  () => props.media?.image,
+  () => {
+    isImageLoaded.value = false
+    imageLoadError.value = false
+  },
+)
+
+const placeholderKind = computed<ArtworkPlaceholderKind>(() => {
+  const type = props.media?.type || ''
+  if (type === '电影') return 'movie'
+  if (type === '电视剧') return 'series'
+  if (type === '音乐') return 'album'
+  return 'media'
+})
+
 // 计算图片地址
 const getImgUrl = computed(() => {
-  if (imageLoadError.value) return noImage
+  if (!hasImageSource.value) return ''
   const image = props.media?.image || ''
   return getProxyImageUrl(image, {
     useCache: globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE,
@@ -89,8 +108,13 @@ const nativeCardMenu = computed(() =>
             'poster-card--loaded': isImageLoaded,
           }"
         >
+          <!-- 无封面或加载失败时渲染语义渐变底图，不再显示默认灰图 -->
+          <div v-if="!hasRealImage" class="poster-card__fallback" aria-hidden="true">
+            <MediaArtworkPlaceholder :kind="placeholderKind" />
+          </div>
           <!-- 媒体服务器缩略图统一采用匿名 CORS，由浏览器按代理响应头复用 HTTP 缓存。 -->
           <VImg
+            v-if="hasImageSource"
             :aspect-ratio="2 / 3"
             :src="getImgUrl"
             crossorigin="anonymous"
@@ -108,7 +132,7 @@ const nativeCardMenu = computed(() =>
           </VImg>
           <!-- 类型角标 -->
           <VChip
-            v-show="isImageLoaded"
+            v-show="isImageLoaded || !hasImageSource"
             variant="flat"
             size="small"
             :class="getChipColor(props.media?.type || '')"
@@ -118,9 +142,9 @@ const nativeCardMenu = computed(() =>
           </VChip>
           <!-- 详情 -->
           <VCardText
-            v-show="hover.isHovering || imageLoadError"
+            v-show="hover.isHovering || !hasImageSource"
             class="poster-card-detail w-full h-full flex flex-col justify-end absolute inset-0 cursor-pointer"
-            @click.stop="goPlay(hover.isHovering)"
+            @click.stop="goPlay(true)"
           >
             <span v-if="props.media?.subtitle" class="poster-card-subtitle">{{ props.media?.subtitle }}</span>
             <h1 class="poster-card-title mb-1 line-clamp-2 overflow-hidden text-ellipsis">
@@ -148,6 +172,11 @@ const nativeCardMenu = computed(() =>
 .poster-card-image {
   block-size: 100%;
   inline-size: 100%;
+}
+
+.poster-card__fallback {
+  position: absolute;
+  inset: 0;
 }
 
 .poster-card-image :deep(.v-img__img) {

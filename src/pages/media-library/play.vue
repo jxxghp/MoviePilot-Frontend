@@ -2,9 +2,9 @@
 import api from '@/api'
 import { localSeasonEpisodes } from '@/api/localEpisodes'
 import { getApiErrorMessage } from '@/api/client'
+import MediaArtworkPlaceholder from '@/components/MediaArtworkPlaceholder.vue'
 import { formatEpisodeCode, LOCAL_SERVER, localResource } from '@/utils/localLibrary'
 import type Hls from 'hls.js'
-import noImage from '@images/no-image.jpeg'
 
 /** 原画或转码版本包含的音视频与字幕轨道。 */
 interface MediaStream {
@@ -1335,11 +1335,11 @@ onBeforeUnmount(() => {
       <div v-if="upNextVisible && nextEpisode" class="cinema-upnext">
         <div class="cinema-upnext__thumb">
           <img
-            :src="
-              localResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster) || noImage
-            "
+            v-if="localResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster)"
+            :src="localResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster)"
             :alt="nextEpisode.title"
           />
+          <MediaArtworkPlaceholder v-else kind="episode" compact />
           <span v-if="formatEpisodeCode(nextEpisode)" class="cinema-upnext__code num">
             {{ formatEpisodeCode(nextEpisode) }}
           </span>
@@ -1787,9 +1787,11 @@ onBeforeUnmount(() => {
           >
             <div class="cinema-queue-row__thumb">
               <img
-                :src="localResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster) || noImage"
+                v-if="localResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster)"
+                :src="localResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster)"
                 :alt="ep.title"
               />
+              <MediaArtworkPlaceholder v-else kind="episode" compact />
               <span v-if="formatEpisodeCode(ep)" class="cinema-queue-row__code num">
                 {{ formatEpisodeCode(ep) }}
               </span>
