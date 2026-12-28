@@ -6232,7 +6232,8 @@ export default {
       sectionTitle: '選擇連線方式',
       internalTitle: '綠聯 NAS 帳號',
       internalBadge: '支援自動掃描',
-      internalDesc: '使用 UGOS Pro 系統帳號登入影視中心，支援入庫後自動重新整理媒體庫。',
+      internalDesc:
+        '使用 UGOS Pro 系統帳號登入影視中心，支援入庫後自動重新整理媒體庫，不支援 mp 官方 app 播放綠聯媒體庫。',
       internalGuide: '支援 HTTP 9999 或 HTTPS 9443 位址，請填寫 UGOS Pro NAS 系統帳號密碼。',
       internalHostPlaceholder: 'http://192.168.1.10:9999 或 https://192.168.1.10:9443',
       internalHostHint: 'UGOS Pro 存取位址（HTTP 9999 或 HTTPS 9443）',
@@ -6242,7 +6243,8 @@ export default {
       internalPasswordHint: 'UGOS Pro NAS 系統登入密碼',
       mediaServiceTitle: '媒體庫服務（Emby 相容）',
       mediaServiceBadge: '支援分集統計',
-      mediaServiceDesc: '使用影視中心建立的第三方媒體庫專用帳號，暫不支援遠端觸發掃描。',
+      mediaServiceDesc:
+        '使用影視中心建立的第三方媒體庫專用帳號，支援 mp 官方 app 播放綠聯媒體庫，暫不支援遠端觸發掃描。',
       mediaServiceGuide:
         '請先在綠聯「影視中心 → 設定 → 媒體伺服器」中開啟媒體庫服務並建立專用帳號（非 NAS 系統帳號），預設連接埠 HTTPS 9443；此模式暫不支援遠端觸發媒體庫掃描。',
       mediaServiceHostPlaceholder: 'https://192.168.1.10:9443',
