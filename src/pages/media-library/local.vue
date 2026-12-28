@@ -5,8 +5,10 @@ import AppFilterBar from '@/components/filter/AppFilterBar.vue'
 import LocalAudioMiniPlayer, { type MiniAudioTrack } from '@/components/LocalAudioMiniPlayer.vue'
 import LocalLibraryCard, { type LocalLibraryCardItem } from '@/components/cards/LocalLibraryCard.vue'
 import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
+import { useTheme } from 'vuetify'
 import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
+import { useNativePageHeader } from '@/native/page'
 import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
 import {
@@ -104,10 +106,13 @@ const DETAIL_LIST_PAGE_SIZE = 20
 
 const route = useRoute()
 const router = useRouter()
+const theme = useTheme()
 const { t } = useI18n()
 const base = '/media-library/local'
 const userStore = useUserStore()
 const userID = userStore.userID
+const isGlassTheme = computed(() => theme.name.value === 'glass')
+const isDetailView = computed(() => Boolean(route.query.item))
 const { gap: posterGap, minItemWidth: posterMinWidth } = usePosterCardLayout()
 
 /** 只接收本人获准访问的分库状态，目录路径与后台任务详情仅管理员可见。 */
@@ -196,8 +201,8 @@ let next = 0
 let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined
 let loadMoreObserver: IntersectionObserver | undefined
 
-// ==================== 与订阅/探索一致的全局动态页头多 Tab 结构 ====================
-const localLibraryTabs = computed(() => getLocalLibraryTabs(t))
+// ==================== 与订阅/探索一致的全局动态页头多 Tab 结构（进入详情页时自动隐藏） ====================
+const localLibraryTabs = computed(() => (isDetailView.value ? [] : getLocalLibraryTabs(t)))
 const { registerHeaderTab } = useDynamicHeaderTab()
 
 function toggleSearchBar() {
@@ -326,7 +331,44 @@ const isSeriesView = computed(() => parent.value?.item_type === 'Series')
 const isSeasonView = computed(() => parent.value?.item_type === 'Season')
 const isAlbumView = computed(() => parent.value?.item_type === 'MusicAlbum')
 const isAudioDetail = computed(() => detail.value?.item_type === 'Audio')
+const isEpisodeLandscapeHero = computed(
+  () => detail.value?.item_type === 'Episode' && Boolean(detail.value.thumb || detail.value.backdrop),
+)
 const hasMiniAudio = computed(() => audioQueue.value.length > 0 && Boolean(audioCurrentId.value))
+
+useNativePageHeader({
+  title: () => (isDetailView.value ? currentItem.value?.title : undefined),
+})
+
+/** 详情页沉浸头部下方的精简属性列表（时长/季集数、类型流派、分级）。 */
+const detailMetaAttributes = computed(() => {
+  const target = currentItem.value
+  if (!target) return []
+  const parts: string[] = []
+  if (isAudioDetail.value) {
+    const trackDur = formatTrackDuration(target.duration_ms)
+    if (trackDur) parts.push(trackDur)
+  } else {
+    const dur = formatDuration(target.duration_ms)
+    if (dur) parts.push(dur)
+  }
+  if (isAlbumView.value && (detailChildTotal.value > 0 || items.value.length > 0)) {
+    parts.push(t('localLibrary.trackCount', { count: detailChildTotal.value || items.value.length }))
+  }
+  if (target.season_count) {
+    parts.push(t('localLibrary.seasonCount', { count: target.season_count }))
+  }
+  if (target.episode_count) {
+    parts.push(t('localLibrary.episodeCount', { count: target.episode_count }))
+  }
+  if (target.genres?.length) {
+    parts.push(target.genres.slice(0, 4).join('、'))
+  }
+  if (target.official_rating) {
+    parts.push(target.official_rating)
+  }
+  return parts
+})
 
 const heroBackdrop = computed(() => {
   const target = currentItem.value
@@ -377,8 +419,6 @@ const posterGridStyle = computed(() => ({
   '--ll-card-min': `${posterMinWidth.value}px`,
   '--ll-card-gap': `${posterGap.value}px`,
 }))
-
-const activeFolderName = computed(() => folders.value.find(row => row.id === selected.value)?.name || '')
 
 const showTypeFilter = computed(() => {
   const types = filterOptions.value.item_types ?? []
@@ -637,42 +677,6 @@ function playMediaItem(item: Item, sourceId?: string) {
     return
   }
   launchPlayerWindow(item.item_id, sourceId)
-}
-
-/** 返回媒体库根视图或指定父级条目。 */
-function navigateToRoot(folderId?: string) {
-  const targetFolder = folderId !== undefined ? folderId : selected.value
-  void router.push({ path: base, query: targetFolder ? { library: targetFolder } : {} })
-}
-
-/** 返回上一级。 */
-function navigateBack() {
-  if (router.options.history.state.back?.toString().startsWith(base)) {
-    router.back()
-    return
-  }
-  if (detail.value?.season_id) {
-    void router.replace({
-      path: base,
-      query: { ...(selected.value ? { library: selected.value } : {}), item: detail.value.season_id },
-    })
-    return
-  }
-  if (detail.value?.parent_id && detail.value.item_type === 'Audio') {
-    void router.replace({
-      path: base,
-      query: { ...(selected.value ? { library: selected.value } : {}), item: detail.value.parent_id },
-    })
-    return
-  }
-  if (currentItem.value?.series_id && currentItem.value.item_type !== 'Series') {
-    void router.replace({
-      path: base,
-      query: { ...(selected.value ? { library: selected.value } : {}), item: currentItem.value.series_id },
-    })
-    return
-  }
-  navigateToRoot(selected.value)
 }
 
 /** 切换目录文件夹并重置次级筛选。 */
@@ -1181,9 +1185,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="local-library-page" :class="{ 'local-library-page--with-audio': hasMiniAudio }">
+  <div
+    class="local-library-page"
+    :class="{
+      'local-library-page--detail': isDetailView,
+      'local-library-page--with-audio': hasMiniAudio,
+    }"
+  >
     <!-- ==================== 根视图：与订阅/探索一致的多 Tab VWindow 结构 ==================== -->
-    <template v-if="!route.query.item">
+    <template v-if="!isDetailView">
       <VAlert v-if="offline.length" density="compact" type="warning" variant="tonal" class="mb-3">
         {{ t('localLibrary.offline', { names: offline.join(' · ') }) }}
       </VAlert>
@@ -1486,548 +1496,271 @@ onBeforeUnmount(() => {
       </VWindow>
     </template>
 
-    <!-- ==================== 多级详情视图（剧集 -> 分季 -> 单集 / 电影 / 音乐专辑 -> 单曲） ==================== -->
-    <div v-else class="ll-detail-page">
-      <div class="ll-detail-nav mb-4">
-        <VBtn
-          variant="tonal"
-          size="small"
-          icon="mdi-arrow-left"
-          :aria-label="t('localLibrary.back')"
-          @click="navigateBack"
-        />
-        <nav class="ll-breadcrumb" aria-label="Breadcrumb">
-          <button type="button" class="ll-breadcrumb__link" @click="navigateToRoot('')">
-            {{ t('navItems.mediaInfo') }}
-          </button>
-          <template v-if="activeFolderName">
-            <VIcon icon="mdi-chevron-right" size="14" class="ll-breadcrumb__sep" />
-            <button type="button" class="ll-breadcrumb__link" @click="navigateToRoot(selected)">
-              {{ activeFolderName }}
-            </button>
-          </template>
-          <template v-if="currentItem?.series_id && currentItem.series_name && currentItem.item_type !== 'Series'">
-            <VIcon icon="mdi-chevron-right" size="14" class="ll-breadcrumb__sep" />
-            <button
-              type="button"
-              class="ll-breadcrumb__link"
-              @click="openItem({ item_id: currentItem.series_id, title: currentItem.series_name, item_type: 'Series' })"
-            >
-              {{ currentItem.series_name }}
-            </button>
-          </template>
-          <template v-if="currentItem?.season_id && currentItem.season_name && currentItem.item_type === 'Episode'">
-            <VIcon icon="mdi-chevron-right" size="14" class="ll-breadcrumb__sep" />
-            <button
-              type="button"
-              class="ll-breadcrumb__link"
-              @click="openItem({ item_id: currentItem.season_id, title: currentItem.season_name, item_type: 'Season' })"
-            >
-              {{ currentItem.season_name }}
-            </button>
-          </template>
-          <template v-if="currentItem?.parent_id && currentItem.album && currentItem.item_type === 'Audio'">
-            <VIcon icon="mdi-chevron-right" size="14" class="ll-breadcrumb__sep" />
-            <button
-              type="button"
-              class="ll-breadcrumb__link"
-              @click="openItem({ item_id: currentItem.parent_id, title: currentItem.album, item_type: 'MusicAlbum' })"
-            >
-              {{ currentItem.album }}
-            </button>
-          </template>
-          <template v-if="currentItem?.title">
-            <VIcon icon="mdi-chevron-right" size="14" class="ll-breadcrumb__sep" />
-            <span class="ll-breadcrumb__current text-truncate">{{ currentItem.title }}</span>
-          </template>
-        </nav>
-      </div>
-
-      <VAlert v-if="error" type="warning" variant="tonal" class="mb-4">
-        {{ error }}
-        <template #append>
-          <VBtn variant="text" size="small" @click="load()">{{ t('common.retry') }}</VBtn>
-        </template>
-      </VAlert>
-
-      <!-- 详情页骨架屏 -->
-      <div v-if="busy && !detail && !parent" class="ll-hero-skeleton mb-6" aria-busy="true">
-        <div class="ll-hero-skeleton__poster">
-          <VSkeletonLoader class="ll-skeleton-fill object-cover aspect-w-2 aspect-h-3" />
+    <!-- ==================== 沉浸式多级详情视图（参考媒体信息详情页，无顶部标签与面包屑） ==================== -->
+    <div
+      v-else
+      class="ll-detail-root max-w-8xl mx-auto px-4"
+      :class="{
+        'll-detail-glass': isGlassTheme,
+      }"
+    >
+      <!-- 全宽延伸至顶部导航背后的沉浸式海报/背景图 -->
+      <template v-if="heroBackdrop">
+        <div class="vue-media-back vue-media-back-image absolute left-0 top-0 w-full h-96">
+          <VImg class="h-96" position="top" :src="heroBackdrop" cover />
         </div>
-        <div class="ll-hero-skeleton__body">
-          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--title" />
-          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--meta" />
-          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--cta" />
-          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--text" />
-          <VSkeletonLoader class="ll-skeleton-line ll-skeleton-line--text-short" />
-        </div>
-      </div>
+        <div class="vue-media-back vue-media-back-overlay absolute left-0 top-0 w-full h-96" />
+      </template>
 
-      <!-- 层级 3：电影 / 单集 / 音乐单曲详情 -->
-      <template v-else-if="detail">
-        <VCard class="ll-hero-card overflow-hidden mb-5" data-glass-optical-boundary>
-          <div class="ll-hero-body">
+      <div class="ll-detail-page">
+        <VAlert v-if="error" type="warning" variant="tonal" class="mb-4">
+          {{ error }}
+          <template #append>
+            <VBtn variant="text" size="small" @click="load()">{{ t('common.retry') }}</VBtn>
+          </template>
+        </VAlert>
+
+        <!-- 初次加载状态：对齐 MediaDetailView 的 LoadingBanner -->
+        <LoadingBanner v-if="busy && !detail && !parent" class="mt-12" />
+
+        <!-- 详情内容（电影 / 单集 / 单曲 / 剧集 / 分季 / 专辑共用沉浸式头部） -->
+        <template v-else-if="currentItem">
+          <div class="ll-media-header">
             <div
-              v-if="heroBackdrop"
-              class="ll-hero-backdrop"
-              :style="{ backgroundImage: `url(${heroBackdrop})` }"
-              aria-hidden="true"
-            />
-            <div class="ll-hero-content">
+              class="ll-media-poster"
+              :class="{
+                'll-media-poster--square': isAudioDetail || isAlbumView,
+                'll-media-poster--landscape': isEpisodeLandscapeHero,
+              }"
+            >
+              <VImg
+                v-if="hasHeroPoster"
+                :src="heroPosterSrc"
+                :aspect-ratio="isAudioDetail || isAlbumView ? 1 : isEpisodeLandscapeHero ? 16 / 9 : 2 / 3"
+                transition="fade-transition"
+                cover
+                class="ll-media-poster-img object-cover"
+                :class="
+                  isAudioDetail || isAlbumView
+                    ? 'aspect-square'
+                    : isEpisodeLandscapeHero
+                      ? 'll-aspect-landscape'
+                      : 'aspect-w-2 aspect-h-3'
+                "
+                @error="heroImageError = true"
+              >
+                <template #placeholder>
+                  <div class="w-full h-full">
+                    <VSkeletonLoader
+                      class="ll-skeleton-fill object-cover"
+                      :class="isAudioDetail || isAlbumView ? 'aspect-square' : 'aspect-w-2 aspect-h-3'"
+                    />
+                  </div>
+                </template>
+              </VImg>
               <div
-                class="ll-hero-poster"
+                v-else
+                class="ll-media-poster-fallback"
                 :class="{
-                  'll-hero-poster--landscape': detail.item_type === 'Episode' && (detail.thumb || detail.backdrop),
-                  'll-hero-poster--square': isAudioDetail,
+                  'll-media-poster-fallback--square': isAudioDetail || isAlbumView,
+                  'll-media-poster-fallback--landscape': isEpisodeLandscapeHero,
                 }"
               >
-                <VImg
-                  v-if="hasHeroPoster"
-                  :src="heroPosterSrc"
-                  :aspect-ratio="
-                    isAudioDetail
-                      ? 1
-                      : detail.item_type === 'Episode' && (detail.thumb || detail.backdrop)
-                        ? 16 / 9
-                        : 2 / 3
+                <MediaArtworkPlaceholder
+                  :kind="resolveArtworkKind(currentItem.item_type)"
+                  :orientation="
+                    isAudioDetail || isAlbumView ? 'square' : isEpisodeLandscapeHero ? 'landscape' : 'portrait'
                   "
-                  transition="fade-transition"
-                  cover
-                  class="ll-hero-poster__img"
-                  @error="heroImageError = true"
-                >
-                  <template #placeholder>
-                    <div class="w-full h-full">
-                      <VSkeletonLoader class="ll-skeleton-fill" />
-                    </div>
-                  </template>
-                </VImg>
-                <div
-                  v-else
-                  class="ll-hero-poster__fallback"
-                  :class="{
-                    'll-hero-poster__fallback--square': isAudioDetail,
-                    'll-hero-poster__fallback--landscape':
-                      detail.item_type === 'Episode' && (detail.thumb || detail.backdrop),
-                  }"
-                >
-                  <MediaArtworkPlaceholder
-                    :kind="resolveArtworkKind(detail.item_type)"
-                    :orientation="
-                      isAudioDetail
-                        ? 'square'
-                        : detail.item_type === 'Episode' && (detail.thumb || detail.backdrop)
-                          ? 'landscape'
-                          : 'portrait'
-                    "
-                    :icon-size="56"
-                  />
-                </div>
-              </div>
-
-              <div class="ll-hero-meta">
-                <div class="ll-hero-title-group">
-                  <h1 class="ll-hero-title">{{ detail.title }}</h1>
-                  <div v-if="detail.original_title && detail.original_title !== detail.title" class="ll-hero-subtitle">
-                    {{ detail.original_title }}
-                  </div>
-                  <div v-if="isAudioDetail && (detail.artist || detail.subtitle)" class="ll-hero-subtitle">
-                    {{ detail.artist || detail.subtitle }}
-                    <template v-if="detail.album"> · {{ detail.album }}</template>
-                  </div>
-                  <div v-if="detail.tagline" class="ll-hero-tagline">“{{ detail.tagline }}”</div>
-                </div>
-
-                <div class="ll-meta-strip num">
-                  <span class="ll-meta-pill ll-meta-pill--accent">{{ t('localLibrary.sourceLocal') }}</span>
-                  <span v-if="formatEpisodeCode(detail)" class="ll-meta-pill">{{ formatEpisodeCode(detail) }}</span>
-                  <span v-if="detail.year" class="ll-meta-item">{{ detail.year }}</span>
-                  <span v-if="isAudioDetail && formatTrackDuration(detail.duration_ms)" class="ll-meta-item">
-                    {{ formatTrackDuration(detail.duration_ms) }}
-                  </span>
-                  <span v-else-if="formatDuration(detail.duration_ms)" class="ll-meta-item">
-                    {{ formatDuration(detail.duration_ms) }}
-                  </span>
-                  <span v-if="detail.rating" class="ll-meta-item ll-meta-item--rating">
-                    <VIcon icon="mdi-star" size="14" class="ll-meta-star" />
-                    {{ detail.rating.toFixed(1) }}
-                  </span>
-                  <span v-if="detail.official_rating" class="ll-meta-pill">{{ detail.official_rating }}</span>
-                </div>
-
-                <div v-if="(detail.genres?.length ?? 0) > 0" class="ll-genre-row">
-                  <span v-for="tag in (detail.genres ?? []).slice(0, 6)" :key="tag" class="ll-genre-pill">
-                    {{ tag }}
-                  </span>
-                </div>
-
-                <div class="ll-action-bar">
-                  <VBtn
-                    color="primary"
-                    size="large"
-                    rounded="pill"
-                    :prepend-icon="
-                      isAudioDetail && audioCurrentId === detail.item_id && audioPlaying ? 'mdi-pause' : 'mdi-play'
-                    "
-                    :disabled="!isAudioDetail && !source"
-                    class="ll-primary-play-btn"
-                    @click="playMediaItem(detail, source)"
-                  >
-                    {{
-                      !detail.played && detail.played_percentage ? t('localLibrary.resumePlay') : t('localLibrary.play')
-                    }}
-                  </VBtn>
-                  <VBtn
-                    :disabled="writing"
-                    :color="detail.favorite ? 'error' : undefined"
-                    variant="tonal"
-                    rounded="pill"
-                    :prepend-icon="detail.favorite ? 'mdi-heart' : 'mdi-heart-outline'"
-                    @click="toggle('favorite')"
-                  >
-                    {{ detail.favorite ? t('localLibrary.unfavorite') : t('localLibrary.favorite') }}
-                  </VBtn>
-                  <VBtn
-                    :disabled="writing"
-                    :color="detail.played ? 'success' : undefined"
-                    variant="tonal"
-                    rounded="pill"
-                    :prepend-icon="detail.played ? 'mdi-check-circle' : 'mdi-check-circle-outline'"
-                    @click="toggle('played')"
-                  >
-                    {{ detail.played ? t('localLibrary.markNew') : t('localLibrary.markPlayed') }}
-                  </VBtn>
-                </div>
-
-                <div v-if="detail.played_percentage && !detail.played" class="ll-hero-progress">
-                  <VProgressLinear :model-value="detail.played_percentage" color="primary" height="5" rounded />
-                </div>
-
-                <p v-if="detail.overview" class="ll-hero-overview mb-0">
-                  {{ detail.overview }}
-                </p>
+                  :icon-size="56"
+                />
               </div>
             </div>
-          </div>
-        </VCard>
 
-        <!-- 对齐 App 播前版本/视频/音轨/字幕选择卡 -->
-        <VCard v-if="sources.length > 0" class="ll-spec-card mb-6" data-glass-optical-boundary>
-          <div class="ll-spec-row">
-            <span class="ll-spec-row__label">
-              {{
-                sources.length > 1
-                  ? t('localLibrary.version')
-                  : isAudioDetail
-                    ? t('localLibrary.typeAudio')
-                    : t('localLibrary.videoTrack')
-              }}
-            </span>
-            <div class="ll-spec-row__value">
-              <VSelect
-                v-if="sources.length > 1"
-                v-model="source"
-                :items="sources.map(s => ({ id: s.id, title: formatSourceSpec(s) || s.name || s.id }))"
-                item-title="title"
-                item-value="id"
-                density="compact"
-                variant="plain"
-                hide-details
-                class="ll-spec-select"
-              />
-              <span v-else class="num">{{ formatSourceSpec(activeSource) }}</span>
-            </div>
-          </div>
+            <div class="ll-media-title">
+              <div v-if="formatEpisodeCode(currentItem) || currentItem.rating" class="ll-media-status">
+                <span v-if="formatEpisodeCode(currentItem)" class="ll-media-status-badge num">
+                  {{ formatEpisodeCode(currentItem) }}
+                </span>
+                <span v-if="currentItem.rating" class="ll-media-status-badge ll-media-status-badge--rating num">
+                  <VIcon icon="mdi-star" size="13" class="ll-meta-star" />
+                  <span>{{ currentItem.rating.toFixed(1) }}</span>
+                </span>
+              </div>
 
-          <div v-if="audioStreams.length > 0" class="ll-spec-row">
-            <span class="ll-spec-row__label">{{ t('localLibrary.audioTrack') }}</span>
-            <span class="ll-spec-row__value num">{{ formatAudioSummary(audioStreams) }}</span>
-          </div>
+              <div class="ll-media-title-row">
+                <h1 class="ll-media-heading" data-native-page-title>
+                  {{ currentItem.title }}
+                </h1>
+                <div v-if="currentItem.year" class="ll-media-year num">({{ currentItem.year }})</div>
+              </div>
 
-          <div v-if="subtitleStreams.length > 0" class="ll-spec-row">
-            <span class="ll-spec-row__label">{{ t('localLibrary.subtitleTrack') }}</span>
-            <span class="ll-spec-row__value">{{ formatSubtitleSummary(subtitleStreams) }}</span>
-          </div>
-        </VCard>
+              <div
+                v-if="(isAudioDetail || isAlbumView) && (currentItem.artist || currentItem.subtitle)"
+                class="ll-media-subtitle"
+              >
+                {{ currentItem.artist || currentItem.subtitle }}
+                <template v-if="isAudioDetail && currentItem.album"> · {{ currentItem.album }}</template>
+              </div>
+              <div
+                v-else-if="currentItem.original_title && currentItem.original_title !== currentItem.title"
+                class="ll-media-subtitle"
+              >
+                {{ currentItem.original_title }}
+              </div>
 
-        <!-- 单集详情页：同季剧集横向滚动 + 20条/页翻页 -->
-        <section
-          v-if="detail.item_type === 'Episode' && (siblingLoading || siblingEpisodes.length > 1)"
-          class="ll-section mb-6"
-        >
-          <div class="ll-section-header">
-            <div class="ll-section-header__left">
-              <h2 class="ll-section-title">{{ t('localLibrary.seasonEpisodesTitle') }}</h2>
-              <span v-if="siblingTotal > 0" class="ll-section-count num">
-                {{ t('localLibrary.episodeCount', { count: siblingTotal }) }}
+              <span v-if="detailMetaAttributes.length > 0" class="ll-media-attributes">
+                <template v-for="(attr, idx) in detailMetaAttributes" :key="`${idx}-${attr}`">
+                  <span v-if="idx > 0" class="mx-1">|</span>
+                  <span class="num">{{ attr }}</span>
+                </template>
               </span>
             </div>
 
-            <div v-if="siblingTotalPages > 1 || siblingPage > 1 || siblingHasMore" class="ll-pager">
-              <div v-if="siblingPageRanges.length > 0" class="ll-pager__ranges">
-                <button
-                  v-for="range in siblingPageRanges"
-                  :key="range.page"
-                  type="button"
-                  class="ll-pager__pill num"
-                  :class="{ 'is-active': siblingPage === range.page }"
-                  :disabled="siblingLoading"
-                  @click="goSiblingPage(range.page)"
-                >
-                  {{ range.label }}
-                </button>
-              </div>
-              <div class="ll-pager__nav">
-                <button
-                  type="button"
-                  class="ll-pager__btn"
-                  :disabled="siblingLoading || siblingPage <= 1"
-                  :aria-label="t('localLibrary.prevPage')"
-                  @click="goSiblingPage(siblingPage - 1)"
-                >
-                  <VIcon icon="mdi-chevron-left" size="16" />
-                  <span>{{ t('localLibrary.prevPage') }}</span>
-                </button>
-                <span class="ll-pager__status num">
-                  {{ t('localLibrary.pageStatus', { page: siblingPage, total: siblingTotalPages }) }}
-                </span>
-                <button
-                  type="button"
-                  class="ll-pager__btn"
-                  :disabled="siblingLoading || (!siblingHasMore && siblingPage >= siblingTotalPages)"
-                  :aria-label="t('localLibrary.nextPage')"
-                  @click="goSiblingPage(siblingPage + 1)"
-                >
-                  <span>{{ t('localLibrary.nextPage') }}</span>
-                  <VIcon icon="mdi-chevron-right" size="16" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="siblingLoading" class="ll-episode-strip" aria-busy="true">
-            <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
-              <div class="ll-skeleton-episode__thumb">
-                <VSkeletonLoader class="ll-skeleton-fill object-cover" />
-              </div>
-              <VSkeletonLoader class="ll-skeleton-card__title" />
-              <VSkeletonLoader class="ll-skeleton-card__sub" />
-            </div>
-          </div>
-
-          <div v-else ref="siblingEpisodeStripRef" class="ll-episode-strip">
-            <LocalLibraryCard
-              v-for="ep in siblingEpisodes"
-              :key="ep.item_id"
-              :item="ep"
-              variant="episode"
-              :fallback-artwork="detail.backdrop || detail.poster"
-              :active="ep.item_id === detail.item_id"
-              class="ll-episode-strip__item"
-              @open="openItem(ep)"
-              @play="launchPlayerWindow(ep.item_id)"
-            />
-          </div>
-        </section>
-
-        <!-- 演职员列表 -->
-        <section v-if="(detail.people?.length ?? 0) > 0" class="ll-section mb-6">
-          <div class="ll-section-header">
-            <h2 class="ll-section-title">{{ t('localLibrary.castTitle') }}</h2>
-          </div>
-          <div class="ll-cast-strip">
-            <div
-              v-for="person in (detail.people ?? []).slice(0, 14)"
-              :key="person.id || person.name"
-              class="ll-cast-card"
-            >
-              <VAvatar size="64" class="ll-cast-avatar">
-                <VImg v-if="localResource(person.image)" :src="localResource(person.image)" cover />
-                <VIcon v-else icon="mdi-account-outline" size="28" />
-              </VAvatar>
-              <div class="ll-cast-name">{{ person.name }}</div>
-              <div v-if="person.role" class="ll-cast-role">{{ person.role }}</div>
-            </div>
-          </div>
-        </section>
-      </template>
-
-      <!-- 层级 1 & 2：剧集详情 / 分季详情 / 音乐专辑详情 -->
-      <template v-else-if="parent">
-        <VCard class="ll-hero-card overflow-hidden mb-6" data-glass-optical-boundary>
-          <div
-            v-if="heroBackdrop"
-            class="ll-hero-backdrop"
-            :style="{ backgroundImage: `url(${heroBackdrop})` }"
-            aria-hidden="true"
-          />
-          <div class="ll-hero-body">
-            <div class="ll-hero-content">
-              <div class="ll-hero-poster" :class="isAlbumView ? 'll-hero-poster--square' : 'll-hero-poster--series'">
-                <VImg
-                  v-if="hasHeroPoster"
-                  :src="heroPosterSrc"
-                  :aspect-ratio="isAlbumView ? 1 : 2 / 3"
-                  transition="fade-transition"
-                  cover
-                  class="ll-hero-poster__img"
-                  @error="heroImageError = true"
-                >
-                  <template #placeholder>
-                    <div class="w-full h-full">
-                      <VSkeletonLoader class="ll-skeleton-fill" />
-                    </div>
-                  </template>
-                </VImg>
-                <div
-                  v-else
-                  class="ll-hero-poster__fallback"
-                  :class="{ 'll-hero-poster__fallback--square': isAlbumView }"
-                >
-                  <MediaArtworkPlaceholder
-                    :kind="resolveArtworkKind(parent.item_type)"
-                    :orientation="isAlbumView ? 'square' : 'portrait'"
-                    :icon-size="56"
+            <div class="ll-media-actions">
+              <VBtn
+                v-if="detail"
+                class="ll-media-action-btn ll-media-action-btn--primary"
+                color="primary"
+                variant="flat"
+                rounded="pill"
+                :disabled="!isAudioDetail && !source"
+                @click="playMediaItem(detail, source)"
+              >
+                <template #prepend>
+                  <VIcon
+                    :icon="
+                      isAudioDetail && audioCurrentId === detail.item_id && audioPlaying ? 'mdi-pause' : 'mdi-play'
+                    "
                   />
-                </div>
+                </template>
+                {{ !detail.played && detail.played_percentage ? t('localLibrary.resumePlay') : t('localLibrary.play') }}
+              </VBtn>
+              <VBtn
+                v-else-if="nextPlayableItem"
+                class="ll-media-action-btn ll-media-action-btn--primary"
+                color="primary"
+                variant="flat"
+                rounded="pill"
+                @click="playMediaItem(nextPlayableItem)"
+              >
+                <template #prepend>
+                  <VIcon icon="mdi-play" />
+                </template>
+                {{ formatHeroPlayLabel(nextPlayableItem) }}
+              </VBtn>
+
+              <div class="ll-media-action-secondary">
+                <VBtn
+                  class="ll-media-action-btn"
+                  :disabled="writing"
+                  :color="currentItem.favorite ? 'error' : 'warning'"
+                  variant="tonal"
+                  rounded="pill"
+                  @click="toggle('favorite')"
+                >
+                  <template #prepend>
+                    <VIcon :icon="currentItem.favorite ? 'mdi-heart' : 'mdi-heart-outline'" />
+                  </template>
+                  {{ currentItem.favorite ? t('localLibrary.unfavorite') : t('localLibrary.favorite') }}
+                </VBtn>
+                <VBtn
+                  class="ll-media-action-btn"
+                  :disabled="writing"
+                  :color="currentItem.played ? 'success' : 'info'"
+                  variant="tonal"
+                  rounded="pill"
+                  @click="toggle('played')"
+                >
+                  <template #prepend>
+                    <VIcon :icon="currentItem.played ? 'mdi-check-circle' : 'mdi-check-circle-outline'" />
+                  </template>
+                  {{ currentItem.played ? t('localLibrary.markNew') : t('localLibrary.markPlayed') }}
+                </VBtn>
               </div>
 
-              <div class="ll-hero-meta">
-                <div class="ll-hero-title-group">
-                  <h1 class="ll-hero-title">{{ parent.title }}</h1>
-                  <div v-if="isAlbumView && (parent.artist || parent.subtitle)" class="ll-hero-subtitle">
-                    {{ parent.artist || parent.subtitle }}
-                  </div>
-                  <div v-if="parent.original_title && parent.original_title !== parent.title" class="ll-hero-subtitle">
-                    {{ parent.original_title }}
-                  </div>
-                </div>
-
-                <div class="ll-meta-strip num">
-                  <span class="ll-meta-pill ll-meta-pill--accent">{{ t('localLibrary.sourceLocal') }}</span>
-                  <span v-if="parent.year" class="ll-meta-item">{{ parent.year }}</span>
-                  <span v-if="isAlbumView && (detailChildTotal > 0 || items.length > 0)" class="ll-meta-item">
-                    {{ t('localLibrary.trackCount', { count: detailChildTotal || items.length }) }}
-                  </span>
-                  <span v-if="parent.season_count" class="ll-meta-item">
-                    {{ t('localLibrary.seasonCount', { count: parent.season_count }) }}
-                  </span>
-                  <span v-if="parent.episode_count" class="ll-meta-item">
-                    {{ t('localLibrary.episodeCount', { count: parent.episode_count }) }}
-                  </span>
-                  <span v-if="parent.rating" class="ll-meta-item ll-meta-item--rating">
-                    <VIcon icon="mdi-star" size="14" class="ll-meta-star" />
-                    {{ parent.rating.toFixed(1) }}
-                  </span>
-                </div>
-
-                <div v-if="(parent.genres?.length ?? 0) > 0" class="ll-genre-row">
-                  <span v-for="tag in (parent.genres ?? []).slice(0, 6)" :key="tag" class="ll-genre-pill">
-                    {{ tag }}
-                  </span>
-                </div>
-
-                <div class="ll-action-bar">
-                  <VBtn
-                    v-if="nextPlayableItem"
-                    color="primary"
-                    size="large"
-                    rounded="pill"
-                    prepend-icon="mdi-play"
-                    class="ll-primary-play-btn"
-                    @click="playMediaItem(nextPlayableItem)"
-                  >
-                    {{ formatHeroPlayLabel(nextPlayableItem) }}
-                  </VBtn>
-                  <VBtn
-                    :disabled="writing"
-                    :color="parent.favorite ? 'error' : undefined"
-                    variant="tonal"
-                    rounded="pill"
-                    :prepend-icon="parent.favorite ? 'mdi-heart' : 'mdi-heart-outline'"
-                    @click="toggle('favorite')"
-                  >
-                    {{ parent.favorite ? t('localLibrary.unfavorite') : t('localLibrary.favorite') }}
-                  </VBtn>
-                  <VBtn
-                    :disabled="writing"
-                    :color="parent.played ? 'success' : undefined"
-                    variant="tonal"
-                    rounded="pill"
-                    :prepend-icon="parent.played ? 'mdi-check-circle' : 'mdi-check-circle-outline'"
-                    @click="toggle('played')"
-                  >
-                    {{ parent.played ? t('localLibrary.markNew') : t('localLibrary.markPlayed') }}
-                  </VBtn>
-                </div>
-
-                <p v-if="parent.overview" class="ll-hero-overview mb-0">
-                  {{ parent.overview }}
-                </p>
+              <div v-if="detail && detail.played_percentage && !detail.played" class="ll-media-progress">
+                <VProgressLinear :model-value="detail.played_percentage" color="primary" height="4" rounded />
               </div>
             </div>
           </div>
-        </VCard>
 
-        <!-- 剧集视图：分季横滑条 + 内嵌横向分页剧集列表（每页 20 条） -->
-        <template v-if="isSeriesView">
-          <section v-if="items.length > 0" class="ll-section mb-6">
-            <div class="ll-section-header">
-              <div class="ll-section-header__left">
-                <h2 class="ll-section-title">{{ t('localLibrary.seasonsTitle') }}</h2>
-                <span class="ll-section-count num">
-                  {{ t('localLibrary.seasonCount', { count: items.length }) }}
-                </span>
+          <!-- 标语与简介：对齐 MediaDetailView 的无框通透排布（玻璃主题自动加磨砂衬底） -->
+          <div v-if="currentItem.tagline || currentItem.overview" class="ll-media-overview">
+            <div class="ll-overview-card">
+              <div v-if="currentItem.tagline" class="ll-tagline">
+                {{ currentItem.tagline }}
               </div>
+              <h2 v-if="currentItem.overview">{{ t('media.overview') }}</h2>
+              <p v-if="currentItem.overview" class="ll-overview-text mb-0">
+                {{ currentItem.overview }}
+              </p>
             </div>
-            <div class="ll-season-strip">
-              <LocalLibraryCard
-                v-for="season in items"
-                :key="season.item_id"
-                :item="season"
-                variant="poster"
-                :fallback-artwork="parent.poster"
-                :active="season.item_id === selectedSeasonId"
-                class="ll-season-strip__item"
-                @open="openItem(season)"
-              />
-            </div>
-          </section>
+          </div>
 
-          <section v-if="episodesLoading || seriesEpisodes.length > 0" class="ll-section mb-6">
-            <div class="ll-section-header">
-              <div class="ll-section-header__left">
-                <h2 class="ll-section-title">{{ t('localLibrary.episodesTitle') }}</h2>
-                <span v-if="episodesTotal > 0" class="ll-section-count num">
-                  {{ t('localLibrary.episodeCount', { count: episodesTotal }) }}
+          <!-- 层级 3：电影 / 单集 / 音乐单曲扩展内容 -->
+          <template v-if="detail">
+            <!-- 对齐 App 播前版本/视频/音轨/字幕选择卡 -->
+            <VCard v-if="sources.length > 0" class="ll-spec-card mb-6" data-glass-optical-boundary>
+              <div class="ll-spec-row">
+                <span class="ll-spec-row__label">
+                  {{
+                    sources.length > 1
+                      ? t('localLibrary.version')
+                      : isAudioDetail
+                        ? t('localLibrary.typeAudio')
+                        : t('localLibrary.videoTrack')
+                  }}
                 </span>
+                <div class="ll-spec-row__value">
+                  <VSelect
+                    v-if="sources.length > 1"
+                    v-model="source"
+                    :items="sources.map(s => ({ id: s.id, title: formatSourceSpec(s) || s.name || s.id }))"
+                    item-title="title"
+                    item-value="id"
+                    density="compact"
+                    variant="plain"
+                    hide-details
+                    class="ll-spec-select"
+                  />
+                  <span v-else class="num">{{ formatSourceSpec(activeSource) }}</span>
+                </div>
               </div>
 
-              <div class="ll-section-tools">
-                <div v-if="items.length > 1" class="ll-season-pills">
-                  <button
-                    v-for="season in items"
-                    :key="season.item_id"
-                    type="button"
-                    class="ll-season-pill"
-                    :class="{ 'is-active': season.item_id === selectedSeasonId }"
-                    @click="loadSeasonEpisodes(season, 1)"
-                  >
-                    {{ season.title }}
-                  </button>
+              <div v-if="audioStreams.length > 0" class="ll-spec-row">
+                <span class="ll-spec-row__label">{{ t('localLibrary.audioTrack') }}</span>
+                <span class="ll-spec-row__value num">{{ formatAudioSummary(audioStreams) }}</span>
+              </div>
+
+              <div v-if="subtitleStreams.length > 0" class="ll-spec-row">
+                <span class="ll-spec-row__label">{{ t('localLibrary.subtitleTrack') }}</span>
+                <span class="ll-spec-row__value">{{ formatSubtitleSummary(subtitleStreams) }}</span>
+              </div>
+            </VCard>
+
+            <!-- 单集详情页：同季剧集横向滚动 + 20条/页翻页 -->
+            <section
+              v-if="detail.item_type === 'Episode' && (siblingLoading || siblingEpisodes.length > 1)"
+              class="ll-section mb-6"
+            >
+              <div class="ll-section-header">
+                <div class="ll-section-header__left">
+                  <h2 class="ll-section-title">{{ t('localLibrary.seasonEpisodesTitle') }}</h2>
+                  <span v-if="siblingTotal > 0" class="ll-section-count num">
+                    {{ t('localLibrary.episodeCount', { count: siblingTotal }) }}
+                  </span>
                 </div>
 
-                <div v-if="episodesTotalPages > 1 || episodesPage > 1 || episodesHasMore" class="ll-pager">
-                  <div v-if="episodesPageRanges.length > 0" class="ll-pager__ranges">
+                <div v-if="siblingTotalPages > 1 || siblingPage > 1 || siblingHasMore" class="ll-pager">
+                  <div v-if="siblingPageRanges.length > 0" class="ll-pager__ranges">
                     <button
-                      v-for="range in episodesPageRanges"
+                      v-for="range in siblingPageRanges"
                       :key="range.page"
                       type="button"
                       class="ll-pager__pill num"
-                      :class="{ 'is-active': episodesPage === range.page }"
-                      :disabled="episodesLoading"
-                      @click="goSeriesEpisodesPage(range.page)"
+                      :class="{ 'is-active': siblingPage === range.page }"
+                      :disabled="siblingLoading"
+                      @click="goSiblingPage(range.page)"
                     >
                       {{ range.label }}
                     </button>
@@ -2036,22 +1769,22 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="ll-pager__btn"
-                      :disabled="episodesLoading || episodesPage <= 1"
+                      :disabled="siblingLoading || siblingPage <= 1"
                       :aria-label="t('localLibrary.prevPage')"
-                      @click="goSeriesEpisodesPage(episodesPage - 1)"
+                      @click="goSiblingPage(siblingPage - 1)"
                     >
                       <VIcon icon="mdi-chevron-left" size="16" />
                       <span>{{ t('localLibrary.prevPage') }}</span>
                     </button>
                     <span class="ll-pager__status num">
-                      {{ t('localLibrary.pageStatus', { page: episodesPage, total: episodesTotalPages }) }}
+                      {{ t('localLibrary.pageStatus', { page: siblingPage, total: siblingTotalPages }) }}
                     </span>
                     <button
                       type="button"
                       class="ll-pager__btn"
-                      :disabled="episodesLoading || (!episodesHasMore && episodesPage >= episodesTotalPages)"
+                      :disabled="siblingLoading || (!siblingHasMore && siblingPage >= siblingTotalPages)"
                       :aria-label="t('localLibrary.nextPage')"
-                      @click="goSeriesEpisodesPage(episodesPage + 1)"
+                      @click="goSiblingPage(siblingPage + 1)"
                     >
                       <span>{{ t('localLibrary.nextPage') }}</span>
                       <VIcon icon="mdi-chevron-right" size="16" />
@@ -2059,215 +1792,339 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div v-if="episodesLoading" class="ll-episode-strip" aria-busy="true">
-              <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
-                <div class="ll-skeleton-episode__thumb">
-                  <VSkeletonLoader class="ll-skeleton-fill object-cover" />
+              <div v-if="siblingLoading" class="ll-episode-strip" aria-busy="true">
+                <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
+                  <div class="ll-skeleton-episode__thumb">
+                    <VSkeletonLoader class="ll-skeleton-fill object-cover" />
+                  </div>
+                  <VSkeletonLoader class="ll-skeleton-card__title" />
+                  <VSkeletonLoader class="ll-skeleton-card__sub" />
                 </div>
-                <VSkeletonLoader class="ll-skeleton-card__title" />
-                <VSkeletonLoader class="ll-skeleton-card__sub" />
               </div>
-            </div>
 
-            <div v-else ref="seriesEpisodeStripRef" class="ll-episode-strip">
-              <LocalLibraryCard
-                v-for="ep in seriesEpisodes"
-                :key="ep.item_id"
-                :item="ep"
-                variant="episode"
-                :fallback-artwork="activeSeasonObj?.backdrop || parent.backdrop || parent.poster"
-                class="ll-episode-strip__item"
-                @open="openItem(ep)"
-                @play="launchPlayerWindow(ep.item_id)"
-              />
+              <div v-else ref="siblingEpisodeStripRef" class="ll-episode-strip">
+                <LocalLibraryCard
+                  v-for="ep in siblingEpisodes"
+                  :key="ep.item_id"
+                  :item="ep"
+                  variant="episode"
+                  :fallback-artwork="detail.backdrop || detail.poster"
+                  :active="ep.item_id === detail.item_id"
+                  class="ll-episode-strip__item"
+                  @open="openItem(ep)"
+                  @play="launchPlayerWindow(ep.item_id)"
+                />
+              </div>
+            </section>
+          </template>
+
+          <!-- 层级 1 & 2：剧集 / 分季 / 音乐专辑扩展内容 -->
+          <template v-else-if="parent">
+            <!-- 剧集视图：分季横滑条 + 内嵌横向分页剧集列表（每页 20 条） -->
+            <template v-if="isSeriesView">
+              <section v-if="items.length > 0" class="ll-section mb-6">
+                <div class="ll-section-header">
+                  <div class="ll-section-header__left">
+                    <h2 class="ll-section-title">{{ t('localLibrary.seasonsTitle') }}</h2>
+                    <span class="ll-section-count num">
+                      {{ t('localLibrary.seasonCount', { count: items.length }) }}
+                    </span>
+                  </div>
+                </div>
+                <div class="ll-season-strip">
+                  <LocalLibraryCard
+                    v-for="season in items"
+                    :key="season.item_id"
+                    :item="season"
+                    variant="poster"
+                    :fallback-artwork="parent.poster"
+                    :active="season.item_id === selectedSeasonId"
+                    class="ll-season-strip__item"
+                    @open="openItem(season)"
+                  />
+                </div>
+              </section>
+
+              <section v-if="episodesLoading || seriesEpisodes.length > 0" class="ll-section mb-6">
+                <div class="ll-section-header">
+                  <div class="ll-section-header__left">
+                    <h2 class="ll-section-title">{{ t('localLibrary.episodesTitle') }}</h2>
+                    <span v-if="episodesTotal > 0" class="ll-section-count num">
+                      {{ t('localLibrary.episodeCount', { count: episodesTotal }) }}
+                    </span>
+                  </div>
+
+                  <div class="ll-section-tools">
+                    <div v-if="items.length > 1" class="ll-season-pills">
+                      <button
+                        v-for="season in items"
+                        :key="season.item_id"
+                        type="button"
+                        class="ll-season-pill"
+                        :class="{ 'is-active': season.item_id === selectedSeasonId }"
+                        @click="loadSeasonEpisodes(season, 1)"
+                      >
+                        {{ season.title }}
+                      </button>
+                    </div>
+
+                    <div v-if="episodesTotalPages > 1 || episodesPage > 1 || episodesHasMore" class="ll-pager">
+                      <div v-if="episodesPageRanges.length > 0" class="ll-pager__ranges">
+                        <button
+                          v-for="range in episodesPageRanges"
+                          :key="range.page"
+                          type="button"
+                          class="ll-pager__pill num"
+                          :class="{ 'is-active': episodesPage === range.page }"
+                          :disabled="episodesLoading"
+                          @click="goSeriesEpisodesPage(range.page)"
+                        >
+                          {{ range.label }}
+                        </button>
+                      </div>
+                      <div class="ll-pager__nav">
+                        <button
+                          type="button"
+                          class="ll-pager__btn"
+                          :disabled="episodesLoading || episodesPage <= 1"
+                          :aria-label="t('localLibrary.prevPage')"
+                          @click="goSeriesEpisodesPage(episodesPage - 1)"
+                        >
+                          <VIcon icon="mdi-chevron-left" size="16" />
+                          <span>{{ t('localLibrary.prevPage') }}</span>
+                        </button>
+                        <span class="ll-pager__status num">
+                          {{ t('localLibrary.pageStatus', { page: episodesPage, total: episodesTotalPages }) }}
+                        </span>
+                        <button
+                          type="button"
+                          class="ll-pager__btn"
+                          :disabled="episodesLoading || (!episodesHasMore && episodesPage >= episodesTotalPages)"
+                          :aria-label="t('localLibrary.nextPage')"
+                          @click="goSeriesEpisodesPage(episodesPage + 1)"
+                        >
+                          <span>{{ t('localLibrary.nextPage') }}</span>
+                          <VIcon icon="mdi-chevron-right" size="16" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div v-if="episodesLoading" class="ll-episode-strip" aria-busy="true">
+                  <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
+                    <div class="ll-skeleton-episode__thumb">
+                      <VSkeletonLoader class="ll-skeleton-fill object-cover" />
+                    </div>
+                    <VSkeletonLoader class="ll-skeleton-card__title" />
+                    <VSkeletonLoader class="ll-skeleton-card__sub" />
+                  </div>
+                </div>
+
+                <div v-else ref="seriesEpisodeStripRef" class="ll-episode-strip">
+                  <LocalLibraryCard
+                    v-for="ep in seriesEpisodes"
+                    :key="ep.item_id"
+                    :item="ep"
+                    variant="episode"
+                    :fallback-artwork="activeSeasonObj?.backdrop || parent.backdrop || parent.poster"
+                    class="ll-episode-strip__item"
+                    @open="openItem(ep)"
+                    @play="launchPlayerWindow(ep.item_id)"
+                  />
+                </div>
+              </section>
+            </template>
+
+            <!-- 音乐专辑视图：对齐 App 端纵向曲目行列表 + 迷你播放组件 -->
+            <section v-else-if="isAlbumView" class="ll-section mb-6">
+              <div class="ll-section-header">
+                <div class="ll-section-header__left">
+                  <h2 class="ll-section-title">{{ t('localLibrary.tracks') }}</h2>
+                  <span v-if="detailChildTotal > 0" class="ll-section-count num">
+                    {{ t('localLibrary.trackCount', { count: detailChildTotal }) }}
+                  </span>
+                </div>
+
+                <div v-if="detailChildTotalPages > 1 || detailChildPage > 1 || detailChildHasMore" class="ll-pager">
+                  <div class="ll-pager__nav">
+                    <button
+                      type="button"
+                      class="ll-pager__btn"
+                      :disabled="detailChildLoading || detailChildPage <= 1"
+                      @click="loadDetailChildrenPage(detailChildPage - 1)"
+                    >
+                      <VIcon icon="mdi-chevron-left" size="16" />
+                      <span>{{ t('localLibrary.prevPage') }}</span>
+                    </button>
+                    <span class="ll-pager__status num">
+                      {{ t('localLibrary.pageStatus', { page: detailChildPage, total: detailChildTotalPages }) }}
+                    </span>
+                    <button
+                      type="button"
+                      class="ll-pager__btn"
+                      :disabled="
+                        detailChildLoading || (!detailChildHasMore && detailChildPage >= detailChildTotalPages)
+                      "
+                      @click="loadDetailChildrenPage(detailChildPage + 1)"
+                    >
+                      <span>{{ t('localLibrary.nextPage') }}</span>
+                      <VIcon icon="mdi-chevron-right" size="16" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <VCard v-if="items.length > 0" class="ll-track-card" data-glass-optical-boundary>
+                <div
+                  v-for="(track, index) in items"
+                  :key="track.item_id"
+                  role="button"
+                  tabindex="0"
+                  class="ll-track-row"
+                  :class="{ 'is-active': track.item_id === audioCurrentId }"
+                  @click="playMediaItem(track)"
+                  @keydown.enter.prevent="playMediaItem(track)"
+                >
+                  <div class="ll-track-row__index num">
+                    <VIcon
+                      v-if="track.item_id === audioCurrentId && audioPlaying"
+                      icon="mdi-volume-high"
+                      size="16"
+                      class="ll-track-row__playing-icon"
+                    />
+                    <span v-else>{{
+                      track.track_number ?? (detailChildPage - 1) * DETAIL_LIST_PAGE_SIZE + index + 1
+                    }}</span>
+                  </div>
+
+                  <div class="ll-track-row__info">
+                    <div class="ll-track-row__title">{{ track.title }}</div>
+                    <div v-if="track.artist || track.subtitle" class="ll-track-row__artist">
+                      {{ track.artist || track.subtitle }}
+                    </div>
+                  </div>
+
+                  <div class="ll-track-row__right">
+                    <VIcon v-if="track.played" icon="mdi-check-circle" size="15" class="ll-track-row__played" />
+                    <span v-if="formatTrackDuration(track.duration_ms)" class="ll-track-row__duration num">
+                      {{ formatTrackDuration(track.duration_ms) }}
+                    </span>
+                    <VBtn
+                      :icon="track.item_id === audioCurrentId && audioPlaying ? 'mdi-pause-circle' : 'mdi-play-circle'"
+                      :color="track.item_id === audioCurrentId ? 'primary' : undefined"
+                      variant="text"
+                      size="small"
+                      :aria-label="`${t('localLibrary.play')} ${track.title}`"
+                      @click.stop="playMediaItem(track)"
+                    />
+                  </div>
+                </div>
+              </VCard>
+            </section>
+
+            <!-- 分季视图：横向滚动单集列表 + 20条/页翻页 -->
+            <section v-else class="ll-section mb-6">
+              <div class="ll-section-header">
+                <div class="ll-section-header__left">
+                  <h2 class="ll-section-title">{{ t('localLibrary.episodesTitle') }}</h2>
+                  <span v-if="detailChildTotal > 0" class="ll-section-count num">
+                    {{ t('localLibrary.episodeCount', { count: detailChildTotal }) }}
+                  </span>
+                </div>
+
+                <div v-if="detailChildTotalPages > 1 || detailChildPage > 1 || detailChildHasMore" class="ll-pager">
+                  <div v-if="detailChildPageRanges.length > 0" class="ll-pager__ranges">
+                    <button
+                      v-for="range in detailChildPageRanges"
+                      :key="range.page"
+                      type="button"
+                      class="ll-pager__pill num"
+                      :class="{ 'is-active': detailChildPage === range.page }"
+                      :disabled="detailChildLoading"
+                      @click="loadDetailChildrenPage(range.page)"
+                    >
+                      {{ range.label }}
+                    </button>
+                  </div>
+                  <div class="ll-pager__nav">
+                    <button
+                      type="button"
+                      class="ll-pager__btn"
+                      :disabled="detailChildLoading || detailChildPage <= 1"
+                      :aria-label="t('localLibrary.prevPage')"
+                      @click="loadDetailChildrenPage(detailChildPage - 1)"
+                    >
+                      <VIcon icon="mdi-chevron-left" size="16" />
+                      <span>{{ t('localLibrary.prevPage') }}</span>
+                    </button>
+                    <span class="ll-pager__status num">
+                      {{ t('localLibrary.pageStatus', { page: detailChildPage, total: detailChildTotalPages }) }}
+                    </span>
+                    <button
+                      type="button"
+                      class="ll-pager__btn"
+                      :disabled="
+                        detailChildLoading || (!detailChildHasMore && detailChildPage >= detailChildTotalPages)
+                      "
+                      :aria-label="t('localLibrary.nextPage')"
+                      @click="loadDetailChildrenPage(detailChildPage + 1)"
+                    >
+                      <span>{{ t('localLibrary.nextPage') }}</span>
+                      <VIcon icon="mdi-chevron-right" size="16" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="detailChildLoading" class="ll-episode-strip" aria-busy="true">
+                <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
+                  <div class="ll-skeleton-episode__thumb">
+                    <VSkeletonLoader class="ll-skeleton-fill object-cover" />
+                  </div>
+                  <VSkeletonLoader class="ll-skeleton-card__title" />
+                  <VSkeletonLoader class="ll-skeleton-card__sub" />
+                </div>
+              </div>
+
+              <div v-else-if="items.length > 0" ref="seasonEpisodeStripRef" class="ll-episode-strip">
+                <LocalLibraryCard
+                  v-for="ep in items"
+                  :key="ep.item_id"
+                  :item="ep"
+                  variant="episode"
+                  :fallback-artwork="parent.backdrop || parent.poster"
+                  class="ll-episode-strip__item"
+                  @open="openItem(ep)"
+                  @play="launchPlayerWindow(ep.item_id)"
+                />
+              </div>
+            </section>
+          </template>
+
+          <!-- 演职员列表 -->
+          <section v-if="(currentItem.people?.length ?? 0) > 0" class="ll-section mb-6">
+            <div class="ll-section-header">
+              <h2 class="ll-section-title">{{ t('localLibrary.castTitle') }}</h2>
+            </div>
+            <div class="ll-cast-strip">
+              <div
+                v-for="person in (currentItem.people ?? []).slice(0, 14)"
+                :key="person.id || person.name"
+                class="ll-cast-card"
+              >
+                <VAvatar size="64" class="ll-cast-avatar">
+                  <VImg v-if="localResource(person.image)" :src="localResource(person.image)" cover />
+                  <VIcon v-else icon="mdi-account-outline" size="28" />
+                </VAvatar>
+                <div class="ll-cast-name">{{ person.name }}</div>
+                <div v-if="person.role" class="ll-cast-role">{{ person.role }}</div>
+              </div>
             </div>
           </section>
         </template>
-
-        <!-- 音乐专辑视图：对齐 App 端纵向曲目行列表 + 迷你播放组件 -->
-        <section v-else-if="isAlbumView" class="ll-section mb-6">
-          <div class="ll-section-header">
-            <div class="ll-section-header__left">
-              <h2 class="ll-section-title">{{ t('localLibrary.tracks') }}</h2>
-              <span v-if="detailChildTotal > 0" class="ll-section-count num">
-                {{ t('localLibrary.trackCount', { count: detailChildTotal }) }}
-              </span>
-            </div>
-
-            <div v-if="detailChildTotalPages > 1 || detailChildPage > 1 || detailChildHasMore" class="ll-pager">
-              <div class="ll-pager__nav">
-                <button
-                  type="button"
-                  class="ll-pager__btn"
-                  :disabled="detailChildLoading || detailChildPage <= 1"
-                  @click="loadDetailChildrenPage(detailChildPage - 1)"
-                >
-                  <VIcon icon="mdi-chevron-left" size="16" />
-                  <span>{{ t('localLibrary.prevPage') }}</span>
-                </button>
-                <span class="ll-pager__status num">
-                  {{ t('localLibrary.pageStatus', { page: detailChildPage, total: detailChildTotalPages }) }}
-                </span>
-                <button
-                  type="button"
-                  class="ll-pager__btn"
-                  :disabled="detailChildLoading || (!detailChildHasMore && detailChildPage >= detailChildTotalPages)"
-                  @click="loadDetailChildrenPage(detailChildPage + 1)"
-                >
-                  <span>{{ t('localLibrary.nextPage') }}</span>
-                  <VIcon icon="mdi-chevron-right" size="16" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <VCard v-if="items.length > 0" class="ll-track-card" data-glass-optical-boundary>
-            <div
-              v-for="(track, index) in items"
-              :key="track.item_id"
-              role="button"
-              tabindex="0"
-              class="ll-track-row"
-              :class="{ 'is-active': track.item_id === audioCurrentId }"
-              @click="playMediaItem(track)"
-              @keydown.enter.prevent="playMediaItem(track)"
-            >
-              <div class="ll-track-row__index num">
-                <VIcon
-                  v-if="track.item_id === audioCurrentId && audioPlaying"
-                  icon="mdi-volume-high"
-                  size="16"
-                  class="ll-track-row__playing-icon"
-                />
-                <span v-else>{{
-                  track.track_number ?? (detailChildPage - 1) * DETAIL_LIST_PAGE_SIZE + index + 1
-                }}</span>
-              </div>
-
-              <div class="ll-track-row__info">
-                <div class="ll-track-row__title">{{ track.title }}</div>
-                <div v-if="track.artist || track.subtitle" class="ll-track-row__artist">
-                  {{ track.artist || track.subtitle }}
-                </div>
-              </div>
-
-              <div class="ll-track-row__right">
-                <VIcon v-if="track.played" icon="mdi-check-circle" size="15" class="ll-track-row__played" />
-                <span v-if="formatTrackDuration(track.duration_ms)" class="ll-track-row__duration num">
-                  {{ formatTrackDuration(track.duration_ms) }}
-                </span>
-                <VBtn
-                  :icon="track.item_id === audioCurrentId && audioPlaying ? 'mdi-pause-circle' : 'mdi-play-circle'"
-                  :color="track.item_id === audioCurrentId ? 'primary' : undefined"
-                  variant="text"
-                  size="small"
-                  :aria-label="`${t('localLibrary.play')} ${track.title}`"
-                  @click.stop="playMediaItem(track)"
-                />
-              </div>
-            </div>
-          </VCard>
-        </section>
-
-        <!-- 分季视图：横向滚动单集列表 + 20条/页翻页 -->
-        <section v-else class="ll-section mb-6">
-          <div class="ll-section-header">
-            <div class="ll-section-header__left">
-              <h2 class="ll-section-title">{{ t('localLibrary.episodesTitle') }}</h2>
-              <span v-if="detailChildTotal > 0" class="ll-section-count num">
-                {{ t('localLibrary.episodeCount', { count: detailChildTotal }) }}
-              </span>
-            </div>
-
-            <div v-if="detailChildTotalPages > 1 || detailChildPage > 1 || detailChildHasMore" class="ll-pager">
-              <div v-if="detailChildPageRanges.length > 0" class="ll-pager__ranges">
-                <button
-                  v-for="range in detailChildPageRanges"
-                  :key="range.page"
-                  type="button"
-                  class="ll-pager__pill num"
-                  :class="{ 'is-active': detailChildPage === range.page }"
-                  :disabled="detailChildLoading"
-                  @click="loadDetailChildrenPage(range.page)"
-                >
-                  {{ range.label }}
-                </button>
-              </div>
-              <div class="ll-pager__nav">
-                <button
-                  type="button"
-                  class="ll-pager__btn"
-                  :disabled="detailChildLoading || detailChildPage <= 1"
-                  :aria-label="t('localLibrary.prevPage')"
-                  @click="loadDetailChildrenPage(detailChildPage - 1)"
-                >
-                  <VIcon icon="mdi-chevron-left" size="16" />
-                  <span>{{ t('localLibrary.prevPage') }}</span>
-                </button>
-                <span class="ll-pager__status num">
-                  {{ t('localLibrary.pageStatus', { page: detailChildPage, total: detailChildTotalPages }) }}
-                </span>
-                <button
-                  type="button"
-                  class="ll-pager__btn"
-                  :disabled="detailChildLoading || (!detailChildHasMore && detailChildPage >= detailChildTotalPages)"
-                  :aria-label="t('localLibrary.nextPage')"
-                  @click="loadDetailChildrenPage(detailChildPage + 1)"
-                >
-                  <span>{{ t('localLibrary.nextPage') }}</span>
-                  <VIcon icon="mdi-chevron-right" size="16" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="detailChildLoading" class="ll-episode-strip" aria-busy="true">
-            <div v-for="n in 4" :key="n" class="ll-skeleton-episode ll-episode-strip__item">
-              <div class="ll-skeleton-episode__thumb">
-                <VSkeletonLoader class="ll-skeleton-fill object-cover" />
-              </div>
-              <VSkeletonLoader class="ll-skeleton-card__title" />
-              <VSkeletonLoader class="ll-skeleton-card__sub" />
-            </div>
-          </div>
-
-          <div v-else-if="items.length > 0" ref="seasonEpisodeStripRef" class="ll-episode-strip">
-            <LocalLibraryCard
-              v-for="ep in items"
-              :key="ep.item_id"
-              :item="ep"
-              variant="episode"
-              :fallback-artwork="parent.backdrop || parent.poster"
-              class="ll-episode-strip__item"
-              @open="openItem(ep)"
-              @play="launchPlayerWindow(ep.item_id)"
-            />
-          </div>
-        </section>
-
-        <!-- 剧集/分季演职员 -->
-        <section v-if="(parent.people?.length ?? 0) > 0" class="ll-section mb-6">
-          <div class="ll-section-header">
-            <h2 class="ll-section-title">{{ t('localLibrary.castTitle') }}</h2>
-          </div>
-          <div class="ll-cast-strip">
-            <div
-              v-for="person in (parent.people ?? []).slice(0, 14)"
-              :key="person.id || person.name"
-              class="ll-cast-card"
-            >
-              <VAvatar size="64" class="ll-cast-avatar">
-                <VImg v-if="localResource(person.image)" :src="localResource(person.image)" cover />
-                <VIcon v-else icon="mdi-account-outline" size="28" />
-              </VAvatar>
-              <div class="ll-cast-name">{{ person.name }}</div>
-              <div v-if="person.role" class="ll-cast-role">{{ person.role }}</div>
-            </div>
-          </div>
-        </section>
-      </template>
+      </div>
     </div>
 
     <!-- 根视图滚动自动加载哨兵（详情页集列表改用 20 条/页翻页，不触发全量平铺加载） -->
@@ -2301,8 +2158,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+:global(.page-content-container > .main-content-wrapper:has(.ll-detail-root)) {
+  inline-size: 100% !important;
+  min-inline-size: 0;
+}
+
 .local-library-page {
   padding-block-end: max(1.5rem, var(--mp-bottom-clearance, 0px));
+}
+
+.local-library-page--detail {
+  padding-block-end: 0;
 }
 
 .local-library-page--with-audio {
@@ -2344,12 +2210,6 @@ onBeforeUnmount(() => {
   color: var(--mp-muted-fg);
   font-size: var(--mp-text-caption);
   max-inline-size: 46ch;
-}
-
-.ll-detail-page {
-  max-inline-size: 1520px;
-  margin-inline: auto;
-  padding-inline: 0.25rem;
 }
 
 .ll-search-row {
@@ -2430,49 +2290,6 @@ onBeforeUnmount(() => {
 .ll-alpha-index__btn.is-active {
   background: var(--mp-primary-soft);
   color: var(--mp-primary-fg);
-}
-
-/* 多级面包屑导航 */
-.ll-detail-nav {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-inline-size: 0;
-}
-
-.ll-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  min-inline-size: 0;
-  color: var(--mp-muted-fg);
-  font-size: var(--mp-text-subbody);
-}
-
-.ll-breadcrumb__link {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: inherit;
-  cursor: pointer;
-  font-size: inherit;
-  transition: color 140ms ease;
-}
-
-.ll-breadcrumb__link:hover {
-  color: var(--mp-primary-fg);
-}
-
-.ll-breadcrumb__sep {
-  opacity: 0.5;
-  flex-shrink: 0;
-}
-
-.ll-breadcrumb__current {
-  color: var(--mp-fg);
-  font-weight: 600;
-  max-inline-size: 42ch;
 }
 
 /* 2:3 海报与 1:1 音乐方卡网格（对齐探索与 App 列密度） */
@@ -2752,191 +2569,366 @@ onBeforeUnmount(() => {
   text-align: end;
 }
 
-/* 沉浸式 Hero 卡片 */
-.ll-hero-card {
-  position: relative;
-}
+/* 沉浸式海报背景与头部布局：严格对齐 MediaDetailView.vue */
+.vue-media-back {
+  --media-backdrop-edge-opacity: 1;
 
-.ll-hero-body {
-  position: relative;
-  padding: 26px;
-}
-
-.ll-hero-backdrop {
-  position: absolute;
-  inset: 0;
-  background-position: center 22%;
-  background-size: cover;
-  filter: blur(28px) saturate(1.25);
-  opacity: 0.2;
+  z-index: 0;
   pointer-events: none;
-  transform: scale(1.1);
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(var(--v-theme-background), 0) 50%,
+      rgba(var(--v-theme-background), var(--media-backdrop-edge-opacity)) 100%
+    ),
+    linear-gradient(
+      0deg,
+      rgba(var(--v-theme-background), 0) 80%,
+      rgba(var(--v-theme-background), var(--media-backdrop-edge-opacity)) 100%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(var(--v-theme-background), 0) 50%,
+      rgba(var(--v-theme-background), var(--media-backdrop-edge-opacity)) 100%
+    ),
+    linear-gradient(
+      270deg,
+      rgba(var(--v-theme-background), 0) 50%,
+      rgba(var(--v-theme-background), var(--media-backdrop-edge-opacity)) 100%
+    );
+  margin-block-start: calc(-4.375rem - env(safe-area-inset-top));
 }
 
-.ll-hero-content {
+.vue-media-back-image {
+  background-image: none;
+}
+
+.ll-detail-glass .vue-media-back-overlay {
+  display: none;
+}
+
+.ll-detail-glass .vue-media-back-image {
+  mask-image:
+    linear-gradient(to bottom, transparent 0%, #000 16%, #000 58%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent 0%, #000 16%, #000 58%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  opacity: 0.88;
+}
+
+.ll-detail-page {
   position: relative;
   z-index: 1;
+  background-position: 50%;
+  background-size: cover;
+  margin-block-start: calc(-4rem - env(safe-area-inset-top));
+  margin-inline: -1rem;
+  padding-block: calc(4rem + env(safe-area-inset-top)) var(--mp-bottom-clearance);
+  padding-inline: 1rem;
+}
+
+.ll-media-header {
   display: flex;
-  align-items: flex-start;
-  gap: 28px;
+  flex-direction: column;
+  align-items: center;
+  padding-block-start: 1rem;
 }
 
-.ll-hero-poster {
-  flex: 0 0 auto;
-  inline-size: 204px;
+@media (width >= 1280px) {
+  .ll-media-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 24rem);
+    align-items: flex-end;
+    column-gap: 1.25rem;
+  }
 }
 
-.ll-hero-poster--series {
-  inline-size: 184px;
-}
-
-.ll-hero-poster--square {
-  inline-size: 192px;
-}
-
-.ll-hero-poster--landscape {
-  inline-size: 320px;
-}
-
-.ll-hero-poster__fallback {
-  aspect-ratio: 2 / 3;
+.ll-media-poster {
   overflow: hidden;
-  border-radius: 14px;
   border: 1px solid var(--mp-border);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.16);
+  border-radius: var(--app-surface-radius);
+  box-shadow:
+    0 1px 3px 0 rgba(0, 0, 0, 0.1),
+    0 1px 2px -1px rgba(0, 0, 0, 0.1);
+  inline-size: 8rem;
+  flex: 0 0 auto;
+  transition: border-radius 0.2s ease;
 }
 
-.ll-hero-poster__fallback--square {
-  aspect-ratio: 1;
+.ll-media-poster--square {
+  inline-size: 8.5rem;
 }
 
-.ll-hero-poster__fallback--landscape {
+.ll-media-poster--landscape {
+  inline-size: min(100%, 17.5rem);
+}
+
+@media (width >= 768px) {
+  .ll-media-poster {
+    box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.28);
+    inline-size: 11rem;
+  }
+
+  .ll-media-poster--landscape {
+    inline-size: 20rem;
+  }
+}
+
+@media (width >= 1280px) {
+  .ll-media-poster {
+    inline-size: 13rem;
+  }
+
+  .ll-media-poster--square {
+    inline-size: 12.5rem;
+  }
+
+  .ll-media-poster--landscape {
+    inline-size: 21rem;
+  }
+}
+
+.ll-aspect-landscape {
   aspect-ratio: 16 / 9;
 }
 
-.ll-hero-poster__img {
-  border-radius: 14px;
-  border: 1px solid var(--mp-border);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24);
+.ll-media-poster-fallback {
+  aspect-ratio: 2 / 3;
+  inline-size: 100%;
 }
 
-.ll-hero-meta {
+.ll-media-poster-fallback--square {
+  aspect-ratio: 1;
+}
+
+.ll-media-poster-fallback--landscape {
+  aspect-ratio: 16 / 9;
+}
+
+.ll-media-title {
+  display: flex;
   flex: 1 1 0%;
+  flex-direction: column;
+  align-items: center;
   min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  margin-block-start: 1rem;
+  text-align: center;
 }
 
-.ll-hero-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+@media (width >= 1280px) {
+  .ll-media-title {
+    align-items: flex-start;
+    margin-block-start: 0;
+    text-align: start;
+  }
 }
 
-.ll-hero-title {
-  color: var(--mp-fg);
-  font-size: clamp(var(--mp-text-page-title), 2.2vw, var(--mp-text-display));
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.ll-hero-subtitle {
-  color: var(--mp-muted-fg);
-  font-size: var(--mp-text-body);
-}
-
-.ll-hero-tagline {
-  color: var(--mp-muted-fg);
-  font-size: var(--mp-text-subbody);
-  font-style: italic;
-}
-
-.ll-meta-strip {
+.ll-media-status {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.375rem;
   flex-wrap: wrap;
-  color: var(--mp-muted-fg);
-  font-size: var(--mp-text-subbody);
-  font-weight: 500;
+  margin-block-end: 0.5rem;
 }
 
-.ll-meta-item {
+.ll-media-status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0.25rem;
+  border: 1px solid var(--mp-primary-border);
+  border-radius: 9999px;
+  background: var(--mp-primary-soft);
+  color: var(--mp-primary-fg);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+  line-height: 1.25rem;
+  padding-inline: 0.625rem;
+  white-space: nowrap;
 }
 
-.ll-meta-item--rating {
+.ll-media-status-badge--rating {
+  border-color: var(--mp-border);
+  background: var(--mp-surface);
   color: var(--mp-fg);
-  font-weight: 600;
 }
 
 .ll-meta-star {
   color: var(--mp-warning-fg);
 }
 
-.ll-meta-pill {
-  display: inline-flex;
+.ll-media-title-row {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  block-size: 22px;
-  padding-inline: 8px;
-  border: 1px solid var(--mp-border);
-  border-radius: 9999px;
-  background: var(--mp-muted);
+  gap: 0.125rem;
+  max-inline-size: 100%;
+}
+
+@media (width >= 1280px) {
+  .ll-media-title-row {
+    flex-direction: row;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+}
+
+.ll-media-heading {
   color: var(--mp-fg);
-  font-size: var(--mp-text-caption);
+  font-size: var(--mp-text-display);
+  font-weight: 700;
+  line-height: 2rem;
+  overflow-wrap: anywhere;
+}
+
+@media (width >= 1280px) {
+  .ll-media-heading {
+    font-size: var(--mp-text-hero);
+    line-height: 2.5rem;
+  }
+}
+
+.ll-media-year {
+  color: var(--mp-fg);
+  font-size: var(--mp-text-heading);
   font-weight: 600;
+  line-height: 1.65rem;
+  opacity: 0.88;
 }
 
-.ll-meta-pill--accent {
-  border-color: var(--mp-primary-border);
-  background: var(--mp-primary-soft);
-  color: var(--mp-primary-fg);
-}
-
-.ll-genre-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.ll-genre-pill {
-  display: inline-flex;
-  align-items: center;
-  block-size: 24px;
-  padding-inline: 10px;
-  border: 1px solid var(--mp-border);
-  border-radius: 9999px;
+.ll-media-subtitle {
+  margin-block-start: 0.25rem;
   color: var(--mp-muted-fg);
-  font-size: var(--mp-text-caption);
+  font-size: var(--mp-text-body);
+  line-height: 1.35rem;
 }
 
-.ll-action-bar {
+.ll-media-attributes {
   display: flex;
-  align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
-  padding-block: 4px;
+  align-items: center;
+  justify-content: center;
+  margin-block-start: 0.375rem;
+  color: var(--mp-fg);
+  font-size: var(--mp-text-body);
+  line-height: 1.35rem;
+  opacity: 0.88;
 }
 
-.ll-primary-play-btn {
-  min-inline-size: 148px;
+@media (width >= 1280px) {
+  .ll-media-attributes {
+    justify-content: flex-start;
+    font-size: var(--mp-text-title);
+    line-height: 1.5rem;
+  }
+}
+
+.ll-media-actions {
+  --media-action-gap: 0.5rem;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--media-action-gap);
+  inline-size: min(100%, 24rem);
+  margin-block-start: 1.25rem;
+}
+
+@media (width >= 1280px) {
+  .ll-media-actions {
+    margin-block-start: 0;
+    inline-size: 100%;
+    max-inline-size: 24rem;
+  }
+}
+
+.ll-media-action-btn {
+  inline-size: 100%;
+  min-inline-size: 0;
   font-weight: 600;
 }
 
-.ll-hero-progress {
-  max-inline-size: 360px;
+.ll-media-action-secondary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--media-action-gap);
 }
 
-.ll-hero-overview {
+.ll-media-progress {
+  margin-block-start: 0.125rem;
+}
+
+/* 标语与简介：对齐 MediaDetailView.vue 的无框排布与玻璃主题自动衬底 */
+.ll-media-overview {
+  padding-block: 1.75rem 1.25rem;
+}
+
+.ll-tagline {
+  color: var(--mp-fg);
+  font-size: var(--mp-text-page-title);
+  font-style: italic;
+  line-height: 1.75rem;
+  margin-block-end: 1rem;
+  opacity: 0.92;
+}
+
+@media (width >= 1024px) {
+  .ll-tagline {
+    font-size: var(--mp-text-display);
+    line-height: 2rem;
+  }
+}
+
+.ll-media-overview h2 {
+  color: var(--mp-fg);
+  font-size: var(--mp-text-page-title);
+  font-weight: 600;
+  line-height: 1.75rem;
+  margin-block-end: 0.5rem;
+}
+
+@media (width >= 640px) {
+  .ll-media-overview h2 {
+    font-size: var(--mp-text-display);
+    line-height: 2rem;
+  }
+}
+
+.ll-overview-text {
   color: var(--mp-fg);
   font-size: var(--mp-text-body);
   line-height: 1.68;
-  max-inline-size: 74ch;
+  max-inline-size: 76ch;
   opacity: 0.9;
+}
+
+.ll-detail-glass .ll-overview-card {
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--app-surface-radius);
+  -webkit-backdrop-filter: var(--glass-surface-backdrop-filter);
+  backdrop-filter: var(--glass-surface-backdrop-filter);
+  background-color: var(--glass-surface);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-shadow);
+}
+
+:global(html[data-theme='glass'][data-glass-color-scheme='light'] .ll-detail-glass .ll-media-title) {
+  text-shadow:
+    0 1px 10px rgba(255, 255, 255, 0.8),
+    0 0 22px rgba(255, 255, 255, 0.56);
+}
+
+:global(
+  html[data-theme='glass'][data-glass-color-scheme='light']
+    .ll-detail-glass
+    .ll-media-action-secondary
+    .v-btn.v-btn--variant-tonal:is(.text-primary, .text-info, .text-success, .text-warning, .text-error)
+) {
+  border: 1px solid rgba(255, 255, 255, 0.86) !important;
+  background-color: rgba(255, 255, 255, 0.82) !important;
 }
 
 /* 播前版本/视频/音轨/字幕分组选择卡 */
@@ -3032,8 +3024,7 @@ onBeforeUnmount(() => {
 
 .ll-skeleton-fill :deep(.v-skeleton-loader__bone),
 .ll-skeleton-card__title :deep(.v-skeleton-loader__bone),
-.ll-skeleton-card__sub :deep(.v-skeleton-loader__bone),
-.ll-skeleton-line :deep(.v-skeleton-loader__bone) {
+.ll-skeleton-card__sub :deep(.v-skeleton-loader__bone) {
   inline-size: 100%;
   block-size: 100%;
   border-radius: inherit;
@@ -3076,61 +3067,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.ll-hero-skeleton {
-  display: flex;
-  gap: 24px;
-  padding: 24px;
-  border-radius: var(--radius, 20px);
-  border: 1px solid var(--mp-border);
-  background: var(--mp-card);
-}
-
-.ll-hero-skeleton__poster {
-  inline-size: 184px;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border-radius: 14px;
-  flex-shrink: 0;
-}
-
-.ll-hero-skeleton__body {
-  flex: 1 1 0%;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.ll-skeleton-line {
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.ll-skeleton-line--title {
-  block-size: 28px;
-  inline-size: 48%;
-}
-
-.ll-skeleton-line--meta {
-  block-size: 18px;
-  inline-size: 36%;
-}
-
-.ll-skeleton-line--cta {
-  block-size: 42px;
-  inline-size: 164px;
-  border-radius: 9999px;
-}
-
-.ll-skeleton-line--text {
-  block-size: 16px;
-  inline-size: 88%;
-}
-
-.ll-skeleton-line--text-short {
-  block-size: 16px;
-  inline-size: 62%;
-}
-
 /* 滚动自动加载底部哨兵 */
 .ll-load-more {
   display: flex;
@@ -3167,55 +3103,6 @@ onBeforeUnmount(() => {
     display: none;
   }
 
-  .ll-hero-body {
-    padding: 18px;
-  }
-
-  .ll-hero-content {
-    flex-direction: column;
-    align-items: center;
-    gap: 18px;
-  }
-
-  .ll-hero-poster,
-  .ll-hero-poster--series,
-  .ll-hero-poster--square {
-    inline-size: 152px;
-  }
-
-  .ll-hero-poster--landscape {
-    inline-size: 100%;
-  }
-
-  .ll-hero-meta {
-    inline-size: 100%;
-    align-items: center;
-    text-align: center;
-  }
-
-  .ll-meta-strip,
-  .ll-genre-row,
-  .ll-action-bar {
-    justify-content: center;
-  }
-
-  .ll-hero-overview {
-    text-align: start;
-  }
-
-  .ll-hero-skeleton {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .ll-hero-skeleton__poster {
-    inline-size: 148px;
-  }
-
-  .ll-hero-skeleton__body {
-    inline-size: 100%;
-  }
-
   .ll-season-strip__item {
     flex: 0 0 112px;
     inline-size: 112px;
@@ -3231,7 +3118,7 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ll-hero-backdrop {
+  .ll-media-poster {
     transition: none;
   }
 }
