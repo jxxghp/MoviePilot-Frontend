@@ -823,7 +823,7 @@ onBeforeUnmount(() => {
 }
 
 .local-breadcrumb__link:hover {
-  color: rgb(var(--v-theme-primary));
+  color: var(--mp-primary-fg);
 }
 
 .local-folder-pills {
@@ -894,8 +894,8 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   backdrop-filter: blur(8px);
   background: rgba(13, 16, 23, 0.74);
-  color: #fff;
-  font-size: 0.72rem;
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-micro);
   font-weight: 600;
   line-height: 1.3;
 }
