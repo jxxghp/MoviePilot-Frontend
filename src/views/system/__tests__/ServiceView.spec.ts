@@ -63,6 +63,7 @@ vi.mock('@/composables/useSystemUpdateStatus', () => ({
   useSystemUpdateStatus: () => ({ loadStatus: mocks.loadSystemUpdateStatus }),
 }))
 
+/** 创建可控的待响应请求。 */
 function deferred<T>() {
   let reject!: (reason?: unknown) => void
   let resolve!: (value: T | PromiseLike<T>) => void
@@ -74,6 +75,7 @@ function deferred<T>() {
   return { promise, reject, resolve }
 }
 
+/** 按需覆盖通用任务字段。 */
 function schedule(overrides: Partial<ScheduleInfo> = {}): ScheduleInfo {
   return {
     id: 'cookiecloud',
@@ -84,10 +86,12 @@ function schedule(overrides: Partial<ScheduleInfo> = {}): ScheduleInfo {
   }
 }
 
+/** 使用和产品相同的组件提供者渲染服务列表。 */
 async function renderServiceView() {
   return renderWithProviders(ServiceView)
 }
 
+/** 查找指定的任务轮询注册。 */
 function timerRegistration(id: string) {
   const registration = mocks.timerRegistrations.find(item => item.id === id)
   if (!registration) throw new Error(`未注册后台刷新任务：${id}`)
@@ -95,10 +99,12 @@ function timerRegistration(id: string) {
   return registration
 }
 
+/** 取回桌面和移动端的执行按钮。 */
 function executionButtons() {
   return screen.getAllByRole('button', { name: '执行' })
 }
 
+/** 等待请求和视图更新完成。 */
 async function flushMicrotasks() {
   await Promise.resolve()
   await Promise.resolve()
@@ -119,6 +125,27 @@ describe('ServiceView', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('两种布局同步显示本地库真实进度、最近结果和失败提示', async () => {
+    const index = { id: 'local_library_index', name: '本地媒体库索引' }
+    const text = '电影 · 读取元数据（40/80）'
+    const completed = '本地媒体库同步完成，更新 2 部，移除 1 部'
+    const failed = '索引未更新，请检查目录挂载、权限和数据库'
+
+    mocks.apiGet.mockResolvedValue([schedule({ ...index, progress: 48, progress_enable: true, progress_text: text })])
+    await renderServiceView()
+    expect(await screen.findAllByText(text)).toHaveLength(2)
+    expect(screen.getAllByText('48%')).toHaveLength(2)
+    for (const button of executionButtons()) expect(button).toBeDisabled()
+    mocks.apiGet.mockResolvedValue([schedule({ ...index, progress_detail: { success: true, text: completed } })])
+    await timerRegistration('scheduler-list').callback()
+    expect(await screen.findAllByText(completed)).toHaveLength(2)
+    expect(screen.queryByText(text)).toBeNull()
+    mocks.apiGet.mockResolvedValue([schedule({ ...index, progress_detail: { success: false, error: failed } })])
+    await timerRegistration('scheduler-list').callback()
+    expect(await screen.findAllByText(failed)).toHaveLength(2)
+    for (const button of executionButtons()) expect(button).toBeEnabled()
   })
 
   it('shows loading until the unwrapped schedule list resolves and registers both refresh policies', async () => {

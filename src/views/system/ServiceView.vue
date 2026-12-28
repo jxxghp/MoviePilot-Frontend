@@ -42,6 +42,14 @@ async function loadSchedulerList() {
   }
 }
 
+/** 在两种布局中保留最近一次索引结果，定时等待状态仍显示下次运行时间。 */
+function getIndexResult(scheduler: ScheduleInfo) {
+  const detail = scheduler.progress_detail
+  if (scheduler.id !== 'local_library_index' || isScheduleRunning(scheduler) || detail?.success == null) return ''
+
+  return detail.error_i18n || detail.error || detail.text_i18n || detail.text || ''
+}
+
 /** 根据任务状态返回桌面端状态标签颜色。 */
 function getSchedulerColor(scheduler: ScheduleInfo) {
   if (isScheduleRunning(scheduler)) return 'success'
@@ -151,6 +159,13 @@ const { loading: schedulerLoading } = useDataRefresh(
                 <strong>{{ Math.round(getScheduleProgressValue(scheduler)) }}%</strong>
               </div>
             </div>
+            <div
+              v-else-if="getIndexResult(scheduler)"
+              class="scheduler-index-result"
+              :class="{ 'text-error': scheduler.progress_detail?.success === false }"
+            >
+              {{ getIndexResult(scheduler) }}
+            </div>
           </td>
           <td>
             <VChip :color="getSchedulerColor(scheduler)">
@@ -235,6 +250,13 @@ const { loading: schedulerLoading } = useDataRefresh(
             <strong>{{ Math.round(progressValue) }}%</strong>
           </div>
         </div>
+        <div
+          v-else-if="getIndexResult(scheduler)"
+          class="scheduler-index-result"
+          :class="{ 'text-error': scheduler.progress_detail?.success === false }"
+        >
+          {{ getIndexResult(scheduler) }}
+        </div>
       </article>
     </div>
 
@@ -290,6 +312,17 @@ const { loading: schedulerLoading } = useDataRefresh(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.scheduler-index-result {
+  color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+  font-size: var(--mp-text-micro);
+  grid-column: 1 / -1;
+  line-height: 1.5;
+  margin-block-start: 0.25rem;
+  max-inline-size: 24rem;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .scheduler-progress-meta strong {

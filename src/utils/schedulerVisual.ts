@@ -23,6 +23,13 @@ const schedulerVisualRules: SchedulerVisualRule[] = [
     rgb: '63, 140, 255',
   },
   {
+    ids: ['local_library_index'],
+    names: ['本地媒体库索引'],
+    icon: 'mdi-folder-play-outline',
+    color: '#25b6c8',
+    rgb: '37, 182, 200',
+  },
+  {
     ids: ['mediaserver_sync'],
     names: ['媒体服务器'],
     icon: 'mdi-television-play',
