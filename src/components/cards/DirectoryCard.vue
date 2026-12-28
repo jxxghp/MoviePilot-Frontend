@@ -147,6 +147,7 @@ const MonitorModeItems = computed(() => [
 
 // 整理方式下拉字典
 const transferTypeItems = ref<{ title: string; value: string }[]>([])
+const transferDisabled = computed(() => props.directory.monitor_type === '')
 let transferGeneration = 0
 onBeforeUnmount(() => {
   transferGeneration++
@@ -158,6 +159,10 @@ async function loadTransferTypeItems() {
   const source = sourceStorage.value
   const target = targetStorage.value
   transferTypeItems.value = []
+  if (transferDisabled.value) {
+    if (props.directory.transfer_type) updateDirectory({ transfer_type: '' })
+    return
+  }
   if (!source || !target) return
   try {
     const [sourceResult, targetResult] = await Promise.all([
@@ -317,8 +322,8 @@ watch(
   { immediate: true, deep: true },
 )
 
-// 监听 资源存储与媒体库储存 变化，重新加载整理方式下拉字典
-watch([sourceStorage, targetStorage], loadTransferTypeItems, { immediate: true })
+// 切回「不整理」时使在途查询失效，重新启用时按当前存储加载整理方式。
+watch([sourceStorage, targetStorage, transferDisabled], loadTransferTypeItems, { immediate: true })
 
 // 存储类型切换后主动重新提取图标色，避免图片缓存导致 load 事件不触发。
 watch(
