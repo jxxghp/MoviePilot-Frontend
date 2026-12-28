@@ -147,6 +147,51 @@ describe('DirectoryCard download storage', () => {
     expect(screen.getByRole('textbox', { name: '资源存储' })).toHaveValue('SMB')
   })
 
+  it('clears the transfer type when disabled and ignores late storage capabilities until re-enabled', async () => {
+    const user = userEvent.setup()
+    const capabilities = { transtype: { copy: '复制' } }
+    let finish!: (value: typeof capabilities) => void
+    vi.mocked(manageStorage)
+      .mockReset()
+      .mockResolvedValue(capabilities)
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          finish = resolve
+        }),
+      )
+    const directory = await renderExpandedDirectory({
+      monitor_type: 'downloader',
+      transfer_type: 'copy',
+      library_storage: 'local',
+      download_path: '/media/电影',
+    })
+
+    await user.click(screen.getByLabelText('自动整理'))
+    await user.click(await screen.findByRole('option', { name: '不整理' }))
+    expect(directory.monitor_type).toBe('')
+    expect(directory.transfer_type).toBe('')
+    finish(capabilities)
+    await flushPromises()
+    expect(directory.transfer_type).toBe('')
+    expect(directory.download_path).toBe('/media/电影')
+    expect(directory.library_storage).toBe('local')
+
+    await user.click(screen.getByLabelText('自动整理'))
+    await user.click(await screen.findByRole('option', { name: '手动整理' }))
+    await waitFor(() => expect(directory.transfer_type).toBe('copy'))
+  })
+
+  it('clears a stale transfer type when loading a disabled directory', async () => {
+    vi.mocked(manageStorage).mockReset()
+    const directory = await renderExpandedDirectory({
+      monitor_type: '',
+      transfer_type: 'copy',
+      library_storage: 'local',
+    })
+    expect(directory.transfer_type).toBe('')
+    expect(manageStorage).not.toHaveBeenCalled()
+  })
+
   it('preserves the remote storage and path when switching to downloader monitoring', async () => {
     const user = userEvent.setup()
     const directory = await renderExpandedDirectory(
