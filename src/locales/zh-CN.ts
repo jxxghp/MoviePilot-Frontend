@@ -157,6 +157,7 @@ export default {
       'playNow': '立即播放',
       'cancel': '取消',
       'switchCompatible': '切换到兼容转码流',
+      'streamUnavailable': '暂时无法读取视频，请检查网络和媒体库存储连接后重试。',
       'noChapters': '当前视频没有章节信息',
       'noSubtitles': '当前视频没有可用字幕',
       'playMethod': '播放方式',

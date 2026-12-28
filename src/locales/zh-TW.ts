@@ -157,6 +157,7 @@ export default {
       'playNow': '立即播放',
       'cancel': '取消',
       'switchCompatible': '切換到相容轉碼串流',
+      'streamUnavailable': '暫時無法讀取影片，請檢查網路和媒體庫儲存連線後重試。',
       'noChapters': '目前影片沒有章節資訊',
       'noSubtitles': '目前影片沒有可用字幕',
       'playMethod': '播放方式',

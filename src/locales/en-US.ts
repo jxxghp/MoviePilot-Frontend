@@ -158,6 +158,7 @@ export default {
       'playNow': 'Play now',
       'cancel': 'Cancel',
       'switchCompatible': 'Switch to compatible stream',
+      'streamUnavailable': 'Cannot read the video. Check your network and library storage connection, then try again.',
       'noChapters': 'No chapters available',
       'noSubtitles': 'No subtitles available',
       'playMethod': 'Play method',

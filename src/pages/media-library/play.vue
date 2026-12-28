@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import api from '@/api'
 import { localSeasonEpisodes } from '@/api/localEpisodes'
-import { getApiErrorMessage } from '@/api/client'
+import { getApiErrorMessage, resolveConnectionFailureReason } from '@/api/client'
+import { isAxiosError } from 'axios'
 import MediaArtworkPlaceholder from '@/components/MediaArtworkPlaceholder.vue'
-import { formatEpisodeCode, LOCAL_SERVER, localResource } from '@/utils/localLibrary'
+import { formatEpisodeCode, LOCAL_SERVER, localResource, localSourceChoices } from '@/utils/localLibrary'
 import type Hls from 'hls.js'
 
 /** 原画或转码版本包含的音视频与字幕轨道。 */
@@ -194,9 +195,15 @@ let splashTimer: ReturnType<typeof setTimeout> | undefined
 let resumeToastTimer: ReturnType<typeof setTimeout> | undefined
 let seekFeedbackTimer: ReturnType<typeof setTimeout> | undefined
 let upNextTimer: ReturnType<typeof setInterval> | undefined
+let streamWaitTimer: ReturnType<typeof setTimeout> | undefined
 let hlsRecoveryCount = 0
 
+// 直接取流不经过 Axios。转码分片的服务端处理上限为 45 秒，另留出传输时间。
+const streamWaitMs = 30_000
+const playbackRequest = { timeout: streamWaitMs, feedback: 'silent', skipConnectionTracking: true } as const
+
 const sources = computed(() => detail.value?.media_sources ?? [])
+const sourceChoices = computed(() => localSourceChoices(sources.value, formatSourceLabel))
 const activeSource = computed(() => sources.value.find(s => s.id === selectedSourceId.value) ?? sources.value[0])
 const isHlsSource = computed(() => activeSource.value?.container === 'hls')
 const compatibleHlsSource = computed(() =>
@@ -417,7 +424,10 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
         is_paused: el.paused,
         play_method: isHlsSource.value ? 'Transcode' : 'DirectPlay',
       },
-      { feedback: 'silent' },
+      // 关闭播放会立即触发路由跳转，最后一条断点还需要在页面离开时完成发送。
+      state === 'stopped'
+        ? { feedback: 'silent', skipNavigationCancellation: true, adapter: 'fetch', fetchOptions: { keepalive: true } }
+        : { feedback: 'silent' },
     )
     .then(res => {
       if (info === manifest.value && serial === reportSeq) syncFailed.value = !res?.reported
@@ -430,7 +440,15 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
 /** 使用当前条目结算播放记录，再释放流、字幕及媒体元素。 */
 function teardownVideo() {
   reportProgress('stopped')
+  clearHudTimer()
+  finishWaiting()
   clearUpNextCountdown()
+  upNextVisible.value = false
+  showSplashSpec.value = false
+  resumeToastTime.value = ''
+  isScrubbing.value = false
+  scrubHoverRatio.value = null
+  bufferedEnd.value = 0
   hlsPlayer?.destroy()
   hlsPlayer = undefined
   const el = videoRef.value
@@ -447,6 +465,49 @@ function teardownVideo() {
   htmlAudioTracks.value = []
 }
 
+/** 就绪、暂停或切走版本后，上一段等待不能再触发超时。 */
+function finishWaiting() {
+  clearTimeout(streamWaitTimer)
+  streamWaitTimer = undefined
+  buffering.value = false
+}
+
+/** 停止继续拉取失败的媒体，保留当前版本和位置供用户重试。 */
+function failStream(message: string) {
+  loadSeq++
+  teardownVideo()
+  activeDrawer.value = 'none'
+  activePopover.value = 'none'
+  infoOpen.value = false
+  loading.value = false
+  errorMsg.value = message
+  hudVisible.value = true
+}
+
+/** 区分存储连接异常与浏览器解码错误，优先保留服务端的具体说明。 */
+function playbackFailure(error: unknown, fallback: string) {
+  const reason = isAxiosError(error) && resolveConnectionFailureReason(error)
+  return getApiErrorMessage(error) || (reason ? t('localLibrary.player.streamUnavailable') : fallback)
+}
+
+/** 限制首包和播放中断后的等待时间。重复 waiting 事件不能无限推迟截止时间。 */
+function handleWaiting() {
+  if (!manifest.value || streamWaitTimer !== undefined || (!loading.value && videoRef.value?.paused)) return
+  buffering.value = true
+  streamWaitTimer = setTimeout(
+    () => {
+      failStream(t('localLibrary.player.streamUnavailable'))
+    },
+    isHlsSource.value ? 60_000 : streamWaitMs,
+  )
+}
+
+/** 已取得详情时重试当前版本，首次起播失败仍从服务端断点开始。 */
+function retryPlayback() {
+  if (!detail.value) return loadPlaybackPage()
+  return loadStreamForSource(detail.value.item_id, selectedSourceId.value, ++loadSeq, currentTime.value || null)
+}
+
 /** 并行解析本次版本的同源字幕，丢弃上一会话的迟到响应。 */
 async function fetchExternalSubtitles(subtitles: ManifestSubtitle[], seq: number) {
   loadedSubtitles.value = []
@@ -456,8 +517,8 @@ async function fetchExternalSubtitles(subtitles: ManifestSubtitle[], seq: number
     if (!path || !/\.(srt|vtt)(?:&|$)/i.test(path)) return null
     try {
       const response = await api.get<Blob>('mediaserver/stream-subtitle' + new URL(path).search, {
+        ...playbackRequest,
         responseType: 'blob',
-        feedback: 'silent',
       })
       const text = await response.text()
       const cues = parseSubtitleCues(text)
@@ -500,6 +561,7 @@ async function loadStreamForSource(
 
   try {
     const data = await api.get<StreamManifest>('mediaserver/stream-info', {
+      ...playbackRequest,
       params: { server: LOCAL_SERVER, itemid: itemId, media_source_id: sourceId || undefined },
     })
     if (seq !== loadSeq) return
@@ -523,6 +585,7 @@ async function loadStreamForSource(
 
     const resumeSec = preserveSeconds !== null ? preserveSeconds : (data.resume_position_ms ?? 0) / 1000
     const useHls = sources.value.find(s => s.id === (sourceId || data.media_source_id))?.container === 'hls'
+    handleWaiting()
 
     if (useHls) {
       const { default: HlsEngine } = await import('hls.js')
@@ -537,7 +600,7 @@ async function loadStreamForSource(
         startPosition: resumeSec > 1 ? resumeSec : -1,
       })
       hlsPlayer.on(HlsEngine.Events.ERROR, (_, event) => {
-        if (!event.fatal) return
+        if (seq !== loadSeq || !event.fatal) return
         if (event.type === HlsEngine.ErrorTypes.NETWORK_ERROR && hlsRecoveryCount < 2) {
           hlsRecoveryCount += 1
           hlsPlayer?.startLoad()
@@ -548,9 +611,11 @@ async function loadStreamForSource(
           hlsPlayer?.recoverMediaError()
           return
         }
-        errorMsg.value = t('localLibrary.unsupported')
-        loading.value = false
-        buffering.value = false
+        failStream(
+          event.type === HlsEngine.ErrorTypes.NETWORK_ERROR
+            ? t('localLibrary.player.streamUnavailable')
+            : t('localLibrary.unsupported'),
+        )
       })
       hlsPlayer.loadSource(streamUrl)
       hlsPlayer.attachMedia(el)
@@ -559,9 +624,7 @@ async function loadStreamForSource(
     }
   } catch (e) {
     if (seq === loadSeq) {
-      errorMsg.value = getApiErrorMessage(e) || t('localLibrary.unsupported')
-      loading.value = false
-      buffering.value = false
+      failStream(playbackFailure(e, t('localLibrary.unsupported')))
     }
   }
 }
@@ -576,8 +639,6 @@ async function loadPlaybackPage() {
   queueEpisodes.value = []
   currentTime.value = 0
   duration.value = 0
-  bufferedEnd.value = 0
-  resumeToastTime.value = ''
   const itemId = String(route.query.item || '')
   if (!itemId) {
     errorMsg.value = t('localLibrary.failed')
@@ -592,6 +653,7 @@ async function loadPlaybackPage() {
 
   try {
     const item = await api.get<PlayDetail>('mediaserver/detail', {
+      ...playbackRequest,
       params: { server: LOCAL_SERVER, itemid: itemId },
     })
     if (seq !== loadSeq) return
@@ -623,8 +685,7 @@ async function loadPlaybackPage() {
     await loadStreamForSource(item.item_id, selectedSourceId.value, seq)
   } catch (e) {
     if (seq === loadSeq) {
-      errorMsg.value = getApiErrorMessage(e) || t('localLibrary.failed')
-      loading.value = false
+      failStream(playbackFailure(e, t('localLibrary.failed')))
     }
   }
 }
@@ -632,7 +693,7 @@ async function loadPlaybackPage() {
 /** 恢复音量、音轨和断点并尝试开始播放。 */
 function handleLoadedMetadata() {
   const el = videoRef.value
-  if (!el) return
+  if (!el || !manifest.value) return
   loading.value = false
   if (Number.isFinite(el.duration) && el.duration > 0) {
     duration.value = el.duration
@@ -675,15 +736,19 @@ function handleLoadedMetadata() {
     }
   }
 
-  void el.play().catch(() => {
+  const seq = loadSeq
+  void el.play().catch(error => {
+    if (seq !== loadSeq) return
+    if (error?.name === 'NotAllowedError') finishWaiting()
     hudVisible.value = true
   })
 }
 
 /** 每个播放会话只发送一次开始回报。 */
 function handlePlaying() {
+  if (!manifest.value) return
   loading.value = false
-  buffering.value = false
+  finishWaiting()
   isPlaying.value = true
   if (!sessionStarted) {
     sessionStarted = true
@@ -695,6 +760,7 @@ function handlePlaying() {
 
 /** 暂停时保存断点并保留播放控件。 */
 function handlePause() {
+  if (sessionStarted) finishWaiting()
   isPlaying.value = false
   reportProgress('paused')
   hudVisible.value = true
@@ -704,7 +770,8 @@ function handlePause() {
 /** 更新播放时钟、心跳和临近片尾时的自动连播状态。 */
 function handleTimeUpdate() {
   const el = videoRef.value
-  if (!el || isScrubbing.value) return
+  // 释放失败的片源时 load() 会异步重置时间，不能覆盖重试所需的真实断点。
+  if (!el || !manifest.value || isScrubbing.value) return
   currentTime.value = el.currentTime
   if (Number.isFinite(el.duration) && el.duration > 0) {
     duration.value = el.duration
@@ -712,17 +779,18 @@ function handleTimeUpdate() {
   updateBufferedRange(el)
   reportProgress('playing')
 
-  // 剧集最后 15 秒弹出「即将播放下一集」提示卡片
-  if (
-    nextEpisode.value &&
-    !upNextDismissed.value &&
-    duration.value > 30 &&
-    duration.value - currentTime.value <= 15 &&
-    duration.value - currentTime.value > 0.5
-  ) {
+  updateUpNext()
+}
+
+/** 向前跳出片尾区间时收起提示，重新进入时仍可连播。自然结束后由独立倒计时接管。 */
+function updateUpNext() {
+  if (upNextTimer !== undefined && videoRef.value?.ended) return
+  clearUpNextCountdown()
+  const remaining = duration.value - currentTime.value
+  if (nextEpisode.value && !upNextDismissed.value && duration.value > 30 && remaining <= 15 && remaining > 0) {
     upNextVisible.value = true
-    upNextCountdown.value = Math.max(1, Math.ceil(duration.value - currentTime.value))
-  }
+    upNextCountdown.value = Math.ceil(remaining)
+  } else upNextVisible.value = false
 }
 
 /** 在浏览器下载新数据时同步缓冲区。 */
@@ -745,6 +813,8 @@ function updateBufferedRange(el: HTMLVideoElement) {
 
 /** 自然播完时结算已看状态，存在下一集时启动倒计时。 */
 function handleEnded() {
+  if (!manifest.value) return
+  finishWaiting()
   isPlaying.value = false
   reportProgress('stopped')
   hudVisible.value = true
@@ -756,10 +826,9 @@ function handleEnded() {
 
 /** 在媒体无法解码时展示切换版本提示。 */
 function handleVideoError() {
-  loading.value = false
-  buffering.value = false
-  errorMsg.value = t('localLibrary.unsupported')
-  hudVisible.value = true
+  if (!manifest.value) return
+  const network = videoRef.value?.error?.code === MediaError.MEDIA_ERR_NETWORK
+  failStream(network ? t('localLibrary.player.streamUnavailable') : t('localLibrary.unsupported'))
 }
 
 /** 在开始播放时短暂展示当前版本规格。 */
@@ -784,7 +853,14 @@ function showSeekToast(text: string, side: 'left' | 'right' | 'center' = 'center
 /** 根据媒体元素的实际状态切换播放与暂停。 */
 function togglePlayPause() {
   const el = videoRef.value
-  if (!el) return
+  if (!el || !manifest.value) return
+  // 自然播完后的旧会话已结算。重看和回拖重播都要重新取得可保存断点的会话。
+  if (sessionStopped && detail.value) {
+    const offset = el.ended ? 0 : el.currentTime
+    teardownVideo()
+    void loadStreamForSource(detail.value.item_id, selectedSourceId.value, ++loadSeq, offset)
+    return
+  }
   if (el.paused) {
     void el.play().catch(() => undefined)
   } else {
@@ -798,10 +874,8 @@ function seekBy(deltaSeconds: number) {
   const el = videoRef.value
   if (!el || !duration.value) return
   const target = Math.max(0, Math.min(duration.value, el.currentTime + deltaSeconds))
-  el.currentTime = target
-  currentTime.value = target
+  seekTo(target)
   showSeekToast(deltaSeconds > 0 ? `+${deltaSeconds}s` : `${deltaSeconds}s`, deltaSeconds > 0 ? 'right' : 'left')
-  bumpHud()
 }
 
 /** 将目标时间限制在可播放时长内。 */
@@ -812,6 +886,7 @@ function seekTo(targetSeconds: number) {
   const clamped = maxDur > 0 ? Math.max(0, Math.min(maxDur, targetSeconds)) : Math.max(0, targetSeconds)
   el.currentTime = clamped
   currentTime.value = clamped
+  updateUpNext()
   resumeToastTime.value = ''
   bumpHud()
 }
@@ -935,6 +1010,7 @@ function dismissUpNext() {
 }
 
 // ==================== 进度条指针交互 ====================
+/** 将指针位置约束到时间轴的可拖动范围。 */
 function ratioFromPointer(event: PointerEvent | MouseEvent): number {
   const bar = timelineRef.value
   if (!bar) return 0
@@ -971,6 +1047,15 @@ function onTimelinePointerUp(event: PointerEvent) {
   isScrubbing.value = false
   const ratio = ratioFromPointer(event)
   seekTo(ratio * duration.value)
+  if (event.pointerType === 'touch') scrubHoverRatio.value = null
+}
+
+/** 触控被系统手势中断时，放弃预览，恢复实际播放位置。 */
+function cancelScrubbing() {
+  if (!isScrubbing.value) return
+  isScrubbing.value = false
+  scrubHoverRatio.value = null
+  currentTime.value = videoRef.value?.currentTime ?? currentTime.value
 }
 
 /** 离开时间轴时隐藏未锁定的预览。 */
@@ -979,6 +1064,7 @@ function onTimelineLeave() {
 }
 
 // ==================== 全屏、画中画、HUD 自动隐藏与快捷键 ====================
+/** 暂停或离开页面时清除自动隐藏控件的计时器。 */
 function clearHudTimer() {
   if (hudHideTimer) {
     clearTimeout(hudHideTimer)
@@ -1208,7 +1294,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   queueSeq++
   loadSeq++
-  clearHudTimer()
   if (splashTimer) clearTimeout(splashTimer)
   if (resumeToastTimer) clearTimeout(resumeToastTimer)
   if (seekFeedbackTimer) clearTimeout(seekFeedbackTimer)
@@ -1243,8 +1328,8 @@ onBeforeUnmount(() => {
       @loadedmetadata="handleLoadedMetadata"
       @playing="handlePlaying"
       @pause="handlePause"
-      @waiting="buffering = true"
-      @canplay="buffering = false"
+      @waiting="handleWaiting"
+      @canplay="finishWaiting"
       @timeupdate="handleTimeUpdate"
       @progress="handleProgress"
       @ended="handleEnded"
@@ -1270,7 +1355,17 @@ onBeforeUnmount(() => {
 
     <!-- 开播规格毛玻璃胶囊（对齐 App PlaybackInfoView splashStrip） -->
     <Transition name="fade">
-      <div v-if="showSplashSpec && specBadges.length > 0 && !infoOpen" class="cinema-splash-spec num">
+      <div
+        v-if="
+          showSplashSpec &&
+          specBadges.length &&
+          !infoOpen &&
+          !resumeToastTime &&
+          !upNextVisible &&
+          !activeSubtitleLines.length
+        "
+        class="cinema-splash-spec num"
+      >
         <template v-for="(badge, idx) in specBadges" :key="badge.label">
           <span v-if="idx > 0" class="cinema-splash-spec__div" />
           <span class="cinema-splash-spec__item" :class="{ 'is-accent': badge.accent }">
@@ -1320,7 +1415,7 @@ onBeforeUnmount(() => {
           >
             {{ t('localLibrary.player.switchCompatible') }}
           </VBtn>
-          <VBtn variant="tonal" color="white" rounded="pill" prepend-icon="mdi-refresh" @click="loadPlaybackPage">
+          <VBtn variant="tonal" color="white" rounded="pill" prepend-icon="mdi-refresh" @click="retryPlayback">
             {{ t('common.retry') }}
           </VBtn>
           <VBtn variant="text" color="white" rounded="pill" @click="closePlayerWindow">
@@ -1332,7 +1427,7 @@ onBeforeUnmount(() => {
 
     <!-- 即将播放下一集浮层（对齐 App configureUpNextOverlay） -->
     <Transition name="fade">
-      <div v-if="upNextVisible && nextEpisode" class="cinema-upnext">
+      <div v-if="upNextVisible && nextEpisode && activePopover === 'none'" class="cinema-upnext">
         <div class="cinema-upnext__thumb">
           <img
             v-if="localResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster)"
@@ -1493,7 +1588,7 @@ onBeforeUnmount(() => {
           @pointerdown="onTimelinePointerDown"
           @pointermove="onTimelinePointerMove"
           @pointerup="onTimelinePointerUp"
-          @pointercancel="onTimelinePointerUp"
+          @pointercancel="cancelScrubbing"
           @pointerleave="onTimelineLeave"
         >
           <div class="cinema-timeline__rail">
@@ -1594,14 +1689,14 @@ onBeforeUnmount(() => {
             <div v-if="activePopover === 'version'" class="cinema-popover" @click.stop>
               <div class="cinema-popover__title">{{ t('localLibrary.player.version') }}</div>
               <button
-                v-for="src in sources"
+                v-for="src in sourceChoices"
                 :key="src.id"
                 type="button"
                 class="cinema-popover__item"
                 :class="{ 'is-selected': src.id === selectedSourceId }"
                 @click="selectSourceVersion(src.id)"
               >
-                <span class="text-truncate">{{ formatSourceLabel(src) }}</span>
+                <span class="cinema-source-label">{{ src.title }}</span>
                 <VIcon v-if="src.id === selectedSourceId" icon="mdi-check" size="16" />
               </button>
             </div>
@@ -2579,6 +2674,11 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.cinema-source-label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 .cinema-popover__item.is-selected {
   background: rgba(var(--v-theme-primary), 0.24);
   font-weight: 600;
@@ -2955,13 +3055,49 @@ onBeforeUnmount(() => {
     max-block-size: calc(100dvh - 24px);
   }
 
+  /* 竖屏底栏会折成两行，透明渐变也会拦截续播按钮的触摸。 */
+  .cinema-resume-toast,
+  .cinema-splash-spec {
+    inset-block: 94px auto;
+    max-inline-size: calc(100vw - 48px);
+  }
+
+  .cinema-subtitles--raised {
+    inset-block-end: 146px;
+  }
+
   .cinema-upnext {
     inset-inline: 12px;
+    inset-block: 94px auto;
     max-inline-size: none;
+  }
+
+  .cinema-resume-toast ~ .cinema-upnext {
+    inset-block-start: 148px;
   }
 }
 
 @media (max-height: 480px) {
+  .cinema-center-controls {
+    inset-block-start: 45%;
+  }
+
+  .cinema-subtitles--raised {
+    inset-block-end: 96px;
+  }
+
+  /* 横屏为中央播放按钮留出空间，片尾操作靠右显示。 */
+  .cinema-upnext,
+  .cinema-resume-toast ~ .cinema-upnext {
+    inset-inline: auto 12px;
+    inset-block: 76px auto;
+    max-inline-size: 174px;
+  }
+
+  .cinema-upnext__thumb {
+    display: none;
+  }
+
   .cinema-popover,
   .cinema-popover--wide {
     position: fixed;

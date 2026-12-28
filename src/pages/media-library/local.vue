@@ -15,6 +15,7 @@ import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
 import {
   formatEpisodeCode,
+  localSourceChoices,
   hasLocalLibrary,
   setLocalLibraryVisible,
   LOCAL_SERVER,
@@ -225,6 +226,7 @@ let loadMoreObserver: IntersectionObserver | undefined
 const localLibraryTabs = computed(() => (isDetailView.value ? [] : getLocalLibraryTabs(t)))
 const { registerHeaderTab } = useDynamicHeaderTab()
 
+/** 打开时聚焦搜索框，关闭时恢复未筛选的媒体列表。 */
 function toggleSearchBar() {
   searchOpen.value = !searchOpen.value
   if (searchOpen.value) {
@@ -371,6 +373,7 @@ registerHeaderTab({
 })
 
 const sources = computed(() => detail.value?.media_sources ?? [])
+const sourceChoices = computed(() => localSourceChoices(sources.value, formatSourceSpec))
 const activeSource = computed(() => sources.value.find(s => s.id === source.value) ?? sources.value[0])
 const currentItem = computed(() => detail.value || parent.value)
 const isSeriesView = computed(() => parent.value?.item_type === 'Series')
@@ -442,6 +445,7 @@ watch(heroPosterSrc, () => {
 
 const hasHeroPoster = computed(() => Boolean(heroPosterSrc.value) && !heroImageError.value)
 
+/** 按条目类型选择无封面时的占位图。 */
 function resolveArtworkKind(itemType?: string): ArtworkPlaceholderKind {
   switch (itemType) {
     case 'Movie':
@@ -856,6 +860,7 @@ function playInMiniAudio(track: LocalLibraryCardItem, queueSource?: LocalLibrary
   audioCurrentId.value = track.item_id
 }
 
+/** 关闭迷你播放器并清空当前曲目和播放队列。 */
 function closeMiniAudio() {
   audioQueue.value = []
   audioCurrentId.value = ''
@@ -1965,7 +1970,7 @@ onBeforeUnmount(() => {
                   <VSelect
                     v-if="sources.length > 1"
                     v-model="source"
-                    :items="sources.map(s => ({ id: s.id, title: formatSourceSpec(s) || s.name || s.id }))"
+                    :items="sourceChoices"
                     item-title="title"
                     item-value="id"
                     density="compact"

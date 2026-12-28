@@ -124,3 +124,17 @@ export function formatEpisodeCode(row?: { season_number?: number | null; episode
   const season = row.season_number == null ? '' : 'S' + String(row.season_number).padStart(2, '0')
   return season + 'E' + String(row.episode_number).padStart(2, '0')
 }
+
+/** 详情和播放器都显示具体转码档位，同规格原画用来源名称区分。 */
+export function localSourceChoices<T extends { id: string; name?: string; container?: string }>(
+  sources: T[],
+  describe: (source: T) => string,
+) {
+  const labels = sources.map(src => (src.container === 'hls' && src.name) || describe(src) || src.name || src.id)
+  const duplicates = new Set(labels.filter((label, index) => labels.indexOf(label) !== index))
+  return sources.map(({ id, name }, index) => {
+    const label = labels[index]
+    const title = duplicates.has(label) && name && name !== label ? name + ' · ' + label : label
+    return { id, title }
+  })
+}

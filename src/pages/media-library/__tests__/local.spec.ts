@@ -6,6 +6,7 @@ import {
   hasLocalLibrary,
   LOCAL_SERVER,
   localResource,
+  localSourceChoices,
   refreshLocalLibraryVisibility,
 } from '@/utils/localLibrary'
 import { getNavMenus } from '@/router/i18n-menu'
@@ -18,7 +19,8 @@ vi.mock('@/api', () => ({ default: calls }))
 
 describe('本地媒体库', () => {
   beforeEach(() => {
-    // 浏览器实测覆盖真实媒体释放流程，组件测试环境不提供这两个浏览器方法。
+    // 组件测试环境不提供媒体元素的播放和释放能力，真实解码由浏览器验收。
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
     calls.get.mockReset()
@@ -30,6 +32,21 @@ describe('本地媒体库', () => {
     expect(formatEpisodeCode({ season_number: null, episode_number: null })).toBe('')
     expect(formatEpisodeCode({ season_number: 0, episode_number: 2 })).toBe('S00E02')
     expect(formatEpisodeCode({ season_number: null, episode_number: 120 })).toBe('E120')
+  })
+
+  it('版本选择区分同规格原画，兼容转码保留档位和字幕说明', () => {
+    const rows = [
+      { id: 'a', name: '原版', container: 'mp4' },
+      { id: 'b', name: '导演剪辑版', container: 'mp4' },
+      { id: 'a_auto', name: '自适应', container: 'hls' },
+      { id: 'b_burn', name: '烧录字幕 · 中文', container: 'hls' },
+    ]
+    expect(localSourceChoices(rows, row => row.container.toUpperCase()).map(({ title }) => title)).toEqual([
+      '原版 · MP4',
+      '导演剪辑版 · MP4',
+      '自适应',
+      '烧录字幕 · 中文',
+    ])
   })
 
   it('专辑按曲目下钻，继续播放在页内迷你播放组件中定位到该成员上次收听的歌曲', async () => {
@@ -277,6 +294,7 @@ describe('本地媒体库', () => {
           content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=' + params.itemid,
           play_session_id: 'session-' + params.itemid,
           media_source_id: 'original',
+          duration_ms: 60_000,
           subtitles: [],
         }
       if (url.endsWith('/browse')) {
@@ -298,8 +316,16 @@ describe('本地媒体库', () => {
     const next = await screen.findByRole('button', { name: '下一集' })
     expect(requests).toEqual([0, 100])
     const video = container.querySelector('video')!
-    video.currentTime = 21
     await fireEvent.playing(video)
+    video.currentTime = 52
+    await fireEvent.timeUpdate(video)
+    expect(screen.getByRole('button', { name: '立即播放' })).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: '字幕' }))
+    expect(screen.queryByRole('button', { name: '立即播放' })).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: '字幕' }))
+    await fireEvent.click(screen.getByRole('button', { name: '快退 10 秒' }))
+    expect(screen.queryByText(/即将播放下一集/u)).toBeNull()
+    video.currentTime = 21
     await fireEvent.click(next)
     await waitFor(() => expect(router.currentRoute.value.query.item).toBe('e101'))
     await waitFor(() =>
@@ -311,10 +337,107 @@ describe('本地媒体库', () => {
           position_ms: 21000,
           state: 'stopped',
         }),
-        expect.anything(),
+        expect.objectContaining({ skipNavigationCancellation: true, fetchOptions: { keepalive: true } }),
       ),
     )
     expect(calls.post.mock.calls.filter(([, body]) => body.state === 'stopped')).toHaveLength(1)
+  })
+
+  it('首包超时可重试原版本，中途卡住后保留断点，避免过期计时器中断后续播放', async () => {
+    vi.useFakeTimers()
+    try {
+      calls.post.mockResolvedValue({ reported: true })
+      let attempts = 0
+      calls.get.mockImplementation((url: string, { params }) => {
+        if (url.endsWith('/detail'))
+          return { item_id: 'm', item_type: 'Movie', title: '样片', media_sources: [{ id: 'a' }, { id: 'b' }] }
+        expect(params.media_source_id).toBe('b')
+        return {
+          content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=m',
+          media_source_id: 'b',
+          play_session_id: 'session-' + ++attempts,
+          resume_position_ms: 12_000,
+          duration_ms: 600_000,
+        }
+      })
+      const { container, unmount } = await renderWithProviders(PlayerPage, {
+        initialRoute: '/media-library/play?item=m&source=b',
+      })
+      const video = container.querySelector('video')!
+      await vi.advanceTimersByTimeAsync(29_000)
+      expect(video.src).toContain('/mediaserver/stream?')
+      await fireEvent.waiting(video)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(screen.getByText(/暂时无法读取视频/u)).toBeTruthy()
+      expect(video.hasAttribute('src')).toBe(false)
+      expect(calls.post).not.toHaveBeenCalled()
+
+      await fireEvent.click(screen.getByRole('button', { name: '重试' }))
+      await vi.advanceTimersByTimeAsync(0)
+      await fireEvent.loadedMetadata(video)
+      expect(video.currentTime).toBe(12)
+      await fireEvent.playing(video)
+      await vi.advanceTimersByTimeAsync(31_000)
+      expect(screen.queryByText(/暂时无法读取视频/u)).toBeNull()
+      video.currentTime = 85
+      await fireEvent.timeUpdate(video)
+      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      await fireEvent.waiting(video)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(calls.post).toHaveBeenCalledWith(
+        'mediaserver/progress',
+        expect.objectContaining({
+          play_session_id: 'session-2',
+          state: 'stopped',
+          position_ms: 85_000,
+        }),
+        expect.anything(),
+      )
+      video.currentTime = 0
+      await fireEvent.timeUpdate(video)
+      await fireEvent.click(screen.getByRole('button', { name: '重试' }))
+      await vi.advanceTimersByTimeAsync(0)
+      await fireEvent.loadedMetadata(video)
+      expect(video.currentTime).toBe(85)
+      expect(attempts).toBe(3)
+      unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('播完后重看会重新建立会话，关闭时按新会话保存位置', async () => {
+    let sessions = 0
+    calls.post.mockResolvedValue({ reported: true })
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/detail'))
+        return { item_id: 'm', item_type: 'Movie', title: '样片', media_sources: [{ id: 'orig' }] }
+      return {
+        content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=m',
+        media_source_id: 'orig',
+        play_session_id: 'session-' + ++sessions,
+        duration_ms: 60_000,
+      }
+    })
+    const { container, unmount } = await renderWithProviders(PlayerPage, {
+      initialRoute: '/media-library/play?item=m',
+    })
+    const video = container.querySelector('video')!
+    await waitFor(() => expect(video.src).toContain('/mediaserver/stream?'))
+    await fireEvent.playing(video)
+    video.currentTime = 60
+    Object.defineProperty(video, 'ended', { configurable: true, value: true })
+    await fireEvent.ended(video)
+    await fireEvent.click(screen.getAllByRole('button', { name: 'Play' })[0])
+    await waitFor(() => expect(sessions).toBe(2))
+    video.currentTime = 0
+    await fireEvent.playing(video)
+    video.currentTime = 15
+    unmount()
+    expect(calls.post.mock.calls.filter(([, body]) => body.state === 'stopped').map(([, body]) => body)).toEqual([
+      expect.objectContaining({ play_session_id: 'session-1', position_ms: 60_000 }),
+      expect.objectContaining({ play_session_id: 'session-2', position_ms: 15_000 }),
+    ])
   })
 
   it('独立影院播放器加载详情、章节与播放信息面板', async () => {
