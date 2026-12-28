@@ -415,6 +415,47 @@ describe('本地媒体库', () => {
     )
   })
 
+  it('进入项目详情时隐藏顶部标签页和面包屑导航，仅展示沉浸式背景并依赖系统返回', async () => {
+    const registerDynamicHeaderTab = vi.fn()
+    const unregisterDynamicHeaderTab = vi.fn()
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/library')) return [{ id: 'movies', name: '电影' }]
+      if (url.endsWith('/detail')) {
+        return {
+          item_id: 'm1',
+          title: '哈利·波特',
+          item_type: 'Movie',
+          year: 2026,
+          tagline: '霍格沃茨的新纪元已然开启。',
+          overview: '少年哈利·波特进入霍格沃茨魔法学校。',
+          backdrop: '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=m1&type=backdrop',
+          poster: '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=m1&type=poster',
+          genres: ['Sci-Fi & Fantasy', '动作冒险'],
+          media_sources: [{ id: 'src1', container: 'mkv', streams: [] }],
+        }
+      }
+      return { items: [], next_start_index: 0, has_more: false }
+    })
+
+    const { container } = await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=movies&item=m1',
+      global: {
+        provide: {
+          registerDynamicHeaderTab,
+          unregisterDynamicHeaderTab,
+        },
+        stubs: { VScrollToTopBtn: true },
+      },
+    })
+
+    expect(await screen.findByRole('heading', { name: '哈利·波特' })).toBeTruthy()
+    expect(screen.queryByRole('navigation', { name: 'Breadcrumb' })).toBeNull()
+    expect(container.querySelector('.vue-media-back-image')).not.toBeNull()
+    expect(container.querySelector('.vue-media-back-overlay')).not.toBeNull()
+    expect(registerDynamicHeaderTab).toHaveBeenCalled()
+    expect(registerDynamicHeaderTab.mock.calls.at(-1)?.[0]?.items).toEqual([])
+  })
+
   it('电影标记已看和未看只提交状态字段，收藏仍提交条目快照', async () => {
     const item = { item_id: 'm1', item_type: 'Movie', title: '测试电影', season_number: null, episode_number: null }
     let played = false
