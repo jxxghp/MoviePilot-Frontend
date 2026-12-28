@@ -707,7 +707,6 @@ onBeforeUnmount(() => {
                     class="subscribe-season-switch"
                     :model-value="isSeasonSelected(item.season_number ?? 0)"
                     :aria-label="getSeasonTitle(item)"
-                    inset
                     hide-details
                     @click.stop
                     @update:model-value="setSeasonSelected(item.season_number ?? 0, $event)"

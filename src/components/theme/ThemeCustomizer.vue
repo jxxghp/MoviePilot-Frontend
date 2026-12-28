@@ -318,7 +318,6 @@ async function handleResetSettings() {
             :model-value="settings.glassEnabled"
             :label="t('theme.customizer.enableGlassEffects')"
             color="primary"
-            inset
             hide-details
             @update:model-value="setGlassEnabled($event === true)"
           />
@@ -387,7 +386,6 @@ async function handleResetSettings() {
             :model-value="settings.holidayEffectsEnabled"
             :label="t('theme.customizer.enableHolidayEffects')"
             color="primary"
-            inset
             hide-details
             @update:model-value="setHolidayEffectsEnabled($event === true)"
           />

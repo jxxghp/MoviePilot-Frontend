@@ -33,7 +33,7 @@ export interface LibrarySettings {
   storages?: Record<string, string>
   /** 旧服务端没有任务状态，沿用原同步刷新反馈。 */
   scan?: {
-    state: 'idle' | 'queued' | 'running' | 'complete' | 'failed'
+    state: 'idle' | 'queued' | 'running' | 'complete' | 'failed' | 'stopped'
     library_id?: string | null
     updated_at: number
     progress: number

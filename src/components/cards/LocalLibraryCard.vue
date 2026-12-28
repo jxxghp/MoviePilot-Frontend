@@ -290,12 +290,6 @@ function handleQuickPlay(event: Event) {
         />
       </div>
 
-      <div class="ll-poster-card__hover" aria-hidden="true">
-        <span class="ll-poster-card__hover-icon">
-          <VIcon :icon="isMusicItem ? 'mdi-music-circle-outline' : 'mdi-play'" size="22" />
-        </span>
-      </div>
-
       <!-- 单曲卡片右下角快捷播放按钮：直接唤起迷你音乐播放器 -->
       <button
         v-if="isPosterReady && isAudioTrack"
@@ -414,35 +408,6 @@ function handleQuickPlay(event: Event) {
 .ll-poster-card:hover .ll-card-img,
 .ll-episode-card:hover .ll-card-img {
   transform: scale(1.03);
-}
-
-.ll-poster-card__hover {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(10, 12, 18, 0.24);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 180ms ease;
-}
-
-.ll-poster-card:hover .ll-poster-card__hover {
-  opacity: 1;
-}
-
-.ll-poster-card__hover-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 40px;
-  block-size: 40px;
-  border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(13, 16, 23, 0.62);
-  color: var(--mp-on-media);
-  backdrop-filter: blur(8px);
 }
 
 .ll-audio-quick-play {
@@ -683,7 +648,6 @@ function handleQuickPlay(event: Event) {
   .ll-poster-card__media,
   .ll-episode-card__media,
   .ll-card-img,
-  .ll-poster-card__hover,
   .ll-episode-card__play,
   .ll-audio-quick-play {
     transition: none;

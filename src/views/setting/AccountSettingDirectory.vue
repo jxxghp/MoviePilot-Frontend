@@ -627,7 +627,6 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
                 :hint="t('setting.directory.mountedLocalDiskDeleteEmptyDirsHint')"
                 color="primary"
                 persistent-hint
-                inset
               />
             </VCol>
             <VCol cols="12">

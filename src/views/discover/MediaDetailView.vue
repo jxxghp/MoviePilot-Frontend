@@ -5,6 +5,7 @@ import { getSharedData, invalidateSharedData, invalidateSharedDataKey } from '@/
 import { useToast } from 'vue-toastification'
 import { nativeChromeActive } from '@/native/layout'
 import { useNativePageHeader } from '@/native/page'
+import { usePWA } from '@/composables/usePWA'
 import PersonCardSlideView from './PersonCardSlideView.vue'
 import MediaCardSlideView from './MediaCardSlideView.vue'
 import MediaCommentView from './MediaCommentView.vue'
@@ -75,6 +76,17 @@ const canSubscribe = computed(() =>
 
 // 获取主题信息
 const theme = useTheme()
+const { appMode } = usePWA()
+const showDesktopBackButton = computed(() => !appMode.value && !nativeChromeActive.value)
+
+/** 非 App 模式下返回上一级页面；直接访问时兜底回到探索页。 */
+function handleDetailBack() {
+  if (typeof window !== 'undefined' && window.history.length > 1 && router.options.history.state.back) {
+    router.back()
+    return
+  }
+  void router.push('/discover')
+}
 
 // 媒体详情
 const mediaDetail = ref<MediaInfo>({} as MediaInfo)
@@ -1151,6 +1163,17 @@ useNativePageHeader({
       <div class="vue-media-back vue-media-back-overlay absolute left-0 top-0 w-full h-96" />
     </template>
     <div class="media-page">
+      <VBtn
+        v-if="showDesktopBackButton"
+        class="media-detail-back-btn"
+        variant="tonal"
+        size="small"
+        rounded="pill"
+        prepend-icon="mdi-arrow-left"
+        @click="handleDetailBack"
+      >
+        {{ t('localLibrary.back') }}
+      </VBtn>
       <div class="media-header">
         <div class="media-poster">
           <VImg
@@ -1854,6 +1877,25 @@ useNativePageHeader({
   margin-inline: -1rem;
   padding-block: calc(4rem + env(safe-area-inset-top)) var(--mp-bottom-clearance);
   padding-inline: 1rem;
+}
+
+.media-detail-back-btn {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(4.5rem + env(safe-area-inset-top));
+  inset-inline-end: 1.25rem;
+  border: 1px solid var(--mp-border);
+  background-color: color-mix(in srgb, var(--mp-surface) 82%, transparent) !important;
+  color: var(--mp-fg) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  font-weight: 600;
+}
+
+.media-detail-glass .media-detail-back-btn {
+  border-color: var(--glass-border);
+  background-color: var(--glass-button-surface) !important;
+  color: rgb(var(--v-theme-on-surface)) !important;
 }
 
 .media-header {

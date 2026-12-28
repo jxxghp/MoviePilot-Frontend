@@ -149,8 +149,12 @@ async function toggleLibrary(enabled: boolean | null) {
   }
 }
 
-/** 一次只写一个目录或者总开关，保存失败保留草稿，版本过期时可显式重载。 */
-async function submit(action: 'save' | 'remove' | 'refresh' | 'set_enabled', libraryId?: string, enabled?: boolean) {
+/** 一次只写一个目录、总开关或索引控制，保存失败保留草稿，版本过期时可显式重载。 */
+async function submit(
+  action: 'save' | 'remove' | 'refresh' | 'stop' | 'set_enabled',
+  libraryId?: string,
+  enabled?: boolean,
+) {
   if (busy.value || !settings.value) return
   if (action === 'refresh' && !active.value) return
   const row = draft.value
@@ -184,10 +188,12 @@ async function submit(action: 'save' | 'remove' | 'refresh' | 'set_enabled', lib
     resetEditor()
     if (action === 'set_enabled') return
     notice.value =
-      action === 'refresh'
+      action === 'refresh' || action === 'stop'
         ? settings.value.scan
           ? ''
-          : t('localLibrary.refreshed')
+          : action === 'stop'
+            ? t('localLibrary.scanStoppedTitle')
+            : t('localLibrary.refreshed')
         : action === 'remove'
           ? t('localLibrary.removed')
           : t('localLibrary.saved')
@@ -383,7 +389,7 @@ async function submit(action: 'save' | 'remove' | 'refresh' | 'set_enabled', lib
                 <div class="text-body-2 font-weight-medium">{{ t('localLibrary.convert') }}</div>
                 <div class="text-caption text-medium-emphasis">{{ t('localLibrary.convertHint') }}</div>
               </div>
-              <VSwitch v-model="draft.convert" color="primary" hide-details inset class="flex-shrink-0" />
+              <VSwitch v-model="draft.convert" color="primary" hide-details class="flex-shrink-0" />
             </VSheet>
           </div>
         </div>
@@ -402,7 +408,6 @@ async function submit(action: 'save' | 'remove' | 'refresh' | 'set_enabled', lib
               color="primary"
               class="flex-shrink-0"
               hide-details
-              inset
               @update:model-value="toggleLibrary"
             />
           </VSheet>
@@ -429,7 +434,19 @@ async function submit(action: 'save' | 'remove' | 'refresh' | 'set_enabled', lib
                     {{ scanTargetName }}
                   </VChip>
                 </div>
-                <span class="local-scan-percent num">{{ scan.progress }}%</span>
+                <div class="d-flex align-center gap-2 flex-shrink-0">
+                  <span class="local-scan-percent num">{{ scan.progress }}%</span>
+                  <VBtn
+                    size="x-small"
+                    variant="tonal"
+                    color="error"
+                    prepend-icon="mdi-stop"
+                    :disabled="busy"
+                    @click="submit('stop')"
+                  >
+                    {{ t('localLibrary.stopScan') }}
+                  </VBtn>
+                </div>
               </div>
               <VProgressLinear
                 color="primary"
@@ -442,6 +459,27 @@ async function submit(action: 'save' | 'remove' | 'refresh' | 'set_enabled', lib
                 {{ scan.message || t('localLibrary.scanHint') }}
               </div>
             </template>
+
+            <div v-else-if="scan.state === 'stopped'" class="d-flex align-center justify-space-between gap-3">
+              <div class="d-flex align-start gap-2 min-w-0">
+                <VIcon icon="mdi-stop-circle-outline" color="warning" size="18" class="mt-0.5 flex-shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-body-2 font-weight-semibold">{{ t('localLibrary.scanStoppedTitle') }}</div>
+                  <div class="text-caption text-medium-emphasis">
+                    {{ scan.message || t('localLibrary.scanStoppedHint') }}
+                  </div>
+                </div>
+              </div>
+              <VBtn
+                size="x-small"
+                variant="tonal"
+                color="primary"
+                :disabled="busy"
+                @click="submit('refresh', scan.library_id || undefined)"
+              >
+                {{ t('localLibrary.refresh') }}
+              </VBtn>
+            </div>
 
             <div v-else-if="scan.state === 'failed'" class="d-flex align-center justify-space-between gap-3">
               <div class="d-flex align-start gap-2 min-w-0">
@@ -652,6 +690,11 @@ async function submit(action: 'save' | 'remove' | 'refresh' | 'set_enabled', lib
 .local-scan-panel--failed {
   border-color: var(--mp-destructive-border);
   background: var(--mp-destructive-soft);
+}
+
+.local-scan-panel--stopped {
+  border-color: var(--mp-warning-border);
+  background: var(--mp-warning-soft);
 }
 
 .local-scan-percent {

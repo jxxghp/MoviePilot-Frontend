@@ -586,7 +586,6 @@ function nativeRuleMenu(rule: ClassificationRule): NativeCardMenuBinding {
               color="primary"
               density="compact"
               hide-details
-              inset
               :aria-label="t('setting.classification.rule.enableAria', { name: rule.name || rule.id })"
               @update:model-value="value => updateRule(index, { enabled: Boolean(value) })"
             />

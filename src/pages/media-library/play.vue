@@ -1385,37 +1385,37 @@ onBeforeUnmount(() => {
       <div class="cinema-top-bar__right">
         <button
           type="button"
-          class="cinema-pill-btn"
+          class="cinema-icon-btn"
           :class="{ 'is-active': infoOpen }"
           :title="t('localLibrary.player.info')"
+          :aria-label="t('localLibrary.player.info')"
           @click="infoOpen = !infoOpen"
         >
-          <VIcon icon="mdi-information-outline" size="18" />
-          <span class="cinema-pill-btn__label">{{ t('localLibrary.player.info') }}</span>
+          <VIcon icon="mdi-information-outline" size="21" />
         </button>
 
         <button
           v-if="chapters.length > 0"
           type="button"
-          class="cinema-pill-btn"
+          class="cinema-icon-btn"
           :class="{ 'is-active': activeDrawer === 'chapters' }"
           :title="t('localLibrary.player.chapters')"
+          :aria-label="t('localLibrary.player.chapters')"
           @click="toggleDrawer('chapters')"
         >
-          <VIcon icon="mdi-bookmark-outline" size="18" />
-          <span class="cinema-pill-btn__label">{{ t('localLibrary.player.chapters') }}</span>
+          <VIcon icon="mdi-bookmark-outline" size="21" />
         </button>
 
         <button
           v-if="queueEpisodes.length > 1"
           type="button"
-          class="cinema-pill-btn"
+          class="cinema-icon-btn"
           :class="{ 'is-active': activeDrawer === 'queue' }"
           :title="t('localLibrary.player.queue')"
+          :aria-label="t('localLibrary.player.queue')"
           @click="toggleDrawer('queue')"
         >
-          <VIcon icon="mdi-playlist-play" size="20" />
-          <span class="cinema-pill-btn__label">{{ t('localLibrary.player.queue') }}</span>
+          <VIcon icon="mdi-playlist-play" size="22" />
         </button>
       </div>
     </header>
@@ -1516,7 +1516,12 @@ onBeforeUnmount(() => {
       <!-- 控制按钮行 -->
       <div class="cinema-controls-row">
         <div class="cinema-controls-group">
-          <button type="button" class="cinema-icon-btn" @click="togglePlayPause">
+          <button
+            type="button"
+            class="cinema-icon-btn"
+            :aria-label="isPlaying ? 'Pause' : 'Play'"
+            @click="togglePlayPause"
+          >
             <VIcon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" size="24" />
           </button>
 
@@ -1525,6 +1530,7 @@ onBeforeUnmount(() => {
             type="button"
             class="cinema-icon-btn"
             :title="t('localLibrary.prevEpisode')"
+            :aria-label="t('localLibrary.prevEpisode')"
             @click="switchEpisode(prevEpisode)"
           >
             <VIcon icon="mdi-skip-previous" size="21" />
@@ -1535,6 +1541,7 @@ onBeforeUnmount(() => {
             type="button"
             class="cinema-icon-btn"
             :title="t('localLibrary.nextEpisode')"
+            :aria-label="t('localLibrary.nextEpisode')"
             @click="switchEpisode(nextEpisode)"
           >
             <VIcon icon="mdi-skip-next" size="21" />
@@ -1545,6 +1552,7 @@ onBeforeUnmount(() => {
               type="button"
               class="cinema-icon-btn"
               :title="muted ? t('localLibrary.player.unmute') : t('localLibrary.player.mute')"
+              :aria-label="muted ? t('localLibrary.player.unmute') : t('localLibrary.player.mute')"
               @click="toggleMute"
             >
               <VIcon
@@ -1574,15 +1582,16 @@ onBeforeUnmount(() => {
           <div v-if="sources.length > 1" class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-text-btn"
+              class="cinema-icon-btn"
               :class="{ 'is-active': activePopover === 'version' }"
+              :title="t('localLibrary.player.version')"
+              :aria-label="t('localLibrary.player.version')"
               @click="togglePopover('version')"
             >
-              <VIcon icon="mdi-tune-variant" size="17" />
-              <span>{{ t('localLibrary.player.version') }}</span>
+              <VIcon icon="mdi-tune-variant" size="20" />
             </button>
 
-            <div v-if="activePopover === 'version'" class="cinema-popover">
+            <div v-if="activePopover === 'version'" class="cinema-popover" @click.stop>
               <div class="cinema-popover__title">{{ t('localLibrary.player.version') }}</div>
               <button
                 v-for="src in sources"
@@ -1602,15 +1611,16 @@ onBeforeUnmount(() => {
           <div v-if="htmlAudioTracks.length > 1" class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-text-btn"
+              class="cinema-icon-btn"
               :class="{ 'is-active': activePopover === 'audio' }"
+              :title="t('localLibrary.player.audio')"
+              :aria-label="t('localLibrary.player.audio')"
               @click="togglePopover('audio')"
             >
-              <VIcon icon="mdi-waveform" size="17" />
-              <span>{{ t('localLibrary.player.audio') }}</span>
+              <VIcon icon="mdi-waveform" size="20" />
             </button>
 
-            <div v-if="activePopover === 'audio'" class="cinema-popover">
+            <div v-if="activePopover === 'audio'" class="cinema-popover" @click.stop>
               <div class="cinema-popover__title">{{ t('localLibrary.player.audio') }}</div>
               <button
                 v-for="track in htmlAudioTracks"
@@ -1630,15 +1640,16 @@ onBeforeUnmount(() => {
           <div class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-text-btn"
+              class="cinema-icon-btn"
               :class="{ 'is-active': activePopover === 'subtitle' || activeSubtitleId !== 'off' }"
+              :title="t('localLibrary.player.subtitles')"
+              :aria-label="t('localLibrary.player.subtitles')"
               @click="togglePopover('subtitle')"
             >
-              <VIcon icon="mdi-subtitles-outline" size="18" />
-              <span>{{ t('localLibrary.player.subtitles') }}</span>
+              <VIcon icon="mdi-subtitles-outline" size="21" />
             </button>
 
-            <div v-if="activePopover === 'subtitle'" class="cinema-popover cinema-popover--wide">
+            <div v-if="activePopover === 'subtitle'" class="cinema-popover cinema-popover--wide" @click.stop>
               <div class="cinema-popover__title">{{ t('localLibrary.player.subtitles') }}</div>
               <button
                 type="button"
@@ -1705,14 +1716,16 @@ onBeforeUnmount(() => {
           <div class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-text-btn num"
+              class="cinema-icon-btn"
               :class="{ 'is-active': activePopover === 'speed' || playbackRate !== 1 }"
+              :title="`${t('localLibrary.player.speed')} (${playbackRate}×)`"
+              :aria-label="t('localLibrary.player.speed')"
               @click="togglePopover('speed')"
             >
-              <span>{{ playbackRate === 1 ? t('localLibrary.player.speed') : `${playbackRate}×` }}</span>
+              <VIcon icon="mdi-speedometer" size="20" />
             </button>
 
-            <div v-if="activePopover === 'speed'" class="cinema-popover">
+            <div v-if="activePopover === 'speed'" class="cinema-popover" @click.stop>
               <div class="cinema-popover__title">{{ t('localLibrary.player.speed') }}</div>
               <button
                 v-for="rate in speedPresets"
@@ -1733,6 +1746,7 @@ onBeforeUnmount(() => {
             type="button"
             class="cinema-icon-btn"
             :title="aspectCover ? t('localLibrary.player.aspectContain') : t('localLibrary.player.aspectCover')"
+            :aria-label="aspectCover ? t('localLibrary.player.aspectContain') : t('localLibrary.player.aspectCover')"
             @click="aspectCover = !aspectCover"
           >
             <VIcon :icon="aspectCover ? 'mdi-arrow-collapse-all' : 'mdi-arrow-expand-all'" size="19" />
@@ -1745,6 +1759,7 @@ onBeforeUnmount(() => {
             class="cinema-icon-btn"
             :class="{ 'is-active': isPipActive }"
             :title="t('localLibrary.player.pip')"
+            :aria-label="t('localLibrary.player.pip')"
             @click="togglePip"
           >
             <VIcon icon="mdi-picture-in-picture-bottom-right" size="20" />
@@ -1755,6 +1770,7 @@ onBeforeUnmount(() => {
             type="button"
             class="cinema-icon-btn"
             :title="isFullscreen ? t('localLibrary.player.exitFullscreen') : t('localLibrary.player.fullscreen')"
+            :aria-label="isFullscreen ? t('localLibrary.player.exitFullscreen') : t('localLibrary.player.fullscreen')"
             @click="toggleFullscreen"
           >
             <VIcon :icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'" size="22" />
@@ -2458,54 +2474,28 @@ onBeforeUnmount(() => {
   gap: 6px;
 }
 
-.cinema-icon-btn,
-.cinema-pill-btn,
-.cinema-text-btn {
+.cinema-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  border: 0;
+  inline-size: 36px;
+  block-size: 36px;
+  border: 1px solid transparent;
   border-radius: 9999px;
   background: transparent;
   color: var(--mp-on-media);
   cursor: pointer;
   transition:
     background-color 140ms ease,
+    border-color 140ms ease,
     color 140ms ease;
 }
 
-.cinema-icon-btn {
-  inline-size: 36px;
-  block-size: 36px;
-}
-
-.cinema-pill-btn {
-  block-size: 34px;
-  padding-inline: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(13, 14, 17, 0.45);
-  backdrop-filter: blur(10px);
-  font-size: var(--mp-text-caption);
-  font-weight: 600;
-}
-
-.cinema-text-btn {
-  block-size: 34px;
-  padding-inline: 10px;
-  font-size: var(--mp-text-caption);
-  font-weight: 600;
-}
-
-.cinema-icon-btn:hover,
-.cinema-pill-btn:hover,
-.cinema-text-btn:hover {
+.cinema-icon-btn:hover {
   background: rgba(255, 255, 255, 0.16);
 }
 
-.cinema-icon-btn.is-active,
-.cinema-pill-btn.is-active,
-.cinema-text-btn.is-active {
+.cinema-icon-btn.is-active {
   background: rgba(var(--v-theme-primary), 0.32);
   border-color: rgba(var(--v-theme-primary), 0.6);
 }
@@ -2541,8 +2531,8 @@ onBeforeUnmount(() => {
   inset-inline-end: 0;
   z-index: 25;
   min-inline-size: 164px;
-  max-inline-size: 280px;
-  max-block-size: 62vh;
+  max-inline-size: min(300px, calc(100vw - 24px));
+  max-block-size: min(60vh, calc(100vh - 120px));
   overflow-y: auto;
   padding: 8px;
   border-radius: 14px;
@@ -2556,7 +2546,7 @@ onBeforeUnmount(() => {
 }
 
 .cinema-popover--wide {
-  min-inline-size: 248px;
+  min-inline-size: min(260px, calc(100vw - 24px));
 }
 
 .cinema-popover__title {
@@ -2922,7 +2912,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 760px) {
-  .cinema-pill-btn__label,
   .cinema-volume-slider {
     display: none;
   }
@@ -2932,13 +2921,57 @@ onBeforeUnmount(() => {
     padding-inline: 12px;
   }
 
+  .cinema-controls-row {
+    gap: 6px;
+  }
+
+  .cinema-controls-group {
+    gap: 2px;
+  }
+
   .cinema-center-controls {
     gap: 12px;
+  }
+
+  /* 小屏幕下弹出菜单改为视口内居中悬浮，防止左/右或顶部溢出裁切 */
+  .cinema-popover,
+  .cinema-popover--wide {
+    position: fixed;
+    inset-inline: 12px;
+    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 84px);
+    inline-size: min(320px, calc(100vw - 24px));
+    min-inline-size: 0;
+    max-inline-size: calc(100vw - 24px);
+    max-block-size: calc(100dvh - 136px);
+    margin-inline: auto;
+  }
+
+  .cinema-info-backdrop {
+    padding: 12px;
+  }
+
+  .cinema-info-panel {
+    padding: 16px;
+    max-block-size: calc(100dvh - 24px);
   }
 
   .cinema-upnext {
     inset-inline: 12px;
     max-inline-size: none;
+  }
+}
+
+@media (max-height: 480px) {
+  .cinema-popover,
+  .cinema-popover--wide {
+    position: fixed;
+    inset-inline: 12px;
+    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 64px);
+    inline-size: min(320px, calc(100vw - 24px));
+    min-inline-size: 0;
+    max-inline-size: calc(100vw - 24px);
+    max-block-size: calc(100dvh - 96px);
+    margin-inline: auto;
   }
 }
 </style>

@@ -242,8 +242,9 @@ describe('本地媒体库', () => {
     })
     expect(await screen.findByRole('heading', { name: '星际穿越' })).toBeTruthy()
     expect(screen.queryByText(/Snull|Enull/u)).toBeNull()
-    expect(await screen.findByText(/4K · HEVC · HDR · MKV/u)).toBeTruthy()
+    expect(await screen.findByText(/3840 × 2160 \(4K\) · HEVC · HDR/u)).toBeTruthy()
     expect(await screen.findByText(/外挂 · 简体中文/u)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '返回' })).toBeTruthy()
 
     await fireEvent.click(screen.getByRole('button', { name: '立即播放' }))
     expect(openSpy).toHaveBeenCalledWith('about:blank', '_blank')
@@ -447,9 +448,9 @@ describe('本地媒体库', () => {
     expect(await screen.findByText(/更新 2 部，移除 1 部/u)).toBeTruthy()
   })
 
-  it('本地媒体库管理界面实时展示索引进度、当前阶段文案及分库索引中标识', async () => {
+  it('本地媒体库管理界面实时展示索引进度、当前阶段文案、分库索引中标识并支持停止索引', async () => {
     const row = { id: 'a', name: '家庭', root: '/volume/movies', users: [], allowed_ratings: {}, merge_group: '' }
-    calls.get.mockResolvedValue({
+    const runningSnapshot = {
       folders: [row],
       revision: 'r1',
       members: {},
@@ -462,12 +463,32 @@ describe('本地媒体库', () => {
         removed: 0,
         message: '正在扫描 家庭（1/1）',
       },
+    }
+    calls.get.mockResolvedValue(runningSnapshot)
+    calls.post.mockResolvedValue({
+      ...runningSnapshot,
+      scan: {
+        state: 'stopped',
+        library_id: 'a',
+        progress: 45,
+        updated_at: 124,
+        changed: 0,
+        removed: 0,
+        message: '已停止媒体库索引',
+      },
     })
     await renderWithProviders(Settings)
     await fireEvent.click(screen.getByText('本地媒体库'))
     expect(await screen.findByText('正在扫描媒体库 45%')).toBeTruthy()
     expect(await screen.findByText('正在扫描 家庭（1/1）')).toBeTruthy()
     expect(await screen.findByText('索引中')).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: '停止索引' }))
+    expect(calls.post).toHaveBeenCalledWith(
+      'mediaserver/local-libraries',
+      { id: '', revision: 'r1', action: 'stop' },
+      { feedback: 'silent' },
+    )
+    expect(await screen.findByText('媒体库索引已停止')).toBeTruthy()
   })
 
   it('小屏分库列表、新增和编辑共用全屏弹窗，保存有图标且调整到桌面宽度保留草稿', async () => {

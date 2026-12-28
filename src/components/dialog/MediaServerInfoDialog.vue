@@ -829,7 +829,6 @@ onMounted(() => {
                 "
                 persistent-hint
                 :color="showUgreenSelfSignedSslHint ? 'warning' : 'primary'"
-                inset
               />
             </VCol>
             <VCol cols="12">

@@ -245,31 +245,33 @@ onBeforeUnmount(() => {
             />
           </label>
 
-          <label class="mp-ar-toggle-row">
+          <div class="mp-ar-toggle-row">
             <span class="mp-ar-toggle-copy">
               <span class="mp-ar-toggle-title">{{ t('annualReport.export.hideTitlesLabel') }}</span>
               <span class="mp-ar-toggle-hint">{{ t('annualReport.export.hideTitlesHint') }}</span>
             </span>
-            <span class="mp-ar-switch">
-              <input v-model="hideTitles" type="checkbox" class="mp-ar-switch-input" />
-              <span class="mp-ar-switch-track" aria-hidden="true">
-                <span class="mp-ar-switch-thumb" />
-              </span>
-            </span>
-          </label>
+            <VSwitch
+              v-model="hideTitles"
+              color="primary"
+              hide-details
+              :aria-label="t('annualReport.export.hideTitlesLabel')"
+              class="flex-shrink-0"
+            />
+          </div>
 
-          <label v-if="hasMedals" class="mp-ar-toggle-row" data-testid="export-include-medal-toggle">
+          <div v-if="hasMedals" class="mp-ar-toggle-row" data-testid="export-include-medal-toggle">
             <span class="mp-ar-toggle-copy">
               <span class="mp-ar-toggle-title">{{ t('annualReport.export.includeMedalLabel') }}</span>
               <span class="mp-ar-toggle-hint">{{ t('annualReport.export.includeMedalHint') }}</span>
             </span>
-            <span class="mp-ar-switch">
-              <input v-model="includeMedal" type="checkbox" class="mp-ar-switch-input" />
-              <span class="mp-ar-switch-track" aria-hidden="true">
-                <span class="mp-ar-switch-thumb" />
-              </span>
-            </span>
-          </label>
+            <VSwitch
+              v-model="includeMedal"
+              color="primary"
+              hide-details
+              :aria-label="t('annualReport.export.includeMedalLabel')"
+              class="flex-shrink-0"
+            />
+          </div>
 
           <div class="mp-ar-drawer-actions">
             <button
@@ -500,59 +502,6 @@ onBeforeUnmount(() => {
   color: var(--mp-ar-muted);
   font-size: var(--mp-text-micro);
   line-height: 1.4;
-}
-
-.mp-ar-switch {
-  position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-}
-
-.mp-ar-switch-input {
-  position: absolute;
-  opacity: 0;
-  inline-size: 1px;
-  block-size: 1px;
-  pointer-events: none;
-}
-
-.mp-ar-switch-track {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  inline-size: 2.5rem;
-  block-size: 1.45rem;
-  padding: 0.15rem;
-  border: 1px solid var(--mp-ar-border);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  transition:
-    background-color 180ms ease,
-    border-color 180ms ease;
-}
-
-.mp-ar-switch-thumb {
-  inline-size: 1.05rem;
-  block-size: 1.05rem;
-  border-radius: 999px;
-  background: var(--mp-ar-ink);
-  transition: transform 180ms ease;
-}
-
-.mp-ar-switch-input:checked + .mp-ar-switch-track {
-  border-color: var(--mp-ar-accent);
-  background: var(--mp-ar-accent);
-}
-
-.mp-ar-switch-input:checked + .mp-ar-switch-track .mp-ar-switch-thumb {
-  background: var(--mp-ar-accent-fg);
-  transform: translateX(1.02rem);
-}
-
-.mp-ar-switch-input:focus-visible + .mp-ar-switch-track {
-  outline: 2px solid var(--mp-ar-accent-soft);
-  outline-offset: 2px;
 }
 
 .mp-ar-drawer-actions {

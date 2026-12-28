@@ -8,6 +8,8 @@ import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/componen
 import { useTheme } from 'vuetify'
 import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
+import { usePWA } from '@/composables/usePWA'
+import { nativeChromeActive } from '@/native/layout'
 import { useNativePageHeader } from '@/native/page'
 import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
@@ -76,6 +78,12 @@ interface Item extends LocalLibraryCardItem {
   season_id?: string
   season_name?: string
   favorite?: boolean
+  imdb_id?: string
+  tmdb_id?: string
+  tvdb_id?: string
+  douban_id?: string
+  chapters?: Array<{ title?: string; start_ms?: number }>
+  parts?: Array<{ item_id: string; index: number; name?: string; duration_ms?: number; path?: string }>
   media_sources?: MediaSource[]
 }
 
@@ -109,12 +117,23 @@ const route = useRoute()
 const router = useRouter()
 const theme = useTheme()
 const { t } = useI18n()
+const { appMode } = usePWA()
 const base = '/media-library/local'
 const userStore = useUserStore()
 const userID = userStore.userID
 const isGlassTheme = computed(() => theme.name.value === 'glass')
 const isDetailView = computed(() => Boolean(route.query.item))
+const showDesktopBackButton = computed(() => !appMode.value && !nativeChromeActive.value)
 const { gap: posterGap, minItemWidth: posterMinWidth } = usePosterCardLayout()
+
+/** 非 App 模式下返回上一级页面；直接访问时兜底回到当前媒体库根目录。 */
+function handleDetailBack() {
+  if (typeof window !== 'undefined' && window.history.length > 1 && router.options.history.state.back) {
+    router.back()
+    return
+  }
+  void router.push({ path: base, query: selected.value ? { library: selected.value } : {} })
+}
 
 /** 只接收本人获准访问的分库状态，目录路径与后台任务详情仅管理员可见。 */
 interface LibraryFolder {
@@ -246,6 +265,32 @@ async function fetchScanStatus(reloadOnFinish = false) {
     }
   } catch {
     // 忽略旧版服务端或临时网络波动
+  }
+}
+
+/** 管理员在浏览页状态条中停止当前正在进行的本地媒体库索引任务。 */
+async function stopHeaderScan() {
+  if (!userStore.superUser || scanTriggering.value) return
+  scanTriggering.value = true
+  try {
+    let revision = scanRevision.value
+    if (!revision) {
+      const current = await api.get<LibrarySettings>('mediaserver/local-libraries', { feedback: 'silent' })
+      revision = current?.revision ?? ''
+      scanRevision.value = revision
+    }
+    const updated = await api.post<LibrarySettings>(
+      'mediaserver/local-libraries',
+      { id: scanStatus.value?.library_id || '', action: 'stop', revision },
+      { feedback: 'silent' },
+    )
+    scanRevision.value = updated?.revision ?? revision
+    scanStatus.value = updated?.scan
+    clearTimeout(scanPollTimer)
+  } catch {
+    void fetchScanStatus(false)
+  } finally {
+    scanTriggering.value = false
   }
 }
 
@@ -489,8 +534,201 @@ const nextPlayableItem = computed(() => {
   return unwatched ?? pool[0]
 })
 
+const videoStream = computed(() => (activeSource.value?.streams ?? []).find(s => s.type === 'video'))
 const audioStreams = computed(() => (activeSource.value?.streams ?? []).filter(s => s.type === 'audio'))
 const subtitleStreams = computed(() => (activeSource.value?.streams ?? []).filter(s => s.type === 'subtitle'))
+const activeFolderName = computed(() => folders.value.find(row => row.id === selected.value)?.name || '')
+
+/** 格式化码率为易读单位；若未探测到流码率则结合体积与时长估算平均码率。 */
+function formatBitrate(bps?: number, size?: number, durationMs?: number): string {
+  let effectiveBps = bps && bps > 0 ? bps : 0
+  let estimated = false
+  if (!effectiveBps && size && size > 0 && durationMs && durationMs > 1000) {
+    effectiveBps = (size * 8) / (durationMs / 1000)
+    estimated = true
+  }
+  if (!effectiveBps || !Number.isFinite(effectiveBps)) return ''
+  const prefix = estimated ? '≈ ' : ''
+  if (effectiveBps >= 1_000_000) return `${prefix}${(effectiveBps / 1_000_000).toFixed(1)} Mbps`
+  return `${prefix}${Math.round(effectiveBps / 1000)} kbps`
+}
+
+/** 格式化单条视频流的分辨率、编码、动态范围与码率摘要。 */
+function formatVideoStreamDetail(stream?: MediaStream): string {
+  if (!stream) return ''
+  const parts: string[] = []
+  if (stream.width && stream.height) {
+    const tier = stream.height >= 2000 ? '4K' : stream.height >= 1000 ? '1080P' : stream.height >= 700 ? '720P' : ''
+    parts.push(tier ? `${stream.width} × ${stream.height} (${tier})` : `${stream.width} × ${stream.height}`)
+  }
+  if (stream.codec) parts.push(stream.codec.toUpperCase())
+  if (stream.video_range) parts.push(stream.video_range.toUpperCase())
+  if (stream.bitrate && stream.bitrate > 0) parts.push(formatBitrate(stream.bitrate))
+  return parts.join(' · ')
+}
+
+/** 格式化单条音轨为标签胶囊文案。 */
+function formatAudioTrackChip(stream: MediaStream, idx: number): string {
+  const parts: string[] = []
+  if (stream.display_title) {
+    parts.push(stream.display_title)
+  } else {
+    if (stream.language) parts.push(stream.language.toUpperCase())
+    if (stream.codec) parts.push(stream.codec.toUpperCase())
+    if (stream.channel_layout) parts.push(stream.channel_layout)
+    else if (stream.channels) parts.push(`${stream.channels}ch`)
+    if (!parts.length) parts.push(`${t('localLibrary.audioTrack')} ${idx + 1}`)
+  }
+  if (stream.bitrate && stream.bitrate > 0 && !parts.some(p => /kbps|Mbps/i.test(p))) {
+    parts.push(formatBitrate(stream.bitrate))
+  }
+  return parts.join(' · ')
+}
+
+/** 格式化单条字幕轨为标签胶囊文案。 */
+function formatSubtitleTrackChip(stream: MediaStream, idx: number): string {
+  const origin = stream.is_external ? t('localLibrary.externalSubtitle') : t('localLibrary.embeddedSubtitle')
+  const name =
+    stream.display_title ||
+    stream.title ||
+    stream.language?.toUpperCase() ||
+    `${t('localLibrary.subtitleTrack')} ${idx + 1}`
+  return `${origin} · ${name}`
+}
+
+/** 详情页媒体规格信息卡顶部快捷参数徽标。 */
+const specHeaderBadges = computed(() => {
+  const src = activeSource.value
+  if (!src) return []
+  const badges: string[] = []
+  const video = videoStream.value
+  if (video?.height) {
+    if (video.height >= 2000) badges.push('4K')
+    else if (video.height >= 1000) badges.push('1080P')
+    else if (video.height >= 700) badges.push('720P')
+    else badges.push(`${video.height}P`)
+  }
+  if (video?.codec) badges.push(video.codec.toUpperCase())
+  if (video?.video_range && video.video_range.toUpperCase() !== 'SDR') {
+    badges.push(video.video_range.toUpperCase())
+  }
+  if (src.container) badges.push(src.container.toUpperCase())
+  const sizeText = formatFileSize(src.size)
+  if (sizeText) badges.push(sizeText)
+  return badges
+})
+
+/** 详情页媒体信息卡片的结构化技术规格网格项。 */
+const mediaSpecGridItems = computed(() => {
+  const item = detail.value
+  const src = activeSource.value
+  if (!item || !src) return []
+  const rows: Array<{ icon: string; label: string; value: string; mono?: boolean }> = []
+  const videoSummary = formatVideoStreamDetail(videoStream.value) || formatSourceSpec(src)
+  if (videoSummary) {
+    rows.push({
+      icon: isAudioDetail.value ? 'mdi-waveform' : 'mdi-video-outline',
+      label: isAudioDetail.value ? t('localLibrary.typeAudio') : t('localLibrary.videoTrack'),
+      value: videoSummary,
+      mono: true,
+    })
+  }
+  if (src.container) {
+    rows.push({
+      icon: 'mdi-package-variant-closed',
+      label: t('localLibrary.player.container'),
+      value: src.container.toUpperCase(),
+      mono: true,
+    })
+  }
+  const sizeText = formatFileSize(src.size)
+  if (sizeText) {
+    rows.push({
+      icon: 'mdi-harddisk',
+      label: t('localLibrary.player.fileSize'),
+      value: sizeText,
+      mono: true,
+    })
+  }
+  const durationMs = src.duration_ms || item.duration_ms
+  const bitrateText = formatBitrate(src.bitrate, src.size, durationMs)
+  if (bitrateText) {
+    rows.push({
+      icon: 'mdi-speedometer',
+      label: t('localLibrary.player.bitrate'),
+      value: bitrateText,
+      mono: true,
+    })
+  }
+  const durationText = isAudioDetail.value ? formatTrackDuration(durationMs) : formatDuration(durationMs)
+  if (durationText) {
+    rows.push({
+      icon: 'mdi-clock-outline',
+      label: t('media.minutes'),
+      value: durationText,
+      mono: true,
+    })
+  }
+  const watchStatusText = item.played
+    ? t('localLibrary.played')
+    : item.played_percentage && item.played_percentage > 0
+      ? `${Math.round(item.played_percentage)}%`
+      : t('localLibrary.unplayed')
+  rows.push({
+    icon: item.played ? 'mdi-check-circle-outline' : 'mdi-eye-outline',
+    label: t('localLibrary.watchStatus'),
+    value: watchStatusText,
+    mono: true,
+  })
+  if (activeFolderName.value) {
+    rows.push({
+      icon: 'mdi-folder-play-outline',
+      label: t('localLibrary.folder'),
+      value: activeFolderName.value,
+    })
+  }
+  if (item.studios?.length) {
+    rows.push({
+      icon: 'mdi-domain',
+      label: t('media.info.productionCompanies'),
+      value: item.studios.slice(0, 3).join(' · '),
+    })
+  }
+  return rows
+})
+
+/** 详情条目外部元数据源链接胶囊（TMDB / IMDb / TVDB / 豆瓣）。 */
+const externalMetadataLinks = computed(() => {
+  const item = currentItem.value
+  if (!item) return []
+  const links: Array<{ label: string; href: string }> = []
+  const isTv = item.item_type === 'Series' || item.item_type === 'Season' || item.item_type === 'Episode'
+  if (item.tmdb_id) {
+    links.push({
+      label: 'TMDB',
+      href: `https://www.themoviedb.org/${isTv ? 'tv' : 'movie'}/${item.tmdb_id}`,
+    })
+  }
+  if (item.imdb_id) {
+    links.push({
+      label: 'IMDb',
+      href: `https://www.imdb.com/title/${item.imdb_id}`,
+    })
+  }
+  if (item.tvdb_id) {
+    links.push({
+      label: 'TVDB',
+      href: `https://www.thetvdb.com/dereferrer/series/${item.tvdb_id}`,
+    })
+  }
+  if (item.douban_id) {
+    links.push({
+      label: '豆瓣',
+      href: `https://movie.douban.com/subject/${item.douban_id}/`,
+    })
+  }
+  return links
+})
 
 /** 计算分页总页数。 */
 function calcTotalPages(total: number, currentPage: number, hasMore: boolean): number {
@@ -558,34 +796,6 @@ function formatSourceSpec(src?: MediaSource): string {
   if (sizeText) parts.push(sizeText)
   if (parts.length > 0) return parts.join(' · ')
   return src.name || src.container?.toUpperCase() || ''
-}
-
-/** 格式化音轨摘要。 */
-function formatAudioSummary(streams: MediaStream[]): string {
-  if (!streams.length) return ''
-  const first = streams.find(s => s.is_default) ?? streams[0]
-  const label =
-    first.display_title ||
-    [
-      first.language?.toUpperCase(),
-      first.codec?.toUpperCase(),
-      first.channel_layout || (first.channels ? `${first.channels}ch` : ''),
-    ]
-      .filter(Boolean)
-      .join(' · ') ||
-    first.title ||
-    t('localLibrary.audioTrack')
-  return streams.length > 1 ? `${label}（${t('localLibrary.moreTracks', { count: streams.length })}）` : label
-}
-
-/** 格式化字幕轨摘要。 */
-function formatSubtitleSummary(streams: MediaStream[]): string {
-  if (!streams.length) return ''
-  const first = streams.find(s => s.is_default) ?? streams[0]
-  const tag = first.is_external ? t('localLibrary.externalSubtitle') : t('localLibrary.embeddedSubtitle')
-  const name = first.display_title || first.title || first.language?.toUpperCase() || t('localLibrary.subtitleTrack')
-  const summary = `${tag} · ${name}`
-  return streams.length > 1 ? `${summary}（${t('localLibrary.moreTracks', { count: streams.length })}）` : summary
 }
 
 /** 格式化毫秒时长为分钟文本（影视）。 */
@@ -1218,6 +1428,12 @@ onBeforeUnmount(() => {
               size="18"
               color="warning"
             />
+            <VIcon
+              v-else-if="scanStatus.state === 'stopped'"
+              icon="mdi-stop-circle-outline"
+              size="18"
+              color="warning"
+            />
             <VIcon v-else icon="mdi-check-circle-outline" size="18" color="success" />
             <span class="ll-scan-banner__title num">
               <template v-if="scanStatus.state === 'queued'">{{ t('localLibrary.scanQueued') }}</template>
@@ -1226,6 +1442,9 @@ onBeforeUnmount(() => {
               </template>
               <template v-else-if="scanStatus.state === 'failed'">
                 {{ scanStatus.message || t('localLibrary.scanFailedTitle') }}
+              </template>
+              <template v-else-if="scanStatus.state === 'stopped'">
+                {{ scanStatus.message || t('localLibrary.scanStoppedTitle') }}
               </template>
               <template v-else>
                 {{
@@ -1242,7 +1461,18 @@ onBeforeUnmount(() => {
             </span>
           </div>
           <VBtn
-            v-if="!scanScanning"
+            v-if="scanScanning"
+            size="x-small"
+            variant="tonal"
+            color="error"
+            prepend-icon="mdi-stop"
+            :loading="scanTriggering"
+            @click="stopHeaderScan"
+          >
+            {{ t('localLibrary.stopScan') }}
+          </VBtn>
+          <VBtn
+            v-else
             icon="mdi-close"
             size="x-small"
             variant="text"
@@ -1520,6 +1750,18 @@ onBeforeUnmount(() => {
       </template>
 
       <div class="ll-detail-page">
+        <VBtn
+          v-if="showDesktopBackButton"
+          class="ll-detail-back-btn"
+          variant="tonal"
+          size="small"
+          rounded="pill"
+          prepend-icon="mdi-arrow-left"
+          @click="handleDetailBack"
+        >
+          {{ t('localLibrary.back') }}
+        </VBtn>
+
         <VAlert v-if="error" type="warning" variant="tonal" class="mb-4">
           {{ error }}
           <template #append>
@@ -1706,19 +1948,20 @@ onBeforeUnmount(() => {
 
           <!-- 层级 3：电影 / 单集 / 音乐单曲扩展内容 -->
           <template v-if="detail">
-            <!-- 对齐 App 播前版本/视频/音轨/字幕选择卡 -->
+            <!-- 丰富的媒体规格与轨道信息卡片 -->
             <VCard v-if="sources.length > 0" class="ll-spec-card mb-6" data-glass-optical-boundary>
-              <div class="ll-spec-row">
-                <span class="ll-spec-row__label">
-                  {{
-                    sources.length > 1
-                      ? t('localLibrary.version')
-                      : isAudioDetail
-                        ? t('localLibrary.typeAudio')
-                        : t('localLibrary.videoTrack')
-                  }}
-                </span>
-                <div class="ll-spec-row__value">
+              <div class="ll-spec-head">
+                <div class="ll-spec-head__left">
+                  <div class="ll-spec-head__title">
+                    <VIcon icon="mdi-information-outline" size="18" class="ll-spec-head__icon" />
+                    <span>{{ t('localLibrary.mediaSpecTitle') }}</span>
+                  </div>
+                  <div v-if="activeSource?.name" class="ll-spec-head__filename" :title="activeSource.name">
+                    {{ activeSource.name }}
+                  </div>
+                </div>
+
+                <div class="ll-spec-head__right">
                   <VSelect
                     v-if="sources.length > 1"
                     v-model="source"
@@ -1726,22 +1969,98 @@ onBeforeUnmount(() => {
                     item-title="title"
                     item-value="id"
                     density="compact"
-                    variant="plain"
+                    variant="outlined"
                     hide-details
                     class="ll-spec-select"
                   />
-                  <span v-else class="num">{{ formatSourceSpec(activeSource) }}</span>
+                  <div v-else-if="specHeaderBadges.length > 0" class="ll-spec-badges num">
+                    <span v-for="badge in specHeaderBadges" :key="badge" class="ll-spec-badge">
+                      {{ badge }}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div v-if="audioStreams.length > 0" class="ll-spec-row">
-                <span class="ll-spec-row__label">{{ t('localLibrary.audioTrack') }}</span>
-                <span class="ll-spec-row__value num">{{ formatAudioSummary(audioStreams) }}</span>
+              <div v-if="mediaSpecGridItems.length > 0" class="ll-spec-grid">
+                <div v-for="row in mediaSpecGridItems" :key="row.label" class="ll-spec-cell">
+                  <div class="ll-spec-cell__label">
+                    <VIcon :icon="row.icon" size="15" class="ll-spec-cell__icon" />
+                    <span>{{ row.label }}</span>
+                  </div>
+                  <div class="ll-spec-cell__value" :class="{ num: row.mono }">
+                    {{ row.value }}
+                  </div>
+                </div>
               </div>
 
-              <div v-if="subtitleStreams.length > 0" class="ll-spec-row">
-                <span class="ll-spec-row__label">{{ t('localLibrary.subtitleTrack') }}</span>
-                <span class="ll-spec-row__value">{{ formatSubtitleSummary(subtitleStreams) }}</span>
+              <div v-if="audioStreams.length > 0" class="ll-spec-tracks">
+                <div class="ll-spec-tracks__label">
+                  <VIcon icon="mdi-volume-high" size="15" class="ll-spec-cell__icon" />
+                  <span>{{ t('localLibrary.audioTrack') }}</span>
+                  <span class="ll-spec-tracks__count num">({{ audioStreams.length }})</span>
+                </div>
+                <div class="ll-spec-tracks__chips">
+                  <span
+                    v-for="(stream, idx) in audioStreams"
+                    :key="stream.index ?? idx"
+                    class="ll-track-chip num"
+                    :class="{ 'is-default': stream.is_default }"
+                  >
+                    {{ formatAudioTrackChip(stream, idx) }}
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="subtitleStreams.length > 0" class="ll-spec-tracks">
+                <div class="ll-spec-tracks__label">
+                  <VIcon icon="mdi-subtitles-outline" size="15" class="ll-spec-cell__icon" />
+                  <span>{{ t('localLibrary.subtitleTrack') }}</span>
+                  <span class="ll-spec-tracks__count num">({{ subtitleStreams.length }})</span>
+                </div>
+                <div class="ll-spec-tracks__chips">
+                  <span
+                    v-for="(stream, idx) in subtitleStreams"
+                    :key="stream.index ?? idx"
+                    class="ll-track-chip"
+                    :class="{ 'is-default': stream.is_default }"
+                  >
+                    {{ formatSubtitleTrackChip(stream, idx) }}
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="(detail.chapters?.length ?? 0) > 0" class="ll-spec-tracks">
+                <div class="ll-spec-tracks__label">
+                  <VIcon icon="mdi-bookmark-multiple-outline" size="15" class="ll-spec-cell__icon" />
+                  <span>{{ t('localLibrary.chapters') }}</span>
+                  <span class="ll-spec-tracks__count num">({{ detail.chapters?.length }})</span>
+                </div>
+                <div class="ll-spec-tracks__chips">
+                  <span
+                    v-for="(chap, idx) in (detail.chapters ?? []).slice(0, 12)"
+                    :key="`${idx}-${chap.start_ms}`"
+                    class="ll-track-chip num"
+                  >
+                    {{ chap.title || `#${idx + 1}` }}
+                    <template v-if="typeof chap.start_ms === 'number'">
+                      · {{ formatTrackDuration(chap.start_ms) }}
+                    </template>
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="externalMetadataLinks.length > 0" class="ll-spec-links">
+                <a
+                  v-for="ext in externalMetadataLinks"
+                  :key="ext.label"
+                  :href="ext.href"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="ll-ext-link-chip"
+                >
+                  <VIcon icon="mdi-link" size="14" />
+                  <span>{{ ext.label }}</span>
+                </a>
               </div>
             </VCard>
 
@@ -2637,11 +2956,31 @@ onBeforeUnmount(() => {
   padding-inline: 1rem;
 }
 
+.ll-detail-back-btn {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(4.5rem + env(safe-area-inset-top));
+  inset-inline-end: 1.25rem;
+  border: 1px solid var(--mp-border);
+  background-color: color-mix(in srgb, var(--mp-surface) 82%, transparent) !important;
+  color: var(--mp-fg) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  font-weight: 600;
+}
+
+.ll-detail-glass .ll-detail-back-btn {
+  border-color: var(--glass-border);
+  background-color: var(--glass-button-surface) !important;
+  color: rgb(var(--v-theme-on-surface)) !important;
+}
+
 .ll-media-header {
   display: flex;
   flex-direction: column;
   align-items: center;
   padding-block-start: 1rem;
+  margin-block-end: 1.75rem;
 }
 
 @media (width >= 1280px) {
@@ -2869,7 +3208,7 @@ onBeforeUnmount(() => {
 
 /* 标语与简介：对齐 MediaDetailView.vue 的无框排布与玻璃主题自动衬底 */
 .ll-media-overview {
-  padding-block: 1.75rem 1.25rem;
+  padding-block: 0 1.5rem;
 }
 
 .ll-tagline {
@@ -2938,46 +3277,200 @@ onBeforeUnmount(() => {
   background-color: rgba(255, 255, 255, 0.82) !important;
 }
 
-/* 播前版本/视频/音轨/字幕分组选择卡 */
+/* 丰富的媒体规格、音轨、字幕、章节与外链卡片 */
 .ll-spec-card {
   overflow: hidden;
 }
 
-.ll-spec-row {
+.ll-spec-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-block-size: 48px;
-  padding-block: 8px;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-block: 14px;
   padding-inline: 18px;
+  border-block-end: 1px solid var(--mp-list-row-divider);
 }
 
-.ll-spec-row + .ll-spec-row {
-  border-block-start: 1px solid var(--mp-list-row-divider);
-}
-
-.ll-spec-row__label {
-  flex: 0 0 auto;
-  color: var(--mp-muted-fg);
-  font-size: var(--mp-text-body);
-  font-weight: 500;
-}
-
-.ll-spec-row__value {
+.ll-spec-head__left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   min-inline-size: 0;
+  flex: 1 1 220px;
+}
+
+.ll-spec-head__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--mp-fg);
-  font-size: var(--mp-text-body);
-  font-weight: 500;
-  text-align: end;
+  font-size: var(--mp-text-title);
+  font-weight: 600;
+}
+
+.ll-spec-head__icon {
+  color: var(--mp-primary-fg);
+}
+
+.ll-spec-head__filename {
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.ll-spec-head__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ll-spec-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ll-spec-badge {
+  display: inline-flex;
+  align-items: center;
+  block-size: 24px;
+  padding-inline: 9px;
+  border: 1px solid var(--mp-primary-border);
+  border-radius: 9999px;
+  background: var(--mp-primary-soft);
+  color: var(--mp-primary-fg);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+}
+
+.ll-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 12px 20px;
+  padding-block: 14px;
+  padding-inline: 18px;
+}
+
+.ll-spec-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.ll-spec-cell__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+  font-weight: 500;
+}
+
+.ll-spec-cell__icon {
+  color: var(--mp-muted-fg);
+  flex-shrink: 0;
+}
+
+.ll-spec-cell__value {
+  color: var(--mp-fg);
+  font-size: var(--mp-text-body);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ll-spec-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 12px;
+  padding-inline: 18px;
+  border-block-start: 1px solid var(--mp-list-row-divider);
+}
+
+.ll-spec-tracks__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+}
+
+.ll-spec-tracks__count {
+  font-weight: 500;
+}
+
+.ll-spec-tracks__chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ll-track-chip {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 26px;
+  padding-block: 3px;
+  padding-inline: 10px;
+  border: 1px solid var(--mp-border);
+  border-radius: 9999px;
+  background: var(--mp-muted);
+  color: var(--mp-fg);
+  font-size: var(--mp-text-caption);
+  font-weight: 500;
+}
+
+.ll-track-chip.is-default {
+  border-color: var(--mp-primary-border);
+  background: var(--mp-primary-soft);
+  color: var(--mp-primary-fg);
+}
+
+.ll-spec-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-block: 12px;
+  padding-inline: 18px;
+  border-block-start: 1px solid var(--mp-list-row-divider);
+}
+
+.ll-ext-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  block-size: 28px;
+  padding-inline: 11px;
+  border: 1px solid var(--mp-border);
+  border-radius: 9999px;
+  background: var(--mp-muted);
+  color: var(--mp-fg);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.ll-ext-link-chip:hover {
+  border-color: var(--mp-primary-border);
+  color: var(--mp-primary-fg);
+}
+
 .ll-spec-select {
-  min-inline-size: 180px;
-  max-inline-size: 420px;
+  min-inline-size: 200px;
+  max-inline-size: 360px;
 }
 
 /* 演职员横滑条 */
@@ -3115,7 +3608,10 @@ onBeforeUnmount(() => {
     inline-size: 112px;
   }
 
-  .ll-spec-row {
+  .ll-spec-head,
+  .ll-spec-grid,
+  .ll-spec-tracks,
+  .ll-spec-links {
     padding-inline: 14px;
   }
 
