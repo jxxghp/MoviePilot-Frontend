@@ -14,6 +14,8 @@ export interface LocalFolder {
   id: string
   name: string
   root: string
+  /** 老配置没有此字段，沿用本机目录。 */
+  storage?: string
   users: number[]
   merge_group: string
   convert: boolean
@@ -25,6 +27,8 @@ export interface LibrarySettings {
   folders: LocalFolder[]
   revision: string
   members: Record<string, string>
+  /** 仅保存已配置的存储编号与名称，旧版服务没有此字段。 */
+  storages?: Record<string, string>
   /** 旧服务端没有任务状态，沿用原同步刷新反馈。 */
   scan?: {
     state: 'idle' | 'queued' | 'running' | 'complete' | 'failed'

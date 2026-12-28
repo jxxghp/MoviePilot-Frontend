@@ -57,6 +57,30 @@ const members = computed(() =>
     .sort((a, b) => a.value - b.value),
 )
 
+const storageOptions = computed(() => [
+  { title: t('localLibrary.sourceLocal'), value: 'local' },
+  ...Object.entries(settings.value?.storages ?? {}).map(([value, title]) => ({ value, title })),
+])
+const currentStorage = computed(() => draft.value?.storage || 'local')
+const remoteStorage = computed(() => currentStorage.value !== 'local')
+const canSelectStorage = computed(() => storageOptions.value.length > 1 || remoteStorage.value)
+const missingStorage = computed(() => !storageOptions.value.some(item => item.value === currentStorage.value))
+
+/** 远端目录在列表和移除确认框中始终显示所属账号，避免误选相同路径。 */
+function folderLabel(row: LocalFolder) {
+  if (!row.storage || row.storage === 'local') return row.root
+
+  return [settings.value?.storages?.[row.storage] || t('localLibrary.storageUnavailable'), row.root].join(' · ')
+}
+
+/** 切换账号时清空上一个存储的目录及转码选项，保留成员与分级草稿。 */
+function changeStorage(value: string | null) {
+  if (!draft.value || !value || value === currentStorage.value) return
+  draft.value.storage = value
+  draft.value.root = ''
+  draft.value.convert = false
+}
+
 /** 统计单库分级限制成员数，便于在列表卡片上一眼识别权限配置。 */
 function restrictedMemberCount(row: LocalFolder): number {
   return Object.keys(row.allowed_ratings ?? {}).filter(id => row.users.includes(Number(id))).length
@@ -109,7 +133,13 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
   const body =
     action === 'save' && row
       ? {
-          ...row,
+          id: row.id,
+          name: row.name,
+          root: row.root,
+          users: row.users,
+          merge_group: row.merge_group,
+          convert: remoteStorage.value ? false : row.convert,
+          ...(settings.value.storages ? { storage: currentStorage.value } : {}),
           allowed_ratings: Object.fromEntries(
             Object.entries(row.allowed_ratings).filter(([id]) => row.users.includes(Number(id))),
           ),
@@ -206,7 +236,7 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
             <VIcon icon="mdi-alert-circle-outline" color="error" size="24" class="mt-0.5 flex-shrink-0" />
             <div>
               <div class="text-body-1 font-weight-medium">{{ t('localLibrary.confirm', { name: draft.name }) }}</div>
-              <div class="text-caption text-medium-emphasis mt-1 font-mono">{{ draft.root }}</div>
+              <div class="text-caption text-medium-emphasis mt-1 font-mono">{{ folderLabel(draft) }}</div>
             </div>
           </div>
         </VSheet>
@@ -222,17 +252,34 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
               maxlength="100"
               density="comfortable"
             />
-            <PathField
-              :model-value="draft.root"
-              storage="local"
-              :label="t('localLibrary.root')"
-              prepend-inner-icon="mdi-folder-outline"
-              placeholder="/media/movies"
-              :hint="t('localLibrary.pathHint')"
-              persistent-hint
-              density="comfortable"
-              @update:model-value="value => draft && (draft.root = String(value ?? '').trim())"
-            />
+            <VRow dense>
+              <VCol v-if="canSelectStorage" cols="12" sm="4">
+                <VAutocomplete
+                  :model-value="currentStorage"
+                  :items="storageOptions"
+                  :label="t('directory.libraryStorage')"
+                  :error-messages="missingStorage ? t('localLibrary.storageUnavailable') : ''"
+                  density="comfortable"
+                  hide-details="auto"
+                  @update:model-value="changeStorage"
+                />
+              </VCol>
+              <VCol cols="12" :sm="canSelectStorage ? 8 : 12">
+                <PathField
+                  :key="currentStorage"
+                  :model-value="draft.root"
+                  :storage="currentStorage"
+                  :disabled="missingStorage"
+                  :label="t(remoteStorage ? 'localLibrary.storageFolder' : 'localLibrary.root')"
+                  prepend-inner-icon="mdi-folder-outline"
+                  :placeholder="remoteStorage ? '/Movies' : '/media/movies'"
+                  :hint="t(remoteStorage ? 'localLibrary.storageHint' : 'localLibrary.pathHint')"
+                  persistent-hint
+                  density="comfortable"
+                  @update:model-value="value => draft && (draft.root = String(value ?? '').trim())"
+                />
+              </VCol>
+            </VRow>
           </div>
 
           <VDivider />
@@ -280,7 +327,9 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
           <VDivider />
 
           <div class="d-flex flex-column gap-3">
-            <div class="text-overline text-medium-emphasis">{{ t('localLibrary.sectionPlayback') }}</div>
+            <div class="text-overline text-medium-emphasis">
+              {{ t(remoteStorage ? 'localLibrary.mergeSection' : 'localLibrary.sectionPlayback') }}
+            </div>
             <VTextField
               v-model.trim="draft.merge_group"
               :label="t('localLibrary.group')"
@@ -290,7 +339,12 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
               maxlength="48"
               density="comfortable"
             />
-            <VSheet rounded="lg" border class="px-4 py-2 d-flex align-center justify-space-between gap-3">
+            <VSheet
+              v-if="!remoteStorage"
+              rounded="lg"
+              border
+              class="px-4 py-2 d-flex align-center justify-space-between gap-3"
+            >
               <div>
                 <div class="text-body-2 font-weight-medium">{{ t('localLibrary.convert') }}</div>
                 <div class="text-caption text-medium-emphasis">{{ t('localLibrary.convertHint') }}</div>
@@ -400,7 +454,9 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
                     {{ t('localLibrary.scanBadge') }}
                   </VChip>
                 </div>
-                <div class="text-caption text-medium-emphasis text-truncate font-mono mt-0.5">{{ row.root }}</div>
+                <div class="text-caption text-medium-emphasis text-truncate font-mono mt-0.5">
+                  {{ folderLabel(row) }}
+                </div>
                 <div class="d-flex align-center gap-1.5 flex-wrap mt-2">
                   <VChip size="x-small" variant="tonal" prepend-icon="mdi-account-outline">
                     {{
@@ -491,7 +547,7 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
             v-else
             variant="flat"
             color="primary"
-            :disabled="!draft.name || !draft.root"
+            :disabled="!draft.name || !draft.root || missingStorage"
             :loading="busy"
             @click="submit('save')"
           >

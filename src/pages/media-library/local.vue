@@ -110,8 +110,20 @@ const userStore = useUserStore()
 const userID = userStore.userID
 const { gap: posterGap, minItemWidth: posterMinWidth } = usePosterCardLayout()
 
-const folders = ref<{ id: string; name: string; item_count?: number }[]>([])
+/** 只接收本人获准访问的分库状态，目录路径与后台任务详情仅管理员可见。 */
+interface LibraryFolder {
+  id: string
+  name: string
+  item_count?: number | null
+  index_state?: 'indexing' | 'offline' | null
+}
+
+const folders = ref<LibraryFolder[]>([])
 const selected = ref('')
+const visibleFolders = computed(() => folders.value.filter(row => !selected.value || row.id === selected.value))
+const indexing = computed(() => visibleFolders.value.some(row => row.index_state === 'indexing'))
+const offline = computed(() => visibleFolders.value.filter(row => row.index_state === 'offline').map(row => row.name))
+let indexRetry: ReturnType<typeof setTimeout> | undefined
 const shelf = ref<string>(
   typeof route.query.tab === 'string' && ['browse', 'playing', 'favorites'].includes(route.query.tab)
     ? route.query.tab
@@ -915,7 +927,8 @@ async function load(append = false, startOffset = 0) {
     const itemid = String(route.query.item || '')
 
     if (!append) {
-      const rows = await api.get<{ id: string; name: string; item_count?: number }[]>('mediaserver/library', {
+      clearTimeout(indexRetry)
+      const rows = await api.get<LibraryFolder[]>('mediaserver/library', {
         params: { server },
       })
       if (sequence !== id) return
@@ -925,6 +938,12 @@ async function load(append = false, startOffset = 0) {
       const folder = explicit ? String(route.query.library) : itemid ? '' : librarySelection(userID, LOCAL_SERVER)
       selected.value = folder && folders.value.some(row => row.id === folder) ? folder : ''
       if (explicit && (!folder || selected.value)) librarySelection(userID, LOCAL_SERVER, selected.value)
+      // 普通成员无法读取管理任务。仅在第一次建库尚无快照时重查本人可见的目录。
+      if (indexing.value && !scanScanning.value) {
+        indexRetry = setTimeout(() => {
+          if (id === sequence && !scanScanning.value) void load()
+        }, 4000)
+      }
 
       if (!itemid && shelf.value === 'browse') {
         void loadFilterOptions(selected.value)
@@ -1156,6 +1175,7 @@ onBeforeUnmount(() => {
   detailChildSeq++
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
   clearTimeout(scanPollTimer)
+  clearTimeout(indexRetry)
   loadMoreObserver?.disconnect()
 })
 </script>
@@ -1164,6 +1184,12 @@ onBeforeUnmount(() => {
   <div class="local-library-page" :class="{ 'local-library-page--with-audio': hasMiniAudio }">
     <!-- ==================== 根视图：与订阅/探索一致的多 Tab VWindow 结构 ==================== -->
     <template v-if="!route.query.item">
+      <VAlert v-if="offline.length" density="compact" type="warning" variant="tonal" class="mb-3">
+        {{ t('localLibrary.offline', { names: offline.join(' · ') }) }}
+      </VAlert>
+      <VAlert v-if="indexing && !scanScanning" density="compact" type="info" variant="tonal" class="mb-3">
+        {{ t('localLibrary.preparing') }}
+      </VAlert>
       <!-- 后台索引进度 / 状态条（扫描中或刷新完成后展示） -->
       <VCard v-if="scanBannerVisible && scanStatus" class="ll-scan-banner mb-3" data-glass-optical-boundary>
         <div class="ll-scan-banner__row">
@@ -1445,7 +1471,10 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- 空态 -->
-            <div v-else-if="shelf === tab && !busy && !error" class="ll-empty text-center py-16">
+            <div
+              v-else-if="shelf === tab && !busy && !error && !indexing && !offline.length"
+              class="ll-empty text-center py-16"
+            >
               <VIcon icon="mdi-movie-open-off-outline" size="48" class="text-medium-emphasis mb-3" />
               <div class="ll-empty__text mb-3">{{ t('common.noData') }}</div>
               <VBtn v-if="tab === 'browse' && hasAnyActiveFilter" variant="tonal" rounded="pill" @click="resetFilters">

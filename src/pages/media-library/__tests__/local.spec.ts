@@ -350,6 +350,26 @@ describe('本地媒体库', () => {
     expect(await screen.findByText('1920 × 1080')).toBeTruthy()
   })
 
+  it('将离线和首次索引分别提示，其他已授权目录仍可浏览', async () => {
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/library'))
+        return [
+          { id: 'movies', name: '电影', item_count: 1 },
+          { id: 'nas', name: '家庭 NAS', index_state: 'offline' },
+          { id: 'new', name: '新片', index_state: 'indexing' },
+        ]
+
+      return { items: [{ item_id: 'one', title: '正常影片', item_type: 'Movie' }], total_count: 1, has_more: false }
+    })
+    await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+    expect(await screen.findByText(/暂时无法访问「家庭 NAS」/u)).toBeTruthy()
+    expect(await screen.findByText(/正在建立媒体库索引/u)).toBeTruthy()
+    expect(await screen.findByText('正常影片')).toBeTruthy()
+  })
+
   it('单库刷新只提交目录编号并在完成后显示实际变更数', async () => {
     const row = { id: 'a', name: '家庭', root: '/volume/movies', users: [], allowed_ratings: {}, merge_group: '' }
     const snapshot = { folders: [row], revision: 'r1', members: {} }
@@ -387,6 +407,40 @@ describe('本地媒体库', () => {
     expect(await screen.findByText('正在扫描媒体库 45%')).toBeTruthy()
     expect(await screen.findByText('正在扫描 家庭（1/1）')).toBeTruthy()
     expect(await screen.findByText('索引中')).toBeTruthy()
+  })
+
+  it('使用存储实例编号编辑远端分库，不把提供方配置或本地转码选项写回', async () => {
+    const row = {
+      id: 'a',
+      name: '家庭',
+      root: '/Movies',
+      storage: 'smb-2',
+      users: [2],
+      allowed_ratings: { '2': ['G'] },
+      merge_group: 'home',
+      convert: false,
+    }
+    const snapshot = {
+      folders: [{ ...row, storage_type: 'smb' }],
+      revision: 'r1',
+      members: { '2': 'Sam' },
+      storages: { 'smb-2': '家庭 NAS', 'u115-1': '网盘' },
+    }
+    calls.get.mockResolvedValue(snapshot)
+    calls.post.mockResolvedValue({ ...snapshot, revision: 'r2' })
+    await renderWithProviders(Settings)
+    await fireEvent.click(screen.getByText('本地媒体库'))
+    await fireEvent.click(await screen.findByText('家庭 NAS · /Movies'))
+    expect(await screen.findByText('家庭 NAS')).toBeTruthy()
+    expect(screen.queryByText('允许按需转码')).toBeNull()
+    await fireEvent.click(await screen.findByText('保存'))
+    await waitFor(() =>
+      expect(calls.post).toHaveBeenCalledWith(
+        'mediaserver/local-libraries',
+        { ...row, revision: 'r1', action: 'save' },
+        { feedback: 'silent' },
+      ),
+    )
   })
 
   it('编辑后只保存当前库并保留原修订号、合并组和空白名单', async () => {
