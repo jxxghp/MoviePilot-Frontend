@@ -4717,7 +4717,8 @@ export default {
         full: '完整搜尋（耗時較長）',
         single_page: '僅搜尋第一頁',
       },
-      checkLocalMediaHint: '掃描存儲目錄中是否已存在相應資源文件，以避免重複下載；不管是否開啟都會檢查媒體伺服器',
+      checkLocalMediaHint:
+        '未指定媒體伺服器時，依整理目錄和命名範本查找現有檔案。關閉後仍會檢查已設定的本地媒體庫和其他媒體伺服器。',
       modes: {
         auto: '自動',
         rss: '站點RSS',

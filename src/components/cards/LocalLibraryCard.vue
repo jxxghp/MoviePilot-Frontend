@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { localResource } from '@/utils/localLibrary'
+import { formatEpisodeCode, localResource } from '@/utils/localLibrary'
 import noImage from '@images/no-image.jpeg'
 
 /** 本地媒体库海报卡与单集横版剧照卡共用的轻量条目结构。 */
@@ -16,8 +16,8 @@ export interface LocalLibraryCardItem {
   backdrop?: string
   thumb?: string
   image?: string
-  season_number?: number
-  episode_number?: number
+  season_number?: number | null
+  episode_number?: number | null
   season_count?: number
   episode_count?: number
   child_count?: number
@@ -27,6 +27,7 @@ export interface LocalLibraryCardItem {
   percent?: number
 }
 
+/** 单张卡片的显示样式、替补图片与选中状态。 */
 interface Props {
   item: LocalLibraryCardItem
   variant?: 'poster' | 'episode'
@@ -53,15 +54,7 @@ const progressValue = computed(() => {
   return Math.min(100, Math.max(0, raw))
 })
 
-const episodeCode = computed(() => {
-  if (props.item.season_number !== undefined && props.item.episode_number !== undefined) {
-    return `S${String(props.item.season_number).padStart(2, '0')}E${String(props.item.episode_number).padStart(2, '0')}`
-  }
-  if (props.item.episode_number !== undefined) {
-    return `E${String(props.item.episode_number).padStart(2, '0')}`
-  }
-  return ''
-})
+const episodeCode = computed(() => formatEpisodeCode(props.item))
 
 const durationText = computed(() => {
   const ms = props.item.duration_ms
@@ -105,10 +98,12 @@ const posterSubtitle = computed(() => {
   return ''
 })
 
+/** 把当前可见条目交给父页面导航。 */
 function handleOpen() {
   emit('open', props.item)
 }
 
+/** 快捷播放只触发一次播放请求，不再冒泡到卡片的详情导航。 */
 function handleQuickPlay(event: Event) {
   event.stopPropagation()
   emit('play', props.item)

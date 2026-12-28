@@ -4866,7 +4866,7 @@ export default {
         single_page: 'First page only',
       },
       checkLocalMediaHint:
-        'Scan the storage directory for existing resource files to avoid duplicate downloads; regardless of whether it is enabled, the media server will be checked',
+        'When no media server is specified, look for files using the configured folders and naming templates. Local libraries and other media servers are still checked when this is off.',
       modes: {
         auto: 'Auto',
         rss: 'Site RSS',

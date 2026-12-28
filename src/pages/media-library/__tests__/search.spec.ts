@@ -75,7 +75,7 @@ describe('媒体库全局搜索结果', () => {
     expect(mocks.get).toHaveBeenCalledWith(
       'mediaserver/search',
       expect.objectContaining({
-        params: { keyword: '星际穿越', type: ['电视剧', '音乐'], limit: 40 },
+        params: { keyword: '星际穿越', type: ['电影', '电视剧', '音乐'], limit: 40 },
         paramsSerializer: { indexes: null },
       }),
     )
@@ -132,7 +132,32 @@ describe('媒体库全局搜索结果', () => {
     await waitFor(() => expect(adapter.read('媒体库')).toBeUndefined())
   })
 
-  it('关闭音乐后不显示音乐筛选项且只查询电视剧', async () => {
+  it('纯 Web 搜索本地电影与歌曲，直接播放且不把成员海报交给外站代理', async () => {
+    nativeLayout.setActive(false)
+    delete window.MoviePilotNative
+    const user = userEvent.setup()
+    mocks.get.mockResolvedValue([
+      {
+        title: '山河',
+        server: 'MoviePilot Local',
+        item_id: 'film',
+        type: '电影',
+        image: '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=film&index=-1',
+      },
+      { title: '夏日', server: 'MoviePilot Local', item_id: 'song', type: '音乐' },
+    ])
+    const { router } = await renderWithProviders(SearchPage, { initialRoute: '/media-library/search?query=山' })
+    const movie = await screen.findByRole('button', { name: '山河, 电影' })
+    expect(movie.textContent).toContain('本地')
+    expect(movie.querySelector('img')?.getAttribute('src')).toContain('mediaserver/chapter-image?')
+    await user.click(movie)
+    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/play?item=film'))
+    await router.push('/media-library/search?query=夏日')
+    await user.click(await screen.findByRole('button', { name: '夏日, 音乐' }))
+    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/play?item=song'))
+  })
+
+  it('关闭音乐后不显示音乐筛选项且只查询影视', async () => {
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
       initialState: { globalSettings: { data: { MUSIC_ENABLE: false }, initialized: true } },
@@ -143,7 +168,7 @@ describe('媒体库全局搜索结果', () => {
     expect(mocks.get).toHaveBeenCalledWith(
       'mediaserver/search',
       expect.objectContaining({
-        params: { keyword: '星际穿越', type: ['电视剧'], limit: 40 },
+        params: { keyword: '星际穿越', type: ['电影', '电视剧'], limit: 40 },
       }),
     )
   })

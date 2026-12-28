@@ -8,7 +8,7 @@ import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
-import { hasLocalLibrary, LOCAL_SERVER, librarySelection, localResource } from '@/utils/localLibrary'
+import { formatEpisodeCode, hasLocalLibrary, LOCAL_SERVER, librarySelection, localResource } from '@/utils/localLibrary'
 import noImage from '@images/no-image.jpeg'
 
 /** 媒体源内的单条视音频或字幕轨道结构。 */
@@ -190,6 +190,7 @@ const activeSource = computed(() => sources.value.find(s => s.id === source.valu
 const currentItem = computed(() => detail.value || parent.value)
 const isSeriesView = computed(() => parent.value?.item_type === 'Series')
 const isSeasonView = computed(() => parent.value?.item_type === 'Season')
+const isAlbumView = computed(() => parent.value?.item_type === 'MusicAlbum')
 
 const heroBackdrop = computed(() => {
   const target = currentItem.value
@@ -261,9 +262,9 @@ const hasAnyActiveFilter = computed(() =>
 const skeletonCount = computed(() => (isSeasonView.value ? 6 : 18))
 const activeSeasonObj = computed(() => items.value.find(s => s.item_id === selectedSeasonId.value) ?? items.value[0])
 
-/** 为剧集/分季 Hero 主按钮挑选下一集（优先未看完的在看集，其次首集未看，再兜底第一集）。 */
-const nextPlayableEpisode = computed(() => {
-  const pool = isSeriesView.value ? seriesEpisodes.value : isSeasonView.value ? items.value : []
+/** 为剧集、分季或专辑挑选下一条可播放内容（优先未看完的在看集，其次首集未看，再兜底第一集）。 */
+const nextPlayableItem = computed(() => {
+  const pool = isSeriesView.value ? seriesEpisodes.value : isSeasonView.value || isAlbumView.value ? items.value : []
   if (!pool.length) return undefined
   const resuming = pool.find(ep => !ep.played && (ep.played_percentage ?? ep.percent ?? 0) > 1)
   if (resuming) return resuming
@@ -341,18 +342,6 @@ function formatSubtitleSummary(streams: MediaStream[]): string {
 function formatDuration(ms?: number): string {
   if (!ms || ms < 60000) return ''
   return t('localLibrary.durationMinutes', { minutes: Math.max(1, Math.round(ms / 60000)) })
-}
-
-/** 格式化单集编号标签。 */
-function formatEpisodeCode(row?: Pick<Item, 'season_number' | 'episode_number'>): string {
-  if (!row) return ''
-  if (row.season_number !== undefined && row.episode_number !== undefined) {
-    return `S${String(row.season_number).padStart(2, '0')}E${String(row.episode_number).padStart(2, '0')}`
-  }
-  if (row.episode_number !== undefined) {
-    return `E${String(row.episode_number).padStart(2, '0')}`
-  }
-  return ''
 }
 
 /** 格式化 Hero 主按钮播放文案（支持剧集/季自动定位下一集）。 */
@@ -643,14 +632,18 @@ async function toggle(field: 'played' | 'favorite') {
   writing.value = true
   const value = !row[field]
   try {
-    await api.post('mediaserver/' + field, {
-      server: LOCAL_SERVER,
-      item_id: row.item_id,
-      [field]: value,
-      item_type: row.item_type,
-      server_type: 'local',
-      title: row.title,
-    })
+    const target = { server: LOCAL_SERVER, item_id: row.item_id }
+    if (field === 'played') {
+      await api.post('mediaserver/played', { ...target, played: value })
+    } else {
+      await api.post('mediaserver/favorite', {
+        ...target,
+        favorite: value,
+        item_type: row.item_type,
+        server_type: 'local',
+        title: row.title,
+      })
+    }
     row[field] = value
     if (field === 'played') void load()
   } catch (e) {
@@ -1093,6 +1086,9 @@ onBeforeUnmount(() => {
                   <div v-if="detail.original_title && detail.original_title !== detail.title" class="ll-hero-subtitle">
                     {{ detail.original_title }}
                   </div>
+                  <div v-if="detail.item_type === 'Audio' && detail.subtitle" class="ll-hero-subtitle">
+                    {{ detail.subtitle }}
+                  </div>
                   <div v-if="detail.tagline" class="ll-hero-tagline">“{{ detail.tagline }}”</div>
                 </div>
 
@@ -1126,7 +1122,9 @@ onBeforeUnmount(() => {
                     class="ll-primary-play-btn"
                     @click="launchPlayerWindow(detail.item_id, source)"
                   >
-                    {{ detail.played_percentage ? t('localLibrary.resumePlay') : t('localLibrary.play') }}
+                    {{
+                      !detail.played && detail.played_percentage ? t('localLibrary.resumePlay') : t('localLibrary.play')
+                    }}
                   </VBtn>
                   <VBtn
                     :disabled="writing"
@@ -1166,7 +1164,13 @@ onBeforeUnmount(() => {
         <VCard v-if="sources.length > 0" class="ll-spec-card mb-6" data-glass-optical-boundary>
           <div class="ll-spec-row">
             <span class="ll-spec-row__label">
-              {{ sources.length > 1 ? t('localLibrary.version') : t('localLibrary.videoTrack') }}
+              {{
+                sources.length > 1
+                  ? t('localLibrary.version')
+                  : detail.item_type === 'Audio'
+                    ? t('localLibrary.typeAudio')
+                    : t('localLibrary.videoTrack')
+              }}
             </span>
             <div class="ll-spec-row__value">
               <VSelect
@@ -1262,6 +1266,7 @@ onBeforeUnmount(() => {
               <div class="ll-hero-meta">
                 <div class="ll-hero-title-group">
                   <h1 class="ll-hero-title">{{ parent.title }}</h1>
+                  <div v-if="isAlbumView && parent.subtitle" class="ll-hero-subtitle">{{ parent.subtitle }}</div>
                   <div v-if="parent.original_title && parent.original_title !== parent.title" class="ll-hero-subtitle">
                     {{ parent.original_title }}
                   </div>
@@ -1290,15 +1295,15 @@ onBeforeUnmount(() => {
 
                 <div class="ll-action-bar">
                   <VBtn
-                    v-if="nextPlayableEpisode"
+                    v-if="nextPlayableItem"
                     color="primary"
                     size="large"
                     rounded="pill"
                     prepend-icon="mdi-play"
                     class="ll-primary-play-btn"
-                    @click="launchPlayerWindow(nextPlayableEpisode.item_id)"
+                    @click="launchPlayerWindow(nextPlayableItem.item_id)"
                   >
-                    {{ formatHeroPlayLabel(nextPlayableEpisode) }}
+                    {{ formatHeroPlayLabel(nextPlayableItem) }}
                   </VBtn>
                   <VBtn
                     :disabled="writing"
@@ -1401,9 +1406,9 @@ onBeforeUnmount(() => {
         <section v-else class="ll-section mb-6">
           <div class="ll-section-header">
             <h2 class="ll-section-title">
-              {{ parent.item_type === 'MusicAlbum' ? t('localLibrary.tracks') : t('localLibrary.episodesTitle') }}
+              {{ isAlbumView ? t('localLibrary.tracks') : t('localLibrary.episodesTitle') }}
             </h2>
-            <span v-if="items.length > 0 && parent.item_type !== 'MusicAlbum'" class="ll-section-count num">
+            <span v-if="items.length > 0 && !isAlbumView" class="ll-section-count num">
               {{ t('localLibrary.episodeCount', { count: totalCount ?? items.length }) }}
             </span>
           </div>

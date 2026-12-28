@@ -4716,7 +4716,8 @@ export default {
         full: '全量搜索（耗时较长）',
         single_page: '仅搜索第一页',
       },
-      checkLocalMediaHint: '扫描存储目录中是否已存在相应资源文件，以避免重复下载；不管是否开启都会检查媒体服务器',
+      checkLocalMediaHint:
+        '未指定媒体服务器时，按整理目录和命名模板查找已有文件。关闭后仍会检查已配置的本地媒体库和其他媒体服务器。',
       modes: {
         auto: '自动',
         rss: '站点RSS',

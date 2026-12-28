@@ -2,7 +2,7 @@
 import api from '@/api'
 import { localSeasonEpisodes } from '@/api/localEpisodes'
 import { getApiErrorMessage } from '@/api/client'
-import { LOCAL_SERVER, localResource } from '@/utils/localLibrary'
+import { formatEpisodeCode, LOCAL_SERVER, localResource } from '@/utils/localLibrary'
 import type Hls from 'hls.js'
 import noImage from '@images/no-image.jpeg'
 
@@ -52,8 +52,8 @@ interface PlayDetail {
   series_name?: string
   season_id?: string
   season_name?: string
-  season_number?: number
-  episode_number?: number
+  season_number?: number | null
+  episode_number?: number | null
   duration_ms?: number
   played?: boolean
   played_percentage?: number
@@ -65,8 +65,8 @@ interface QueueEpisode {
   item_id: string
   title: string
   item_type: string
-  season_number?: number
-  episode_number?: number
+  season_number?: number | null
+  episode_number?: number | null
   duration_ms?: number
   thumb?: string
   backdrop?: string
@@ -291,18 +291,6 @@ const playedPercent = computed(() =>
 const bufferedPercent = computed(() =>
   duration.value > 0 ? Math.min(100, Math.max(0, (bufferedEnd.value / duration.value) * 100)) : 0,
 )
-
-/** 将同季队列中的季号和集号组合为展示编号。 */
-function formatEpisodeCode(row?: { season_number?: number; episode_number?: number }): string {
-  if (!row) return ''
-  if (row.season_number !== undefined && row.episode_number !== undefined) {
-    return `S${String(row.season_number).padStart(2, '0')}E${String(row.episode_number).padStart(2, '0')}`
-  }
-  if (row.episode_number !== undefined) {
-    return `E${String(row.episode_number).padStart(2, '0')}`
-  }
-  return ''
-}
 
 /** 按时长显示分秒或时分秒。 */
 function formatTime(seconds: number): string {

@@ -8,11 +8,12 @@ import { useGlobalSettingsStore } from '@/stores'
 import { useNativePageHeader } from '@/native/page'
 import { getProxyImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 import { getNativePlaybackArtworkURL, playMediaServerLibraryItem } from '@/utils/mediaPlayback'
+import { formatMediaServerName, isLocalServer, localResource } from '@/utils/localLibrary'
 import { isMusicEnabled } from '@/utils/musicFeature'
 import { useI18n } from 'vue-i18n'
 
 /** 媒体库搜索支持的结果筛选类型。 */
-type LibraryFilter = 'all' | '电视剧' | '音乐'
+type LibraryFilter = 'all' | '电影' | '电视剧' | '音乐'
 
 /** 媒体服务器提供的季、集与真实单集条目标识。 */
 interface EpisodeMap {
@@ -114,7 +115,7 @@ async function searchLibrary() {
   loading.value = true
   failed.value = false
   try {
-    const defaultTypes = musicEnabled.value ? ['电视剧', '音乐'] : ['电视剧']
+    const defaultTypes = musicEnabled.value ? ['电影', '电视剧', '音乐'] : ['电影', '电视剧']
     const types = activeFilter.value === 'all' ? defaultTypes : [activeFilter.value]
     const items = await api.get<MediaServerPlayItem[]>('mediaserver/search', {
       params: { keyword: query, type: types, limit: 40 },
@@ -145,6 +146,7 @@ function submitSearch() {
 function posterSource(item: MediaServerPlayItem): string {
   const key = `${item.server || ''}:${item.item_id || item.id || item.title}`
   if (brokenPosters.value.has(key) || !item.image) return noImage
+  if (isLocalServer(item.server, item.server_type)) return localResource(item.image) || noImage
   return getProxyImageUrl(item.image, {
     useCache: settings.globalSettings.GLOBAL_IMAGE_CACHE,
     useCookies: item.use_cookies,
@@ -206,13 +208,19 @@ function playTrack(item: MediaServerPlayItem) {
         ? { artworkURL: getNativePlaybackArtworkURL(track.image, track.use_cookies) }
         : {}),
     }))
-  playMediaServerLibraryItem(
+  const opened = playMediaServerLibraryItem(
     String(itemId),
     item.title,
     item.server,
     getNativePlaybackArtworkURL(item.image, item.use_cookies),
     queue,
   )
+  if (!opened) openLocal(String(itemId), item.server)
+}
+
+/** 纯 Web 会话在同源播放器中打开本地结果，外部来源保留原生端播放约定。 */
+function openLocal(item: string, server: string) {
+  if (isLocalServer(server)) void router.push({ path: '/media-library/play', query: { item } })
 }
 
 /** 按所选季集条目打开原生视频播放器，并将服务器来源一并传给后端。 */
@@ -222,17 +230,22 @@ function playEpisode(item: PlayableEpisode) {
   if (!series || !series.server || season === null) return
   const label = `S${String(season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')}`
   episodeDialog.value = false
-  playMediaServerLibraryItem(
+  const opened = playMediaServerLibraryItem(
     item.itemId,
     `${series.title} · ${label}${item.name ? ` · ${item.name}` : ''}`,
     series.server,
   )
+  if (!opened) openLocal(item.itemId, series.server)
 }
 
-/** 选择电视剧时显示剧集清单；音乐条目则立即开始播放。 */
+/** 电视剧先选集，电影和单曲按所选服务的精确条目标识播放。 */
 function openResult(item: MediaServerPlayItem) {
   if (item.type === '电视剧') void openEpisodePicker(item)
-  else playTrack(item)
+  else if (item.type === '电影') {
+    const id = item.item_id || item.id
+    if (!id || !item.server) return
+    if (!playMediaServerLibraryItem(String(id), item.title, item.server)) openLocal(String(id), item.server)
+  } else playTrack(item)
 }
 
 watch(
@@ -282,6 +295,7 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
       <div class="library-search-filters" role="group" :aria-label="t('dialog.searchBar.mediaLibrary')">
         <VBtnToggle v-model="activeFilter" mandatory density="comfortable" divided>
           <VBtn value="all">{{ t('common.all') }}</VBtn>
+          <VBtn value="电影">{{ t('localLibrary.typeMovie') }}</VBtn>
           <VBtn value="电视剧">{{ t('mediaType.tv') }}</VBtn>
           <VBtn v-if="musicEnabled" value="音乐">{{ t('mediaType.music') }}</VBtn>
         </VBtnToggle>
@@ -312,7 +326,7 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
             <span class="library-result-meta">
               <span>{{ item.type }}</span>
               <span v-if="item.year">{{ item.year }}</span>
-              <span v-if="item.server">{{ item.server }}</span>
+              <span v-if="item.server">{{ formatMediaServerName(item.server, t('localLibrary.sourceLocal')) }}</span>
             </span>
           </span>
           <VIcon

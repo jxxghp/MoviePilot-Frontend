@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@tests/support/render'
-import { hasLocalLibrary, LOCAL_SERVER, localResource } from '@/utils/localLibrary'
+import { formatEpisodeCode, hasLocalLibrary, LOCAL_SERVER, localResource } from '@/utils/localLibrary'
 import { getNavMenus } from '@/router/i18n-menu'
 import Library from '@/pages/media-library/local.vue'
 import PlayerPage from '@/pages/media-library/play.vue'
@@ -18,6 +18,46 @@ describe('本地媒体库', () => {
     calls.get.mockReset()
     calls.post.mockReset()
     hasLocalLibrary.value = false
+  })
+
+  it('缺失季集不显示编号，保留特别篇季号与只有集号的内容', () => {
+    expect(formatEpisodeCode({ season_number: null, episode_number: null })).toBe('')
+    expect(formatEpisodeCode({ season_number: 0, episode_number: 2 })).toBe('S00E02')
+    expect(formatEpisodeCode({ season_number: null, episode_number: 120 })).toBe('E120')
+  })
+
+  it('专辑按曲目下钻，继续播放定位到该成员上次收听的歌曲', async () => {
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/library')) return [{ id: 'music', name: '音乐' }]
+      if (url.endsWith('/detail'))
+        return { item_id: 'album', item_type: 'MusicAlbum', title: '样例专辑', subtitle: '测试艺人' }
+      return {
+        items: [
+          { item_id: 'one', title: '第一首', item_type: 'Audio', played: true },
+          {
+            item_id: 'two',
+            title: '第二首',
+            item_type: 'Audio',
+            episode_number: null,
+            season_number: null,
+            played_percentage: 23,
+          },
+        ],
+        total_count: 2,
+        has_more: false,
+      }
+    })
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const { router } = await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=music&item=album',
+    })
+    expect(await screen.findByText('曲目列表')).toBeTruthy()
+    expect(await screen.findByText('测试艺人')).toBeTruthy()
+    expect(screen.queryByText(/Snull|Enull/u)).toBeNull()
+    await fireEvent.click(await screen.findByRole('button', { name: '继续播放' }))
+    await waitFor(() => expect(router.currentRoute.value.query.item).toBe('two'))
+    expect(router.currentRoute.value.path).toBe('/media-library/play')
+    open.mockRestore()
   })
 
   it('按实例路径重建播放地址，不把登录信息带到外站或其它接口', () => {
@@ -92,6 +132,8 @@ describe('本地媒体库', () => {
           item_id: 'm1',
           title: '星际穿越',
           item_type: 'Movie',
+          season_number: null,
+          episode_number: null,
           year: 2014,
           rating: 9.3,
           overview: '太空探索故事',
@@ -118,6 +160,7 @@ describe('本地媒体库', () => {
       global: { stubs: { VScrollToTopBtn: true } },
     })
     expect(await screen.findByRole('heading', { name: '星际穿越' })).toBeTruthy()
+    expect(screen.queryByText(/Snull|Enull/u)).toBeNull()
     expect(await screen.findByText(/4K · HEVC · HDR · MKV/u)).toBeTruthy()
     expect(await screen.findByText(/外挂 · 简体中文/u)).toBeTruthy()
 
@@ -272,5 +315,34 @@ describe('本地媒体库', () => {
         { feedback: 'silent' },
       ),
     )
+  })
+
+  it('电影标记已看和未看只提交状态字段，收藏仍提交条目快照', async () => {
+    const item = { item_id: 'm1', item_type: 'Movie', title: '测试电影', season_number: null, episode_number: null }
+    let played = false
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/library')) return [{ id: 'movies', name: '电影' }]
+      if (url.endsWith('/detail')) return { ...item, played }
+    })
+    calls.post.mockImplementation((url: string, body: { played: boolean }) => {
+      if (url.endsWith('/played')) played = body.played
+      return true
+    })
+    await renderWithProviders(Library, { initialRoute: '/media-library/local?library=movies&item=m1' })
+    await fireEvent.click(await screen.findByRole('button', { name: '标为已看' }))
+    const target = { server: LOCAL_SERVER, item_id: item.item_id }
+    expect(calls.post).toHaveBeenLastCalledWith('mediaserver/played', { ...target, played: true })
+    await fireEvent.click(await screen.findByRole('button', { name: '标为未看' }))
+    expect(calls.post).toHaveBeenLastCalledWith('mediaserver/played', { ...target, played: false })
+    await screen.findByRole('button', { name: '标为已看' })
+    await fireEvent.click(await screen.findByRole('button', { name: '收藏' }))
+    expect(calls.post).toHaveBeenLastCalledWith('mediaserver/favorite', {
+      ...target,
+      favorite: true,
+      item_type: item.item_type,
+      server_type: 'local',
+      title: item.title,
+    })
+    expect(await screen.findByRole('button', { name: '取消收藏' })).toBeTruthy()
   })
 })

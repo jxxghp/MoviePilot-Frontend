@@ -88,3 +88,10 @@ export function localResource(raw?: string | null) {
     return ''
   }
 }
+
+/** 服务端会用 null 表示没有季集信息，特别篇的季号 0 则要保留。 */
+export function formatEpisodeCode(row?: { season_number?: number | null; episode_number?: number | null }): string {
+  if (row?.episode_number == null) return ''
+  const season = row.season_number == null ? '' : 'S' + String(row.season_number).padStart(2, '0')
+  return season + 'E' + String(row.episode_number).padStart(2, '0')
+}
