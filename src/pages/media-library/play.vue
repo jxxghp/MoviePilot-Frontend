@@ -424,8 +424,8 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
         is_paused: el.paused,
         play_method: isHlsSource.value ? 'Transcode' : 'DirectPlay',
       },
-      // 关闭播放会立即触发路由跳转，最后一条断点还需要在页面离开时完成发送。
-      state === 'stopped'
+      // 关闭或暂存页面时，断点仍需在路由跳转或页面冻结后完成发送。
+      state === 'stopped' || (state === 'paused' && document.hidden)
         ? { feedback: 'silent', skipNavigationCancellation: true, adapter: 'fetch', fetchOptions: { keepalive: true } }
         : { feedback: 'silent' },
     )
@@ -1265,9 +1265,9 @@ function handleVisibilityChange() {
   }
 }
 
-/** 页面离开时结算当前播放会话。 */
-function handlePageHide() {
-  reportProgress('stopped')
+/** 进入浏览器前进后退缓存时保留会话，恢复页面后可继续上报断点。 */
+function handlePageHide(event: PageTransitionEvent) {
+  reportProgress(event.persisted ? 'paused' : 'stopped')
 }
 
 watch(

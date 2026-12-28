@@ -98,6 +98,34 @@ describe('本地媒体库', () => {
     open.mockRestore()
   })
 
+  it('缺集时按同季实际排序定位单集，末页仅一集仍能向前翻页', async () => {
+    const offsets: number[] = []
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+      if (url.endsWith('/library')) return [{ id: 'tv', name: '剧集' }]
+      if (url.endsWith('/detail'))
+        return { item_id: 'ep80', title: '单集详情', item_type: 'Episode', season_id: 's1', episode_number: 80 }
+      if (!url.endsWith('/browse')) return {}
+      const offset = Number(params?.start_index ?? 0)
+      offsets.push(offset)
+      const items = Array.from({ length: 21 }, (_, index) => ({
+        item_id: 'ep' + (index + 60),
+        title: '同季第' + (index + 60) + '集',
+        item_type: 'Episode',
+        episode_number: index + 60,
+      }))
+      return { items: items.slice(offset, offset + 20), total_count: 21, has_more: offset === 0 }
+    })
+    await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=tv&item=ep80',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+    expect(await screen.findByText('同季第80集')).toBeTruthy()
+    expect(offsets).toEqual([60, 20])
+    await fireEvent.click(screen.getByRole('button', { name: '上一页' }))
+    expect(await screen.findByText('同季第60集')).toBeTruthy()
+    expect(offsets).toEqual([60, 20, 0])
+  })
+
   it('剧集详情的集列表按每页 20 条分页加载并支持翻页，不一次拉全整季', async () => {
     const browseOffsets: Array<{ parent_id?: string; start_index?: number; limit?: number }> = []
     calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
@@ -404,6 +432,36 @@ describe('本地媒体库', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('浏览器暂存播放器时只暂停上报，返回后同一会话仍能保存新断点', async () => {
+    calls.post.mockResolvedValue({ reported: true })
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/detail')) return { item_id: 'm', item_type: 'Movie', title: '样片' }
+      return {
+        content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=m',
+        media_source_id: 'orig',
+        play_session_id: 'cached',
+      }
+    })
+    const { container, unmount } = await renderWithProviders(PlayerPage, {
+      initialRoute: '/media-library/play?item=m',
+    })
+    const video = container.querySelector('video')!
+    await waitFor(() => expect(video.src).toContain('/mediaserver/stream?'))
+    await fireEvent.playing(video)
+    video.currentTime = 12
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    await fireEvent.playing(video)
+    video.currentTime = 23
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    unmount()
+    expect(calls.post.mock.calls.map(([, body]) => [body.state, body.position_ms])).toEqual([
+      ['started', 0],
+      ['paused', 12000],
+      ['stopped', 23000],
+    ])
   })
 
   it('播完后重看会重新建立会话，关闭时按新会话保存位置', async () => {

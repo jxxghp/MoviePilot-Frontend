@@ -216,6 +216,7 @@ const more = ref(false)
 const loadMoreTrigger = ref<HTMLElement | null>(null)
 
 let sequence = 0
+let browseSeq = 0
 let episodesSeq = 0
 let siblingSeq = 0
 let detailChildSeq = 0
@@ -899,6 +900,7 @@ function playMediaItem(item: Item, sourceId?: string) {
 /** 切换目录文件夹并重置次级筛选。 */
 function selectFolder(folderId: string | undefined) {
   const normalized = folderId ?? ''
+  if (normalized !== selected.value) filterOptions.value = {}
   selected.value = normalized
   itemType.value = ''
   genre.value = ''
@@ -923,14 +925,15 @@ function resetFilters() {
 
 /** 拉取当前库的风格、年份和媒体维度筛选选项。 */
 async function loadFilterOptions(libraryId: string) {
+  const id = browseSeq
   try {
     const options = await api.get<FilterOptions>('mediaserver/filters', {
       params: { server: LOCAL_SERVER, library_id: libraryId || undefined },
       feedback: 'silent',
     })
-    filterOptions.value = options ?? {}
+    if (id === browseSeq) filterOptions.value = options ?? {}
   } catch {
-    filterOptions.value = {}
+    if (id === browseSeq) filterOptions.value = {}
   }
 }
 
@@ -940,6 +943,7 @@ async function loadBrowseIndex() {
     indexEntries.value = []
     return
   }
+  const id = browseSeq
   try {
     const data = await api.get<{ entries?: BrowseIndexEntry[] }>('mediaserver/browse/index', {
       params: {
@@ -954,9 +958,9 @@ async function loadBrowseIndex() {
       },
       feedback: 'silent',
     })
-    indexEntries.value = data?.entries ?? []
+    if (id === browseSeq) indexEntries.value = data?.entries ?? []
   } catch {
-    indexEntries.value = []
+    if (id === browseSeq) indexEntries.value = []
   }
 }
 
@@ -1060,24 +1064,40 @@ async function loadDetailChildrenPage(page = 1) {
 }
 
 /** 在单集详情页按 20 条/页加载同季剧集，优先定位当前集所在页。 */
-async function loadSiblingEpisodes(seasonId: string, page = 1) {
+async function loadSiblingEpisodes(seasonId: string, page = 1, target?: Item) {
   const id = ++siblingSeq
   siblingPage.value = Math.max(1, page)
   siblingLoading.value = true
   try {
-    const startIndex = (siblingPage.value - 1) * DETAIL_LIST_PAGE_SIZE
-    const res = await api.get<Page>('mediaserver/browse', {
-      params: {
-        server: LOCAL_SERVER,
-        parent_id: seasonId,
-        library_id: selected.value || undefined,
-        start_index: startIndex,
-        limit: DETAIL_LIST_PAGE_SIZE,
-      },
-      feedback: 'silent',
-    })
-    if (id !== siblingSeq) return
-    const rows = (res?.items ?? []).filter(row => row.item_type === 'Episode')
+    let low = 1
+    let high = Number.MAX_SAFE_INTEGER
+    let startIndex: number
+    let res: Page
+    let rows: Item[]
+    // 集号只用于猜测首页。缺集、特别篇或仅收录部分分集时，按已排序的集号二分查找。
+    while (true) {
+      startIndex = (siblingPage.value - 1) * DETAIL_LIST_PAGE_SIZE
+      res = await api.get<Page>('mediaserver/browse', {
+        params: {
+          server: LOCAL_SERVER,
+          parent_id: seasonId,
+          library_id: selected.value || undefined,
+          start_index: startIndex,
+          limit: DETAIL_LIST_PAGE_SIZE,
+        },
+        feedback: 'silent',
+      })
+      if (id !== siblingSeq) return
+      rows = (res?.items ?? []).filter(row => row.item_type === 'Episode')
+      if (!target?.episode_number || rows.some(row => row.item_id === target.item_id)) break
+      if (res?.total_count != null) high = Math.min(high, Math.ceil(res.total_count / DETAIL_LIST_PAGE_SIZE))
+      if (!rows.length || (rows[0].episode_number ?? 0) > target.episode_number)
+        high = Math.min(high, siblingPage.value - 1)
+      else if (res?.has_more && (rows.at(-1)?.episode_number ?? 0) < target.episode_number) low = siblingPage.value + 1
+      else break
+      if (low > high || high === Number.MAX_SAFE_INTEGER) break
+      siblingPage.value = rows.length ? Math.floor((low + high) / 2) : high
+    }
     siblingEpisodes.value = rows
     siblingTotal.value =
       typeof res?.total_count === 'number'
@@ -1119,6 +1139,9 @@ async function load(append = false, startOffset = 0) {
     error.value = ''
     next = startOffset
     items.value = []
+    // 新查询使旧筛选项和字母索引失效。滚动追加同一查询的下一页时仍可接收它们。
+    browseSeq++
+    indexEntries.value = []
     episodesSeq++
     siblingSeq++
     detailChildSeq++
@@ -1163,7 +1186,9 @@ async function load(append = false, startOffset = 0) {
       }
       const explicit = typeof route.query.library === 'string'
       const folder = explicit ? String(route.query.library) : itemid ? '' : librarySelection(userID, LOCAL_SERVER)
-      selected.value = folder && folders.value.some(row => row.id === folder) ? folder : ''
+      const nextFolder = folder && folders.value.some(row => row.id === folder) ? folder : ''
+      if (nextFolder !== selected.value) filterOptions.value = {}
+      selected.value = nextFolder
       if (explicit && (!folder || selected.value)) librarySelection(userID, LOCAL_SERVER, selected.value)
       // 普通成员无法读取管理任务。仅在第一次建库尚无快照时重查本人可见的目录。
       if (indexing.value && !scanScanning.value) {
@@ -1190,7 +1215,7 @@ async function load(append = false, startOffset = 0) {
               typeof item.episode_number === 'number' && item.episode_number > 0
                 ? Math.ceil(item.episode_number / DETAIL_LIST_PAGE_SIZE)
                 : 1
-            void loadSiblingEpisodes(item.season_id, initialPage)
+            void loadSiblingEpisodes(item.season_id, initialPage, item)
           }
           return
         }
@@ -1397,6 +1422,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   sequence++
+  browseSeq++
   episodesSeq++
   siblingSeq++
   detailChildSeq++
@@ -2069,7 +2095,7 @@ onBeforeUnmount(() => {
 
             <!-- 单集详情页：同季剧集横向滚动 + 20条/页翻页 -->
             <section
-              v-if="detail.item_type === 'Episode' && (siblingLoading || siblingEpisodes.length > 1)"
+              v-if="detail.item_type === 'Episode' && (siblingLoading || siblingTotal > 1 || siblingHasMore)"
               class="ll-section mb-6"
             >
               <div class="ll-section-header">
