@@ -78,6 +78,7 @@ export default defineComponent({
     let contentResizeObserver: ResizeObserver | null = null
     const shellScroll = useShellScrollState({ scrollLocked: isDialogOpen })
     const isGlassFloatingAway = ref(false)
+    const isMobileNavbarScrolledAway = ref(false)
     const navbarExpandProgress = computed(() =>
       isFloatingNavbarEligible.value
         ? getHorizontalNavbarProgress(shellScroll.scrollY.value, navbarGeometry.value.scrollDistance)
@@ -91,12 +92,19 @@ export default defineComponent({
       { flush: 'post' },
     )
 
-    // 桌面内容进入导航下方即启用阅读保护，不等待移动 App 的 64px 收起阈值。
+    // 内容离开页顶即启用顶栏阅读保护：桌面使用 4/12px 迟滞，App/移动壳层使用 1/4px 迟滞，避免收起前与透明导航重叠。
     watch(
       () => [shellScroll.scrollY.value, canUseDesktopLayout.value] as const,
-      ([scrollY, eligible]) => {
-        if (!eligible || scrollY <= 4) isGlassFloatingAway.value = false
-        else if (scrollY >= 12) isGlassFloatingAway.value = true
+      ([scrollY, isDesktop]) => {
+        if (isDesktop) {
+          isMobileNavbarScrolledAway.value = false
+          if (scrollY <= 4) isGlassFloatingAway.value = false
+          else if (scrollY >= 12) isGlassFloatingAway.value = true
+        } else {
+          isGlassFloatingAway.value = false
+          if (scrollY <= 1) isMobileNavbarScrolledAway.value = false
+          else if (scrollY >= 4) isMobileNavbarScrolledAway.value = true
+        }
       },
       { immediate: true },
     )
@@ -206,7 +214,7 @@ export default defineComponent({
       const shouldShowFooter = !route.meta.hideFooter
       const isNavbarAwayFromTop = canUseDesktopLayout.value
         ? isGlassFloatingAway.value
-        : shellScroll.state.value !== 'expanded'
+        : isMobileNavbarScrolledAway.value || shellScroll.state.value !== 'expanded'
       // compact/revealed 是 App 上下文顶栏的呈现状态；其他 Shell 只消费 away-from-top 材质状态。
       const isNavbarCompact = appMode.value && shellScroll.state.value === 'compact'
       const isNavbarRevealed = appMode.value && shellScroll.state.value === 'revealed'

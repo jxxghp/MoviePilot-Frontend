@@ -277,18 +277,47 @@ describe('VerticalNavLayout shell states', () => {
     },
   )
 
-  it('does not apply desktop glass material thresholds to the contextual App header', async () => {
+  it('enables reading protection immediately on scroll in contextual App and drawer headers before compacting', async () => {
     mocks.appMode = true
     const wrapper = mountLayout()
     window.dispatchEvent(
       new CustomEvent('moviepilot:theme-customizer-change', { detail: { theme: 'auto', layout: 'vertical' } }),
     )
+    const root = wrapper.get('.layout-wrapper')
+    expect(root.classes()).not.toContain('layout-navbar-away-from-top')
+
+    mocks.scrollY = 4
+    await refreshShell()
+    expect(root.classes()).toContain('layout-navbar-away-from-top')
+    expect(root.classes()).not.toContain('layout-navbar-compact')
+    expect(wrapper.get('.layout-navbar').attributes()).not.toHaveProperty('inert')
+
     mocks.scrollY = 24
     await refreshShell()
-
-    expect(wrapper.get('.layout-wrapper').classes()).not.toContain('layout-navbar-away-from-top')
+    expect(root.classes()).toContain('layout-navbar-away-from-top')
+    expect(root.classes()).not.toContain('layout-navbar-compact')
     expect(wrapper.get('.layout-navbar').attributes()).not.toHaveProperty('inert')
+
+    mocks.scrollY = 2
+    await refreshShell()
+    expect(root.classes()).toContain('layout-navbar-away-from-top')
+
+    mocks.scrollY = 1
+    await refreshShell()
+    expect(root.classes()).not.toContain('layout-navbar-away-from-top')
     wrapper.unmount()
+
+    mocks.appMode = false
+    mocks.mdAndDown = true
+    mocks.scrollY = 0
+    const drawerWrapper = mountLayout()
+    expect(drawerWrapper.get('.layout-wrapper').classes()).not.toContain('layout-navbar-away-from-top')
+
+    mocks.scrollY = 4
+    await refreshShell()
+    expect(drawerWrapper.get('.layout-wrapper').classes()).toContain('layout-navbar-away-from-top')
+    expect(drawerWrapper.get('.layout-wrapper').classes()).not.toContain('layout-navbar-compact')
+    drawerWrapper.unmount()
   })
 
   it('keeps the footer contract stable across App and drawer shells', async () => {

@@ -621,6 +621,8 @@ async function loadStreamForSource(
       hlsPlayer.attachMedia(el)
     } else {
       el.src = streamUrl
+      // iOS Safari / PWA 默认不主动预载异步赋值的媒体流，显式触发 load 以拉取元数据或及时暴露格式错误。
+      el.load()
     }
   } catch (e) {
     if (seq === loadSeq) {
@@ -739,6 +741,10 @@ function handleLoadedMetadata() {
   const seq = loadSeq
   void el.play().catch(error => {
     if (seq !== loadSeq) return
+    if (error?.name === 'NotSupportedError') {
+      failStream(t('localLibrary.unsupported'))
+      return
+    }
     if (error?.name === 'NotAllowedError') finishWaiting()
     hudVisible.value = true
   })
@@ -1321,11 +1327,13 @@ onBeforeUnmount(() => {
     <video
       ref="videoRef"
       playsinline
+      preload="metadata"
       class="cinema-video"
       :class="{ 'cinema-video--cover': aspectCover }"
       @click="handleStageClick"
       @dblclick="handleStageDblClick"
       @loadedmetadata="handleLoadedMetadata"
+      @loadeddata="loading = false"
       @playing="handlePlaying"
       @pause="handlePause"
       @waiting="handleWaiting"
@@ -2023,6 +2031,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .cinema-stage {
+  --cinema-safe-top: env(safe-area-inset-top, 0px);
+  --cinema-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --cinema-safe-left: env(safe-area-inset-left, 0px);
+  --cinema-safe-right: env(safe-area-inset-right, 0px);
+
   position: relative;
   inline-size: 100vw;
   block-size: 100dvh;
@@ -2051,8 +2064,8 @@ onBeforeUnmount(() => {
 /* 自定义影院字幕叠加层 */
 .cinema-subtitles {
   position: absolute;
-  inset-inline: 8%;
-  inset-block-end: 42px;
+  inset-inline: max(8%, calc(12px + var(--cinema-safe-left))) max(8%, calc(12px + var(--cinema-safe-right)));
+  inset-block-end: calc(42px + var(--cinema-safe-bottom));
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -2064,7 +2077,7 @@ onBeforeUnmount(() => {
 }
 
 .cinema-subtitles--raised {
-  inset-block-end: 118px;
+  inset-block-end: calc(118px + var(--cinema-safe-bottom));
 }
 
 .cinema-subtitles__line {
@@ -2096,8 +2109,8 @@ onBeforeUnmount(() => {
 /* 开播规格毛玻璃胶囊 */
 .cinema-splash-spec {
   position: absolute;
-  inset-inline-end: 24px;
-  inset-block-end: 116px;
+  inset-inline-end: calc(24px + var(--cinema-safe-right));
+  inset-block-end: calc(116px + var(--cinema-safe-bottom));
   z-index: 8;
   display: inline-flex;
   align-items: center;
@@ -2130,8 +2143,8 @@ onBeforeUnmount(() => {
 /* 续播提示胶囊 */
 .cinema-resume-toast {
   position: absolute;
-  inset-inline-start: 24px;
-  inset-block-end: 116px;
+  inset-inline-start: calc(24px + var(--cinema-safe-left));
+  inset-block-end: calc(116px + var(--cinema-safe-bottom));
   z-index: 9;
   display: inline-flex;
   align-items: center;
@@ -2222,7 +2235,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding-block: calc(24px + var(--cinema-safe-top)) calc(24px + var(--cinema-safe-bottom));
+  padding-inline: calc(24px + var(--cinema-safe-left)) calc(24px + var(--cinema-safe-right));
   background: rgba(0, 0, 0, 0.78);
   backdrop-filter: blur(10px);
 }
@@ -2245,8 +2259,8 @@ onBeforeUnmount(() => {
 /* 即将播放下一集浮层 */
 .cinema-upnext {
   position: absolute;
-  inset-inline-end: 24px;
-  inset-block-end: 118px;
+  inset-inline-end: calc(24px + var(--cinema-safe-right));
+  inset-block-end: calc(118px + var(--cinema-safe-bottom));
   z-index: 15;
   display: flex;
   align-items: center;
@@ -2350,8 +2364,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding-block: 16px 36px;
-  padding-inline: 20px;
+  padding-block: calc(16px + var(--cinema-safe-top)) 36px;
+  padding-inline: calc(20px + var(--cinema-safe-left)) calc(20px + var(--cinema-safe-right));
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0) 100%);
   transition: opacity 220ms ease;
 }
@@ -2453,8 +2467,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-block: 38px 16px;
-  padding-inline: 20px;
+  padding-block: 38px calc(16px + var(--cinema-safe-bottom));
+  padding-inline: calc(20px + var(--cinema-safe-left)) calc(20px + var(--cinema-safe-right));
   background: linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0) 100%);
   transition: opacity 220ms ease;
 }
@@ -2748,7 +2762,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 18px;
+  padding-block: calc(16px + var(--cinema-safe-top)) 16px;
+  padding-inline: 18px calc(18px + var(--cinema-safe-right));
   border-block-end: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -2761,7 +2776,8 @@ onBeforeUnmount(() => {
 .cinema-drawer__body {
   flex: 1 1 0%;
   overflow-y: auto;
-  padding: 12px;
+  padding-block: 12px calc(12px + var(--cinema-safe-bottom));
+  padding-inline: 12px calc(12px + var(--cinema-safe-right));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2901,14 +2917,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding-block: calc(20px + var(--cinema-safe-top)) calc(20px + var(--cinema-safe-bottom));
+  padding-inline: calc(20px + var(--cinema-safe-left)) calc(20px + var(--cinema-safe-right));
   background: rgba(0, 0, 0, 0.48);
   backdrop-filter: blur(6px);
 }
 
 .cinema-info-panel {
   inline-size: min(560px, 100%);
-  max-block-size: 86vh;
+  max-block-size: min(86vh, calc(100dvh - 40px - var(--cinema-safe-top) - var(--cinema-safe-bottom)));
   overflow-y: auto;
   padding: 20px 22px;
   border-radius: 18px;
@@ -3018,7 +3035,7 @@ onBeforeUnmount(() => {
 
   .cinema-top-bar,
   .cinema-bottom-bar {
-    padding-inline: 12px;
+    padding-inline: calc(12px + var(--cinema-safe-left)) calc(12px + var(--cinema-safe-right));
   }
 
   .cinema-controls-row {
@@ -3037,43 +3054,44 @@ onBeforeUnmount(() => {
   .cinema-popover,
   .cinema-popover--wide {
     position: fixed;
-    inset-inline: 12px;
-    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 84px);
-    inline-size: min(320px, calc(100vw - 24px));
+    inset-inline: calc(12px + var(--cinema-safe-left)) calc(12px + var(--cinema-safe-right));
+    inset-block-end: calc(var(--cinema-safe-bottom) + 84px);
+    inline-size: min(320px, calc(100vw - 24px - var(--cinema-safe-left) - var(--cinema-safe-right)));
     min-inline-size: 0;
-    max-inline-size: calc(100vw - 24px);
-    max-block-size: calc(100dvh - 136px);
+    max-inline-size: calc(100vw - 24px - var(--cinema-safe-left) - var(--cinema-safe-right));
+    max-block-size: calc(100dvh - 136px - var(--cinema-safe-top) - var(--cinema-safe-bottom));
     margin-inline: auto;
   }
 
   .cinema-info-backdrop {
-    padding: 12px;
+    padding-block: calc(12px + var(--cinema-safe-top)) calc(12px + var(--cinema-safe-bottom));
+    padding-inline: calc(12px + var(--cinema-safe-left)) calc(12px + var(--cinema-safe-right));
   }
 
   .cinema-info-panel {
     padding: 16px;
-    max-block-size: calc(100dvh - 24px);
+    max-block-size: calc(100dvh - 24px - var(--cinema-safe-top) - var(--cinema-safe-bottom));
   }
 
   /* 竖屏底栏会折成两行，透明渐变也会拦截续播按钮的触摸。 */
   .cinema-resume-toast,
   .cinema-splash-spec {
-    inset-block: 94px auto;
-    max-inline-size: calc(100vw - 48px);
+    inset-block: calc(94px + var(--cinema-safe-top)) auto;
+    max-inline-size: calc(100vw - 48px - var(--cinema-safe-left) - var(--cinema-safe-right));
   }
 
   .cinema-subtitles--raised {
-    inset-block-end: 146px;
+    inset-block-end: calc(146px + var(--cinema-safe-bottom));
   }
 
   .cinema-upnext {
-    inset-inline: 12px;
-    inset-block: 94px auto;
+    inset-inline: calc(12px + var(--cinema-safe-left)) calc(12px + var(--cinema-safe-right));
+    inset-block: calc(94px + var(--cinema-safe-top)) auto;
     max-inline-size: none;
   }
 
   .cinema-resume-toast ~ .cinema-upnext {
-    inset-block-start: 148px;
+    inset-block-start: calc(148px + var(--cinema-safe-top));
   }
 }
 
@@ -3083,14 +3101,14 @@ onBeforeUnmount(() => {
   }
 
   .cinema-subtitles--raised {
-    inset-block-end: 96px;
+    inset-block-end: calc(96px + var(--cinema-safe-bottom));
   }
 
   /* 横屏为中央播放按钮留出空间，片尾操作靠右显示。 */
   .cinema-upnext,
   .cinema-resume-toast ~ .cinema-upnext {
-    inset-inline: auto 12px;
-    inset-block: 76px auto;
+    inset-inline: auto calc(12px + var(--cinema-safe-right));
+    inset-block: calc(76px + var(--cinema-safe-top)) auto;
     max-inline-size: 174px;
   }
 
@@ -3101,12 +3119,12 @@ onBeforeUnmount(() => {
   .cinema-popover,
   .cinema-popover--wide {
     position: fixed;
-    inset-inline: 12px;
-    inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 64px);
-    inline-size: min(320px, calc(100vw - 24px));
+    inset-inline: calc(12px + var(--cinema-safe-left)) calc(12px + var(--cinema-safe-right));
+    inset-block-end: calc(var(--cinema-safe-bottom) + 64px);
+    inline-size: min(320px, calc(100vw - 24px - var(--cinema-safe-left) - var(--cinema-safe-right)));
     min-inline-size: 0;
-    max-inline-size: calc(100vw - 24px);
-    max-block-size: calc(100dvh - 96px);
+    max-inline-size: calc(100vw - 24px - var(--cinema-safe-left) - var(--cinema-safe-right));
+    max-block-size: calc(100dvh - 96px - var(--cinema-safe-top) - var(--cinema-safe-bottom));
     margin-inline: auto;
   }
 }

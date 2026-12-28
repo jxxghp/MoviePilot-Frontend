@@ -5,6 +5,11 @@ import { usePagePresentationMotion } from '@/composables/usePagePresentationMoti
 const route = useRoute()
 const pagePresentationMotion = usePagePresentationMotion()
 
+const isKeepAliveRoute = computed(() => {
+  const { keepAlive } = route.meta
+  return typeof keepAlive === 'function' ? Boolean(keepAlive(route)) : Boolean(keepAlive)
+})
+
 // keep-alive 缓存按页面身份命中，避免 query 变化导致同一页面反复新建实例。
 const routeCacheKey = computed(() => {
   if (route.meta.keepAliveKey) return route.meta.keepAliveKey.toString()
@@ -16,7 +21,7 @@ const routeCacheKey = computed(() => {
 })
 
 // 页面身份按缓存键同步给材质层；keep-alive 页面避免 query 变化时重复提交。
-const routeTransitionKey = computed(() => (route.meta.keepAlive ? routeCacheKey.value : route.fullPath))
+const routeTransitionKey = computed(() => (isKeepAliveRoute.value ? routeCacheKey.value : route.fullPath))
 
 /** 即时提交路由呈现状态，材质层随后按新页面几何自行更新。 */
 function syncPagePresentation() {
@@ -37,9 +42,9 @@ onBeforeUnmount(() => {
     <router-view v-slot="{ Component }">
       <div class="mp-page-route">
         <keep-alive :max="24">
-          <component :is="Component" v-if="route.meta.keepAlive" :key="routeCacheKey" />
+          <component :is="Component" v-if="isKeepAliveRoute" :key="routeCacheKey" />
         </keep-alive>
-        <component :is="Component" v-if="!route.meta.keepAlive" :key="route.fullPath" />
+        <component :is="Component" v-if="!isKeepAliveRoute" :key="route.fullPath" />
       </div>
     </router-view>
   </DefaultLayout>

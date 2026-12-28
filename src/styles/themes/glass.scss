@@ -103,15 +103,15 @@ html[data-theme='plain'] {
       backdrop-filter: blur(20px) saturate(160%) !important;
       background: linear-gradient(
         to bottom,
-        rgba(var(--v-theme-background), 0.84) 0%,
-        rgba(var(--v-theme-background), 0.62) 68%,
+        rgba(var(--v-theme-background), 0.92) 0%,
+        rgba(var(--v-theme-background), 0.82) 78%,
         rgba(var(--v-theme-background), 0) 100%
       );
       content: '';
       inset-block: 0 -1.25rem;
       inset-inline: 0;
-      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
-      mask-image: linear-gradient(to bottom, #000 0%, #000 68%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 78%, transparent 100%);
       pointer-events: none;
     }
   }

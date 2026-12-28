@@ -1,4 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
+import { computed, defineComponent } from 'vue'
+import { useRoute } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@tests/support/render'
 import {
@@ -866,5 +868,222 @@ describe('本地媒体库', () => {
       title: item.title,
     })
     expect(await screen.findByRole('button', { name: '取消收藏' })).toBeTruthy()
+  })
+
+  it('无流探测信息的 SMB 电影详情不重复显示封装与体积，不渲染游离进度条或 0% 续播', async () => {
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/library')) return [{ id: 'smb-movies', name: 'SMB 电影' }]
+      if (url.endsWith('/detail')) {
+        return {
+          item_id: 'smb-m1',
+          title: '复仇者联盟3：无限战争',
+          item_type: 'Movie',
+          year: 2018,
+          duration_ms: 149 * 60 * 1000,
+          played: false,
+          played_percentage: 0.02,
+          studios: ['Marvel Studios'],
+          media_sources: [
+            {
+              id: 'src-smb',
+              name: '复仇者联盟3：无限战争 (2018) - 1080p',
+              container: 'mkv',
+              size: Math.round(8.3 * 1024 * 1024 * 1024),
+              streams: [],
+            },
+          ],
+        }
+      }
+      return { items: [], next_start_index: 0, has_more: false }
+    })
+
+    const { container } = await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=smb-movies&item=smb-m1',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+
+    expect(await screen.findByRole('heading', { name: '复仇者联盟3：无限战争' })).toBeTruthy()
+    expect(container.querySelector('.ll-media-progress')).toBeNull()
+    expect(screen.getByRole('button', { name: '立即播放' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '继续播放' })).toBeNull()
+    expect(screen.queryByText('0%')).toBeNull()
+    expect(screen.getByText('未看')).toBeTruthy()
+    expect(screen.getAllByText('MKV')).toHaveLength(1)
+    expect(screen.getAllByText('8.3 GB')).toHaveLength(1)
+    expect(screen.getAllByText('149 分钟')).toHaveLength(1)
+  })
+
+  it('剧集横向滚动列表移除独立分页栏，仅滚动到左右顶点且存在对应页时浮动显示翻页箭头', async () => {
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+      if (url.endsWith('/library')) return [{ id: 'tv', name: '剧集' }]
+      if (url.endsWith('/detail')) {
+        return { item_id: 'show', title: '长篇剧集', item_type: 'Series', season_count: 1, episode_count: 45 }
+      }
+      if (url.endsWith('/browse')) {
+        if (params?.parent_id === 'show') {
+          return {
+            items: [{ item_id: 's1', title: '第 1 季', item_type: 'Season', season_number: 1, episode_count: 45 }],
+            total_count: 1,
+            has_more: false,
+          }
+        }
+        const offset = Number(params?.start_index ?? 0)
+        const epNum = offset + 1
+        return {
+          items: [
+            {
+              item_id: `ep-${epNum}`,
+              title: `第${epNum}集标题`,
+              item_type: 'Episode',
+              season_number: 1,
+              episode_number: epNum,
+            },
+          ],
+          total_count: 45,
+          has_more: offset + 20 < 45,
+          next_start_index: offset + 20,
+        }
+      }
+      return {}
+    })
+
+    const { container } = await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=tv&item=show',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+
+    expect(await screen.findByText('第1集标题')).toBeTruthy()
+    expect(container.querySelector('.ll-pager')).toBeNull()
+
+    const strip = container.querySelector('.ll-episode-strip') as HTMLElement
+    Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 2000 })
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 400 })
+    strip.scrollLeft = 0
+    await fireEvent.scroll(strip)
+    expect(screen.queryByRole('button', { name: '上一页' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '下一页' })).toBeNull()
+
+    strip.scrollLeft = 800
+    await fireEvent.scroll(strip)
+    expect(screen.queryByRole('button', { name: '上一页' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '下一页' })).toBeNull()
+
+    strip.scrollLeft = 1600
+    await fireEvent.scroll(strip)
+    const nextBtn = await screen.findByRole('button', { name: '下一页' })
+    expect(screen.queryByRole('button', { name: '上一页' })).toBeNull()
+
+    await fireEvent.click(nextBtn)
+    expect(await screen.findByText('第21集标题')).toBeTruthy()
+    const nextStrip = container.querySelector('.ll-episode-strip') as HTMLElement
+    Object.defineProperty(nextStrip, 'scrollWidth', { configurable: true, value: 2000 })
+    Object.defineProperty(nextStrip, 'clientWidth', { configurable: true, value: 400 })
+    nextStrip.scrollLeft = 0
+    await fireEvent.scroll(nextStrip)
+    expect(await screen.findByRole('button', { name: '上一页' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '下一页' })).toBeNull()
+  })
+
+  it('独立影院播放器配置 preload=metadata 并在赋值直链后显式触发 load', async () => {
+    const loadSpy = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/detail')) {
+        return {
+          item_id: 'm-smb',
+          item_type: 'Movie',
+          title: 'SMB 影片',
+          media_sources: [{ id: 'src1', container: 'mp4' }],
+        }
+      }
+      return {
+        content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=m-smb',
+        play_session_id: 'ps-smb',
+        media_source_id: 'src1',
+        duration_ms: 120_000,
+      }
+    })
+
+    const { container } = await renderWithProviders(PlayerPage, {
+      initialRoute: '/media-library/play?item=m-smb',
+    })
+
+    const video = container.querySelector('video')!
+    expect(video.getAttribute('preload')).toBe('metadata')
+    await waitFor(() => expect(video.src).toContain('/mediaserver/stream?'))
+    expect(loadSpy).toHaveBeenCalled()
+  })
+
+  it('媒体库浏览页启用 KeepAlive 后往返详情页保留列表且不重复拉取', async () => {
+    let browseCalls = 0
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+      if (url.endsWith('/library')) return [{ id: 'movies', name: '电影' }]
+      if (url.endsWith('/filters')) return { genres: ['科幻'], years: [2024], item_types: ['Movie'] }
+      if (url.endsWith('/detail')) {
+        return { item_id: String(params?.itemid || 'm1'), item_type: 'Movie', title: '缓存验证影片' }
+      }
+      if (url.endsWith('/browse')) {
+        browseCalls++
+        return {
+          items: [{ item_id: 'm1', item_type: 'Movie', title: '缓存验证影片', production_year: 2024 }],
+          total_count: 1,
+          has_more: false,
+          next_start_index: 1,
+        }
+      }
+      return {}
+    })
+
+    const KeepAliveHost = defineComponent({
+      setup() {
+        const route = useRoute()
+        const isKeepAliveRoute = computed(() => {
+          const { keepAlive } = route.meta
+          return typeof keepAlive === 'function' ? Boolean(keepAlive(route)) : Boolean(keepAlive)
+        })
+        return { route, isKeepAliveRoute }
+      },
+      template: `
+        <router-view v-slot="{ Component }">
+          <keep-alive :max="24">
+            <component :is="Component" v-if="isKeepAliveRoute" :key="route.path" />
+          </keep-alive>
+          <component :is="Component" v-if="!isKeepAliveRoute" :key="route.fullPath" />
+        </router-view>
+      `,
+    })
+
+    const { router } = await renderWithProviders(KeepAliveHost, {
+      initialRoute: '/media-library/local',
+      routes: [
+        {
+          path: '/media-library/local',
+          component: Library,
+          meta: { keepAlive: to => !to.query.item },
+        },
+        {
+          path: '/discover',
+          component: { template: '<div>探索占位</div>' },
+        },
+      ],
+      global: { stubs: { VScrollToTopBtn: { template: '<div data-testid="scroll-top-btn" />' } } },
+    })
+
+    expect(await screen.findByText('缓存验证影片')).toBeTruthy()
+    expect(browseCalls).toBe(1)
+    expect(document.body.querySelectorAll('[data-testid="scroll-top-btn"]')).toHaveLength(1)
+
+    await router.push('/media-library/local?item=m1')
+    expect(await screen.findByRole('button', { name: '立即播放' })).toBeTruthy()
+    expect(browseCalls).toBe(1)
+    expect(document.body.querySelectorAll('[data-testid="scroll-top-btn"]')).toHaveLength(1)
+
+    await router.push('/discover')
+    expect(await screen.findByText('探索占位')).toBeTruthy()
+    expect(document.body.querySelectorAll('[data-testid="scroll-top-btn"]')).toHaveLength(0)
+
+    await router.push('/media-library/local')
+    expect(await screen.findByText('缓存验证影片')).toBeTruthy()
+    expect(browseCalls).toBe(1)
+    expect(document.body.querySelectorAll('[data-testid="scroll-top-btn"]')).toHaveLength(1)
   })
 })

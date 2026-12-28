@@ -1,10 +1,11 @@
-import 'vue-router'
+import type { RouteLocationNormalizedLoaded } from 'vue-router'
 
 declare module 'vue-router' {
   interface RouteMeta {
     action?: string
     subject?: string
-    keepAlive?: boolean
+    keepAlive?: boolean | ((route: RouteLocationNormalizedLoaded) => boolean)
+    keepAliveByFullPath?: boolean
     keepAliveKey?: string
     layoutWrapperClasses?: string
     navActiveLink?: RouteLocationRaw

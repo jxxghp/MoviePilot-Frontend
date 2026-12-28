@@ -65,16 +65,17 @@ describe('Service Worker private API boundary', () => {
   it.each([
     ['/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=movie', 'video', 'bytes=0-'],
     ['/mp/api/v1/mediaserver/stream?itemid=track', 'audio', 'bytes=8388608-'],
-  ])('保留浏览器为 %s 生成的原始分段请求，不重设 fetch 选项或写入缓存', async (path, destination, range) => {
-    await loadWorker()
-    const url = new URL(path, 'https://moviepilot.test')
-    const request = new Request(url, { headers: { Range: range } })
-    Object.defineProperty(request, 'destination', { value: destination })
-    const route = state.routes.find(({ match }) => match({ request, url }))
-    expect(route?.strategy.constructor.name).toBe('NetworkOnly')
-    expect(route?.strategy.options.fetchOptions).toBeUndefined()
-    expect(route?.strategy.options.cacheName).toBeUndefined()
-  })
+  ])(
+    '完全绕过 Service Worker 拦截 %s 的音视频分段取流，避免 iOS Safari / PWA 播放挂起',
+    async (path, destination, range) => {
+      await loadWorker()
+      const url = new URL(path, 'https://moviepilot.test')
+      const request = new Request(url, { headers: { Range: range } })
+      Object.defineProperty(request, 'destination', { value: destination })
+      const route = state.routes.find(({ match }) => match({ request, url }))
+      expect(route).toBeUndefined()
+    },
+  )
 
   it.each([
     'plugin/file/demo/dist/assets/remoteEntry.js?v=1.2.3',

@@ -79,13 +79,13 @@ const UNREAD_COUNT_KEY = 'mp_unread_count'
 // 插件文件和图片响应自带缓存校验器；保留浏览器的私有 HTTP 缓存，不写入 URL 共享的 Cache Storage。
 registerRoute(({ url }) => usesHttpResourceCache(url), new NetworkOnly())
 
-// 给原生音视频请求追加 fetch 选项会丢掉浏览器生成的 Range，拖动时被迫从头下载。
-// 保留原始请求，取流响应已由后端声明 private, no-store，仍禁止写入 Cache Storage。
-registerRoute(({ url }) => url.pathname.endsWith('/api/v1/mediaserver/stream'), new NetworkOnly())
-
-// 业务 API 可能携带会话身份或资源 Cookie，不按 URL 共享离线数据。
-// 放在图片、脚本等资源路由之前，防止私有 API 文件被其他缓存策略截获。
-registerRoute(({ url }) => url.pathname.includes('/api/v1/'), new NetworkOnly({ fetchOptions: { cache: 'no-store' } }))
+// 音视频分段取流必须完全绕过 Service Worker，不调用 respondWith，避免 iOS Safari / PWA 拦截 Range 导致一直加载无法播放。
+// 后端已对 /api/v1/mediaserver/stream 返回 private, no-store，仍不会进入任何缓存。
+// 其余业务 API 可能携带会话身份或资源 Cookie，不按 URL 共享离线数据。
+registerRoute(
+  ({ url }) => url.pathname.includes('/api/v1/') && !url.pathname.endsWith('/api/v1/mediaserver/stream'),
+  new NetworkOnly({ fetchOptions: { cache: 'no-store' } }),
+)
 
 // 插件图标先命中独立缓存，直接打开图片时也不会进入 App Shell 缓存。
 registerRoute(

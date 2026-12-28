@@ -2,7 +2,7 @@
 
 业务 `/api/v1/` GET 请求统一使用网络，禁止 Service Worker 从 Cache Storage 回退，包括图片和脚本目的类型的 API 请求。静态应用资源、字体和公开图片继续使用原有离线缓存。新 Worker 激活时删除以前版本及当前版本的 `api-cache-*`。
 
-媒体取流 `/api/v1/mediaserver/stream` 原样转发浏览器请求，由后端的 `Cache-Control: private, no-store` 禁止缓存。重设 `fetch` 选项会使浏览器生成的 `Range` 头丢失，导致定位播放位置时从文件头重新读取。播放清单、字幕和成员数据仍使用 `cache: 'no-store'`。排查起播慢时可在启用 PWA 的浏览器中拖动进度条，确认服务端收到相应的字节范围并返回 `206` 和匹配的 `Content-Range`。
+媒体取流 `/api/v1/mediaserver/stream` 完全绕过 Service Worker 拦截，交由浏览器原生媒体栈直接发起分段请求，并由后端的 `Cache-Control: private, no-store` 禁止缓存。避免在 Service Worker 中调用 `respondWith` 或重设 `fetch` 选项导致 iOS Safari / PWA 挂起或丢失 `Range` 头。播放清单、字幕和成员数据仍使用 `cache: 'no-store'`。排查起播慢时可在启用 PWA 的浏览器中拖动进度条，确认服务端收到相应的字节范围并返回 `206` 和匹配的 `Content-Range`。
 
 认证令牌被替换、清除或用户 ID 改变时，共享弹窗立即清空。销毁前的迟到事件不再转发到业务页面；已有的旧控制器也不能更新新弹窗。
 

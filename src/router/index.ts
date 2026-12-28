@@ -25,7 +25,9 @@ const router = createRouter({
   history: createWebHashHistory(import.meta.env.BASE_URL),
   scrollBehavior(to, from, savedPosition) {
     // 如果页面有缓存那么恢复其位置, 否则始终滚动到顶部
-    if (to.meta.keepAlive && savedPosition) return savedPosition
+    const keepAlive =
+      typeof to.meta.keepAlive === 'function' ? Boolean(to.meta.keepAlive(to)) : Boolean(to.meta.keepAlive)
+    if (keepAlive && savedPosition) return savedPosition
     return { top: 0 }
   },
   routes: [
@@ -52,7 +54,10 @@ const router = createRouter({
         {
           path: '/media-library/local',
           component: () => import('../pages/media-library/local.vue'),
-          meta: { requiresAuth: true },
+          meta: {
+            keepAlive: (to: RouteLocationNormalized) => !to.query.item,
+            requiresAuth: true,
+          },
         },
         {
           path: '/media-library/search',

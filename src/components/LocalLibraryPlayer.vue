@@ -118,7 +118,10 @@ async function load() {
       })
       player.loadSource(url)
       player.attachMedia(el)
-    } else el.src = url
+    } else {
+      el.src = url
+      el.load()
+    }
   } catch {
     failed.value = true
   } finally {
@@ -185,6 +188,7 @@ onBeforeUnmount(() => {
         ref="video"
         controls
         playsinline
+        preload="metadata"
         class="local-player-video"
         @loadedmetadata="ready"
         @playing="playing"
