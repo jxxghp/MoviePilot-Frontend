@@ -443,9 +443,33 @@ describe('本地媒体库', () => {
     expect(calls.post).toHaveBeenCalledWith(
       'mediaserver/local-libraries',
       { id: 'a', revision: 'r1', action: 'refresh' },
-      { feedback: 'silent' },
+      { feedback: 'silent', timeout: 10000 },
     )
     expect(await screen.findByText(/更新 2 部，移除 1 部/u)).toBeTruthy()
+  })
+
+  it('刷新回执延迟时可以立即关闭弹窗，迟到的结果不会覆盖重新打开后看到的扫描进度', async () => {
+    const row = { id: 'a', name: '家庭', root: '/movies', users: [], allowed_ratings: {}, merge_group: '' }
+    const snapshot = { folders: [row], revision: 'r1', members: {} }
+    calls.get
+      .mockResolvedValueOnce({ ...snapshot, scan: { state: 'idle' } })
+      .mockResolvedValue({ ...snapshot, scan: { state: 'running', progress: 42 } })
+    let finish!: (result: unknown) => void
+    calls.post.mockReturnValue(new Promise(resolve => (finish = resolve)))
+    await renderWithProviders(Settings)
+    const open = screen.getByRole('button', { name: '本地媒体库' })
+    await fireEvent.click(open)
+    await fireEvent.click(await screen.findByRole('button', { name: '刷新「家庭」' }))
+    expect(calls.post).toHaveBeenCalledTimes(1)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveClass('v-overlay--active')
+    await fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(dialog).not.toHaveClass('v-overlay--active'))
+    await fireEvent.click(open)
+    expect(await screen.findByText('正在扫描媒体库 42%')).toBeTruthy()
+    finish({ ...snapshot, scan: { state: 'stopped' } })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(screen.getByText('正在扫描媒体库 42%')).toBeTruthy()
   })
 
   it('本地媒体库管理界面实时展示索引进度、当前阶段文案、分库索引中标识并支持停止索引', async () => {
@@ -486,7 +510,7 @@ describe('本地媒体库', () => {
     expect(calls.post).toHaveBeenCalledWith(
       'mediaserver/local-libraries',
       { id: '', revision: 'r1', action: 'stop' },
-      { feedback: 'silent' },
+      { feedback: 'silent', timeout: 10000 },
     )
     expect(await screen.findByText('媒体库索引已停止')).toBeTruthy()
   })

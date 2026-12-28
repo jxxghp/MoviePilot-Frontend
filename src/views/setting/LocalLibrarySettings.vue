@@ -13,7 +13,14 @@ import {
 const { t } = useI18n()
 const { mdAndUp } = useDisplay()
 const opened = ref(false)
-const busy = ref(false)
+/** 保存配置期间保护编辑草稿。读取和索引请求在途时允许关闭弹窗。 */
+type DialogRequest = 'load' | 'save' | 'remove' | 'refresh' | 'stop' | 'set_enabled'
+const request = ref<DialogRequest>()
+const busy = computed(() => !!request.value)
+const writing = computed(
+  () => request.value === 'save' || request.value === 'remove' || request.value === 'set_enabled',
+)
+let requestId = 0
 const pendingEnabled = ref<boolean>()
 const settings = ref<LibrarySettings>()
 const draft = ref<LocalFolder>()
@@ -21,6 +28,7 @@ const removing = ref(false)
 const error = ref('')
 const notice = ref('')
 const endpoint = 'mediaserver/local-libraries'
+const scanRequest = { feedback: 'silent', timeout: 10000 } as const
 const ratingPresets = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'TV-Y', 'TV-G', 'TV-PG', 'TV-14', 'TV-MA']
 
 const active = computed(() => localLibraryActive(settings.value))
@@ -43,14 +51,24 @@ watch([opened, scanning, draft, busy], () => {
   clearTimeout(pollTimer)
   if (opened.value && scanning.value && !draft.value && !busy.value) pollTimer = setTimeout(pollScan, 1500)
 })
-onBeforeUnmount(() => clearTimeout(pollTimer))
+/** 关闭不等于停止后台任务。忽略关闭前发出的响应，以免覆盖重新打开后的状态。 */
+function dismissRequests() {
+  requestId++
+  request.value = undefined
+  clearTimeout(pollTimer)
+}
+
+watch(opened, value => {
+  if (!value) dismissRequests()
+})
+onBeforeUnmount(dismissRequests)
 
 /** 只更新当前弹窗对应的任务状态，网络错误时允许手动重读。 */
 async function pollScan() {
   const current = settings.value
   if (!current || !opened.value || busy.value || draft.value) return
   try {
-    const next = await api.get<LibrarySettings>(endpoint, { feedback: 'silent' })
+    const next = await api.get<LibrarySettings>(endpoint, scanRequest)
     if (settings.value !== current || !opened.value || busy.value || draft.value) return
     if (next.revision !== current.revision) {
       settings.value = next
@@ -100,18 +118,21 @@ function restrictedMemberCount(row: LocalFolder): number {
 
 /** 打开时重新读取，失败后禁止用空配置覆盖已有目录。 */
 async function load() {
+  const id = ++requestId
   opened.value = true
   settings.value = undefined
   notice.value = ''
   resetEditor()
-  busy.value = true
+  request.value = 'load'
   try {
-    settings.value = await api.get<LibrarySettings>(endpoint, { feedback: 'silent' })
+    const result = await api.get<LibrarySettings>(endpoint, scanRequest)
+    if (id !== requestId) return
+    settings.value = result
     setLocalLibraryVisible(active.value)
   } catch (e) {
-    error.value = getApiErrorMessage(e) || t('localLibrary.failed')
+    if (id === requestId) error.value = getApiErrorMessage(e) || t('localLibrary.failed')
   } finally {
-    busy.value = false
+    if (id === requestId) request.value = undefined
   }
 }
 
@@ -150,11 +171,7 @@ async function toggleLibrary(enabled: boolean | null) {
 }
 
 /** 一次只写一个目录、总开关或索引控制，保存失败保留草稿，版本过期时可显式重载。 */
-async function submit(
-  action: 'save' | 'remove' | 'refresh' | 'stop' | 'set_enabled',
-  libraryId?: string,
-  enabled?: boolean,
-) {
+async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string, enabled?: boolean) {
   if (busy.value || !settings.value) return
   if (action === 'refresh' && !active.value) return
   const row = draft.value
@@ -175,15 +192,18 @@ async function submit(
       : action === 'set_enabled'
         ? { enabled }
         : { id: libraryId || row?.id || '' }
-  busy.value = true
+  const id = ++requestId
+  request.value = action
   error.value = ''
   notice.value = ''
   try {
-    settings.value = await api.post<LibrarySettings>(
+    const result = await api.post<LibrarySettings>(
       endpoint,
       { ...body, action, revision: settings.value.revision },
-      { feedback: 'silent' },
+      writing.value ? { feedback: 'silent' } : scanRequest,
     )
+    if (id !== requestId) return
+    settings.value = result
     setLocalLibraryVisible(active.value)
     resetEditor()
     if (action === 'set_enabled') return
@@ -198,9 +218,9 @@ async function submit(
           ? t('localLibrary.removed')
           : t('localLibrary.saved')
   } catch (e) {
-    error.value = getApiErrorMessage(e) || t('localLibrary.failed')
+    if (id === requestId) error.value = getApiErrorMessage(e) || t('localLibrary.failed')
   } finally {
-    busy.value = false
+    if (id === requestId) request.value = undefined
   }
 }
 </script>
@@ -211,9 +231,9 @@ async function submit(
     v-model="opened"
     :max-width="mdAndUp ? 640 : undefined"
     :fullscreen="!mdAndUp"
-    :persistent="busy"
+    :persistent="writing"
     scrollable
-    @after-leave="resetEditor"
+    @after-leave="!opened && resetEditor()"
   >
     <VCard class="local-settings-dialog">
       <VCardItem class="pb-3">
@@ -242,7 +262,7 @@ async function submit(
             icon="mdi-close"
             variant="text"
             :aria-label="t('common.close')"
-            :disabled="busy"
+            :disabled="writing"
             @click="opened = false"
           />
         </template>
