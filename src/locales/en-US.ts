@@ -6418,7 +6418,8 @@ export default {
       sectionTitle: 'Connection Method',
       internalTitle: 'UGREEN NAS Account',
       internalBadge: 'Auto Scan',
-      internalDesc: 'Sign in with your UGOS Pro system account. Supports automatic library refresh after imports.',
+      internalDesc:
+        'Sign in with your UGOS Pro system account. Supports automatic library refresh after imports. Does not support playback of the UGREEN library in the official MP app.',
       internalGuide: 'Supports HTTP port 9999 or HTTPS port 9443 using your UGOS Pro NAS system credentials.',
       internalHostPlaceholder: 'http://192.168.1.10:9999 or https://192.168.1.10:9443',
       internalHostHint: 'UGOS Pro address (HTTP 9999 or HTTPS 9443)',
@@ -6429,7 +6430,7 @@ export default {
       mediaServiceTitle: 'Media Service (Emby API)',
       mediaServiceBadge: 'Episode Counts',
       mediaServiceDesc:
-        'Uses a dedicated third-party Media Service account from UGREEN Theater. Remote scan is unavailable.',
+        'Uses a dedicated third-party Media Service account from UGREEN Theater. Supports playback in the official MP app. Remote scan is unavailable.',
       mediaServiceGuide:
         'Enable Media Service in UGREEN Theater -> Settings -> Media Server and create a dedicated account (separate from your NAS login). Default port is HTTPS 9443; remote library scan is not supported in this mode.',
       mediaServiceHostPlaceholder: 'https://192.168.1.10:9443',

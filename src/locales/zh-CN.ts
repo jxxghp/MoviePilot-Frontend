@@ -6225,7 +6225,7 @@ export default {
       sectionTitle: '选择连接方式',
       internalTitle: '绿联 NAS 账号',
       internalBadge: '支持自动扫描',
-      internalDesc: '使用 UGOS Pro 系统账号登录影视中心，支持入库后自动刷新媒体库。',
+      internalDesc: '使用 UGOS Pro 系统账号登录影视中心，支持入库后自动刷新媒体库，不支持 mp 官方 app 播放绿联媒体库。',
       internalGuide: '支持 HTTP 9999 或 HTTPS 9443 地址，请填写 UGOS Pro NAS 系统账号密码。',
       internalHostPlaceholder: 'http://192.168.1.10:9999 或 https://192.168.1.10:9443',
       internalHostHint: 'UGOS Pro 访问地址（HTTP 9999 或 HTTPS 9443）',
@@ -6235,7 +6235,8 @@ export default {
       internalPasswordHint: 'UGOS Pro NAS 系统登录密码',
       mediaServiceTitle: '媒体库服务（Emby 兼容）',
       mediaServiceBadge: '支持分集统计',
-      mediaServiceDesc: '使用影视中心创建的第三方媒体库专用账号，暂不支持远程触发扫描。',
+      mediaServiceDesc:
+        '使用影视中心创建的第三方媒体库专用账号，支持 mp 官方 app 播放绿联媒体库，暂不支持远程触发扫描。',
       mediaServiceGuide:
         '请先在绿联「影视中心 → 设置 → 媒体服务器」中开启媒体库服务并创建专用账号（非 NAS 系统账号），默认端口 HTTPS 9443；该模式暂不支持远程触发媒体库扫描。',
       mediaServiceHostPlaceholder: 'https://192.168.1.10:9443',
