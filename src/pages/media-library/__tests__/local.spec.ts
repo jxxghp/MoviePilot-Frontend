@@ -26,14 +26,21 @@ describe('本地媒体库', () => {
     expect(formatEpisodeCode({ season_number: null, episode_number: 120 })).toBe('E120')
   })
 
-  it('专辑按曲目下钻，继续播放定位到该成员上次收听的歌曲', async () => {
-    calls.get.mockImplementation((url: string) => {
+  it('专辑按曲目下钻，继续播放在页内迷你播放组件中定位到该成员上次收听的歌曲', async () => {
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
       if (url.endsWith('/library')) return [{ id: 'music', name: '音乐' }]
       if (url.endsWith('/detail'))
         return { item_id: 'album', item_type: 'MusicAlbum', title: '样例专辑', subtitle: '测试艺人' }
+      if (url.endsWith('/stream-info'))
+        return {
+          content_url: `/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=${params?.itemid}`,
+          play_session_id: 'audio-ps-1',
+          media_source_id: 'orig',
+          duration_ms: 215000,
+        }
       return {
         items: [
-          { item_id: 'one', title: '第一首', item_type: 'Audio', played: true },
+          { item_id: 'one', title: '第一首', item_type: 'Audio', played: true, duration_ms: 185000 },
           {
             item_id: 'two',
             title: '第二首',
@@ -41,6 +48,7 @@ describe('本地媒体库', () => {
             episode_number: null,
             season_number: null,
             played_percentage: 23,
+            duration_ms: 215000,
           },
         ],
         total_count: 2,
@@ -50,14 +58,79 @@ describe('本地媒体库', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const { router } = await renderWithProviders(Library, {
       initialRoute: '/media-library/local?library=music&item=album',
+      global: { stubs: { VScrollToTopBtn: true } },
     })
     expect(await screen.findByText('曲目列表')).toBeTruthy()
     expect(await screen.findByText('测试艺人')).toBeTruthy()
     expect(screen.queryByText(/Snull|Enull/u)).toBeNull()
     await fireEvent.click(await screen.findByRole('button', { name: '继续播放' }))
-    await waitFor(() => expect(router.currentRoute.value.query.item).toBe('two'))
-    expect(router.currentRoute.value.path).toBe('/media-library/play')
+    await waitFor(() =>
+      expect(calls.get).toHaveBeenCalledWith('mediaserver/stream-info', {
+        params: { server: LOCAL_SERVER, itemid: 'two' },
+        feedback: 'silent',
+      }),
+    )
+    expect(open).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/media-library/local')
     open.mockRestore()
+  })
+
+  it('剧集详情的集列表按每页 20 条分页加载并支持翻页，不一次拉全整季', async () => {
+    const browseOffsets: Array<{ parent_id?: string; start_index?: number; limit?: number }> = []
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+      if (url.endsWith('/library')) return [{ id: 'tv', name: '剧集' }]
+      if (url.endsWith('/detail')) {
+        return { item_id: 'show', title: '长篇剧集', item_type: 'Series', season_count: 1, episode_count: 45 }
+      }
+      if (url.endsWith('/browse')) {
+        browseOffsets.push({
+          parent_id: params?.parent_id as string | undefined,
+          start_index: params?.start_index as number | undefined,
+          limit: params?.limit as number | undefined,
+        })
+        if (params?.parent_id === 'show') {
+          return {
+            items: [{ item_id: 's1', title: '第 1 季', item_type: 'Season', season_number: 1, episode_count: 45 }],
+            total_count: 1,
+            has_more: false,
+          }
+        }
+        const offset = Number(params?.start_index ?? 0)
+        const epNum = offset + 1
+        return {
+          items: [
+            {
+              item_id: `ep-${epNum}`,
+              title: `第${epNum}集标题`,
+              item_type: 'Episode',
+              season_number: 1,
+              episode_number: epNum,
+            },
+          ],
+          total_count: 45,
+          has_more: offset + 20 < 45,
+          next_start_index: offset + 20,
+        }
+      }
+      return {}
+    })
+
+    await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=tv&item=show',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+
+    expect(await screen.findByText('第1集标题')).toBeTruthy()
+    expect(browseOffsets.filter(req => req.parent_id === 's1')).toEqual([
+      { parent_id: 's1', start_index: 0, limit: 20 },
+    ])
+
+    await fireEvent.click(screen.getByRole('button', { name: '下一页' }))
+    expect(await screen.findByText('第21集标题')).toBeTruthy()
+    expect(browseOffsets.filter(req => req.parent_id === 's1')).toEqual([
+      { parent_id: 's1', start_index: 0, limit: 20 },
+      { parent_id: 's1', start_index: 20, limit: 20 },
+    ])
   })
 
   it('按实例路径重建播放地址，不把登录信息带到外站或其它接口', () => {

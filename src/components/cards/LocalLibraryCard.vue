@@ -2,11 +2,13 @@
 import { formatEpisodeCode, localResource } from '@/utils/localLibrary'
 import noImage from '@images/no-image.jpeg'
 
-/** 本地媒体库海报卡与单集横版剧照卡共用的轻量条目结构。 */
+/** 本地媒体库海报卡、专辑方卡与单集横版剧照卡共用的轻量条目结构。 */
 export interface LocalLibraryCardItem {
   item_id: string
   title: string
   subtitle?: string
+  artist?: string
+  album?: string
   overview?: string
   item_type: string
   year?: number | string
@@ -18,6 +20,8 @@ export interface LocalLibraryCardItem {
   image?: string
   season_number?: number | null
   episode_number?: number | null
+  disc_number?: number | null
+  track_number?: number | null
   season_count?: number
   episode_count?: number
   child_count?: number
@@ -48,6 +52,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
+const isMusicItem = computed(() => props.item.item_type === 'MusicAlbum' || props.item.item_type === 'Audio')
+const isAudioTrack = computed(() => props.item.item_type === 'Audio')
+
 const progressValue = computed(() => {
   const raw = props.item.played_percentage ?? props.item.percent ?? 0
   if (props.item.played || !Number.isFinite(raw) || raw <= 1 || raw >= 99.5) return 0
@@ -58,13 +65,22 @@ const episodeCode = computed(() => formatEpisodeCode(props.item))
 
 const durationText = computed(() => {
   const ms = props.item.duration_ms
-  if (!ms || ms < 60000) return ''
+  if (!ms || ms < 1000) return ''
+  if (isAudioTrack.value) {
+    const totalSec = Math.floor(ms / 1000)
+    const min = Math.floor(totalSec / 60)
+    const sec = totalSec % 60
+    return `${min}:${String(sec).padStart(2, '0')}`
+  }
+  if (ms < 60000) return ''
   return t('localLibrary.durationMinutes', { minutes: Math.max(1, Math.round(ms / 60000)) })
 })
 
-const posterSrc = computed(
-  () => localResource(props.item.poster || props.item.image || props.item.thumb || props.fallbackArtwork) || noImage,
+const rawPosterSrc = computed(() =>
+  localResource(props.item.poster || props.item.image || props.item.thumb || props.fallbackArtwork),
 )
+
+const posterSrc = computed(() => rawPosterSrc.value || noImage)
 
 const episodeSrc = computed(
   () =>
@@ -78,6 +94,20 @@ const hasUnplayedBadge = computed(
 )
 
 const posterSubtitle = computed(() => {
+  if (props.item.item_type === 'MusicAlbum') {
+    const parts: string[] = []
+    if (props.item.artist || props.item.subtitle) parts.push(props.item.artist || props.item.subtitle || '')
+    const count = props.item.child_count ?? props.item.episode_count
+    if (count && count > 0) parts.push(t('localLibrary.trackCount', { count }))
+    else if (props.item.year) parts.push(String(props.item.year))
+    return parts.filter(Boolean).join(' · ')
+  }
+  if (props.item.item_type === 'Audio') {
+    const parts: string[] = []
+    if (props.item.artist || props.item.subtitle) parts.push(props.item.artist || props.item.subtitle || '')
+    if (durationText.value) parts.push(durationText.value)
+    return parts.filter(Boolean).join(' · ')
+  }
   if (props.item.subtitle) return props.item.subtitle
   if (props.item.item_type === 'Season') {
     const count = props.item.episode_count ?? props.item.child_count
@@ -163,26 +193,40 @@ function handleQuickPlay(event: Event) {
     </div>
   </div>
 
-  <!-- 2:3 无框圆角海报卡：对齐 App 端 browseCard 与 seasonCard -->
+  <!-- 2:3 影视海报卡 / 1:1 音乐专辑与曲目方卡：对齐 App 端 browseCard -->
   <div
     v-else
     role="button"
     tabindex="0"
     :aria-label="item.title"
     class="ll-poster-card"
-    :class="{ 'll-poster-card--active': active }"
+    :class="{ 'll-poster-card--active': active, 'll-poster-card--square': isMusicItem }"
     @click="handleOpen"
     @keydown.enter.prevent="handleOpen"
     @keydown.space.prevent="handleOpen"
   >
     <div class="ll-poster-card__media">
-      <VImg :src="posterSrc" :aspect-ratio="2 / 3" cover class="ll-card-img" />
+      <div v-if="isMusicItem && !rawPosterSrc" class="ll-music-placeholder">
+        <VIcon :icon="isAudioTrack ? 'mdi-music-note' : 'mdi-album'" size="40" class="ll-music-placeholder__icon" />
+      </div>
+      <VImg v-else :src="posterSrc" :aspect-ratio="isMusicItem ? 1 : 2 / 3" cover class="ll-card-img" />
 
       <div class="ll-poster-card__hover" aria-hidden="true">
         <span class="ll-poster-card__hover-icon">
-          <VIcon icon="mdi-play" size="22" />
+          <VIcon :icon="isMusicItem ? 'mdi-music-circle-outline' : 'mdi-play'" size="22" />
         </span>
       </div>
+
+      <!-- 单曲卡片右下角快捷播放按钮：直接唤起迷你音乐播放器 -->
+      <button
+        v-if="isAudioTrack"
+        type="button"
+        class="ll-audio-quick-play"
+        :aria-label="`${t('localLibrary.play')} ${item.title}`"
+        @click="handleQuickPlay"
+      >
+        <VIcon icon="mdi-play" size="16" />
+      </button>
 
       <!-- 右上角状态角标：优先未看集数绿圈，其次已看绿勾，无状态时展示评分胶囊 -->
       <span v-if="hasUnplayedBadge" class="ll-watch-count ll-watch-circle--tr num">
@@ -254,6 +298,19 @@ function handleQuickPlay(event: Event) {
   box-shadow: 0 0 0 2px var(--mp-primary-soft);
 }
 
+.ll-music-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, var(--mp-primary-soft), var(--mp-muted));
+}
+
+.ll-music-placeholder__icon {
+  color: var(--mp-primary-fg);
+  opacity: 0.72;
+}
+
 .ll-card-img {
   transition: transform 260ms var(--mp-motion-ease-standard, ease);
 }
@@ -290,6 +347,29 @@ function handleQuickPlay(event: Event) {
   background: rgba(13, 16, 23, 0.62);
   color: var(--mp-on-media);
   backdrop-filter: blur(8px);
+}
+
+.ll-audio-quick-play {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-end: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 9999px;
+  background: rgba(var(--v-theme-primary), 0.9);
+  color: var(--mp-on-media);
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.26);
+  transition: transform 140ms ease;
+}
+
+.ll-audio-quick-play:hover {
+  transform: scale(1.08);
 }
 
 .ll-watch-circle--tr {
@@ -508,7 +588,8 @@ function handleQuickPlay(event: Event) {
   .ll-episode-card__media,
   .ll-card-img,
   .ll-poster-card__hover,
-  .ll-episode-card__play {
+  .ll-episode-card__play,
+  .ll-audio-quick-play {
     transition: none;
   }
 }
