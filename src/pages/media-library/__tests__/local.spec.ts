@@ -589,10 +589,22 @@ describe('本地媒体库', () => {
     await fireEvent.click(screen.getByRole('button', { name: '关闭' }))
     await waitFor(() => expect(dialog).not.toHaveClass('v-overlay--active'))
     await fireEvent.click(open)
-    expect(await screen.findByText('正在扫描媒体库 42%')).toBeTruthy()
+    expect(await screen.findByText('正在扫描 · 约 42%')).toBeTruthy()
     finish({ ...snapshot, scan: { state: 'stopped' } })
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(screen.getByText('正在扫描媒体库 42%')).toBeTruthy()
+    expect(screen.getByText('正在扫描 · 约 42%')).toBeTruthy()
+  })
+
+  it.each([
+    ['queued', '索引任务已排队，准备开始扫描…'],
+    ['running', '正在准备扫描'],
+  ])('索引处于 %s 且还没有估算值时仅展示状态', async (state, title) => {
+    const row = { id: 'a', name: '家庭', root: '/movies', users: [], allowed_ratings: {}, merge_group: '' }
+    calls.get.mockResolvedValue({ folders: [row], revision: 'r1', members: {}, scan: { state, progress: 0 } })
+    await renderWithProviders(Settings)
+    await fireEvent.click(screen.getByText('本地媒体库'))
+    expect(await screen.findByText(title)).toBeTruthy()
+    expect(screen.queryByText(/0%/u)).toBeNull()
   })
 
   it('本地媒体库管理界面实时展示索引进度、当前阶段文案、分库索引中标识并支持停止索引', async () => {
@@ -608,7 +620,7 @@ describe('本地媒体库', () => {
         updated_at: 123,
         changed: 0,
         removed: 0,
-        message: '正在扫描 家庭（1/1）',
+        message: '分库 1/1 · 已检查 9607 个目录',
       },
     }
     calls.get.mockResolvedValue(runningSnapshot)
@@ -626,8 +638,9 @@ describe('本地媒体库', () => {
     })
     await renderWithProviders(Settings)
     await fireEvent.click(screen.getByText('本地媒体库'))
-    expect(await screen.findByText('正在扫描媒体库 45%')).toBeTruthy()
-    expect(await screen.findByText('正在扫描 家庭（1/1）')).toBeTruthy()
+    expect(await screen.findByText('正在扫描 · 约 45%')).toBeTruthy()
+    expect(screen.getAllByText(/45%/u)).toHaveLength(1)
+    expect(await screen.findByText('分库 1/1 · 已检查 9607 个目录')).toBeTruthy()
     expect(await screen.findByText('索引中')).toBeTruthy()
     await fireEvent.click(screen.getByRole('button', { name: '停止索引' }))
     expect(calls.post).toHaveBeenCalledWith(

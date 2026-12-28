@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import type { Composer } from 'vue-i18n'
 
 /** 本地库与后端约定的保留名称。 */
 export const LOCAL_SERVER = 'MoviePilot Local'
@@ -41,6 +42,13 @@ export interface LibrarySettings {
     removed: number
     message?: string
   }
+}
+
+/** 浏览页和设置弹窗共用后台估计的整体进度。尚未开始枚举时只说明当前状态。 */
+export function localScanTitle(scan: LibrarySettings['scan'], t: Composer['t']): string {
+  if (scan?.state === 'queued') return t('localLibrary.scanQueued')
+  if (!scan?.progress) return t('localLibrary.scanStarting')
+  return t('localLibrary.scanning', { progress: scan.progress })
 }
 
 /** 配置界面始终允许管理目录，只有开关和目录同时就绪才提供菜单和扫描。 */

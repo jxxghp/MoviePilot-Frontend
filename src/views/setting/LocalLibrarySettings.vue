@@ -5,6 +5,7 @@ import { getApiErrorMessage } from '@/api/client'
 import PathField from '@/components/field/PathField.vue'
 import {
   localLibraryActive,
+  localScanTitle,
   setLocalLibraryVisible,
   type LocalFolder,
   type LibrarySettings,
@@ -441,32 +442,26 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
           >
             <template v-if="scanning">
               <div class="d-flex align-center justify-space-between gap-2 mb-2">
-                <div class="d-flex align-center gap-2 min-w-0">
-                  <VProgressCircular indeterminate size="18" width="2" color="primary" class="flex-shrink-0" />
-                  <span class="text-body-2 font-weight-semibold text-truncate">
-                    {{
-                      scan.state === 'queued'
-                        ? t('localLibrary.scanQueued')
-                        : t('localLibrary.scanning', { progress: scan.progress })
-                    }}
+                <div class="d-flex align-center flex-wrap gap-2 min-w-0">
+                  <span class="d-flex align-center gap-2 text-body-2 font-weight-semibold num">
+                    <VProgressCircular indeterminate size="18" width="2" color="primary" class="flex-shrink-0" />
+                    {{ localScanTitle(scan, t) }}
                   </span>
-                  <VChip v-if="scanTargetName" size="x-small" variant="tonal" color="primary" class="flex-shrink-0">
-                    {{ scanTargetName }}
+                  <VChip v-if="scanTargetName" size="x-small" variant="tonal" color="primary" class="min-w-0">
+                    <span class="text-truncate">{{ scanTargetName }}</span>
                   </VChip>
                 </div>
-                <div class="d-flex align-center gap-2 flex-shrink-0">
-                  <span class="local-scan-percent num">{{ scan.progress }}%</span>
-                  <VBtn
-                    size="x-small"
-                    variant="tonal"
-                    color="error"
-                    prepend-icon="mdi-stop"
-                    :disabled="busy"
-                    @click="submit('stop')"
-                  >
-                    {{ t('localLibrary.stopScan') }}
-                  </VBtn>
-                </div>
+                <VBtn
+                  size="x-small"
+                  variant="tonal"
+                  color="error"
+                  class="flex-shrink-0"
+                  prepend-icon="mdi-stop"
+                  :disabled="busy"
+                  @click="submit('stop')"
+                >
+                  {{ t('localLibrary.stopScan') }}
+                </VBtn>
               </div>
               <VProgressLinear
                 color="primary"
@@ -715,13 +710,6 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
 .local-scan-panel--stopped {
   border-color: var(--mp-warning-border);
   background: var(--mp-warning-soft);
-}
-
-.local-scan-percent {
-  flex-shrink: 0;
-  color: var(--mp-primary-fg);
-  font-size: var(--mp-text-subbody);
-  font-weight: 700;
 }
 
 .font-mono {

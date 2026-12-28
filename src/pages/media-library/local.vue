@@ -15,6 +15,7 @@ import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
 import {
   formatEpisodeCode,
+  localScanTitle,
   localSourceChoices,
   hasLocalLibrary,
   setLocalLibraryVisible,
@@ -353,7 +354,7 @@ registerHeaderTab({
     },
     {
       get title() {
-        if (scanScanning.value) return t('localLibrary.scanning', { progress: scanStatus.value?.progress ?? 0 })
+        if (scanScanning.value) return localScanTitle(scanStatus.value, t)
         if (scanStatus.value?.state === 'failed') return scanStatus.value.message || t('localLibrary.scanFailedTitle')
         return t('localLibrary.refresh')
       },
@@ -1424,7 +1425,7 @@ onBeforeUnmount(() => {
       </VAlert>
       <!-- 后台索引进度 / 状态条（扫描中或刷新完成后展示） -->
       <VCard v-if="scanBannerVisible && scanStatus" class="ll-scan-banner mb-3" data-glass-optical-boundary>
-        <div class="ll-scan-banner__row">
+        <div class="ll-scan-banner__row" :class="{ 'll-scan-banner__row--running': scanScanning }">
           <div class="ll-scan-banner__info">
             <VProgressCircular v-if="scanScanning" indeterminate size="16" width="2" color="primary" />
             <VIcon
@@ -1441,10 +1442,7 @@ onBeforeUnmount(() => {
             />
             <VIcon v-else icon="mdi-check-circle-outline" size="18" color="success" />
             <span class="ll-scan-banner__title num">
-              <template v-if="scanStatus.state === 'queued'">{{ t('localLibrary.scanQueued') }}</template>
-              <template v-else-if="scanScanning">
-                {{ t('localLibrary.scanning', { progress: scanStatus.progress }) }}
-              </template>
+              <template v-if="scanScanning">{{ localScanTitle(scanStatus, t) }}</template>
               <template v-else-if="scanStatus.state === 'failed'">
                 {{ scanStatus.message || t('localLibrary.scanFailedTitle') }}
               </template>
@@ -1461,7 +1459,7 @@ onBeforeUnmount(() => {
                 }}
               </template>
             </span>
-            <span v-if="scanScanning && scanStatus.message" class="ll-scan-banner__sub text-truncate">
+            <span v-if="scanScanning && scanStatus.message" class="ll-scan-banner__sub">
               {{ scanStatus.message }}
             </span>
           </div>
@@ -2541,6 +2539,25 @@ onBeforeUnmount(() => {
   color: var(--mp-muted-fg);
   font-size: var(--mp-text-caption);
   max-inline-size: 46ch;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 600px) {
+  .ll-scan-banner__row--running {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  .ll-scan-banner__row--running .ll-scan-banner__info {
+    display: contents;
+  }
+
+  .ll-scan-banner__sub {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    max-inline-size: none;
+  }
 }
 
 .ll-search-row {
