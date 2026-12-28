@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import api from '@/api'
+import { localSeasonEpisodes } from '@/api/localEpisodes'
 import { getApiErrorMessage } from '@/api/client'
 import { LOCAL_SERVER, localResource } from '@/utils/localLibrary'
 import type Hls from 'hls.js'
 import noImage from '@images/no-image.jpeg'
 
+/** 原画或转码版本包含的音视频与字幕轨道。 */
 interface MediaStream {
   index?: number
   type: 'video' | 'audio' | 'subtitle' | 'unknown'
@@ -24,6 +26,7 @@ interface MediaStream {
   video_range?: string
 }
 
+/** 当前用户可选择的媒体版本。 */
 interface MediaSource {
   id: string
   name?: string
@@ -34,6 +37,7 @@ interface MediaSource {
   streams?: MediaStream[]
 }
 
+/** 已授权条目的展示信息、剧集关系和版本列表。 */
 interface PlayDetail {
   item_id: string
   title: string
@@ -56,6 +60,7 @@ interface PlayDetail {
   media_sources?: MediaSource[]
 }
 
+/** 播放队列只保留单集卡片字段。 */
 interface QueueEpisode {
   item_id: string
   title: string
@@ -71,6 +76,7 @@ interface QueueEpisode {
   percent?: number
 }
 
+/** 服务端随清单返回的外部字幕。 */
 interface ManifestSubtitle {
   url: string
   title: string
@@ -78,12 +84,14 @@ interface ManifestSubtitle {
   is_default?: boolean
 }
 
+/** 章节与预览时间点共用的时间轴标记。 */
 interface ManifestChapter {
   title: string
   start_ms: number
   preview_only?: boolean
 }
 
+/** 一次播放所绑定的来源、断点和进度会话。 */
 interface StreamManifest {
   content_url: string
   play_session_id: string
@@ -96,12 +104,14 @@ interface StreamManifest {
   chapters?: ManifestChapter[]
 }
 
+/** 按播放秒数索引的字幕片段。 */
 interface ParsedCue {
   start: number
   end: number
   text: string
 }
 
+/** 解析成功的字幕轨及其时间轴。 */
 interface LoadedSubtitle {
   id: string
   label: string
@@ -173,6 +183,7 @@ const speedPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
 
 let hlsPlayer: Hls | undefined
 let loadSeq = 0
+let queueSeq = 0
 let reportSeq = 0
 let lastReportedAt = 0
 let sessionStarted = false
@@ -281,6 +292,7 @@ const bufferedPercent = computed(() =>
   duration.value > 0 ? Math.min(100, Math.max(0, (bufferedEnd.value / duration.value) * 100)) : 0,
 )
 
+/** 将同季队列中的季号和集号组合为展示编号。 */
 function formatEpisodeCode(row?: { season_number?: number; episode_number?: number }): string {
   if (!row) return ''
   if (row.season_number !== undefined && row.episode_number !== undefined) {
@@ -292,6 +304,7 @@ function formatEpisodeCode(row?: { season_number?: number; episode_number?: numb
   return ''
 }
 
+/** 按时长显示分秒或时分秒。 */
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '00:00'
   const total = Math.floor(seconds)
@@ -303,6 +316,7 @@ function formatTime(seconds: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
 }
 
+/** 按视频宽高推断显示规格。 */
 function formatResolution(width?: number, height?: number): string {
   if (!height && !width) return ''
   const h = height ?? 0
@@ -313,6 +327,7 @@ function formatResolution(width?: number, height?: number): string {
   return h > 0 ? `${h}P` : `${width}px`
 }
 
+/** 将字节数转为易读的大小。 */
 function formatFileSize(bytes?: number): string {
   if (!bytes || bytes <= 0) return ''
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -325,12 +340,14 @@ function formatFileSize(bytes?: number): string {
   return `${size >= 10 || idx <= 1 ? size.toFixed(0) : size.toFixed(1)} ${units[idx]}`
 }
 
+/** 将原始码率转为播放信息中的速率文案。 */
 function formatBitrate(bps?: number): string {
   if (!bps || bps <= 0) return ''
   if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} Mbps`
   return `${Math.round(bps / 1000)} Kbps`
 }
 
+/** 优先展示可辨认的版本规格，缺失时保留来源名称。 */
 function formatSourceLabel(src: MediaSource): string {
   const parts: string[] = []
   const video = (src.streams ?? []).find(s => s.type === 'video')
@@ -344,6 +361,7 @@ function formatSourceLabel(src: MediaSource): string {
   return src.name || src.id
 }
 
+/** 统一解析字幕中的逗号与点号小数秒。 */
 function parseTimestampToSeconds(raw: string): number {
   const normalized = raw.trim().replace(',', '.')
   const parts = normalized.split(':').map(Number)
@@ -375,8 +393,8 @@ function parseSubtitleCues(rawText: string): ParsedCue[] {
     const text = lines
       .slice(timeLineIdx + 1)
       .join('\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/\{[^}]+\}/g, '')
+      .replace(/<[^<>]+>/g, '')
+      .replace(/\{[^{}]+\}/g, '')
       .trim()
     if (text && end > start) {
       cues.push({ start, end, text })
@@ -414,13 +432,14 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
       { feedback: 'silent' },
     )
     .then(res => {
-      if (serial === reportSeq) syncFailed.value = !res?.reported
+      if (info === manifest.value && serial === reportSeq) syncFailed.value = !res?.reported
     })
     .catch(() => {
-      if (serial === reportSeq) syncFailed.value = true
+      if (info === manifest.value && serial === reportSeq) syncFailed.value = true
     })
 }
 
+/** 使用当前条目结算播放记录，再释放流、字幕及媒体元素。 */
 function teardownVideo() {
   reportProgress('stopped')
   clearUpNextCountdown()
@@ -434,10 +453,13 @@ function teardownVideo() {
   }
   sessionStarted = false
   sessionStopped = false
+  manifest.value = undefined
+  loadedSubtitles.value = []
   isPlaying.value = false
   htmlAudioTracks.value = []
 }
 
+/** 并行解析本次版本的同源字幕，丢弃上一会话的迟到响应。 */
 async function fetchExternalSubtitles(subtitles: ManifestSubtitle[], seq: number) {
   loadedSubtitles.value = []
   activeSubtitleId.value = 'off'
@@ -472,13 +494,13 @@ async function fetchExternalSubtitles(subtitles: ManifestSubtitle[], seq: number
   }
 }
 
+/** 按条目和版本建立播放会话，切换版本时保留当前时间。 */
 async function loadStreamForSource(
   itemId: string,
   sourceId: string,
   seq: number,
   preserveSeconds: number | null = null,
 ) {
-  teardownVideo()
   loading.value = true
   buffering.value = true
   errorMsg.value = ''
@@ -556,14 +578,24 @@ async function loadStreamForSource(
   }
 }
 
+/** 在新条目替换详情前结算上一集，随后获取本集和同季队列。 */
 async function loadPlaybackPage() {
+  const seq = ++loadSeq
+  const queueRequest = ++queueSeq
+  // 必须在替换详情之前用上一集的条目与播放会话一起结算断点。
+  teardownVideo()
+  detail.value = undefined
+  queueEpisodes.value = []
+  currentTime.value = 0
+  duration.value = 0
+  bufferedEnd.value = 0
+  resumeToastTime.value = ''
   const itemId = String(route.query.item || '')
   if (!itemId) {
     errorMsg.value = t('localLibrary.failed')
     loading.value = false
     return
   }
-  const seq = ++loadSeq
   loading.value = true
   errorMsg.value = ''
   activeDrawer.value = 'none'
@@ -586,25 +618,18 @@ async function loadPlaybackPage() {
 
     // 加载同季剧集列表（供选集抽屉、上一集/下一集和播完连播使用）
     if (item.item_type === 'Episode' && item.season_id) {
-      void api
-        .get<{ items?: QueueEpisode[] }>('mediaserver/browse', {
-          params: {
-            server: LOCAL_SERVER,
-            parent_id: item.season_id,
-            library_id: route.query.library ? String(route.query.library) : undefined,
-            start_index: 0,
-            limit: 100,
-          },
-          feedback: 'silent',
-        })
-        .then(page => {
-          if (seq === loadSeq) {
-            queueEpisodes.value = (page?.items ?? []).filter(row => row.item_type === 'Episode')
-          }
+      const seasonId = item.season_id
+      // 切换版本可沿用当季队列，切换条目或注销页面时取消旧请求。
+      const current = () => queueRequest === queueSeq
+      void localSeasonEpisodes<QueueEpisode>(
+        seasonId,
+        route.query.library ? String(route.query.library) : undefined,
+        current,
+      )
+        .then(rows => {
+          if (current()) queueEpisodes.value = rows
         })
         .catch(() => {})
-    } else {
-      queueEpisodes.value = []
     }
 
     await loadStreamForSource(item.item_id, selectedSourceId.value, seq)
@@ -616,6 +641,7 @@ async function loadPlaybackPage() {
   }
 }
 
+/** 恢复音量、音轨和断点并尝试开始播放。 */
 function handleLoadedMetadata() {
   const el = videoRef.value
   if (!el) return
@@ -666,6 +692,7 @@ function handleLoadedMetadata() {
   })
 }
 
+/** 每个播放会话只发送一次开始回报。 */
 function handlePlaying() {
   loading.value = false
   buffering.value = false
@@ -678,6 +705,7 @@ function handlePlaying() {
   scheduleHudAutoHide()
 }
 
+/** 暂停时保存断点并保留播放控件。 */
 function handlePause() {
   isPlaying.value = false
   reportProgress('paused')
@@ -685,6 +713,7 @@ function handlePause() {
   clearHudTimer()
 }
 
+/** 更新播放时钟、心跳和临近片尾时的自动连播状态。 */
 function handleTimeUpdate() {
   const el = videoRef.value
   if (!el || isScrubbing.value) return
@@ -708,10 +737,12 @@ function handleTimeUpdate() {
   }
 }
 
+/** 在浏览器下载新数据时同步缓冲区。 */
 function handleProgress() {
   if (videoRef.value) updateBufferedRange(videoRef.value)
 }
 
+/** 优先使用包含当前时间的缓冲范围。 */
 function updateBufferedRange(el: HTMLVideoElement) {
   if (!el.buffered.length) return
   const now = el.currentTime
@@ -724,6 +755,7 @@ function updateBufferedRange(el: HTMLVideoElement) {
   bufferedEnd.value = el.buffered.end(el.buffered.length - 1)
 }
 
+/** 自然播完时结算已看状态，存在下一集时启动倒计时。 */
 function handleEnded() {
   isPlaying.value = false
   reportProgress('stopped')
@@ -734,6 +766,7 @@ function handleEnded() {
   }
 }
 
+/** 在媒体无法解码时展示切换版本提示。 */
 function handleVideoError() {
   loading.value = false
   buffering.value = false
@@ -741,6 +774,7 @@ function handleVideoError() {
   hudVisible.value = true
 }
 
+/** 在开始播放时短暂展示当前版本规格。 */
 function triggerSplashSpec() {
   if (!specBadges.value.length) return
   showSplashSpec.value = true
@@ -750,6 +784,7 @@ function triggerSplashSpec() {
   }, 4500)
 }
 
+/** 显示限时的跳转位置或字幕提示。 */
 function showSeekToast(text: string, side: 'left' | 'right' | 'center' = 'center') {
   seekFeedback.value = { text, side }
   if (seekFeedbackTimer) clearTimeout(seekFeedbackTimer)
@@ -758,6 +793,7 @@ function showSeekToast(text: string, side: 'left' | 'right' | 'center' = 'center
   }, 800)
 }
 
+/** 根据媒体元素的实际状态切换播放与暂停。 */
 function togglePlayPause() {
   const el = videoRef.value
   if (!el) return
@@ -769,6 +805,7 @@ function togglePlayPause() {
   bumpHud()
 }
 
+/** 相对当前进度快进或快退。 */
 function seekBy(deltaSeconds: number) {
   const el = videoRef.value
   if (!el || !duration.value) return
@@ -779,6 +816,7 @@ function seekBy(deltaSeconds: number) {
   bumpHud()
 }
 
+/** 将目标时间限制在可播放时长内。 */
 function seekTo(targetSeconds: number) {
   const el = videoRef.value
   if (!el) return
@@ -790,11 +828,13 @@ function seekTo(targetSeconds: number) {
   bumpHud()
 }
 
+/** 定位到选中章节并收起抽屉。 */
 function selectChapter(ch: ManifestChapter) {
   seekTo(ch.start_ms / 1000)
   activeDrawer.value = 'none'
 }
 
+/** 同步播放器状态与浏览器播放速度。 */
 function setRate(rate: number) {
   playbackRate.value = rate
   if (videoRef.value) videoRef.value.playbackRate = rate
@@ -803,12 +843,14 @@ function setRate(rate: number) {
   bumpHud()
 }
 
+/** 切换播放器静音状态。 */
 function toggleMute() {
   muted.value = !muted.value
   if (videoRef.value) videoRef.value.muted = muted.value
   bumpHud()
 }
 
+/** 将滑块音量应用到媒体元素。 */
 function onVolumeInput(event: Event) {
   const val = Number((event.target as HTMLInputElement).value)
   volume.value = val
@@ -820,18 +862,21 @@ function onVolumeInput(event: Event) {
   bumpHud()
 }
 
+/** 切换版本前记录原会话并保留播放位置。 */
 function selectSourceVersion(sourceId: string) {
   if (!detail.value || sourceId === selectedSourceId.value) {
     activePopover.value = 'none'
     return
   }
   const resumeAt = currentTime.value
+  teardownVideo()
   selectedSourceId.value = sourceId
   activePopover.value = 'none'
   const seq = ++loadSeq
   void loadStreamForSource(detail.value.item_id, sourceId, seq, resumeAt)
 }
 
+/** 在支持原生多音轨的浏览器中切换声音轨道。 */
 function selectHtmlAudioTrack(trackId: string) {
   const el = videoRef.value as (HTMLVideoElement & { audioTracks?: ArrayLike<{ id: string; enabled: boolean }> }) | null
   if (!el?.audioTracks) return
@@ -843,10 +888,12 @@ function selectHtmlAudioTrack(trackId: string) {
   activePopover.value = 'none'
 }
 
+/** 按指定秒数微调字幕时间轴并限制偏移范围。 */
 function adjustSubtitleOffset(delta: number) {
   subtitleOffset.value = Math.max(-5, Math.min(5, Math.round((subtitleOffset.value + delta) * 10) / 10))
 }
 
+/** 在已加载字幕和关闭字幕之间循环。 */
 function cycleSubtitleTrack() {
   if (!loadedSubtitles.value.length) return
   if (activeSubtitleId.value === 'off') {
@@ -861,6 +908,7 @@ function cycleSubtitleTrack() {
   bumpHud()
 }
 
+/** 保留分库选择并由路由触发下一次独立播放。 */
 function switchEpisode(ep: QueueEpisode) {
   clearUpNextCountdown()
   upNextVisible.value = false
@@ -870,6 +918,7 @@ function switchEpisode(ep: QueueEpisode) {
   void router.replace({ path: '/media-library/play', query })
 }
 
+/** 倒计时结束后切换到队列中的下一集。 */
 function startUpNextCountdown() {
   clearUpNextCountdown()
   upNextCountdown.value = 6
@@ -882,6 +931,7 @@ function startUpNextCountdown() {
   }, 1000)
 }
 
+/** 切换条目或取消连播时清理倒计时。 */
 function clearUpNextCountdown() {
   if (upNextTimer) {
     clearInterval(upNextTimer)
@@ -889,6 +939,7 @@ function clearUpNextCountdown() {
   }
 }
 
+/** 本集内关闭连播提示，不影响后续剧集。 */
 function dismissUpNext() {
   clearUpNextCountdown()
   upNextVisible.value = false
@@ -904,6 +955,7 @@ function ratioFromPointer(event: PointerEvent | MouseEvent): number {
   return Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
 }
 
+/** 开始拖动时间轴并捕获指针。 */
 function onTimelinePointerDown(event: PointerEvent) {
   if (!duration.value) return
   isScrubbing.value = true
@@ -914,6 +966,7 @@ function onTimelinePointerDown(event: PointerEvent) {
   scrubHoverTime.value = currentTime.value
 }
 
+/** 随鼠标悬停或拖动更新目标时间。 */
 function onTimelinePointerMove(event: PointerEvent) {
   if (!duration.value) return
   const ratio = ratioFromPointer(event)
@@ -924,6 +977,7 @@ function onTimelinePointerMove(event: PointerEvent) {
   }
 }
 
+/** 释放指针后提交实际跳转。 */
 function onTimelinePointerUp(event: PointerEvent) {
   if (!isScrubbing.value) return
   isScrubbing.value = false
@@ -931,6 +985,7 @@ function onTimelinePointerUp(event: PointerEvent) {
   seekTo(ratio * duration.value)
 }
 
+/** 离开时间轴时隐藏未锁定的预览。 */
 function onTimelineLeave() {
   if (!isScrubbing.value) scrubHoverRatio.value = null
 }
@@ -943,6 +998,7 @@ function clearHudTimer() {
   }
 }
 
+/** 仅在播放且没有交互面板时自动收起控件。 */
 function scheduleHudAutoHide() {
   clearHudTimer()
   if (!isPlaying.value || activeDrawer.value !== 'none' || activePopover.value !== 'none' || infoOpen.value) return
@@ -951,11 +1007,13 @@ function scheduleHudAutoHide() {
   }, 3200)
 }
 
+/** 用户操作后恢复控件并重置隐藏计时。 */
 function bumpHud() {
   hudVisible.value = true
   scheduleHudAutoHide()
 }
 
+/** 区分画面点击与控件操作。 */
 function handleStageClick(event: MouseEvent) {
   if (activePopover.value !== 'none') {
     activePopover.value = 'none'
@@ -970,6 +1028,7 @@ function handleStageClick(event: MouseEvent) {
   }
 }
 
+/** 按画面点击区域处理跳转或全屏。 */
 function handleStageDblClick(event: MouseEvent) {
   const stage = stageRef.value
   if (!stage) return
@@ -980,6 +1039,7 @@ function handleStageDblClick(event: MouseEvent) {
   else void toggleFullscreen()
 }
 
+/** 在标准全屏和浏览器兼容模式之间切换。 */
 async function toggleFullscreen() {
   if (typeof document === 'undefined') return
   try {
@@ -993,6 +1053,7 @@ async function toggleFullscreen() {
   }
 }
 
+/** 按浏览器能力进入或退出画中画。 */
 async function togglePip() {
   const el = videoRef.value
   if (!el || typeof document === 'undefined') return
@@ -1007,6 +1068,7 @@ async function togglePip() {
   }
 }
 
+/** 退出前保存进度并返回本地条目。 */
 function closePlayerWindow() {
   reportProgress('stopped')
   if (typeof window !== 'undefined' && window.opener) {
@@ -1026,6 +1088,7 @@ function closePlayerWindow() {
   }
 }
 
+/** 切换章节或选集侧栏。 */
 function toggleDrawer(target: SideDrawer) {
   activePopover.value = 'none'
   infoOpen.value = false
@@ -1033,12 +1096,14 @@ function toggleDrawer(target: SideDrawer) {
   bumpHud()
 }
 
+/** 切换音轨、字幕、倍速或版本面板。 */
 function togglePopover(target: ActivePopover) {
   activeDrawer.value = 'none'
   activePopover.value = activePopover.value === target ? 'none' : target
   bumpHud()
 }
 
+/** 处理播放快捷键，避免接管输入框操作。 */
 function handleKeydown(event: KeyboardEvent) {
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
@@ -1113,17 +1178,20 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
+/** 同步浏览器当前的全屏状态。 */
 function handleFullscreenChange() {
   if (typeof document === 'undefined') return
   isFullscreen.value = Boolean(document.fullscreenElement)
 }
 
+/** 页面转入后台时上报断点。 */
 function handleVisibilityChange() {
   if (typeof document !== 'undefined' && document.hidden) {
     reportProgress('paused')
   }
 }
 
+/** 页面离开时结算当前播放会话。 */
 function handlePageHide() {
   reportProgress('stopped')
 }
@@ -1150,6 +1218,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  queueSeq++
   loadSeq++
   clearHudTimer()
   if (splashTimer) clearTimeout(splashTimer)

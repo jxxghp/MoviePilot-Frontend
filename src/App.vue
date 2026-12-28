@@ -31,6 +31,7 @@ import '@/styles/themes/glass.scss'
 import { nativeChromeActive } from '@/native/layout'
 import { applyDocumentThemeChrome, readThemePreference } from '@/utils/themePalette'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
+import { localResource } from '@/utils/localLibrary'
 import { normalizeThemeMaterialAccent } from '@/utils/glassColor'
 import { configureApexChartsTheme } from '@/utils/apexCharts'
 import { useGlobalOfflineStatus } from '@/composables/useOfflineStatus'
@@ -543,14 +544,17 @@ async function fetchBackgroundImages() {
   const controller = new AbortController()
   backgroundRequestController = controller
   try {
-    const [images] = await Promise.all([
-      api.get<string[], string[]>(`/login/wallpapers`, {
-        signal: controller.signal,
-        timeout: 10_000,
-      }),
-      globalSettingsStore.initialize(),
-    ])
-    return images
+    const member = isLogin.value && globalSettingsStore.get('WALLPAPER') === 'mediaserver'
+    const options = { signal: controller.signal, timeout: 10_000, feedback: 'silent' as const }
+    // 旧后端没有成员壁纸入口，沿用现有登录壁纸。匿名请求始终只读公共来源。
+    const request = member
+      ? api.get<string[], string[]>('/mediaserver/wallpapers', options).catch(error => {
+          if (controller.signal.aborted || error?.response?.status !== 404) throw error
+          return api.get<string[], string[]>('/login/wallpapers', options)
+        })
+      : api.get<string[], string[]>('/login/wallpapers', options)
+    const [images] = await Promise.all([request, globalSettingsStore.initialize()])
+    return member ? images.map(url => localResource(url) || url) : images
   } finally {
     if (backgroundRequestController === controller) backgroundRequestController = null
   }
@@ -987,12 +991,22 @@ async function loadBackgroundImages(loadVersion: number, retryCount = 0) {
 watch(
   [
     shouldLoadBackgroundImages,
+    isLogin,
     () => globalSettingsStore.get('WALLPAPER'),
     () => globalSettingsStore.get('WALLPAPER_IMAGE_URL'),
     () => globalSettingsStore.get('CUSTOMIZE_WALLPAPER_API_URL'),
   ],
-  ([shouldLoad]) => {
+  ([shouldLoad, token], previous) => {
     stopBackgroundLoading()
+    // 退出或切换账号时立即清除上一个成员的可见壁纸及过渡层。
+    if (token !== previous?.[1]) {
+      backgroundImages.value = []
+      backgroundDisplayImages.value = {}
+      backgroundCorsReady.value = {}
+      backgroundToneProfiles.value = {}
+      activeImageIndex.value = 0
+      resetBackgroundCrossfade()
+    }
     if (shouldLoad && globalSettingsStore.get('WALLPAPER') !== '') {
       const loadPromise = loadBackgroundImages(backgroundLoadVersion)
       if (!initialBackgroundLoadPromise) initialBackgroundLoadPromise = loadPromise

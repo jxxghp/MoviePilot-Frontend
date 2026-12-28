@@ -710,6 +710,24 @@ describe('MediaDetailView detail and actions', () => {
     expect(mocks.toastError).not.toHaveBeenCalled()
   })
 
+  it('从发现页播放本地电影时绑定入库来源并打开规范编号，兼容只返回服务名称的旧端', async () => {
+    const source = 'MoviePilot Local'
+    let requestedServer: string | null = null
+    server.use(
+      http.get(mediaApiUrls.play('legacy-film'), ({ request }) => {
+        requestedServer = new URL(request.url).searchParams.get('server')
+        return apiJson({ item_id: 'current-film', server_id: source, url: '/media-library/play?item=current-film' })
+      }),
+    )
+    await renderDetail({ existsResponse: { data: { item: { id: 'legacy-film', server: source } }, success: true } })
+    await fireEvent.click(await screen.findByRole('button', { name: /在线播放/ }))
+    await waitFor(() =>
+      expect(mocks.routerPush).toHaveBeenCalledWith({ path: '/media-library/play', query: { item: 'current-film' } }),
+    )
+    expect(requestedServer).toBe(source)
+    expect(mocks.openMediaServerItem).not.toHaveBeenCalled()
+  })
+
   it('keeps media detail actions in the page when native chrome is active', async () => {
     new NativeLayoutAdapter(document, window).setActive(true)
     await renderDetail({ existsResponse: { data: { item: { id: 'library-movie' } }, success: true } })

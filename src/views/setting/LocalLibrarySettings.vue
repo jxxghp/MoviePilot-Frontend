@@ -14,6 +14,32 @@ const notice = ref('')
 const endpoint = 'mediaserver/local-libraries'
 const ratingPresets = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'TV-Y', 'TV-G', 'TV-PG', 'TV-14', 'TV-MA']
 
+const scan = computed(() => settings.value?.scan)
+const scanning = computed(() => scan.value?.state === 'running' || scan.value?.state === 'queued')
+let pollTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 只在任务执行期间查询状态，关闭或切换编辑器即停止，旧请求不得覆盖草稿和配置版本。 */
+watch([opened, scanning, draft, busy], () => {
+  clearTimeout(pollTimer)
+  if (opened.value && scanning.value && !draft.value && !busy.value) pollTimer = setTimeout(pollScan, 1500)
+})
+onBeforeUnmount(() => clearTimeout(pollTimer))
+
+/** 只更新当前弹窗对应的任务状态，网络错误时允许手动重读。 */
+async function pollScan() {
+  const current = settings.value
+  if (!current || !opened.value || busy.value || draft.value) return
+  try {
+    const next = await api.get<LibrarySettings>(endpoint, { feedback: 'silent' })
+    if (settings.value !== current || !opened.value || busy.value || draft.value) return
+    current.scan = next.scan
+    if (scanning.value) pollTimer = setTimeout(pollScan, 1500)
+  } catch (e) {
+    if (settings.value === current && opened.value && !busy.value && !draft.value)
+      error.value = getApiErrorMessage(e) || t('localLibrary.failed')
+  }
+}
+
 const members = computed(() =>
   Object.entries(settings.value?.members ?? {})
     .map(([id, title]) => ({ value: Number(id), title }))
@@ -66,7 +92,7 @@ function toggleRatings(id: number, enabled: boolean | null) {
 }
 
 /** 一次只写一个目录；保存失败保留草稿，版本过期时可显式重载。 */
-async function submit(action: 'save' | 'remove' | 'refresh') {
+async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string) {
   if (busy.value || !settings.value) return
   const row = draft.value
   const body =
@@ -77,7 +103,7 @@ async function submit(action: 'save' | 'remove' | 'refresh') {
             Object.entries(row.allowed_ratings).filter(([id]) => row.users.includes(Number(id))),
           ),
         }
-      : { id: row?.id || '' }
+      : { id: libraryId || row?.id || '' }
   busy.value = true
   error.value = ''
   notice.value = ''
@@ -91,7 +117,9 @@ async function submit(action: 'save' | 'remove' | 'refresh') {
     resetEditor()
     notice.value =
       action === 'refresh'
-        ? t('localLibrary.refreshed')
+        ? settings.value.scan
+          ? ''
+          : t('localLibrary.refreshed')
         : action === 'remove'
           ? t('localLibrary.removed')
           : t('localLibrary.saved')
@@ -261,6 +289,27 @@ async function submit(action: 'save' | 'remove' | 'refresh') {
 
         <!-- 媒体库列表与空状态 -->
         <template v-else-if="settings">
+          <div v-if="scan && scan.state !== 'idle'" class="text-caption mb-3" role="status">
+            <template v-if="scanning">
+              {{ t('localLibrary.scanning', { progress: scan.progress }) }}
+              <VProgressLinear
+                class="mt-1"
+                color="primary"
+                :indeterminate="!scan.progress"
+                :model-value="scan.progress"
+              />
+            </template>
+            <span v-else-if="scan.state === 'failed'" class="text-error">{{
+              scan.message || t('localLibrary.failed')
+            }}</span>
+            <span v-else class="text-medium-emphasis">{{
+              t('localLibrary.scanResult', {
+                time: new Date(scan.updated_at * 1000).toLocaleString(),
+                changed: scan.changed,
+                removed: scan.removed,
+              })
+            }}</span>
+          </div>
           <div v-if="settings.folders.length" class="d-flex flex-column gap-3">
             <VSheet
               v-for="row in settings.folders"
@@ -312,6 +361,15 @@ async function submit(action: 'save' | 'remove' | 'refresh') {
                   </VChip>
                 </div>
               </div>
+              <VBtn
+                v-if="settings.scan"
+                icon="mdi-refresh"
+                variant="text"
+                size="small"
+                :aria-label="t('localLibrary.refreshOne', { name: row.name })"
+                :disabled="busy || scanning"
+                @click.stop="submit('refresh', row.id)"
+              />
               <VBtn
                 icon="mdi-pencil-outline"
                 variant="text"
@@ -368,6 +426,7 @@ async function submit(action: 'save' | 'remove' | 'refresh') {
             v-if="settings.folders.length"
             variant="tonal"
             prepend-icon="mdi-refresh"
+            :disabled="scanning"
             :loading="busy"
             @click="submit('refresh')"
           >

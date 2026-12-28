@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import api from '@/api'
+import { localSeasonEpisodes } from '@/api/localEpisodes'
 import { getApiErrorMessage } from '@/api/client'
 import AppFilterBar from '@/components/filter/AppFilterBar.vue'
 import LocalLibraryCard, { type LocalLibraryCardItem } from '@/components/cards/LocalLibraryCard.vue'
@@ -223,6 +224,12 @@ const typeOptions = computed(() => [
   { title: t('localLibrary.all'), value: '' },
   { title: t('localLibrary.typeMovie'), value: 'Movie' },
   { title: t('localLibrary.typeSeries'), value: 'Series' },
+  ...(filterOptions.value.item_types?.includes('MusicAlbum')
+    ? [{ title: t('localLibrary.typeAlbum'), value: 'MusicAlbum' }]
+    : []),
+  ...(filterOptions.value.item_types?.includes('Audio')
+    ? [{ title: t('localLibrary.typeAudio'), value: 'Audio' }]
+    : []),
 ])
 
 const sortOptions = computed(() => [
@@ -374,8 +381,13 @@ function launchPlayerWindow(itemId: string, sourceId?: string) {
   if (selected.value) query.library = selected.value
   const resolved = router.resolve({ path: '/media-library/play', query })
   if (typeof window !== 'undefined') {
-    const opened = window.open(resolved.href, '_blank', 'noopener')
-    if (opened) return
+    // 使用 noopener 打开时即使成功也可能返回 null，导致两个窗口同时抢占续播会话。
+    const opened = window.open('about:blank', '_blank')
+    if (opened) {
+      opened.opener = null
+      opened.location.replace(resolved.href)
+      return
+    }
   }
   void router.push({ path: '/media-library/play', query })
 }
@@ -486,18 +498,8 @@ async function loadSeasonEpisodes(season: Item) {
   episodesLoading.value = true
   seriesEpisodes.value = []
   try {
-    const page = await api.get<Page>('mediaserver/browse', {
-      params: {
-        server: LOCAL_SERVER,
-        parent_id: season.item_id,
-        library_id: selected.value || undefined,
-        start_index: 0,
-        limit: 100,
-      },
-      feedback: 'silent',
-    })
-    if (id !== episodesSeq) return
-    seriesEpisodes.value = (page?.items ?? []).filter(row => row.item_type === 'Episode')
+    const rows = await localSeasonEpisodes<Item>(season.item_id, selected.value || undefined, () => id === episodesSeq)
+    if (id === episodesSeq) seriesEpisodes.value = rows
   } catch {
     if (id === episodesSeq) seriesEpisodes.value = []
   } finally {
@@ -509,18 +511,8 @@ async function loadSeasonEpisodes(season: Item) {
 async function loadSiblingEpisodes(seasonId: string) {
   const id = ++siblingSeq
   try {
-    const page = await api.get<Page>('mediaserver/browse', {
-      params: {
-        server: LOCAL_SERVER,
-        parent_id: seasonId,
-        library_id: selected.value || undefined,
-        start_index: 0,
-        limit: 100,
-      },
-      feedback: 'silent',
-    })
-    if (id !== siblingSeq) return
-    siblingEpisodes.value = (page?.items ?? []).filter(row => row.item_type === 'Episode')
+    const rows = await localSeasonEpisodes<Item>(seasonId, selected.value || undefined, () => id === siblingSeq)
+    if (id === siblingSeq) siblingEpisodes.value = rows
   } catch {
     if (id === siblingSeq) siblingEpisodes.value = []
   }
@@ -538,6 +530,9 @@ async function load(append = false, startOffset = 0) {
     error.value = ''
     next = startOffset
     items.value = []
+    episodesSeq++
+    siblingSeq++
+    episodesLoading.value = false
     seriesEpisodes.value = []
     selectedSeasonId.value = ''
     siblingEpisodes.value = []
@@ -573,7 +568,7 @@ async function load(append = false, startOffset = 0) {
       if (itemid) {
         const item = await api.get<Item>('mediaserver/detail', { params: { server, itemid } })
         if (sequence !== id) return
-        if (['Movie', 'Episode'].includes(item.item_type)) {
+        if (['Movie', 'Episode', 'Audio'].includes(item.item_type)) {
           source.value = item.media_sources?.[0]?.id ?? ''
           detail.value = item
           if (item.item_type === 'Episode' && item.season_id) {
@@ -1405,8 +1400,10 @@ onBeforeUnmount(() => {
         <!-- 分季视图：全宽 16:9 单集网格 -->
         <section v-else class="ll-section mb-6">
           <div class="ll-section-header">
-            <h2 class="ll-section-title">{{ t('localLibrary.episodesTitle') }}</h2>
-            <span v-if="items.length > 0" class="ll-section-count num">
+            <h2 class="ll-section-title">
+              {{ parent.item_type === 'MusicAlbum' ? t('localLibrary.tracks') : t('localLibrary.episodesTitle') }}
+            </h2>
+            <span v-if="items.length > 0 && parent.item_type !== 'MusicAlbum'" class="ll-section-count num">
               {{ t('localLibrary.episodeCount', { count: totalCount ?? items.length }) }}
             </span>
           </div>

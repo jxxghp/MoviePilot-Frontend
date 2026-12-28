@@ -25,6 +25,16 @@ export interface LibrarySettings {
   folders: LocalFolder[]
   revision: string
   members: Record<string, string>
+  /** 旧服务端没有任务状态，沿用原同步刷新反馈。 */
+  scan?: {
+    state: 'idle' | 'queued' | 'running' | 'complete' | 'failed'
+    library_id?: string | null
+    updated_at: number
+    progress: number
+    changed: number
+    removed: number
+    message?: string
+  }
 }
 
 /** 判断目标服务器是否为内置本地媒体库。 */

@@ -34,6 +34,7 @@ import { buildUserPermissionContext, hasMediaSubscribePermission, hasPermission 
 import { useGlobalSettingsStore } from '@/stores'
 import { openMediaServerItem, openDoubanApp } from '@/utils/appDeepLink'
 import { openSharedDialog } from '@/composables/useSharedDialog'
+import { isLocalServer } from '@/utils/localLibrary'
 import { getDisplayImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 import {
   getMediaSubscribeId,
@@ -965,14 +966,18 @@ function requestNativePlayback(itemId: string, title: string, season?: number, e
   return true
 }
 
-// 打开电影或单集；只有普通网页回退到媒体服务器自身的播放页面。
+/** 按入库来源解析电影或单集。本地链接只接受已授权的规范编号，使用站内播放器。 */
 async function playMediaServerItem(itemId: string, title: string, season?: number, episode?: number, server?: string) {
   if (requestNativePlayback(itemId, title, season, episode, server)) return
   try {
     const result = await api.get<{ item_id: string; server_id: string; server_type: string; url: string }>(
       `mediaserver/play/${encodeURIComponent(itemId)}`,
-      { feedback: 'silent' },
+      { feedback: 'silent', params: server ? { server } : undefined },
     )
+    if (result.item_id && isLocalServer(result.server_id, result.server_type)) {
+      await router.push({ path: '/media-library/play', query: { item: result.item_id } })
+      return
+    }
     // 使用深度链接工具，优先跳转到APP，失败后跳转到网页
     await openMediaServerItem({
       link: result.url,
