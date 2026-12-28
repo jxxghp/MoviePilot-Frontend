@@ -3268,6 +3268,8 @@ export interface SubscriptionActivityResource {
   decision: string
   subscription_download?: SubscriptionDownloadSource | null
   reason?: string | null
+  /** 实际排除该资源的优先级规则组内，各档执行时的表达式和失败原因。 */
+  priority_levels?: Pick<RuleTestLevel, 'priority' | 'expression' | 'reason'>[]
 }
 
 /** 单个订阅业务活动及该轮执行时冻结的结构化详情。 */

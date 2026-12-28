@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import api from '@/api'
 import { subscriptionDownloadKey } from '@/utils/subscriptionDownload'
-import type { Subscribe, SubscrbieInfo, SubscriptionActivityEvent, SubscriptionActivityPage } from '@/api/types'
+import type {
+  Subscribe,
+  SubscrbieInfo,
+  SubscriptionActivityEvent,
+  SubscriptionActivityPage,
+  SubscriptionActivityResource,
+} from '@/api/types'
 import { formatDateDifference, parseDate } from '@/@core/utils/formatters'
 import { formatSeasonLabel } from '@/@core/utils/season'
 import { getDisplayImageUrl } from '@/utils/imageUtils'
 import { useGlobalSettingsStore } from '@/stores'
+import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useId } from 'vue'
 import { useDisplay } from 'vuetify'
@@ -120,6 +127,12 @@ const draftDate = ref<Date>()
 /** 只为此日历提供组件文案；日期适配器同时使用应用的地区语言标识。 */
 const datePickerMessages = { 'zh-CN': zhHans, 'zh-TW': zhHant, 'en-US': en }
 const dateTriggerId = `activity-date-${useId()}`
+/** 将明细挂到所属弹窗根节点，避开表格裁剪，也让原生 Sheet 将其保留在前景。 */
+const dialogId = `subscription-activity-${useId()}`
+const priorityTooltipId = `${dialogId}-priority`
+const activePriorityResource = shallowRef<SubscriptionActivityResource>()
+/** 触屏只用点击切换明细，避免浏览器合成的悬停事件先一步打开浮层。 */
+const touchInput = useMediaQuery('(hover: none), (pointer: coarse)')
 const expanded = ref<string | null>(null)
 /** 日期折叠与选中活动独立；批量选择也作用于随后加载的新日期。 */
 const expandedDateKeys = ref(new Set<string>())
@@ -824,6 +837,43 @@ function summary(event: SubscriptionActivityEvent) {
   return t(`subscriptionActivity.summary.${event.kind}`)
 }
 
+/** 焦点和悬停切换时只展示一条资源；上一条延迟关闭时保留新浮层。 */
+function togglePriorityTooltip(resource: SubscriptionActivityResource, open: boolean) {
+  if (open) activePriorityResource.value = resource
+  else if (activePriorityResource.value === resource) activePriorityResource.value = undefined
+}
+
+/** 混合输入设备的主指针可能是鼠标，点按时还需识别本次点击的实际来源。 */
+function handlePriorityClick(event: MouseEvent, resource: SubscriptionActivityResource) {
+  if (touchInput.value || ('pointerType' in event && event.pointerType === 'touch')) {
+    togglePriorityTooltip(resource, activePriorityResource.value !== resource)
+  }
+}
+
+/** 焦点留在信息按钮上，明细溢出时接管滚动键，避免活动列表滚动后关闭浮层。 */
+function scrollPriorityTooltip(event: KeyboardEvent) {
+  const id = (event.currentTarget as HTMLButtonElement).getAttribute('aria-describedby')
+  const tooltip = id && document.getElementById(id)
+  if (!tooltip || event.altKey || event.ctrlKey || event.metaKey) return
+
+  const { scrollTop, clientHeight, scrollHeight } = tooltip
+  const maxScroll = scrollHeight - clientHeight
+  if (maxScroll <= 0) return
+
+  const positions: Record<string, number> = {
+    ArrowUp: scrollTop - 40,
+    ArrowDown: scrollTop + 40,
+    PageUp: scrollTop - clientHeight,
+    PageDown: scrollTop + clientHeight,
+    Home: 0,
+    End: maxScroll,
+  }
+  const position = positions[event.key]
+  if (position === undefined) return
+  event.preventDefault()
+  tooltip.scrollTop = Math.max(0, Math.min(position, maxScroll))
+}
+
 /** 翻译规则字段，并为未来兼容字段保留可读的名称。 */
 function fieldLabel(field: string) {
   const key = `subscriptionActivity.fields.${field}`
@@ -981,6 +1031,7 @@ watch(dateMenu, async open => {
   }
 })
 watch(visibleExpandedEventId, (eventId, previousEventId) => {
+  activePriorityResource.value = undefined
   if (previousEventId && previousEventId !== eventId) invalidateDetails(previousEventId)
   if (eventId) void loadDetails(eventId)
 })
@@ -1002,6 +1053,7 @@ onBeforeUnmount(() => {
 
 <template>
   <VDialog
+    :id="dialogId"
     v-model="visible"
     class="subscription-activity-dialog"
     content-class="subscription-activity-content"
@@ -1394,7 +1446,48 @@ onBeforeUnmount(() => {
                             </td>
                             <td>
                               <span class="activity-decision-cell">
+                                <VOverlay
+                                  v-if="resource.priority_levels?.length"
+                                  :attach="`#${dialogId}`"
+                                  :model-value="activePriorityResource === resource"
+                                  location-strategy="connected"
+                                  location="top"
+                                  scroll-strategy="close"
+                                  :offset="6"
+                                  :scrim="false"
+                                  :open-on-hover="!touchInput"
+                                  :open-on-click="false"
+                                  :open-delay="0"
+                                  :close-delay="150"
+                                  @update:model-value="togglePriorityTooltip(resource, $event)"
+                                >
+                                  <template #activator="{ props: trigger, isActive }">
+                                    <button
+                                      v-bind="trigger"
+                                      type="button"
+                                      class="activity-priority-trigger"
+                                      :aria-label="`${t('ruleTest.levels.title')} · ${resource.title}`"
+                                      :aria-describedby="isActive ? `${priorityTooltipId}-${index}` : undefined"
+                                      @click.stop="handlePriorityClick($event, resource)"
+                                      @keydown="scrollPriorityTooltip"
+                                    >
+                                      <VIcon icon="mdi-information-outline" size="16" />
+                                    </button>
+                                  </template>
+                                  <div
+                                    :id="`${priorityTooltipId}-${index}`"
+                                    role="tooltip"
+                                    class="activity-priority-tooltip elevation-4"
+                                  >
+                                    <div v-for="level in resource.priority_levels" :key="level.priority">
+                                      <strong class="num me-2">P{{ level.priority }}</strong>
+                                      <span>{{ level.expression }}</span>
+                                      <div class="activity-muted">{{ level.reason }}</div>
+                                    </div>
+                                  </div>
+                                </VOverlay>
                                 <VIcon
+                                  v-else
                                   :icon="
                                     resource.decision === 'submitted'
                                       ? 'mdi-check-circle-outline'
@@ -2180,6 +2273,34 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
+  overflow-wrap: anywhere;
+}
+
+.activity-priority-trigger {
+  display: inline-flex;
+  flex: none;
+  margin: -0.375rem;
+  padding: 0.375rem;
+  border-radius: 50%;
+  color: var(--mp-primary-fg);
+  cursor: pointer;
+}
+
+.activity-priority-tooltip {
+  display: grid;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--mp-border);
+  border-radius: var(--app-control-radius);
+  background: var(--mp-popover);
+  color: var(--mp-fg);
+  font-size: var(--mp-text-subbody);
+  gap: 0.5rem;
+  line-height: 1.5;
+  max-block-size: min(24rem, 45dvh);
+  max-inline-size: min(28rem, 100vw - 1.5rem);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
 }
 
 .activity-type-pill {
@@ -2223,7 +2344,8 @@ onBeforeUnmount(() => {
   background: var(--mp-list-row-hover);
 }
 
-.activity-site-toggle:focus-visible {
+.activity-site-toggle:focus-visible,
+.activity-priority-trigger:focus-visible {
   outline: 2px solid var(--mp-ring);
   outline-offset: -2px;
 }
