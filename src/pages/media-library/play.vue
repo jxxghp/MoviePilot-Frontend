@@ -1,0 +1,2885 @@
+<script setup lang="ts">
+import api from '@/api'
+import { getApiErrorMessage } from '@/api/client'
+import { LOCAL_SERVER, localResource } from '@/utils/localLibrary'
+import type Hls from 'hls.js'
+import noImage from '@images/no-image.jpeg'
+
+interface MediaStream {
+  index?: number
+  type: 'video' | 'audio' | 'subtitle' | 'unknown'
+  codec?: string
+  language?: string
+  title?: string
+  display_title?: string
+  is_default?: boolean
+  is_forced?: boolean
+  is_external?: boolean
+  subtitle_id?: string
+  channels?: number
+  channel_layout?: string
+  bitrate?: number
+  width?: number
+  height?: number
+  video_range?: string
+}
+
+interface MediaSource {
+  id: string
+  name?: string
+  container?: string
+  size?: number
+  bitrate?: number
+  duration_ms?: number
+  streams?: MediaStream[]
+}
+
+interface PlayDetail {
+  item_id: string
+  title: string
+  original_title?: string
+  item_type: string
+  year?: number | string
+  overview?: string
+  poster?: string
+  backdrop?: string
+  thumb?: string
+  series_id?: string
+  series_name?: string
+  season_id?: string
+  season_name?: string
+  season_number?: number
+  episode_number?: number
+  duration_ms?: number
+  played?: boolean
+  played_percentage?: number
+  media_sources?: MediaSource[]
+}
+
+interface QueueEpisode {
+  item_id: string
+  title: string
+  item_type: string
+  season_number?: number
+  episode_number?: number
+  duration_ms?: number
+  thumb?: string
+  backdrop?: string
+  poster?: string
+  played?: boolean
+  played_percentage?: number
+  percent?: number
+}
+
+interface ManifestSubtitle {
+  url: string
+  title: string
+  language?: string
+  is_default?: boolean
+}
+
+interface ManifestChapter {
+  title: string
+  start_ms: number
+  preview_only?: boolean
+}
+
+interface StreamManifest {
+  content_url: string
+  play_session_id: string
+  media_source_id: string
+  resume_position_ms?: number
+  duration_ms?: number
+  file_name?: string
+  file_size?: number
+  subtitles?: ManifestSubtitle[]
+  chapters?: ManifestChapter[]
+}
+
+interface ParsedCue {
+  start: number
+  end: number
+  text: string
+}
+
+interface LoadedSubtitle {
+  id: string
+  label: string
+  language?: string
+  cues: ParsedCue[]
+}
+
+type SideDrawer = 'none' | 'queue' | 'chapters'
+type ActivePopover = 'none' | 'version' | 'subtitle' | 'audio' | 'speed'
+
+const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+
+const stageRef = ref<HTMLElement | null>(null)
+const videoRef = ref<HTMLVideoElement | null>(null)
+const timelineRef = ref<HTMLElement | null>(null)
+
+const detail = ref<PlayDetail>()
+const manifest = ref<StreamManifest>()
+const selectedSourceId = ref('')
+const queueEpisodes = ref<QueueEpisode[]>([])
+
+const loading = ref(true)
+const buffering = ref(false)
+const errorMsg = ref('')
+const syncFailed = ref(false)
+
+// 播放状态
+const isPlaying = ref(false)
+const currentTime = ref(0)
+const duration = ref(0)
+const bufferedEnd = ref(0)
+const volume = ref(1)
+const muted = ref(false)
+const playbackRate = ref(1)
+const aspectCover = ref(false)
+const isFullscreen = ref(false)
+const isPipSupported = ref(false)
+const isPipActive = ref(false)
+
+// 字幕状态（自定义影院叠加渲染，支持字号与偏移校准）
+const loadedSubtitles = ref<LoadedSubtitle[]>([])
+const activeSubtitleId = ref<string>('off')
+const subtitleSize = ref<'small' | 'medium' | 'large'>('medium')
+const subtitleOffset = ref(0)
+
+// 音轨状态
+const htmlAudioTracks = ref<{ id: string; label: string; enabled: boolean }[]>([])
+
+// HUD / 浮层状态
+const hudVisible = ref(true)
+const activeDrawer = ref<SideDrawer>('none')
+const activePopover = ref<ActivePopover>('none')
+const infoOpen = ref(false)
+const showSplashSpec = ref(false)
+const resumeToastTime = ref('')
+const seekFeedback = ref<{ text: string; side: 'left' | 'right' | 'center' } | null>(null)
+const upNextVisible = ref(false)
+const upNextCountdown = ref(10)
+const upNextDismissed = ref(false)
+
+// 进度条拖拽与悬停预览
+const isScrubbing = ref(false)
+const scrubHoverRatio = ref<number | null>(null)
+const scrubHoverTime = ref(0)
+
+const speedPresets = [0.5, 0.75, 1, 1.25, 1.5, 2, 3]
+
+let hlsPlayer: Hls | undefined
+let loadSeq = 0
+let reportSeq = 0
+let lastReportedAt = 0
+let sessionStarted = false
+let sessionStopped = false
+let pendingSeekSeconds: number | null = null
+let hudHideTimer: ReturnType<typeof setTimeout> | undefined
+let splashTimer: ReturnType<typeof setTimeout> | undefined
+let resumeToastTimer: ReturnType<typeof setTimeout> | undefined
+let seekFeedbackTimer: ReturnType<typeof setTimeout> | undefined
+let upNextTimer: ReturnType<typeof setInterval> | undefined
+let hlsRecoveryCount = 0
+
+const sources = computed(() => detail.value?.media_sources ?? [])
+const activeSource = computed(() => sources.value.find(s => s.id === selectedSourceId.value) ?? sources.value[0])
+const isHlsSource = computed(() => activeSource.value?.container === 'hls')
+const compatibleHlsSource = computed(() =>
+  sources.value.find(s => s.container === 'hls' && s.id !== selectedSourceId.value),
+)
+const chapters = computed(() => (manifest.value?.chapters ?? []).filter(c => !c.preview_only))
+
+const episodeCode = computed(() => formatEpisodeCode(detail.value))
+
+const displayTitle = computed(() => {
+  if (!detail.value) return t('localLibrary.title')
+  if (detail.value.item_type === 'Episode') {
+    const parts = [detail.value.series_name, episodeCode.value, detail.value.title].filter(Boolean)
+    return parts.join(' · ')
+  }
+  return detail.value.year ? `${detail.value.title} (${detail.value.year})` : detail.value.title
+})
+
+const currentChapter = computed(() => {
+  if (!chapters.value.length) return undefined
+  const ms = currentTime.value * 1000
+  let found: ManifestChapter | undefined
+  for (const ch of chapters.value) {
+    if (ch.start_ms <= ms) found = ch
+    else break
+  }
+  return found
+})
+
+const hoverChapterTitle = computed(() => {
+  if (!chapters.value.length || scrubHoverRatio.value === null) return ''
+  const ms = scrubHoverTime.value * 1000
+  let found = ''
+  for (const ch of chapters.value) {
+    if (ch.start_ms <= ms) found = ch.title || ''
+    else break
+  }
+  return found
+})
+
+const currentEpisodeIndex = computed(() => {
+  if (!detail.value || detail.value.item_type !== 'Episode') return -1
+  return queueEpisodes.value.findIndex(ep => ep.item_id === detail.value?.item_id)
+})
+
+const prevEpisode = computed(() =>
+  currentEpisodeIndex.value > 0 ? queueEpisodes.value[currentEpisodeIndex.value - 1] : undefined,
+)
+
+const nextEpisode = computed(() =>
+  currentEpisodeIndex.value >= 0 && currentEpisodeIndex.value < queueEpisodes.value.length - 1
+    ? queueEpisodes.value[currentEpisodeIndex.value + 1]
+    : undefined,
+)
+
+const activeSubtitleTrack = computed(() => loadedSubtitles.value.find(track => track.id === activeSubtitleId.value))
+
+const activeSubtitleLines = computed(() => {
+  const track = activeSubtitleTrack.value
+  if (!track) return []
+  const time = currentTime.value - subtitleOffset.value
+  return track.cues.filter(cue => time >= cue.start && time <= cue.end).map(cue => cue.text)
+})
+
+const videoStream = computed(() => (activeSource.value?.streams ?? []).find(s => s.type === 'video'))
+const audioStreams = computed(() => (activeSource.value?.streams ?? []).filter(s => s.type === 'audio'))
+
+const specBadges = computed(() => {
+  const badges: { label: string; accent?: boolean }[] = []
+  const video = videoStream.value
+  const res = formatResolution(video?.width, video?.height)
+  const codec = video?.codec?.toUpperCase()
+  if (res || codec) badges.push({ label: [res, codec].filter(Boolean).join(' · ') })
+  if (video?.video_range && video.video_range.toUpperCase() !== 'SDR') {
+    badges.push({ label: video.video_range.toUpperCase(), accent: true })
+  }
+  const audio = audioStreams.value.find(s => s.is_default) ?? audioStreams.value[0]
+  if (audio) {
+    const ch = audio.channel_layout || (audio.channels ? `${audio.channels}ch` : '')
+    const audioLabel = [audio.codec?.toUpperCase(), ch].filter(Boolean).join(' · ')
+    if (audioLabel) badges.push({ label: audioLabel })
+  }
+  if (!badges.length && activeSource.value?.container) {
+    badges.push({ label: activeSource.value.container.toUpperCase() })
+  }
+  return badges
+})
+
+const playedPercent = computed(() =>
+  duration.value > 0 ? Math.min(100, Math.max(0, (currentTime.value / duration.value) * 100)) : 0,
+)
+const bufferedPercent = computed(() =>
+  duration.value > 0 ? Math.min(100, Math.max(0, (bufferedEnd.value / duration.value) * 100)) : 0,
+)
+
+function formatEpisodeCode(row?: { season_number?: number; episode_number?: number }): string {
+  if (!row) return ''
+  if (row.season_number !== undefined && row.episode_number !== undefined) {
+    return `S${String(row.season_number).padStart(2, '0')}E${String(row.episode_number).padStart(2, '0')}`
+  }
+  if (row.episode_number !== undefined) {
+    return `E${String(row.episode_number).padStart(2, '0')}`
+  }
+  return ''
+}
+
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '00:00'
+  const total = Math.floor(seconds)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const mm = String(m).padStart(2, '0')
+  const ss = String(s).padStart(2, '0')
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
+}
+
+function formatResolution(width?: number, height?: number): string {
+  if (!height && !width) return ''
+  const h = height ?? 0
+  if (h >= 2000) return '4K'
+  if (h >= 1350) return '1440P'
+  if (h >= 1000) return '1080P'
+  if (h >= 700) return '720P'
+  return h > 0 ? `${h}P` : `${width}px`
+}
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return ''
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let size = bytes
+  let idx = 0
+  while (size >= 1024 && idx < units.length - 1) {
+    size /= 1024
+    idx += 1
+  }
+  return `${size >= 10 || idx <= 1 ? size.toFixed(0) : size.toFixed(1)} ${units[idx]}`
+}
+
+function formatBitrate(bps?: number): string {
+  if (!bps || bps <= 0) return ''
+  if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} Mbps`
+  return `${Math.round(bps / 1000)} Kbps`
+}
+
+function formatSourceLabel(src: MediaSource): string {
+  const parts: string[] = []
+  const video = (src.streams ?? []).find(s => s.type === 'video')
+  const res = formatResolution(video?.width, video?.height)
+  if (res) parts.push(res)
+  if (video?.codec) parts.push(video.codec.toUpperCase())
+  if (src.container) parts.push(src.container.toUpperCase())
+  const sizeText = formatFileSize(src.size)
+  if (sizeText) parts.push(sizeText)
+  if (parts.length > 0) return parts.join(' · ')
+  return src.name || src.id
+}
+
+function parseTimestampToSeconds(raw: string): number {
+  const normalized = raw.trim().replace(',', '.')
+  const parts = normalized.split(':').map(Number)
+  if (parts.some(n => Number.isNaN(n))) return 0
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2]
+  if (parts.length === 2) return parts[0] * 60 + parts[1]
+  return parts[0] ?? 0
+}
+
+/** 将 SRT / WebVTT 文本解析为结构化时间轴字幕块，支持自定义影院字号与偏移渲染。 */
+function parseSubtitleCues(rawText: string): ParsedCue[] {
+  const cleaned = rawText
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+  const blocks = cleaned.split(/\n{2,}/)
+  const cues: ParsedCue[] = []
+  for (const block of blocks) {
+    const lines = block
+      .split('\n')
+      .map(line => line.trim())
+      .filter(Boolean)
+    if (!lines.length || lines[0].startsWith('WEBVTT') || lines[0].startsWith('NOTE')) continue
+    const timeLineIdx = lines.findIndex(line => line.includes('-->'))
+    if (timeLineIdx < 0) continue
+    const [startRaw, endRaw] = lines[timeLineIdx].split('-->').map(seg => seg.trim().split(/\s+/)[0])
+    const start = parseTimestampToSeconds(startRaw)
+    const end = parseTimestampToSeconds(endRaw)
+    const text = lines
+      .slice(timeLineIdx + 1)
+      .join('\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\{[^}]+\}/g, '')
+      .trim()
+    if (text && end > start) {
+      cues.push({ start, end, text })
+    }
+  }
+  return cues
+}
+
+/** 提交有序播放进度到服务端，断网或后台切出不覆盖未起播断点。 */
+function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
+  const el = videoRef.value
+  const info = manifest.value
+  const itemId = detail.value?.item_id
+  if (!el || !info || !itemId || sessionStopped || !sessionStarted) return
+  if (state === 'playing' && Date.now() - lastReportedAt < 10000) return
+  lastReportedAt = Date.now()
+  if (state === 'stopped') sessionStopped = true
+  const serial = ++reportSeq
+  void api
+    .post<{ reported: boolean }>(
+      'mediaserver/progress',
+      {
+        server: LOCAL_SERVER,
+        item_id: itemId,
+        media_source_id: info.media_source_id,
+        play_session_id: info.play_session_id,
+        seq: serial,
+        state,
+        platform: 'Web',
+        position_ms: Math.round(el.currentTime * 1000),
+        duration_ms: Number.isFinite(el.duration) ? Math.round(el.duration * 1000) : undefined,
+        is_paused: el.paused,
+        play_method: isHlsSource.value ? 'Transcode' : 'DirectPlay',
+      },
+      { feedback: 'silent' },
+    )
+    .then(res => {
+      if (serial === reportSeq) syncFailed.value = !res?.reported
+    })
+    .catch(() => {
+      if (serial === reportSeq) syncFailed.value = true
+    })
+}
+
+function teardownVideo() {
+  reportProgress('stopped')
+  clearUpNextCountdown()
+  hlsPlayer?.destroy()
+  hlsPlayer = undefined
+  const el = videoRef.value
+  if (el) {
+    el.pause()
+    el.removeAttribute('src')
+    el.load()
+  }
+  sessionStarted = false
+  sessionStopped = false
+  isPlaying.value = false
+  htmlAudioTracks.value = []
+}
+
+async function fetchExternalSubtitles(subtitles: ManifestSubtitle[], seq: number) {
+  loadedSubtitles.value = []
+  activeSubtitleId.value = 'off'
+  const tasks = subtitles.map(async (track, idx) => {
+    const path = localResource(track.url)
+    if (!path || !/\.(srt|vtt)(?:&|$)/i.test(path)) return null
+    try {
+      const response = await api.get<Blob>('mediaserver/stream-subtitle' + new URL(path).search, {
+        responseType: 'blob',
+        feedback: 'silent',
+      })
+      const text = await response.text()
+      const cues = parseSubtitleCues(text)
+      if (!cues.length) return null
+      return {
+        id: `sub-${idx}`,
+        label: track.title || track.language || `${t('localLibrary.subtitleTrack')} ${idx + 1}`,
+        language: track.language,
+        cues,
+      } as LoadedSubtitle
+    } catch {
+      return null
+    }
+  })
+
+  const settled = (await Promise.all(tasks)).filter((row): row is LoadedSubtitle => row !== null)
+  if (seq !== loadSeq) return
+  loadedSubtitles.value = settled
+  if (settled.length > 0) {
+    const preferred = settled.find(s => /zh|chi|chs|cht|中|简|繁/i.test(`${s.language ?? ''} ${s.label}`)) ?? settled[0]
+    activeSubtitleId.value = preferred.id
+  }
+}
+
+async function loadStreamForSource(
+  itemId: string,
+  sourceId: string,
+  seq: number,
+  preserveSeconds: number | null = null,
+) {
+  teardownVideo()
+  loading.value = true
+  buffering.value = true
+  errorMsg.value = ''
+  syncFailed.value = false
+  upNextVisible.value = false
+  upNextDismissed.value = false
+  hlsRecoveryCount = 0
+  pendingSeekSeconds = preserveSeconds
+
+  try {
+    const data = await api.get<StreamManifest>('mediaserver/stream-info', {
+      params: { server: LOCAL_SERVER, itemid: itemId, media_source_id: sourceId || undefined },
+    })
+    if (seq !== loadSeq) return
+    manifest.value = data
+    if (data.duration_ms && data.duration_ms > 0) {
+      duration.value = data.duration_ms / 1000
+    }
+    const streamUrl = localResource(data.content_url)
+    if (!streamUrl) throw new Error('Invalid media route')
+
+    if ((data.subtitles?.length ?? 0) > 0) {
+      void fetchExternalSubtitles(data.subtitles ?? [], seq)
+    } else {
+      loadedSubtitles.value = []
+      activeSubtitleId.value = 'off'
+    }
+
+    await nextTick()
+    const el = videoRef.value
+    if (!el || seq !== loadSeq) return
+
+    const resumeSec = preserveSeconds !== null ? preserveSeconds : (data.resume_position_ms ?? 0) / 1000
+    const useHls = sources.value.find(s => s.id === (sourceId || data.media_source_id))?.container === 'hls'
+
+    if (useHls) {
+      const { default: HlsEngine } = await import('hls.js')
+      if (seq !== loadSeq) return
+      if (!HlsEngine.isSupported()) {
+        if (!el.canPlayType('application/vnd.apple.mpegurl')) throw new Error('HLS unavailable')
+        el.src = streamUrl
+        return
+      }
+      hlsPlayer = new HlsEngine({
+        maxBufferLength: 30,
+        startPosition: resumeSec > 1 ? resumeSec : -1,
+      })
+      hlsPlayer.on(HlsEngine.Events.ERROR, (_, event) => {
+        if (!event.fatal) return
+        if (event.type === HlsEngine.ErrorTypes.NETWORK_ERROR && hlsRecoveryCount < 2) {
+          hlsRecoveryCount += 1
+          hlsPlayer?.startLoad()
+          return
+        }
+        if (event.type === HlsEngine.ErrorTypes.MEDIA_ERROR && hlsRecoveryCount < 2) {
+          hlsRecoveryCount += 1
+          hlsPlayer?.recoverMediaError()
+          return
+        }
+        errorMsg.value = t('localLibrary.unsupported')
+        loading.value = false
+        buffering.value = false
+      })
+      hlsPlayer.loadSource(streamUrl)
+      hlsPlayer.attachMedia(el)
+    } else {
+      el.src = streamUrl
+    }
+  } catch (e) {
+    if (seq === loadSeq) {
+      errorMsg.value = getApiErrorMessage(e) || t('localLibrary.unsupported')
+      loading.value = false
+      buffering.value = false
+    }
+  }
+}
+
+async function loadPlaybackPage() {
+  const itemId = String(route.query.item || '')
+  if (!itemId) {
+    errorMsg.value = t('localLibrary.failed')
+    loading.value = false
+    return
+  }
+  const seq = ++loadSeq
+  loading.value = true
+  errorMsg.value = ''
+  activeDrawer.value = 'none'
+  activePopover.value = 'none'
+  infoOpen.value = false
+
+  try {
+    const item = await api.get<PlayDetail>('mediaserver/detail', {
+      params: { server: LOCAL_SERVER, itemid: itemId },
+    })
+    if (seq !== loadSeq) return
+    detail.value = item
+    const requestedSource = String(route.query.source || '')
+    const matched = item.media_sources?.find(s => s.id === requestedSource)
+    selectedSourceId.value = matched?.id ?? item.media_sources?.[0]?.id ?? ''
+
+    if (typeof document !== 'undefined') {
+      document.title = `${displayTitle.value} - MoviePilot`
+    }
+
+    // 加载同季剧集列表（供选集抽屉、上一集/下一集和播完连播使用）
+    if (item.item_type === 'Episode' && item.season_id) {
+      void api
+        .get<{ items?: QueueEpisode[] }>('mediaserver/browse', {
+          params: {
+            server: LOCAL_SERVER,
+            parent_id: item.season_id,
+            library_id: route.query.library ? String(route.query.library) : undefined,
+            start_index: 0,
+            limit: 100,
+          },
+          feedback: 'silent',
+        })
+        .then(page => {
+          if (seq === loadSeq) {
+            queueEpisodes.value = (page?.items ?? []).filter(row => row.item_type === 'Episode')
+          }
+        })
+        .catch(() => {})
+    } else {
+      queueEpisodes.value = []
+    }
+
+    await loadStreamForSource(item.item_id, selectedSourceId.value, seq)
+  } catch (e) {
+    if (seq === loadSeq) {
+      errorMsg.value = getApiErrorMessage(e) || t('localLibrary.failed')
+      loading.value = false
+    }
+  }
+}
+
+function handleLoadedMetadata() {
+  const el = videoRef.value
+  if (!el) return
+  loading.value = false
+  if (Number.isFinite(el.duration) && el.duration > 0) {
+    duration.value = el.duration
+  }
+  el.playbackRate = playbackRate.value
+  el.volume = volume.value
+  el.muted = muted.value
+
+  // 检测浏览器原生多音轨支持
+  const rawTracks = (
+    el as HTMLVideoElement & {
+      audioTracks?: ArrayLike<{ id: string; label: string; language: string; enabled: boolean }>
+    }
+  ).audioTracks
+  if (rawTracks && rawTracks.length > 0) {
+    htmlAudioTracks.value = Array.from({ length: rawTracks.length }, (_, idx) => {
+      const tr = rawTracks[idx]
+      return {
+        id: tr.id || String(idx),
+        label: tr.label || tr.language || `${t('localLibrary.audioTrack')} ${idx + 1}`,
+        enabled: Boolean(tr.enabled),
+      }
+    })
+  }
+
+  // 恢复断点或版本切换进度
+  const targetOffset =
+    pendingSeekSeconds !== null ? pendingSeekSeconds : (manifest.value?.resume_position_ms ?? 0) / 1000
+  const wasResume = pendingSeekSeconds === null && targetOffset > 5
+  pendingSeekSeconds = null
+  if (targetOffset > 0.5 && (!Number.isFinite(el.duration) || targetOffset < el.duration - 2)) {
+    el.currentTime = targetOffset
+    currentTime.value = targetOffset
+    if (wasResume) {
+      resumeToastTime.value = formatTime(targetOffset)
+      if (resumeToastTimer) clearTimeout(resumeToastTimer)
+      resumeToastTimer = setTimeout(() => {
+        resumeToastTime.value = ''
+      }, 6500)
+    }
+  }
+
+  void el.play().catch(() => {
+    hudVisible.value = true
+  })
+}
+
+function handlePlaying() {
+  loading.value = false
+  buffering.value = false
+  isPlaying.value = true
+  if (!sessionStarted) {
+    sessionStarted = true
+    reportProgress('started')
+    triggerSplashSpec()
+  }
+  scheduleHudAutoHide()
+}
+
+function handlePause() {
+  isPlaying.value = false
+  reportProgress('paused')
+  hudVisible.value = true
+  clearHudTimer()
+}
+
+function handleTimeUpdate() {
+  const el = videoRef.value
+  if (!el || isScrubbing.value) return
+  currentTime.value = el.currentTime
+  if (Number.isFinite(el.duration) && el.duration > 0) {
+    duration.value = el.duration
+  }
+  updateBufferedRange(el)
+  reportProgress('playing')
+
+  // 剧集最后 15 秒弹出「即将播放下一集」提示卡片
+  if (
+    nextEpisode.value &&
+    !upNextDismissed.value &&
+    duration.value > 30 &&
+    duration.value - currentTime.value <= 15 &&
+    duration.value - currentTime.value > 0.5
+  ) {
+    upNextVisible.value = true
+    upNextCountdown.value = Math.max(1, Math.ceil(duration.value - currentTime.value))
+  }
+}
+
+function handleProgress() {
+  if (videoRef.value) updateBufferedRange(videoRef.value)
+}
+
+function updateBufferedRange(el: HTMLVideoElement) {
+  if (!el.buffered.length) return
+  const now = el.currentTime
+  for (let i = 0; i < el.buffered.length; i += 1) {
+    if (el.buffered.start(i) <= now + 0.5 && el.buffered.end(i) >= now) {
+      bufferedEnd.value = el.buffered.end(i)
+      return
+    }
+  }
+  bufferedEnd.value = el.buffered.end(el.buffered.length - 1)
+}
+
+function handleEnded() {
+  isPlaying.value = false
+  reportProgress('stopped')
+  hudVisible.value = true
+  if (nextEpisode.value && !upNextDismissed.value) {
+    upNextVisible.value = true
+    startUpNextCountdown()
+  }
+}
+
+function handleVideoError() {
+  loading.value = false
+  buffering.value = false
+  errorMsg.value = t('localLibrary.unsupported')
+  hudVisible.value = true
+}
+
+function triggerSplashSpec() {
+  if (!specBadges.value.length) return
+  showSplashSpec.value = true
+  if (splashTimer) clearTimeout(splashTimer)
+  splashTimer = setTimeout(() => {
+    showSplashSpec.value = false
+  }, 4500)
+}
+
+function showSeekToast(text: string, side: 'left' | 'right' | 'center' = 'center') {
+  seekFeedback.value = { text, side }
+  if (seekFeedbackTimer) clearTimeout(seekFeedbackTimer)
+  seekFeedbackTimer = setTimeout(() => {
+    seekFeedback.value = null
+  }, 800)
+}
+
+function togglePlayPause() {
+  const el = videoRef.value
+  if (!el) return
+  if (el.paused) {
+    void el.play().catch(() => undefined)
+  } else {
+    el.pause()
+  }
+  bumpHud()
+}
+
+function seekBy(deltaSeconds: number) {
+  const el = videoRef.value
+  if (!el || !duration.value) return
+  const target = Math.max(0, Math.min(duration.value, el.currentTime + deltaSeconds))
+  el.currentTime = target
+  currentTime.value = target
+  showSeekToast(deltaSeconds > 0 ? `+${deltaSeconds}s` : `${deltaSeconds}s`, deltaSeconds > 0 ? 'right' : 'left')
+  bumpHud()
+}
+
+function seekTo(targetSeconds: number) {
+  const el = videoRef.value
+  if (!el) return
+  const maxDur = duration.value || el.duration || 0
+  const clamped = maxDur > 0 ? Math.max(0, Math.min(maxDur, targetSeconds)) : Math.max(0, targetSeconds)
+  el.currentTime = clamped
+  currentTime.value = clamped
+  resumeToastTime.value = ''
+  bumpHud()
+}
+
+function selectChapter(ch: ManifestChapter) {
+  seekTo(ch.start_ms / 1000)
+  activeDrawer.value = 'none'
+}
+
+function setRate(rate: number) {
+  playbackRate.value = rate
+  if (videoRef.value) videoRef.value.playbackRate = rate
+  activePopover.value = 'none'
+  showSeekToast(`${rate}×`, 'center')
+  bumpHud()
+}
+
+function toggleMute() {
+  muted.value = !muted.value
+  if (videoRef.value) videoRef.value.muted = muted.value
+  bumpHud()
+}
+
+function onVolumeInput(event: Event) {
+  const val = Number((event.target as HTMLInputElement).value)
+  volume.value = val
+  muted.value = val === 0
+  if (videoRef.value) {
+    videoRef.value.volume = val
+    videoRef.value.muted = muted.value
+  }
+  bumpHud()
+}
+
+function selectSourceVersion(sourceId: string) {
+  if (!detail.value || sourceId === selectedSourceId.value) {
+    activePopover.value = 'none'
+    return
+  }
+  const resumeAt = currentTime.value
+  selectedSourceId.value = sourceId
+  activePopover.value = 'none'
+  const seq = ++loadSeq
+  void loadStreamForSource(detail.value.item_id, sourceId, seq, resumeAt)
+}
+
+function selectHtmlAudioTrack(trackId: string) {
+  const el = videoRef.value as (HTMLVideoElement & { audioTracks?: ArrayLike<{ id: string; enabled: boolean }> }) | null
+  if (!el?.audioTracks) return
+  for (let i = 0; i < el.audioTracks.length; i += 1) {
+    const tr = el.audioTracks[i]
+    tr.enabled = (tr.id || String(i)) === trackId
+  }
+  htmlAudioTracks.value = htmlAudioTracks.value.map(tr => ({ ...tr, enabled: tr.id === trackId }))
+  activePopover.value = 'none'
+}
+
+function adjustSubtitleOffset(delta: number) {
+  subtitleOffset.value = Math.max(-5, Math.min(5, Math.round((subtitleOffset.value + delta) * 10) / 10))
+}
+
+function cycleSubtitleTrack() {
+  if (!loadedSubtitles.value.length) return
+  if (activeSubtitleId.value === 'off') {
+    activeSubtitleId.value = loadedSubtitles.value[0].id
+  } else {
+    const idx = loadedSubtitles.value.findIndex(s => s.id === activeSubtitleId.value)
+    activeSubtitleId.value =
+      idx >= 0 && idx < loadedSubtitles.value.length - 1 ? loadedSubtitles.value[idx + 1].id : 'off'
+  }
+  const active = activeSubtitleTrack.value
+  showSeekToast(active ? active.label : t('localLibrary.player.subtitlesOff'), 'center')
+  bumpHud()
+}
+
+function switchEpisode(ep: QueueEpisode) {
+  clearUpNextCountdown()
+  upNextVisible.value = false
+  activeDrawer.value = 'none'
+  const query: Record<string, string> = { item: ep.item_id }
+  if (route.query.library) query.library = String(route.query.library)
+  void router.replace({ path: '/media-library/play', query })
+}
+
+function startUpNextCountdown() {
+  clearUpNextCountdown()
+  upNextCountdown.value = 6
+  upNextTimer = setInterval(() => {
+    upNextCountdown.value -= 1
+    if (upNextCountdown.value <= 0) {
+      clearUpNextCountdown()
+      if (nextEpisode.value) switchEpisode(nextEpisode.value)
+    }
+  }, 1000)
+}
+
+function clearUpNextCountdown() {
+  if (upNextTimer) {
+    clearInterval(upNextTimer)
+    upNextTimer = undefined
+  }
+}
+
+function dismissUpNext() {
+  clearUpNextCountdown()
+  upNextVisible.value = false
+  upNextDismissed.value = true
+}
+
+// ==================== 进度条指针交互 ====================
+function ratioFromPointer(event: PointerEvent | MouseEvent): number {
+  const bar = timelineRef.value
+  if (!bar) return 0
+  const rect = bar.getBoundingClientRect()
+  if (rect.width <= 0) return 0
+  return Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
+}
+
+function onTimelinePointerDown(event: PointerEvent) {
+  if (!duration.value) return
+  isScrubbing.value = true
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  const ratio = ratioFromPointer(event)
+  currentTime.value = ratio * duration.value
+  scrubHoverRatio.value = ratio
+  scrubHoverTime.value = currentTime.value
+}
+
+function onTimelinePointerMove(event: PointerEvent) {
+  if (!duration.value) return
+  const ratio = ratioFromPointer(event)
+  scrubHoverRatio.value = ratio
+  scrubHoverTime.value = ratio * duration.value
+  if (isScrubbing.value) {
+    currentTime.value = scrubHoverTime.value
+  }
+}
+
+function onTimelinePointerUp(event: PointerEvent) {
+  if (!isScrubbing.value) return
+  isScrubbing.value = false
+  const ratio = ratioFromPointer(event)
+  seekTo(ratio * duration.value)
+}
+
+function onTimelineLeave() {
+  if (!isScrubbing.value) scrubHoverRatio.value = null
+}
+
+// ==================== 全屏、画中画、HUD 自动隐藏与快捷键 ====================
+function clearHudTimer() {
+  if (hudHideTimer) {
+    clearTimeout(hudHideTimer)
+    hudHideTimer = undefined
+  }
+}
+
+function scheduleHudAutoHide() {
+  clearHudTimer()
+  if (!isPlaying.value || activeDrawer.value !== 'none' || activePopover.value !== 'none' || infoOpen.value) return
+  hudHideTimer = setTimeout(() => {
+    hudVisible.value = false
+  }, 3200)
+}
+
+function bumpHud() {
+  hudVisible.value = true
+  scheduleHudAutoHide()
+}
+
+function handleStageClick(event: MouseEvent) {
+  if (activePopover.value !== 'none') {
+    activePopover.value = 'none'
+    return
+  }
+  if (activeDrawer.value !== 'none') {
+    activeDrawer.value = 'none'
+    return
+  }
+  if (event.detail === 1) {
+    togglePlayPause()
+  }
+}
+
+function handleStageDblClick(event: MouseEvent) {
+  const stage = stageRef.value
+  if (!stage) return
+  const rect = stage.getBoundingClientRect()
+  const ratio = (event.clientX - rect.left) / rect.width
+  if (ratio < 0.3) seekBy(-10)
+  else if (ratio > 0.7) seekBy(10)
+  else void toggleFullscreen()
+}
+
+async function toggleFullscreen() {
+  if (typeof document === 'undefined') return
+  try {
+    if (!document.fullscreenElement) {
+      await stageRef.value?.requestFullscreen?.()
+    } else {
+      await document.exitFullscreen()
+    }
+  } catch {
+    // 忽略浏览器权限拦截
+  }
+}
+
+async function togglePip() {
+  const el = videoRef.value
+  if (!el || typeof document === 'undefined') return
+  try {
+    if (document.pictureInPictureElement) {
+      await document.exitPictureInPicture()
+    } else if (document.pictureInPictureEnabled) {
+      await el.requestPictureInPicture()
+    }
+  } catch {
+    // 忽略画中画不可用错误
+  }
+}
+
+function closePlayerWindow() {
+  reportProgress('stopped')
+  if (typeof window !== 'undefined' && window.opener) {
+    window.close()
+    return
+  }
+  if (detail.value) {
+    void router.push({
+      path: '/media-library/local',
+      query: {
+        ...(route.query.library ? { library: String(route.query.library) } : {}),
+        item: detail.value.item_id,
+      },
+    })
+  } else {
+    void router.push('/media-library/local')
+  }
+}
+
+function toggleDrawer(target: SideDrawer) {
+  activePopover.value = 'none'
+  infoOpen.value = false
+  activeDrawer.value = activeDrawer.value === target ? 'none' : target
+  bumpHud()
+}
+
+function togglePopover(target: ActivePopover) {
+  activeDrawer.value = 'none'
+  activePopover.value = activePopover.value === target ? 'none' : target
+  bumpHud()
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  const tag = (event.target as HTMLElement | null)?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  switch (event.key) {
+    case ' ':
+    case 'k':
+    case 'K':
+      event.preventDefault()
+      togglePlayPause()
+      break
+    case 'ArrowLeft':
+      event.preventDefault()
+      seekBy(event.shiftKey ? -30 : -10)
+      break
+    case 'ArrowRight':
+      event.preventDefault()
+      seekBy(event.shiftKey ? 30 : 10)
+      break
+    case 'ArrowUp':
+      event.preventDefault()
+      volume.value = Math.min(1, Math.round((volume.value + 0.1) * 10) / 10)
+      muted.value = false
+      if (videoRef.value) {
+        videoRef.value.volume = volume.value
+        videoRef.value.muted = false
+      }
+      showSeekToast(`${Math.round(volume.value * 100)}%`, 'center')
+      bumpHud()
+      break
+    case 'ArrowDown':
+      event.preventDefault()
+      volume.value = Math.max(0, Math.round((volume.value - 0.1) * 10) / 10)
+      muted.value = volume.value === 0
+      if (videoRef.value) {
+        videoRef.value.volume = volume.value
+        videoRef.value.muted = muted.value
+      }
+      showSeekToast(`${Math.round(volume.value * 100)}%`, 'center')
+      bumpHud()
+      break
+    case 'm':
+    case 'M':
+      toggleMute()
+      break
+    case 'f':
+    case 'F':
+      void toggleFullscreen()
+      break
+    case 'p':
+    case 'P':
+      if (event.shiftKey && prevEpisode.value) switchEpisode(prevEpisode.value)
+      else void togglePip()
+      break
+    case 'n':
+    case 'N':
+      if (nextEpisode.value) switchEpisode(nextEpisode.value)
+      break
+    case 'c':
+    case 'C':
+      cycleSubtitleTrack()
+      break
+    case 'i':
+    case 'I':
+      infoOpen.value = !infoOpen.value
+      bumpHud()
+      break
+    case 'Escape':
+      if (infoOpen.value) infoOpen.value = false
+      else if (activePopover.value !== 'none') activePopover.value = 'none'
+      else if (activeDrawer.value !== 'none') activeDrawer.value = 'none'
+      break
+  }
+}
+
+function handleFullscreenChange() {
+  if (typeof document === 'undefined') return
+  isFullscreen.value = Boolean(document.fullscreenElement)
+}
+
+function handleVisibilityChange() {
+  if (typeof document !== 'undefined' && document.hidden) {
+    reportProgress('paused')
+  }
+}
+
+function handlePageHide() {
+  reportProgress('stopped')
+}
+
+watch(
+  () => [route.query.item, route.query.source],
+  () => {
+    if (route.path !== '/media-library/play') return
+    void loadPlaybackPage()
+  },
+  { immediate: true },
+)
+
+onMounted(() => {
+  if (typeof document !== 'undefined') {
+    isPipSupported.value = Boolean(document.pictureInPictureEnabled)
+    document.addEventListener('fullscreenchange', handleFullscreenChange)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', handleKeydown)
+    window.addEventListener('pagehide', handlePageHide)
+  }
+})
+
+onBeforeUnmount(() => {
+  loadSeq++
+  clearHudTimer()
+  if (splashTimer) clearTimeout(splashTimer)
+  if (resumeToastTimer) clearTimeout(resumeToastTimer)
+  if (seekFeedbackTimer) clearTimeout(seekFeedbackTimer)
+  teardownVideo()
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('fullscreenchange', handleFullscreenChange)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('keydown', handleKeydown)
+    window.removeEventListener('pagehide', handlePageHide)
+  }
+})
+</script>
+
+<template>
+  <div
+    ref="stageRef"
+    class="cinema-stage"
+    :class="{ 'cinema-stage--idle': !hudVisible && isPlaying }"
+    @mousemove="bumpHud"
+    @touchstart="bumpHud"
+  >
+    <!-- 全屏视频画布 -->
+    <video
+      ref="videoRef"
+      playsinline
+      class="cinema-video"
+      :class="{ 'cinema-video--cover': aspectCover }"
+      @click="handleStageClick"
+      @dblclick="handleStageDblClick"
+      @loadedmetadata="handleLoadedMetadata"
+      @playing="handlePlaying"
+      @pause="handlePause"
+      @waiting="buffering = true"
+      @canplay="buffering = false"
+      @timeupdate="handleTimeUpdate"
+      @progress="handleProgress"
+      @ended="handleEnded"
+      @error="handleVideoError"
+      @enterpictureinpicture="isPipActive = true"
+      @leavepictureinpicture="isPipActive = false"
+    />
+
+    <!-- 自定义影院字幕叠加层（随 HUD 自动避让底部控制栏） -->
+    <div
+      v-if="activeSubtitleLines.length > 0"
+      class="cinema-subtitles"
+      :class="[
+        `cinema-subtitles--${subtitleSize}`,
+        { 'cinema-subtitles--raised': hudVisible || activePopover !== 'none' },
+      ]"
+      aria-live="off"
+    >
+      <div v-for="(line, idx) in activeSubtitleLines" :key="idx" class="cinema-subtitles__line">
+        {{ line }}
+      </div>
+    </div>
+
+    <!-- 开播规格毛玻璃胶囊（对齐 App PlaybackInfoView splashStrip） -->
+    <Transition name="fade">
+      <div v-if="showSplashSpec && specBadges.length > 0 && !infoOpen" class="cinema-splash-spec num">
+        <template v-for="(badge, idx) in specBadges" :key="badge.label">
+          <span v-if="idx > 0" class="cinema-splash-spec__div" />
+          <span class="cinema-splash-spec__item" :class="{ 'is-accent': badge.accent }">
+            {{ badge.label }}
+          </span>
+        </template>
+      </div>
+    </Transition>
+
+    <!-- 续播位置提示与从头播放快捷胶囊 -->
+    <Transition name="fade">
+      <div v-if="resumeToastTime" class="cinema-resume-toast num">
+        <VIcon icon="mdi-history" size="16" />
+        <span>{{ t('localLibrary.player.resumedFrom', { time: resumeToastTime }) }}</span>
+        <button type="button" class="cinema-resume-toast__btn" @click="seekTo(0)">
+          {{ t('localLibrary.player.playFromStart') }}
+        </button>
+      </div>
+    </Transition>
+
+    <!-- 快进/快退/倍速/音量居中反馈气泡 -->
+    <Transition name="fade">
+      <div v-if="seekFeedback" class="cinema-seek-toast num" :class="`cinema-seek-toast--${seekFeedback.side}`">
+        {{ seekFeedback.text }}
+      </div>
+    </Transition>
+
+    <!-- 缓冲加载指示器 -->
+    <div v-if="(loading || buffering) && !errorMsg" class="cinema-loader" aria-busy="true">
+      <div class="cinema-loader__pill">
+        <VProgressCircular indeterminate color="white" size="34" width="3" />
+      </div>
+    </div>
+
+    <!-- 错误提示与一键切换兼容转码流 -->
+    <div v-if="errorMsg" class="cinema-error-overlay">
+      <div class="cinema-error-card">
+        <VIcon icon="mdi-alert-circle-outline" size="42" class="mb-3" />
+        <div class="cinema-error-card__text mb-4">{{ errorMsg }}</div>
+        <div class="d-flex align-center justify-center gap-3 flex-wrap">
+          <VBtn
+            v-if="compatibleHlsSource"
+            color="primary"
+            rounded="pill"
+            prepend-icon="mdi-swap-horizontal"
+            @click="selectSourceVersion(compatibleHlsSource.id)"
+          >
+            {{ t('localLibrary.player.switchCompatible') }}
+          </VBtn>
+          <VBtn variant="tonal" color="white" rounded="pill" prepend-icon="mdi-refresh" @click="loadPlaybackPage">
+            {{ t('common.retry') }}
+          </VBtn>
+          <VBtn variant="text" color="white" rounded="pill" @click="closePlayerWindow">
+            {{ t('localLibrary.player.closeWindow') }}
+          </VBtn>
+        </div>
+      </div>
+    </div>
+
+    <!-- 即将播放下一集浮层（对齐 App configureUpNextOverlay） -->
+    <Transition name="fade">
+      <div v-if="upNextVisible && nextEpisode" class="cinema-upnext">
+        <div class="cinema-upnext__thumb">
+          <img
+            :src="
+              localResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster) || noImage
+            "
+            :alt="nextEpisode.title"
+          />
+          <span v-if="formatEpisodeCode(nextEpisode)" class="cinema-upnext__code num">
+            {{ formatEpisodeCode(nextEpisode) }}
+          </span>
+        </div>
+        <div class="cinema-upnext__body">
+          <div class="cinema-upnext__eyebrow num">{{ t('localLibrary.player.upNext') }} · {{ upNextCountdown }}s</div>
+          <div class="cinema-upnext__title">{{ nextEpisode.title }}</div>
+          <div class="cinema-upnext__actions">
+            <button type="button" class="cinema-upnext__play" @click="switchEpisode(nextEpisode)">
+              <VIcon icon="mdi-play" size="16" />
+              <span>{{ t('localLibrary.player.playNow') }}</span>
+            </button>
+            <button type="button" class="cinema-upnext__cancel" @click="dismissUpNext">
+              {{ t('localLibrary.player.cancel') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- ==================== 顶部影院控制条（对齐 App configureTopBar） ==================== -->
+    <header class="cinema-top-bar" :class="{ 'is-hidden': !hudVisible && isPlaying }">
+      <div class="cinema-top-bar__left">
+        <button
+          type="button"
+          class="cinema-icon-btn"
+          :title="t('localLibrary.player.closeWindow')"
+          :aria-label="t('localLibrary.player.closeWindow')"
+          @click="closePlayerWindow"
+        >
+          <VIcon icon="mdi-arrow-left" size="22" />
+        </button>
+
+        <div class="cinema-title-block">
+          <div class="cinema-title-block__main">{{ displayTitle }}</div>
+          <div v-if="currentChapter?.title || syncFailed" class="cinema-title-block__sub">
+            <span v-if="currentChapter?.title">{{ currentChapter.title }}</span>
+            <span v-if="syncFailed" class="cinema-sync-warn">{{ t('localLibrary.syncFailed') }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="cinema-top-bar__right">
+        <button
+          type="button"
+          class="cinema-pill-btn"
+          :class="{ 'is-active': infoOpen }"
+          :title="t('localLibrary.player.info')"
+          @click="infoOpen = !infoOpen"
+        >
+          <VIcon icon="mdi-information-outline" size="18" />
+          <span class="cinema-pill-btn__label">{{ t('localLibrary.player.info') }}</span>
+        </button>
+
+        <button
+          v-if="chapters.length > 0"
+          type="button"
+          class="cinema-pill-btn"
+          :class="{ 'is-active': activeDrawer === 'chapters' }"
+          :title="t('localLibrary.player.chapters')"
+          @click="toggleDrawer('chapters')"
+        >
+          <VIcon icon="mdi-bookmark-outline" size="18" />
+          <span class="cinema-pill-btn__label">{{ t('localLibrary.player.chapters') }}</span>
+        </button>
+
+        <button
+          v-if="queueEpisodes.length > 1"
+          type="button"
+          class="cinema-pill-btn"
+          :class="{ 'is-active': activeDrawer === 'queue' }"
+          :title="t('localLibrary.player.queue')"
+          @click="toggleDrawer('queue')"
+        >
+          <VIcon icon="mdi-playlist-play" size="20" />
+          <span class="cinema-pill-btn__label">{{ t('localLibrary.player.queue') }}</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== 居中快捷播放控制（仅 HUD 显式时可见） ==================== -->
+    <div v-if="!loading && !errorMsg" class="cinema-center-controls" :class="{ 'is-hidden': !hudVisible && isPlaying }">
+      <button
+        v-if="prevEpisode"
+        type="button"
+        class="cinema-center-btn"
+        :aria-label="t('localLibrary.prevEpisode')"
+        @click="switchEpisode(prevEpisode)"
+      >
+        <VIcon icon="mdi-skip-previous" size="26" />
+      </button>
+
+      <button
+        type="button"
+        class="cinema-center-btn"
+        :aria-label="t('localLibrary.player.rewind10')"
+        @click="seekBy(-10)"
+      >
+        <VIcon icon="mdi-rewind-10" size="26" />
+      </button>
+
+      <button
+        type="button"
+        class="cinema-center-btn cinema-center-btn--primary"
+        :aria-label="isPlaying ? 'Pause' : 'Play'"
+        @click="togglePlayPause"
+      >
+        <VIcon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" size="36" />
+      </button>
+
+      <button
+        type="button"
+        class="cinema-center-btn"
+        :aria-label="t('localLibrary.player.forward10')"
+        @click="seekBy(10)"
+      >
+        <VIcon icon="mdi-fast-forward-10" size="26" />
+      </button>
+
+      <button
+        v-if="nextEpisode"
+        type="button"
+        class="cinema-center-btn"
+        :aria-label="t('localLibrary.nextEpisode')"
+        @click="switchEpisode(nextEpisode)"
+      >
+        <VIcon icon="mdi-skip-next" size="26" />
+      </button>
+    </div>
+
+    <!-- ==================== 底部影院控制栏（时间轴 + 完整播放控件） ==================== -->
+    <footer class="cinema-bottom-bar" :class="{ 'is-hidden': !hudVisible && isPlaying }">
+      <!-- 交互式进度时间轴（含缓冲轨、章节刻度与悬停预览时间） -->
+      <div class="cinema-timeline-wrap">
+        <div
+          v-if="scrubHoverRatio !== null && duration > 0"
+          class="cinema-scrub-tooltip num"
+          :style="{ insetInlineStart: `${Math.min(94, Math.max(6, scrubHoverRatio * 100))}%` }"
+        >
+          <div>{{ formatTime(scrubHoverTime) }}</div>
+          <div v-if="hoverChapterTitle" class="cinema-scrub-tooltip__chapter">{{ hoverChapterTitle }}</div>
+        </div>
+
+        <div
+          ref="timelineRef"
+          class="cinema-timeline"
+          role="slider"
+          :aria-valuemin="0"
+          :aria-valuemax="Math.round(duration)"
+          :aria-valuenow="Math.round(currentTime)"
+          @pointerdown="onTimelinePointerDown"
+          @pointermove="onTimelinePointerMove"
+          @pointerup="onTimelinePointerUp"
+          @pointercancel="onTimelinePointerUp"
+          @pointerleave="onTimelineLeave"
+        >
+          <div class="cinema-timeline__rail">
+            <div class="cinema-timeline__buffered" :style="{ inlineSize: `${bufferedPercent}%` }" />
+            <div class="cinema-timeline__played" :style="{ inlineSize: `${playedPercent}%` }" />
+            <!-- 章节刻度点 -->
+            <span
+              v-for="ch in chapters"
+              :key="ch.start_ms"
+              class="cinema-timeline__chapter-dot"
+              :style="{
+                insetInlineStart: duration > 0 ? `${Math.min(100, (ch.start_ms / 1000 / duration) * 100)}%` : '0%',
+              }"
+            />
+          </div>
+          <div class="cinema-timeline__thumb" :style="{ insetInlineStart: `${playedPercent}%` }" />
+        </div>
+      </div>
+
+      <!-- 控制按钮行 -->
+      <div class="cinema-controls-row">
+        <div class="cinema-controls-group">
+          <button type="button" class="cinema-icon-btn" @click="togglePlayPause">
+            <VIcon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" size="24" />
+          </button>
+
+          <button
+            v-if="prevEpisode"
+            type="button"
+            class="cinema-icon-btn"
+            :title="t('localLibrary.prevEpisode')"
+            @click="switchEpisode(prevEpisode)"
+          >
+            <VIcon icon="mdi-skip-previous" size="21" />
+          </button>
+
+          <button
+            v-if="nextEpisode"
+            type="button"
+            class="cinema-icon-btn"
+            :title="t('localLibrary.nextEpisode')"
+            @click="switchEpisode(nextEpisode)"
+          >
+            <VIcon icon="mdi-skip-next" size="21" />
+          </button>
+
+          <div class="cinema-volume-group">
+            <button
+              type="button"
+              class="cinema-icon-btn"
+              :title="muted ? t('localLibrary.player.unmute') : t('localLibrary.player.mute')"
+              @click="toggleMute"
+            >
+              <VIcon
+                :icon="
+                  muted || volume === 0 ? 'mdi-volume-off' : volume < 0.5 ? 'mdi-volume-medium' : 'mdi-volume-high'
+                "
+                size="21"
+              />
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              :value="muted ? 0 : volume"
+              class="cinema-volume-slider"
+              aria-label="Volume"
+              @input="onVolumeInput"
+            />
+          </div>
+
+          <span class="cinema-time-readout num"> {{ formatTime(currentTime) }} / {{ formatTime(duration) }} </span>
+        </div>
+
+        <div class="cinema-controls-group">
+          <!-- 版本选择弹出菜单 -->
+          <div v-if="sources.length > 1" class="cinema-popover-anchor">
+            <button
+              type="button"
+              class="cinema-text-btn"
+              :class="{ 'is-active': activePopover === 'version' }"
+              @click="togglePopover('version')"
+            >
+              <VIcon icon="mdi-tune-variant" size="17" />
+              <span>{{ t('localLibrary.player.version') }}</span>
+            </button>
+
+            <div v-if="activePopover === 'version'" class="cinema-popover">
+              <div class="cinema-popover__title">{{ t('localLibrary.player.version') }}</div>
+              <button
+                v-for="src in sources"
+                :key="src.id"
+                type="button"
+                class="cinema-popover__item"
+                :class="{ 'is-selected': src.id === selectedSourceId }"
+                @click="selectSourceVersion(src.id)"
+              >
+                <span class="text-truncate">{{ formatSourceLabel(src) }}</span>
+                <VIcon v-if="src.id === selectedSourceId" icon="mdi-check" size="16" />
+              </button>
+            </div>
+          </div>
+
+          <!-- 音轨菜单（浏览器暴露多音轨时支持切换） -->
+          <div v-if="htmlAudioTracks.length > 1" class="cinema-popover-anchor">
+            <button
+              type="button"
+              class="cinema-text-btn"
+              :class="{ 'is-active': activePopover === 'audio' }"
+              @click="togglePopover('audio')"
+            >
+              <VIcon icon="mdi-waveform" size="17" />
+              <span>{{ t('localLibrary.player.audio') }}</span>
+            </button>
+
+            <div v-if="activePopover === 'audio'" class="cinema-popover">
+              <div class="cinema-popover__title">{{ t('localLibrary.player.audio') }}</div>
+              <button
+                v-for="track in htmlAudioTracks"
+                :key="track.id"
+                type="button"
+                class="cinema-popover__item"
+                :class="{ 'is-selected': track.enabled }"
+                @click="selectHtmlAudioTrack(track.id)"
+              >
+                <span class="text-truncate">{{ track.label }}</span>
+                <VIcon v-if="track.enabled" icon="mdi-check" size="16" />
+              </button>
+            </div>
+          </div>
+
+          <!-- 字幕菜单（轨道切换 + 字号 + 时间偏移微调） -->
+          <div class="cinema-popover-anchor">
+            <button
+              type="button"
+              class="cinema-text-btn"
+              :class="{ 'is-active': activePopover === 'subtitle' || activeSubtitleId !== 'off' }"
+              @click="togglePopover('subtitle')"
+            >
+              <VIcon icon="mdi-subtitles-outline" size="18" />
+              <span>{{ t('localLibrary.player.subtitles') }}</span>
+            </button>
+
+            <div v-if="activePopover === 'subtitle'" class="cinema-popover cinema-popover--wide">
+              <div class="cinema-popover__title">{{ t('localLibrary.player.subtitles') }}</div>
+              <button
+                type="button"
+                class="cinema-popover__item"
+                :class="{ 'is-selected': activeSubtitleId === 'off' }"
+                @click="activeSubtitleId = 'off'"
+              >
+                <span>{{ t('localLibrary.player.subtitlesOff') }}</span>
+                <VIcon v-if="activeSubtitleId === 'off'" icon="mdi-check" size="16" />
+              </button>
+              <button
+                v-for="sub in loadedSubtitles"
+                :key="sub.id"
+                type="button"
+                class="cinema-popover__item"
+                :class="{ 'is-selected': activeSubtitleId === sub.id }"
+                @click="activeSubtitleId = sub.id"
+              >
+                <span class="text-truncate">{{ sub.label }}</span>
+                <VIcon v-if="activeSubtitleId === sub.id" icon="mdi-check" size="16" />
+              </button>
+              <div v-if="!loadedSubtitles.length" class="cinema-popover__empty">
+                {{ t('localLibrary.player.noSubtitles') }}
+              </div>
+
+              <template v-if="loadedSubtitles.length > 0">
+                <div class="cinema-popover__divider" />
+                <div class="cinema-popover__setting">
+                  <span>{{ t('localLibrary.player.subtitleSize') }}</span>
+                  <div class="cinema-seg-group">
+                    <button
+                      v-for="sz in ['small', 'medium', 'large'] as const"
+                      :key="sz"
+                      type="button"
+                      class="cinema-seg-btn"
+                      :class="{ 'is-active': subtitleSize === sz }"
+                      @click="subtitleSize = sz"
+                    >
+                      {{
+                        sz === 'small'
+                          ? t('localLibrary.player.sizeSmall')
+                          : sz === 'medium'
+                            ? t('localLibrary.player.sizeMedium')
+                            : t('localLibrary.player.sizeLarge')
+                      }}
+                    </button>
+                  </div>
+                </div>
+                <div class="cinema-popover__setting">
+                  <span>{{ t('localLibrary.player.subtitleOffset') }}</span>
+                  <div class="cinema-seg-group num">
+                    <button type="button" class="cinema-seg-btn" @click="adjustSubtitleOffset(-0.5)">-0.5s</button>
+                    <button type="button" class="cinema-seg-btn is-active" @click="subtitleOffset = 0">
+                      {{ subtitleOffset > 0 ? `+${subtitleOffset}s` : `${subtitleOffset}s` }}
+                    </button>
+                    <button type="button" class="cinema-seg-btn" @click="adjustSubtitleOffset(0.5)">+0.5s</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- 倍速弹出菜单 -->
+          <div class="cinema-popover-anchor">
+            <button
+              type="button"
+              class="cinema-text-btn num"
+              :class="{ 'is-active': activePopover === 'speed' || playbackRate !== 1 }"
+              @click="togglePopover('speed')"
+            >
+              <span>{{ playbackRate === 1 ? t('localLibrary.player.speed') : `${playbackRate}×` }}</span>
+            </button>
+
+            <div v-if="activePopover === 'speed'" class="cinema-popover">
+              <div class="cinema-popover__title">{{ t('localLibrary.player.speed') }}</div>
+              <button
+                v-for="rate in speedPresets"
+                :key="rate"
+                type="button"
+                class="cinema-popover__item num"
+                :class="{ 'is-selected': playbackRate === rate }"
+                @click="setRate(rate)"
+              >
+                <span>{{ rate }}×</span>
+                <VIcon v-if="playbackRate === rate" icon="mdi-check" size="16" />
+              </button>
+            </div>
+          </div>
+
+          <!-- 画面比例切换 -->
+          <button
+            type="button"
+            class="cinema-icon-btn"
+            :title="aspectCover ? t('localLibrary.player.aspectContain') : t('localLibrary.player.aspectCover')"
+            @click="aspectCover = !aspectCover"
+          >
+            <VIcon :icon="aspectCover ? 'mdi-arrow-collapse-all' : 'mdi-arrow-expand-all'" size="19" />
+          </button>
+
+          <!-- 画中画 -->
+          <button
+            v-if="isPipSupported"
+            type="button"
+            class="cinema-icon-btn"
+            :class="{ 'is-active': isPipActive }"
+            :title="t('localLibrary.player.pip')"
+            @click="togglePip"
+          >
+            <VIcon icon="mdi-picture-in-picture-bottom-right" size="20" />
+          </button>
+
+          <!-- 全屏 -->
+          <button
+            type="button"
+            class="cinema-icon-btn"
+            :title="isFullscreen ? t('localLibrary.player.exitFullscreen') : t('localLibrary.player.fullscreen')"
+            @click="toggleFullscreen"
+          >
+            <VIcon :icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'" size="22" />
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- ==================== 右侧磨砂抽屉：选集列表 / 章节列表 ==================== -->
+    <Transition name="drawer-slide">
+      <aside v-if="activeDrawer !== 'none'" class="cinema-drawer" @click.stop>
+        <div class="cinema-drawer__header">
+          <h2 class="cinema-drawer__title">
+            {{ activeDrawer === 'queue' ? t('localLibrary.player.queue') : t('localLibrary.player.chapters') }}
+          </h2>
+          <button type="button" class="cinema-icon-btn" @click="activeDrawer = 'none'">
+            <VIcon icon="mdi-close" size="20" />
+          </button>
+        </div>
+
+        <!-- 选集队列 -->
+        <div v-if="activeDrawer === 'queue'" class="cinema-drawer__body">
+          <button
+            v-for="ep in queueEpisodes"
+            :key="ep.item_id"
+            type="button"
+            class="cinema-queue-row"
+            :class="{ 'is-active': ep.item_id === detail?.item_id }"
+            @click="switchEpisode(ep)"
+          >
+            <div class="cinema-queue-row__thumb">
+              <img
+                :src="localResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster) || noImage"
+                :alt="ep.title"
+              />
+              <span v-if="formatEpisodeCode(ep)" class="cinema-queue-row__code num">
+                {{ formatEpisodeCode(ep) }}
+              </span>
+              <span v-if="ep.played" class="cinema-queue-row__played">
+                <VIcon icon="mdi-check" size="12" />
+              </span>
+            </div>
+            <div class="cinema-queue-row__info">
+              <div class="cinema-queue-row__title">{{ ep.title }}</div>
+              <div class="cinema-queue-row__meta num">
+                <span v-if="ep.item_id === detail?.item_id" class="cinema-queue-row__now">
+                  {{ t('localLibrary.nowPlaying') }}
+                </span>
+                <span v-else-if="ep.duration_ms">{{ formatTime(ep.duration_ms / 1000) }}</span>
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <!-- 章节列表 -->
+        <div v-else class="cinema-drawer__body">
+          <button
+            v-for="ch in chapters"
+            :key="ch.start_ms"
+            type="button"
+            class="cinema-chapter-row"
+            :class="{ 'is-active': currentChapter?.start_ms === ch.start_ms }"
+            @click="selectChapter(ch)"
+          >
+            <span class="cinema-chapter-row__time num">{{ formatTime(ch.start_ms / 1000) }}</span>
+            <span class="cinema-chapter-row__title">{{ ch.title || formatTime(ch.start_ms / 1000) }}</span>
+          </button>
+          <div v-if="!chapters.length" class="cinema-popover__empty">
+            {{ t('localLibrary.player.noChapters') }}
+          </div>
+        </div>
+      </aside>
+    </Transition>
+
+    <!-- ==================== 播放信息面板（对齐 App PlaybackInfoView） ==================== -->
+    <Transition name="fade">
+      <div v-if="infoOpen" class="cinema-info-backdrop" @click.self="infoOpen = false">
+        <div class="cinema-info-panel">
+          <div class="cinema-info-panel__header">
+            <h2 class="cinema-info-panel__title">{{ t('localLibrary.player.info') }}</h2>
+            <button type="button" class="cinema-icon-btn" @click="infoOpen = false">
+              <VIcon icon="mdi-close" size="20" />
+            </button>
+          </div>
+
+          <div v-if="specBadges.length > 0" class="cinema-info-badges num">
+            <template v-for="(badge, idx) in specBadges" :key="badge.label">
+              <span v-if="idx > 0" class="cinema-splash-spec__div" />
+              <span class="cinema-splash-spec__item" :class="{ 'is-accent': badge.accent }">
+                {{ badge.label }}
+              </span>
+            </template>
+          </div>
+
+          <div class="cinema-info-grid num">
+            <div class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.playMethod') }}</span>
+              <span class="cinema-info-row__val">
+                {{ isHlsSource ? t('localLibrary.player.hlsTranscode') : t('localLibrary.player.directPlay') }}
+              </span>
+            </div>
+            <div v-if="videoStream?.width && videoStream?.height" class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.resolution') }}</span>
+              <span class="cinema-info-row__val">{{ videoStream.width }} × {{ videoStream.height }}</span>
+            </div>
+            <div v-if="videoStream?.codec" class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.videoCodec') }}</span>
+              <span class="cinema-info-row__val">
+                {{ videoStream.codec.toUpperCase() }}
+                <template v-if="videoStream.video_range"> · {{ videoStream.video_range }}</template>
+              </span>
+            </div>
+            <div v-if="audioStreams.length > 0" class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.audioInfo') }}</span>
+              <span class="cinema-info-row__val">
+                {{
+                  audioStreams[0].display_title ||
+                  [audioStreams[0].codec?.toUpperCase(), audioStreams[0].channel_layout].filter(Boolean).join(' · ')
+                }}
+              </span>
+            </div>
+            <div v-if="activeSource?.container" class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.container') }}</span>
+              <span class="cinema-info-row__val">{{ activeSource.container.toUpperCase() }}</span>
+            </div>
+            <div v-if="activeSource?.size || manifest?.file_size" class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.fileSize') }}</span>
+              <span class="cinema-info-row__val">{{ formatFileSize(activeSource?.size || manifest?.file_size) }}</span>
+            </div>
+            <div v-if="activeSource?.bitrate" class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.bitrate') }}</span>
+              <span class="cinema-info-row__val">{{ formatBitrate(activeSource.bitrate) }}</span>
+            </div>
+            <div class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.buffered') }}</span>
+              <span class="cinema-info-row__val"> {{ Math.max(0, Math.round(bufferedEnd - currentTime)) }}s </span>
+            </div>
+            <div class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.playbackRate') }}</span>
+              <span class="cinema-info-row__val">{{ playbackRate }}×</span>
+            </div>
+          </div>
+
+          <div class="cinema-info-shortcuts">
+            <span class="cinema-info-shortcuts__label">{{ t('localLibrary.player.shortcuts') }}</span>
+            <span class="cinema-info-shortcuts__text">{{ t('localLibrary.player.shortcutsHint') }}</span>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </div>
+</template>
+
+<style scoped>
+.cinema-stage {
+  position: relative;
+  inline-size: 100vw;
+  block-size: 100dvh;
+  overflow: hidden;
+  background: #000;
+  color: var(--mp-on-media);
+  user-select: none;
+}
+
+.cinema-stage--idle {
+  cursor: none;
+}
+
+.cinema-video {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.cinema-video--cover {
+  object-fit: cover;
+}
+
+/* 自定义影院字幕叠加层 */
+.cinema-subtitles {
+  position: absolute;
+  inset-inline: 8%;
+  inset-block-end: 42px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  text-align: center;
+  transition: inset-block-end 200ms ease;
+}
+
+.cinema-subtitles--raised {
+  inset-block-end: 118px;
+}
+
+.cinema-subtitles__line {
+  display: inline-block;
+  max-inline-size: 86ch;
+  padding-block: 4px;
+  padding-inline: 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.56);
+  color: var(--mp-on-media);
+  font-weight: 600;
+  line-height: 1.4;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  white-space: pre-line;
+}
+
+.cinema-subtitles--small .cinema-subtitles__line {
+  font-size: var(--mp-text-body);
+}
+
+.cinema-subtitles--medium .cinema-subtitles__line {
+  font-size: var(--mp-text-page-title);
+}
+
+.cinema-subtitles--large .cinema-subtitles__line {
+  font-size: var(--mp-text-display);
+}
+
+/* 开播规格毛玻璃胶囊 */
+.cinema-splash-spec {
+  position: absolute;
+  inset-inline-end: 24px;
+  inset-block-end: 116px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  padding-inline: 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(13, 14, 17, 0.68);
+  backdrop-filter: blur(14px);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.cinema-splash-spec__div {
+  inline-size: 1px;
+  block-size: 11px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.cinema-splash-spec__item {
+  color: var(--mp-on-media);
+}
+
+.cinema-splash-spec__item.is-accent {
+  color: var(--mp-on-media-rating);
+}
+
+/* 续播提示胶囊 */
+.cinema-resume-toast {
+  position: absolute;
+  inset-inline-start: 24px;
+  inset-block-end: 116px;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 7px;
+  padding-inline: 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(13, 14, 17, 0.78);
+  backdrop-filter: blur(14px);
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-subbody);
+}
+
+.cinema-resume-toast__btn {
+  border: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: var(--mp-on-media);
+  border-radius: 9999px;
+  padding-block: 3px;
+  padding-inline: 10px;
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cinema-resume-toast__btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* 居中/左右快进快退反馈气泡 */
+.cinema-seek-toast {
+  position: absolute;
+  inset-block-start: 50%;
+  z-index: 12;
+  padding-block: 10px;
+  padding-inline: 18px;
+  border-radius: 9999px;
+  background: rgba(13, 14, 17, 0.76);
+  backdrop-filter: blur(12px);
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-heading);
+  font-weight: 700;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.cinema-seek-toast--center {
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.cinema-seek-toast--left {
+  inset-inline-start: 16%;
+}
+
+.cinema-seek-toast--right {
+  inset-inline-end: 16%;
+}
+
+/* 居中加载圈 */
+.cinema-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.cinema-loader__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 64px;
+  block-size: 64px;
+  border-radius: 9999px;
+  background: rgba(13, 14, 17, 0.62);
+  backdrop-filter: blur(12px);
+}
+
+/* 错误浮层 */
+.cinema-error-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+.cinema-error-card {
+  max-inline-size: 460px;
+  padding: 28px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(23, 24, 28, 0.92);
+  text-align: center;
+}
+
+.cinema-error-card__text {
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-body);
+  line-height: 1.6;
+}
+
+/* 即将播放下一集浮层 */
+.cinema-upnext {
+  position: absolute;
+  inset-inline-end: 24px;
+  inset-block-end: 118px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-inline-size: 380px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(16, 18, 24, 0.88);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+}
+
+.cinema-upnext__thumb {
+  position: relative;
+  flex: 0 0 116px;
+  inline-size: 116px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #111;
+}
+
+.cinema-upnext__thumb img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.cinema-upnext__code {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 4px;
+  padding-block: 1px;
+  padding-inline: 5px;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: var(--mp-text-micro);
+  font-weight: 700;
+}
+
+.cinema-upnext__body {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cinema-upnext__eyebrow {
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+}
+
+.cinema-upnext__title {
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-body);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cinema-upnext__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 4px;
+}
+
+.cinema-upnext__play {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 5px;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 9999px;
+  background: rgb(var(--v-theme-primary));
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cinema-upnext__cancel {
+  border: 0;
+  background: transparent;
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+  cursor: pointer;
+}
+
+/* 顶部影院栏 */
+.cinema-top-bar {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 16px 36px;
+  padding-inline: 20px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0) 100%);
+  transition: opacity 220ms ease;
+}
+
+.cinema-top-bar.is-hidden,
+.cinema-bottom-bar.is-hidden,
+.cinema-center-controls.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cinema-top-bar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  flex: 1 1 0%;
+}
+
+.cinema-top-bar__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cinema-title-block {
+  min-inline-size: 0;
+}
+
+.cinema-title-block__main {
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-title);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cinema-title-block__sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+}
+
+.cinema-sync-warn {
+  color: var(--mp-on-media-rating);
+}
+
+/* 居中播放控制 */
+.cinema-center-controls {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  transform: translate(-50%, -50%);
+  transition: opacity 220ms ease;
+}
+
+.cinema-center-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 48px;
+  block-size: 48px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 9999px;
+  background: rgba(13, 14, 17, 0.56);
+  color: var(--mp-on-media);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease;
+}
+
+.cinema-center-btn:hover {
+  transform: scale(1.07);
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.cinema-center-btn--primary {
+  inline-size: 66px;
+  block-size: 66px;
+  background: rgba(13, 14, 17, 0.72);
+}
+
+/* 底部控制栏 */
+.cinema-bottom-bar {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-block: 38px 16px;
+  padding-inline: 20px;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0) 100%);
+  transition: opacity 220ms ease;
+}
+
+/* 交互式时间轴 */
+.cinema-timeline-wrap {
+  position: relative;
+  padding-block: 6px;
+}
+
+.cinema-scrub-tooltip {
+  position: absolute;
+  inset-block-end: 26px;
+  padding-block: 4px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  background: rgba(13, 14, 17, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.cinema-scrub-tooltip__chapter {
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-micro);
+  font-weight: 500;
+  max-inline-size: 26ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cinema-timeline {
+  position: relative;
+  block-size: 16px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.cinema-timeline__rail {
+  position: relative;
+  inline-size: 100%;
+  block-size: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+  transition: block-size 140ms ease;
+}
+
+.cinema-timeline:hover .cinema-timeline__rail {
+  block-size: 6px;
+}
+
+.cinema-timeline__buffered {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.cinema-timeline__played {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: rgb(var(--v-theme-primary));
+  border-radius: 9999px;
+}
+
+.cinema-timeline__chapter-dot {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 2px;
+  background: rgba(255, 255, 255, 0.78);
+  pointer-events: none;
+}
+
+.cinema-timeline__thumb {
+  position: absolute;
+  inset-block-start: 50%;
+  inline-size: 13px;
+  block-size: 13px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  transform: translate(-50%, -50%) scale(0.85);
+  transition: transform 140ms ease;
+  pointer-events: none;
+}
+
+.cinema-timeline:hover .cinema-timeline__thumb {
+  transform: translate(-50%, -50%) scale(1.1);
+}
+
+/* 按钮与音量条 */
+.cinema-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cinema-controls-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cinema-icon-btn,
+.cinema-pill-btn,
+.cinema-text-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--mp-on-media);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.cinema-icon-btn {
+  inline-size: 36px;
+  block-size: 36px;
+}
+
+.cinema-pill-btn {
+  block-size: 34px;
+  padding-inline: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(13, 14, 17, 0.45);
+  backdrop-filter: blur(10px);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+}
+
+.cinema-text-btn {
+  block-size: 34px;
+  padding-inline: 10px;
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+}
+
+.cinema-icon-btn:hover,
+.cinema-pill-btn:hover,
+.cinema-text-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.cinema-icon-btn.is-active,
+.cinema-pill-btn.is-active,
+.cinema-text-btn.is-active {
+  background: rgba(var(--v-theme-primary), 0.32);
+  border-color: rgba(var(--v-theme-primary), 0.6);
+}
+
+.cinema-volume-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cinema-volume-slider {
+  inline-size: 76px;
+  accent-color: rgb(var(--v-theme-primary));
+  cursor: pointer;
+}
+
+.cinema-time-readout {
+  margin-inline-start: 6px;
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* 底部弹出菜单（版本 / 字幕 / 音轨 / 倍速） */
+.cinema-popover-anchor {
+  position: relative;
+}
+
+.cinema-popover {
+  position: absolute;
+  inset-block-end: 46px;
+  inset-inline-end: 0;
+  z-index: 25;
+  min-inline-size: 164px;
+  max-inline-size: 280px;
+  max-block-size: 62vh;
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 26, 0.94);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cinema-popover--wide {
+  min-inline-size: 248px;
+}
+
+.cinema-popover__title {
+  padding-block: 4px 6px;
+  padding-inline: 10px;
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-micro);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.cinema-popover__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  inline-size: 100%;
+  padding-block: 8px;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-subbody);
+  text-align: start;
+  cursor: pointer;
+}
+
+.cinema-popover__item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cinema-popover__item.is-selected {
+  background: rgba(var(--v-theme-primary), 0.24);
+  font-weight: 600;
+}
+
+.cinema-popover__empty {
+  padding: 12px 10px;
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+  text-align: center;
+}
+
+.cinema-popover__divider {
+  block-size: 1px;
+  margin-block: 6px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.cinema-popover__setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 6px;
+  padding-inline: 8px;
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+}
+
+.cinema-seg-group {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.cinema-seg-btn {
+  padding-block: 3px;
+  padding-inline: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-micro);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cinema-seg-btn.is-active {
+  border-color: rgba(var(--v-theme-primary), 0.7);
+  background: rgba(var(--v-theme-primary), 0.3);
+}
+
+/* 右侧抽屉（选集 / 章节） */
+.cinema-drawer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 30;
+  inline-size: min(360px, 88vw);
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 17, 22, 0.92);
+  backdrop-filter: blur(22px);
+}
+
+.cinema-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-block-end: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.cinema-drawer__title {
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-title);
+  font-weight: 700;
+}
+
+.cinema-drawer__body {
+  flex: 1 1 0%;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cinema-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--mp-on-media);
+  text-align: start;
+  cursor: pointer;
+}
+
+.cinema-queue-row:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cinema-queue-row.is-active {
+  border-color: rgba(var(--v-theme-primary), 0.7);
+  background: rgba(var(--v-theme-primary), 0.2);
+}
+
+.cinema-queue-row__thumb {
+  position: relative;
+  flex: 0 0 104px;
+  inline-size: 104px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #111;
+}
+
+.cinema-queue-row__thumb img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.cinema-queue-row__code {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 4px;
+  padding-block: 1px;
+  padding-inline: 5px;
+  border-radius: 9999px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: var(--mp-text-micro);
+  font-weight: 700;
+}
+
+.cinema-queue-row__played {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 9999px;
+  background: rgba(var(--mp-success-rgb), 0.92);
+}
+
+.cinema-queue-row__info {
+  min-inline-size: 0;
+  flex: 1 1 0%;
+}
+
+.cinema-queue-row__title {
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-subbody);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cinema-queue-row__meta {
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+  margin-block-start: 3px;
+}
+
+.cinema-queue-row__now {
+  color: var(--mp-on-media-rating);
+  font-weight: 600;
+}
+
+.cinema-chapter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--mp-on-media);
+  text-align: start;
+  cursor: pointer;
+}
+
+.cinema-chapter-row:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cinema-chapter-row.is-active {
+  border-color: rgba(var(--v-theme-primary), 0.65);
+  background: rgba(var(--v-theme-primary), 0.22);
+}
+
+.cinema-chapter-row__time {
+  flex-shrink: 0;
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+}
+
+.cinema-chapter-row__title {
+  font-size: var(--mp-text-subbody);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 播放信息面板（对齐 App PlaybackInfoView） */
+.cinema-info-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(6px);
+}
+
+.cinema-info-panel {
+  inline-size: min(560px, 100%);
+  max-block-size: 86vh;
+  overflow-y: auto;
+  padding: 20px 22px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 26, 0.92);
+  backdrop-filter: blur(20px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cinema-info-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cinema-info-panel__title {
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-heading);
+  font-weight: 700;
+}
+
+.cinema-info-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding-block: 5px;
+  padding-inline: 12px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+}
+
+.cinema-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 20px;
+  padding-block: 10px;
+  border-block: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.cinema-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--mp-text-subbody);
+}
+
+.cinema-info-row__key {
+  color: var(--mp-on-media-muted);
+}
+
+.cinema-info-row__val {
+  color: var(--mp-on-media);
+  font-weight: 600;
+  text-align: end;
+}
+
+.cinema-info-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cinema-info-shortcuts__label {
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+}
+
+.cinema-info-shortcuts__text {
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+  line-height: 1.5;
+}
+
+/* 动画过渡 */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 180ms ease;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.drawer-slide-enter-active,
+.drawer-slide-leave-active {
+  transition: transform 220ms ease;
+}
+
+.drawer-slide-enter-from,
+.drawer-slide-leave-to {
+  transform: translateX(100%);
+}
+
+@media (max-width: 760px) {
+  .cinema-pill-btn__label,
+  .cinema-volume-slider {
+    display: none;
+  }
+
+  .cinema-top-bar,
+  .cinema-bottom-bar {
+    padding-inline: 12px;
+  }
+
+  .cinema-center-controls {
+    gap: 12px;
+  }
+
+  .cinema-upnext {
+    inset-inline: 12px;
+    max-inline-size: none;
+  }
+}
+</style>

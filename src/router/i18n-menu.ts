@@ -77,12 +77,13 @@ export function getNavMenus(t: Composer['t']): NavMenu[] {
     ...(hasLocalLibrary.value
       ? [
           {
-            title: t('localLibrary.title'),
+            title: t('navItems.mediaInfo'),
             icon: 'mdi-movie-open-outline',
             iconColor: 'primary',
             to: '/media-library/local',
             header: t('menu.discovery'),
             admin: false,
+            tabs: getLocalLibraryTabs(t),
           } as NavMenu,
         ]
       : []),
@@ -280,6 +281,27 @@ export function getSettingTabs(t: Composer['t']): NavMenuTabItem[] {
       icon: 'mdi-message-processing-outline',
       tab: 'messaging',
       description: t('settingTabs.messaging.description'),
+    },
+  ]
+}
+
+/** 返回媒体库页的业务标签。 */
+export function getLocalLibraryTabs(t: Composer['t']): NavMenuTabItem[] {
+  return [
+    {
+      title: t('localLibrary.browse'),
+      icon: 'mdi-movie-open-outline',
+      tab: 'browse',
+    },
+    {
+      title: t('localLibrary.playing'),
+      icon: 'mdi-play-circle-outline',
+      tab: 'playing',
+    },
+    {
+      title: t('localLibrary.favorites'),
+      icon: 'mdi-heart-outline',
+      tab: 'favorites',
     },
   ]
 }

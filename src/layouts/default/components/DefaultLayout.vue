@@ -581,13 +581,14 @@ watch(
 // 会话退出时清空入口，旧实例的晚到响应不能向新账号展示库。
 watch(
   () => userStore.userID,
-  (_id, _old, onCleanup) => {
+  (id, _old, onCleanup) => {
     let active = true
     hasLocalLibrary.value = false
     onCleanup(() => {
       active = false
       hasLocalLibrary.value = false
     })
+    if (typeof id !== 'number' || id < 0) return
     void listMediaServerClients()
       .then(rows => {
         if (active) hasLocalLibrary.value = rows.some(row => row.name === LOCAL_SERVER && row.type === 'local')

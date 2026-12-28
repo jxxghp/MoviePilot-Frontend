@@ -362,6 +362,13 @@ const router = createRouter({
           },
         },
         {
+          path: '/media-library/play',
+          component: () => import('../pages/media-library/play.vue'),
+          meta: {
+            requiresAuth: true,
+          },
+        },
+        {
           path: '/:pathMatch(.*)*',
           component: () => import('../pages/[...all].vue'),
         },
