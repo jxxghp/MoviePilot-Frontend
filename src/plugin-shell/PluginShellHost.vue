@@ -507,6 +507,18 @@ async function handleConfigSave(newConfig: Record<string, unknown>): Promise<voi
   }
 }
 
+// 联邦组件自行完成保存后通知原生宿主同步状态，不重复提交配置。
+function handleConfigSaved(newConfig?: Record<string, unknown>): void {
+  const mount = currentMount.value
+  if (activeSurface.value === 'config' && newConfig && typeof newConfig === 'object' && !Array.isArray(newConfig)) {
+    initialConfigModel.value = newConfig
+  }
+  pluginHostBridge.send('plugin.action', {
+    mountId: mount?.mountId || '',
+    payload: { type: 'saved', pluginId: mount?.pluginId },
+  })
+}
+
 function handleSwitchSurface(): void {
   const mount = currentMount.value
   if (!mount) return
@@ -696,6 +708,7 @@ onBeforeUnmount(() => {
             @minimize="handleComponentMinimize"
             @action="handleComponentAction"
             @save="handleConfigSave"
+            @saved="handleConfigSaved"
             @switch="handleSwitchSurface"
           />
         </div>

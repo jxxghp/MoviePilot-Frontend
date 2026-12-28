@@ -131,7 +131,7 @@ function createRemoteConfig(captures: RemoteCapture[]): Component {
       hostSdk: { type: Object as PropType<PluginHostSDK> },
       subscriptionManager: Function,
     },
-    emits: ['close', 'layout', 'save', 'switch'],
+    emits: ['close', 'layout', 'save', 'saved', 'switch'],
     setup(props, { emit }) {
       captures.push({
         hostSdk: props.hostSdk,
@@ -148,8 +148,15 @@ function createRemoteConfig(captures: RemoteCapture[]): Component {
       })
       return () =>
         h('section', { 'data-testid': 'remote-config' }, [
+          h('span', { 'data-testid': 'remote-initial-config' }, JSON.stringify(props.initialConfig)),
           h('button', { onClick: () => emit('layout', { maxWidth: '72rem' }), type: 'button' }, '调整布局'),
           h('button', { onClick: () => emit('save', { enabled: false }), type: 'button' }, '远程保存'),
+          h('button', { onClick: () => emit('saved'), type: 'button' }, '自管已保存'),
+          h(
+            'button',
+            { onClick: () => emit('saved', { enabled: false, mode: 'custom' }), type: 'button' },
+            '自管已保存带配置',
+          ),
           h('button', { onClick: () => emit('switch'), type: 'button' }, '切换数据'),
           h('button', { onClick: () => emit('close'), type: 'button' }, '关闭远程配置'),
         ])
@@ -275,6 +282,40 @@ describe('PluginConfigDialog', () => {
 
     expect(result.emitted().switch).toHaveLength(1)
     expect(result.emitted().close).toHaveLength(1)
+  })
+
+  it('forwards remote saved without repeating PUT or emitting save, refreshes sidebar nav, and optionally syncs config', async () => {
+    mocks.apiGet.mockResolvedValue({ model: { enabled: true }, render_mode: 'vue' })
+    mocks.loadRemoteComponent.mockResolvedValue(createRemoteConfig([]))
+    mocks.ensureSidebarNav.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('sidebar unavailable'))
+
+    const result = await renderDialog()
+
+    expect(await screen.findByTestId('remote-initial-config')).toHaveTextContent('{"enabled":true}')
+
+    await fireEvent.click(screen.getByRole('button', { name: '自管已保存' }))
+    await waitFor(() => expect(mocks.ensureSidebarNav).toHaveBeenCalledTimes(1))
+
+    expect(mocks.ensureSidebarNav).toHaveBeenLastCalledWith(true)
+    expect(mocks.apiPut).not.toHaveBeenCalled()
+    expect(result.emitted().save).toBeUndefined()
+    expect(result.emitted().close).toBeUndefined()
+    expect(result.emitted().saved).toHaveLength(1)
+    expect(mocks.toast.success).not.toHaveBeenCalled()
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('save-progress')).not.toBeInTheDocument()
+    expect(screen.getByTestId('remote-initial-config')).toHaveTextContent('{"enabled":true}')
+
+    await fireEvent.click(screen.getByRole('button', { name: '自管已保存带配置' }))
+    await waitFor(() => expect(mocks.ensureSidebarNav).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(console.error).toHaveBeenCalledOnce())
+
+    expect(mocks.ensureSidebarNav).toHaveBeenLastCalledWith(true)
+    expect(mocks.apiPut).not.toHaveBeenCalled()
+    expect(result.emitted().save).toBeUndefined()
+    expect(result.emitted().saved).toHaveLength(2)
+    expect(mocks.toast.error).not.toHaveBeenCalled()
+    expect(screen.getByTestId('remote-initial-config')).toHaveTextContent('{"enabled":false,"mode":"custom"}')
   })
 
   it('renders the async error component when the remote Config rejects', async () => {

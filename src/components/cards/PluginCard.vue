@@ -319,6 +319,8 @@ async function showPluginInfo() {
     PluginDataDialog,
     { plugin: props.plugin },
     {
+      // 详情页内自管保存后刷新卡片状态，保持弹窗开启。
+      saved: configDone,
       switch: showPluginConfig,
     },
     { closeOn: ['close', 'switch'] },
@@ -382,6 +384,8 @@ async function showPluginConfig() {
     { plugin: props.plugin },
     {
       save: configDone,
+      // 自管保存的联邦组件触发 saved 只刷新卡片状态，保持配置弹窗开启。
+      saved: configDone,
       switch: showPluginInfo,
     },
     { closeOn: ['close', 'save', 'switch'] },
