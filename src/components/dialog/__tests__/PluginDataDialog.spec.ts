@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
   return {
     api: { get: apiGet },
     apiGet,
+    ensureSidebarNav: vi.fn(),
     loadRemoteComponent: vi.fn(),
     openSharedDialog: vi.fn(),
     nativeSubscribe: vi.fn(),
@@ -29,6 +30,10 @@ vi.mock('@/api', () => ({
 
 vi.mock('@/utils/federationLoader', () => ({
   loadRemoteComponent: mocks.loadRemoteComponent,
+}))
+
+vi.mock('@/stores/pluginSidebarNav', () => ({
+  usePluginSidebarNavStore: () => ({ ensureSidebarNav: mocks.ensureSidebarNav }),
 }))
 
 vi.mock('@/composables/usePluginNativeSubscribe', () => ({
@@ -137,7 +142,7 @@ function createRemotePage(captures: RemoteCapture[]): Component {
       subscriptionManager: Function,
       show_switch: Boolean,
     },
-    emits: ['action', 'close', 'layout', 'switch'],
+    emits: ['action', 'close', 'layout', 'saved', 'switch'],
     setup(props, { emit }) {
       captures.push({
         hostSdk: props.hostSdk,
@@ -156,6 +161,7 @@ function createRemotePage(captures: RemoteCapture[]): Component {
         h('section', { 'data-testid': 'remote-page' }, [
           h('button', { onClick: () => emit('action'), type: 'button' }, '刷新远程页面'),
           h('button', { onClick: () => emit('layout', { maxWidth: '68rem' }), type: 'button' }, '调整布局'),
+          h('button', { onClick: () => emit('saved'), type: 'button' }, '自管已保存'),
           h('button', { onClick: () => emit('switch'), type: 'button' }, '切换配置'),
           h('button', { onClick: () => emit('close'), type: 'button' }, '关闭远程页面'),
         ])
@@ -181,6 +187,8 @@ async function renderDialog(showSwitch = true) {
 describe('PluginDataDialog', () => {
   beforeEach(() => {
     mocks.apiGet.mockReset()
+    mocks.ensureSidebarNav.mockReset()
+    mocks.ensureSidebarNav.mockResolvedValue(undefined)
     mocks.loadRemoteComponent.mockReset()
     mocks.openSharedDialog.mockReset()
     mocks.nativeSubscribe.mockReset()
@@ -222,6 +230,23 @@ describe('PluginDataDialog', () => {
     expect(mocks.apiGet).toHaveBeenCalledTimes(2)
     expect(result.emitted().switch).toHaveLength(1)
     expect(result.emitted().close).toHaveLength(1)
+  })
+
+  it('forwards remote saved and refreshes sidebar nav without closing even when the refresh fails', async () => {
+    mocks.apiGet.mockResolvedValue({ render_mode: 'vue' })
+    mocks.loadRemoteComponent.mockResolvedValue(createRemotePage([]))
+    mocks.ensureSidebarNav.mockRejectedValueOnce(new Error('sidebar unavailable'))
+
+    const result = await renderDialog()
+
+    await fireEvent.click(await screen.findByRole('button', { name: '自管已保存' }))
+    await waitFor(() => expect(console.error).toHaveBeenCalledOnce())
+
+    expect(mocks.ensureSidebarNav).toHaveBeenCalledExactlyOnceWith(true)
+    expect(result.emitted().saved).toHaveLength(1)
+    expect(result.emitted().save).toBeUndefined()
+    expect(result.emitted().close).toBeUndefined()
+    expect(screen.getByTestId('remote-page')).toBeInTheDocument()
   })
 
   it('passes the same host capabilities through props and provide and forwards remote events', async () => {

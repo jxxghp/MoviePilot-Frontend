@@ -975,4 +975,101 @@ describe('plugin-shell local runtime', () => {
     expect(shellStyles).toContain(':is(.mp-shell-root, .v-overlay-container) .app-responsive-input')
     expect(shellStyles).toContain(':is(.mp-shell-root, .v-overlay-container) .v-switch--inset .v-switch__thumb')
   })
+
+  it('forwards remote saved event to native host without repeating PUT or closing', async () => {
+    const SelfManagedConfig = defineComponent({
+      name: 'SelfManagedConfig',
+      props: {
+        initialConfig: { type: Object, default: () => ({}) },
+      },
+      emits: ['saved'],
+      setup(props, { emit }) {
+        return () =>
+          h('div', { class: 'self-managed-config' }, [
+            h('span', { class: 'cfg-snapshot' }, JSON.stringify(props.initialConfig)),
+            h('button', { class: 'emit-saved-plain', onClick: () => emit('saved'), type: 'button' }, 'saved'),
+            h(
+              'button',
+              {
+                class: 'emit-saved-payload',
+                onClick: () => emit('saved', { enabled: false, mode: 'manual' }),
+                type: 'button',
+              },
+              'saved-payload',
+            ),
+          ])
+      },
+    })
+    remoteMocks.getFederationRemote.mockResolvedValue({ default: SelfManagedConfig })
+
+    const wrapper = mount(PluginShellHost, {
+      global: {
+        plugins: [vuetify],
+        components: {
+          VDialogCloseBtn: defineComponent({
+            name: 'ShellDialogCloseBtn',
+            setup(_, { attrs }) {
+              return () => h(VIcon, { ...attrs, icon: 'ri-close-line' })
+            },
+          }),
+        },
+      },
+      attachTo: document.body,
+    })
+
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'plugin.mount',
+      payload: {
+        mountId: 'm-cfg',
+        pluginId: 'SelfManagedPlugin',
+        pluginName: '自管配置插件',
+        surface: 'config',
+        remoteEntryUrl: '/plugin-remote/SelfManagedPlugin/1.0.0/assets/remoteEntry.js',
+        props: { initialConfig: { enabled: true } },
+        visualTokens: getDefaultVisualTokens(),
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.self-managed-config').exists()).toBe(true)
+    })
+    expect(wrapper.find('.cfg-snapshot').text()).toBe('{"enabled":true}')
+
+    sentMessages.length = 0
+    await wrapper.find('.emit-saved-plain').trigger('click')
+    await nextTick()
+
+    expect(sentMessages).toContainEqual(
+      expect.objectContaining({
+        type: 'plugin.action',
+        payload: {
+          mountId: 'm-cfg',
+          payload: { type: 'saved', pluginId: 'SelfManagedPlugin' },
+        },
+      }),
+    )
+    expect(sentMessages.some(m => m.type === 'api.request')).toBe(false)
+    expect(sentMessages.some(m => m.type === 'plugin.close')).toBe(false)
+    expect(sentMessages.some(m => m.type === 'ui.toast')).toBe(false)
+    expect(wrapper.find('.cfg-snapshot').text()).toBe('{"enabled":true}')
+
+    sentMessages.length = 0
+    await wrapper.find('.emit-saved-payload').trigger('click')
+    await nextTick()
+
+    expect(sentMessages).toContainEqual(
+      expect.objectContaining({
+        type: 'plugin.action',
+        payload: {
+          mountId: 'm-cfg',
+          payload: { type: 'saved', pluginId: 'SelfManagedPlugin' },
+        },
+      }),
+    )
+    expect(sentMessages.some(m => m.type === 'api.request')).toBe(false)
+    expect(sentMessages.some(m => m.type === 'plugin.close')).toBe(false)
+    expect(wrapper.find('.cfg-snapshot').text()).toBe('{"enabled":false,"mode":"manual"}')
+  })
 })

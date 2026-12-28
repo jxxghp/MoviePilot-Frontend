@@ -7,6 +7,7 @@ import api, { createPluginInstanceApi } from '@/api'
 import { loadRemoteComponent } from '@/utils/federationLoader'
 import { usePWA } from '@/composables/usePWA'
 import { useRetryableRemoteComponent } from '@/composables/useRetryableRemoteComponent'
+import { usePluginSidebarNavStore } from '@/stores/pluginSidebarNav'
 
 // 输入参数
 const props = defineProps({
@@ -20,7 +21,9 @@ const props = defineProps({
 })
 
 // 定义事件
-const emit = defineEmits(['close', 'save', 'switch'])
+const emit = defineEmits(['close', 'save', 'saved', 'switch'])
+
+const pluginSidebarNavStore = usePluginSidebarNavStore()
 
 // 显示器宽度
 const display = useDisplay()
@@ -144,6 +147,12 @@ function handleAction() {
   void loadPluginUIData()
 }
 
+/** 联邦页面自行完成保存后通知宿主同步状态，弹窗保持开启，侧栏刷新失败不影响保存结果。 */
+function handleVueComponentSaved() {
+  emit('saved')
+  void pluginSidebarNavStore.ensureSidebarNav(true).catch(error => console.error(error))
+}
+
 onMounted(() => {
   void loadPluginUIData()
 })
@@ -198,6 +207,7 @@ onMounted(() => {
           :native-subscribe="nativeSubscribe"
           :show_switch="show_switch"
           @action="handleAction"
+          @saved="handleVueComponentSaved"
           @layout="handleVueComponentLayout"
           @switch="emit('switch')"
           @close="emit('close')"

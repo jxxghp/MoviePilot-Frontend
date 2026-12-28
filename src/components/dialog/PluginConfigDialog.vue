@@ -22,7 +22,7 @@ const props = defineProps({
 })
 
 // 定义事件
-const emit = defineEmits(['close', 'save', 'switch'])
+const emit = defineEmits(['close', 'save', 'saved', 'switch'])
 
 // 显示器宽度
 const display = useDisplay()
@@ -145,6 +145,16 @@ function handleVueComponentSave(newConfig: Record<string, unknown>) {
   savePluginConf()
 }
 
+// 联邦组件自行完成保存后通知宿主同步状态，不重复提交配置也不关闭弹窗。
+function handleVueComponentSaved(newConfig?: Record<string, unknown>) {
+  if (newConfig && typeof newConfig === 'object' && !Array.isArray(newConfig)) {
+    pluginConfigForm.value = newConfig
+  }
+  emit('saved')
+  // 导航声明可能由插件配置控制；刷新失败不改变已经成功的配置保存结果。
+  void pluginSidebarNavStore.ensureSidebarNav(true).catch(error => console.error(error))
+}
+
 // 联邦配置组件可按自身布局密度覆盖宿主弹窗宽度。
 function handleVueComponentLayout(layout?: PluginConfigLayout | null) {
   const maxWidth = typeof layout?.maxWidth === 'string' ? layout.maxWidth.trim() : ''
@@ -232,6 +242,7 @@ onBeforeMount(async () => {
           :source-plugin-id="props.plugin?.source_plugin_id"
           :native-subscribe="nativeSubscribe"
           @save="handleVueComponentSave"
+          @saved="handleVueComponentSaved"
           @layout="handleVueComponentLayout"
           @switch="emit('switch')"
           @close="emit('close')"

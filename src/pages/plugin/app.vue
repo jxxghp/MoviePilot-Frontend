@@ -3,8 +3,10 @@ import { providePluginHostSDK } from '@/composables/usePluginHostSDK'
 import type { Component } from 'vue'
 import { createPluginInstanceApi } from '@/api'
 import { getRemoteModuleInfo, loadRemoteAppPageComponent } from '@/utils/federationLoader'
+import { usePluginSidebarNavStore } from '@/stores/pluginSidebarNav'
 
 const route = useRoute()
+const pluginSidebarNavStore = usePluginSidebarNavStore()
 
 const pluginId = computed(() => route.params.pluginId as string)
 const navKey = computed(() => (route.params.navKey as string) || 'main')
@@ -52,6 +54,11 @@ watch(
 
 // 路由只携带实例 ID，源身份由联邦发现结果补齐。
 const scopedPluginApi = computed(() => createPluginInstanceApi(pluginId.value, pluginSourceId.value))
+
+// 远程全页组件自管保存后刷新动态侧栏，刷新失败不影响已完成的保存结果。
+function handleRemoteSaved() {
+  void pluginSidebarNavStore.ensureSidebarNav(true).catch(error => console.error(error))
+}
 </script>
 
 <template>
@@ -72,6 +79,7 @@ const scopedPluginApi = computed(() => createPluginInstanceApi(pluginId.value, p
       :plugin-id="pluginId"
       :source-plugin-id="pluginSourceId"
       @action="() => {}"
+      @saved="handleRemoteSaved"
     />
   </div>
 </template>
