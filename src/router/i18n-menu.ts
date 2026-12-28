@@ -78,7 +78,7 @@ export function getNavMenus(t: Composer['t']): NavMenu[] {
       ? [
           {
             title: t('navItems.mediaInfo'),
-            icon: 'mdi-movie-open-outline',
+            icon: 'mdi-play-box-multiple-outline',
             iconColor: 'primary',
             to: '/media-library/local',
             header: t('menu.discovery'),
@@ -290,7 +290,7 @@ export function getLocalLibraryTabs(t: Composer['t']): NavMenuTabItem[] {
   return [
     {
       title: t('localLibrary.browse'),
-      icon: 'mdi-movie-open-outline',
+      icon: 'mdi-play-box-multiple-outline',
       tab: 'browse',
     },
     {

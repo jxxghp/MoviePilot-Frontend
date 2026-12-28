@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import api from '@/api'
 import { getApiErrorMessage } from '@/api/client'
+import PathField from '@/components/field/PathField.vue'
 import { hasLocalLibrary, type LocalFolder, type LibrarySettings } from '@/utils/localLibrary'
 
 const { t } = useI18n()
@@ -16,7 +17,17 @@ const ratingPresets = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'TV-Y', 'TV-G', 'TV-PG'
 
 const scan = computed(() => settings.value?.scan)
 const scanning = computed(() => scan.value?.state === 'running' || scan.value?.state === 'queued')
+const scanTargetName = computed(() => {
+  const id = scan.value?.library_id
+  if (!id) return ''
+  return settings.value?.folders.find(row => row.id === id)?.name || ''
+})
 let pollTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 判断指定分库是否处于当前索引任务范围内。 */
+function isFolderScanning(folderId: string): boolean {
+  return scanning.value && (!scan.value?.library_id || scan.value.library_id === folderId)
+}
 
 /** 只在任务执行期间查询状态，关闭或切换编辑器即停止，旧请求不得覆盖草稿和配置版本。 */
 watch([opened, scanning, draft, busy], () => {
@@ -132,13 +143,13 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
 </script>
 
 <template>
-  <VBtn variant="tonal" prepend-icon="mdi-movie-open-outline" @click="load">{{ t('localLibrary.title') }}</VBtn>
+  <VBtn variant="tonal" prepend-icon="mdi-play-box-multiple-outline" @click="load">{{ t('localLibrary.title') }}</VBtn>
   <VDialog v-model="opened" max-width="640" :persistent="busy" scrollable @after-leave="resetEditor">
     <VCard class="local-settings-dialog">
       <VCardItem class="pb-3">
         <template #prepend>
           <VAvatar color="primary" variant="tonal" rounded="lg" size="38">
-            <VIcon :icon="draft ? 'mdi-folder-edit-outline' : 'mdi-movie-open-outline'" size="20" />
+            <VIcon :icon="draft ? 'mdi-folder-edit-outline' : 'mdi-play-box-multiple-outline'" size="20" />
           </VAvatar>
         </template>
         <VCardTitle class="d-flex align-center gap-2">
@@ -211,14 +222,16 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
               maxlength="100"
               density="comfortable"
             />
-            <VTextField
-              v-model.trim="draft.root"
+            <PathField
+              :model-value="draft.root"
+              storage="local"
               :label="t('localLibrary.root')"
               prepend-inner-icon="mdi-folder-outline"
               placeholder="/media/movies"
               :hint="t('localLibrary.pathHint')"
               persistent-hint
               density="comfortable"
+              @update:model-value="value => draft && (draft.root = String(value ?? '').trim())"
             />
           </div>
 
@@ -289,27 +302,79 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
 
         <!-- 媒体库列表与空状态 -->
         <template v-else-if="settings">
-          <div v-if="scan && scan.state !== 'idle'" class="text-caption mb-3" role="status">
+          <VSheet
+            v-if="scan && scan.state !== 'idle'"
+            rounded="lg"
+            border
+            class="local-scan-panel pa-3 mb-4"
+            :class="`local-scan-panel--${scan.state}`"
+            role="status"
+          >
             <template v-if="scanning">
-              {{ t('localLibrary.scanning', { progress: scan.progress }) }}
+              <div class="d-flex align-center justify-space-between gap-2 mb-2">
+                <div class="d-flex align-center gap-2 min-w-0">
+                  <VProgressCircular indeterminate size="18" width="2" color="primary" class="flex-shrink-0" />
+                  <span class="text-body-2 font-weight-semibold text-truncate">
+                    {{
+                      scan.state === 'queued'
+                        ? t('localLibrary.scanQueued')
+                        : t('localLibrary.scanning', { progress: scan.progress })
+                    }}
+                  </span>
+                  <VChip v-if="scanTargetName" size="x-small" variant="tonal" color="primary" class="flex-shrink-0">
+                    {{ scanTargetName }}
+                  </VChip>
+                </div>
+                <span class="local-scan-percent num">{{ scan.progress }}%</span>
+              </div>
               <VProgressLinear
-                class="mt-1"
                 color="primary"
-                :indeterminate="!scan.progress"
+                height="7"
+                rounded
+                :indeterminate="scan.state === 'queued' || !scan.progress"
                 :model-value="scan.progress"
               />
+              <div class="text-caption text-medium-emphasis mt-2">
+                {{ scan.message || t('localLibrary.scanHint') }}
+              </div>
             </template>
-            <span v-else-if="scan.state === 'failed'" class="text-error">{{
-              scan.message || t('localLibrary.failed')
-            }}</span>
-            <span v-else class="text-medium-emphasis">{{
-              t('localLibrary.scanResult', {
-                time: new Date(scan.updated_at * 1000).toLocaleString(),
-                changed: scan.changed,
-                removed: scan.removed,
-              })
-            }}</span>
-          </div>
+
+            <div v-else-if="scan.state === 'failed'" class="d-flex align-center justify-space-between gap-3">
+              <div class="d-flex align-start gap-2 min-w-0">
+                <VIcon icon="mdi-alert-circle-outline" color="error" size="18" class="mt-0.5 flex-shrink-0" />
+                <div class="min-w-0">
+                  <div class="text-body-2 font-weight-semibold text-error">{{ t('localLibrary.scanFailedTitle') }}</div>
+                  <div class="text-caption text-medium-emphasis">{{ scan.message || t('localLibrary.failed') }}</div>
+                </div>
+              </div>
+              <VBtn
+                size="x-small"
+                variant="tonal"
+                color="error"
+                rounded="pill"
+                :disabled="busy"
+                @click="submit('refresh', scan.library_id || undefined)"
+              >
+                {{ t('common.retry') }}
+              </VBtn>
+            </div>
+
+            <div v-else class="d-flex align-center gap-2">
+              <VIcon icon="mdi-check-circle-outline" color="success" size="18" class="flex-shrink-0" />
+              <div class="min-w-0">
+                <span class="text-body-2 font-weight-medium me-2">{{ t('localLibrary.scanCompleteTitle') }}</span>
+                <span class="text-caption text-medium-emphasis num">
+                  {{
+                    t('localLibrary.scanResult', {
+                      time: new Date(scan.updated_at * 1000).toLocaleString(),
+                      changed: scan.changed,
+                      removed: scan.removed,
+                    })
+                  }}
+                </span>
+              </div>
+            </div>
+          </VSheet>
           <div v-if="settings.folders.length" class="d-flex flex-column gap-3">
             <VSheet
               v-for="row in settings.folders"
@@ -323,7 +388,18 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
                 <VIcon icon="mdi-folder-play-outline" size="22" />
               </VAvatar>
               <div class="flex-grow-1 min-w-0">
-                <div class="text-body-1 font-weight-semibold text-truncate">{{ row.name }}</div>
+                <div class="d-flex align-center gap-2">
+                  <div class="text-body-1 font-weight-semibold text-truncate">{{ row.name }}</div>
+                  <VChip
+                    v-if="isFolderScanning(row.id)"
+                    size="x-small"
+                    variant="tonal"
+                    color="primary"
+                    class="flex-shrink-0"
+                  >
+                    {{ t('localLibrary.scanBadge') }}
+                  </VChip>
+                </div>
                 <div class="text-caption text-medium-emphasis text-truncate font-mono mt-0.5">{{ row.root }}</div>
                 <div class="d-flex align-center gap-1.5 flex-wrap mt-2">
                   <VChip size="x-small" variant="tonal" prepend-icon="mdi-account-outline">
@@ -366,6 +442,7 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
                 icon="mdi-refresh"
                 variant="text"
                 size="small"
+                :loading="isFolderScanning(row.id)"
                 :aria-label="t('localLibrary.refreshOne', { name: row.name })"
                 :disabled="busy || scanning"
                 @click.stop="submit('refresh', row.id)"
@@ -453,6 +530,28 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
 .local-folder-row:hover {
   border-color: rgba(var(--v-theme-primary), 0.55);
   background: rgba(var(--v-theme-primary), 0.04);
+}
+
+.local-scan-panel {
+  background: var(--mp-list-group-bg);
+}
+
+.local-scan-panel--running,
+.local-scan-panel--queued {
+  border-color: var(--mp-primary-border);
+  background: var(--mp-primary-soft);
+}
+
+.local-scan-panel--failed {
+  border-color: var(--mp-destructive-border);
+  background: var(--mp-destructive-soft);
+}
+
+.local-scan-percent {
+  flex-shrink: 0;
+  color: var(--mp-primary-fg);
+  font-size: var(--mp-text-subbody);
+  font-weight: 700;
 }
 
 .font-mono {

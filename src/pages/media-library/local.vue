@@ -9,7 +9,14 @@ import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
-import { formatEpisodeCode, hasLocalLibrary, LOCAL_SERVER, librarySelection, localResource } from '@/utils/localLibrary'
+import {
+  formatEpisodeCode,
+  hasLocalLibrary,
+  LOCAL_SERVER,
+  librarySelection,
+  localResource,
+  type LibrarySettings,
+} from '@/utils/localLibrary'
 
 /** 媒体源内的单条视音频或字幕轨道结构。 */
 interface MediaStream {
@@ -190,6 +197,81 @@ function toggleSearchBar() {
   }
 }
 
+// 顶栏刷新与后台索引状态（管理员可触发索引刷新并实时查看进度，普通成员刷新列表）
+const scanStatus = ref<LibrarySettings['scan']>()
+const scanRevision = ref('')
+const scanTriggering = ref(false)
+const scanBannerDismissed = ref(false)
+const scanScanning = computed(() => scanStatus.value?.state === 'running' || scanStatus.value?.state === 'queued')
+const scanBannerVisible = computed(() => {
+  if (!userStore.superUser || !scanStatus.value || scanStatus.value.state === 'idle') return false
+  if (scanScanning.value) return true
+  return !scanBannerDismissed.value
+})
+let scanPollTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 查询后台本地媒体库索引状态，仅在排队或扫描时轮询。 */
+async function fetchScanStatus(reloadOnFinish = false) {
+  if (!userStore.superUser) return
+  clearTimeout(scanPollTimer)
+  const wasScanning = scanScanning.value
+  try {
+    const res = await api.get<LibrarySettings>('mediaserver/local-libraries', { feedback: 'silent' })
+    scanRevision.value = res?.revision ?? ''
+    scanStatus.value = res?.scan
+    if (scanScanning.value) {
+      scanBannerDismissed.value = false
+      scanPollTimer = setTimeout(() => void fetchScanStatus(true), 2000)
+    } else if (reloadOnFinish && wasScanning && scanStatus.value?.state === 'complete') {
+      scanBannerDismissed.value = false
+      void load()
+    }
+  } catch {
+    // 忽略旧版服务端或临时网络波动
+  }
+}
+
+/** 顶栏刷新/索引状态按钮动作：扫描中展开进度条，空闲时管理员触发索引刷新，普通成员刷新视图。 */
+async function handleHeaderRefreshAction() {
+  if (!userStore.superUser) {
+    void load()
+    return
+  }
+  if (scanScanning.value) {
+    scanBannerDismissed.value = false
+    void fetchScanStatus(true)
+    return
+  }
+  if (scanTriggering.value) return
+  scanTriggering.value = true
+  scanBannerDismissed.value = false
+  try {
+    let revision = scanRevision.value
+    if (!revision) {
+      const current = await api.get<LibrarySettings>('mediaserver/local-libraries', { feedback: 'silent' })
+      revision = current?.revision ?? ''
+      scanRevision.value = revision
+    }
+    const updated = await api.post<LibrarySettings>(
+      'mediaserver/local-libraries',
+      { id: selected.value || '', action: 'refresh', revision },
+      { feedback: 'silent' },
+    )
+    scanRevision.value = updated?.revision ?? revision
+    scanStatus.value = updated?.scan
+    if (scanScanning.value) {
+      clearTimeout(scanPollTimer)
+      scanPollTimer = setTimeout(() => void fetchScanStatus(true), 1500)
+    } else {
+      void load()
+    }
+  } catch {
+    void load()
+  } finally {
+    scanTriggering.value = false
+  }
+}
+
 registerHeaderTab({
   items: localLibraryTabs,
   modelValue: shelf,
@@ -205,15 +287,22 @@ registerHeaderTab({
       show: computed(() => !route.query.item && shelf.value === 'browse'),
     },
     {
-      title: t('localLibrary.manage'),
-      icon: 'mdi-cog-outline',
+      get title() {
+        if (scanScanning.value) return t('localLibrary.scanning', { progress: scanStatus.value?.progress ?? 0 })
+        if (scanStatus.value?.state === 'failed') return scanStatus.value.message || t('localLibrary.scanFailedTitle')
+        return t('localLibrary.refresh')
+      },
+      icon: 'mdi-refresh',
       variant: 'text',
-      color: 'gray',
+      color: computed(() =>
+        scanScanning.value ? 'primary' : scanStatus.value?.state === 'failed' ? 'warning' : 'gray',
+      ),
+      loading: computed(() => scanTriggering.value || scanScanning.value),
       class: 'settings-icon-button',
       action: () => {
-        void router.push({ path: '/setting', query: { tab: 'system' } })
+        void handleHeaderRefreshAction()
       },
-      show: computed(() => !route.query.item && userStore.superUser),
+      show: computed(() => !route.query.item),
     },
   ],
 })
@@ -1054,6 +1143,10 @@ watch(
 
 onMounted(() => {
   setupInfiniteScroll()
+  if (userStore.superUser) {
+    scanBannerDismissed.value = true
+    void fetchScanStatus(false)
+  }
 })
 
 onBeforeUnmount(() => {
@@ -1062,6 +1155,7 @@ onBeforeUnmount(() => {
   siblingSeq++
   detailChildSeq++
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  clearTimeout(scanPollTimer)
   loadMoreObserver?.disconnect()
 })
 </script>
@@ -1070,6 +1164,60 @@ onBeforeUnmount(() => {
   <div class="local-library-page" :class="{ 'local-library-page--with-audio': hasMiniAudio }">
     <!-- ==================== 根视图：与订阅/探索一致的多 Tab VWindow 结构 ==================== -->
     <template v-if="!route.query.item">
+      <!-- 后台索引进度 / 状态条（扫描中或刷新完成后展示） -->
+      <VCard v-if="scanBannerVisible && scanStatus" class="ll-scan-banner mb-3" data-glass-optical-boundary>
+        <div class="ll-scan-banner__row">
+          <div class="ll-scan-banner__info">
+            <VProgressCircular v-if="scanScanning" indeterminate size="16" width="2" color="primary" />
+            <VIcon
+              v-else-if="scanStatus.state === 'failed'"
+              icon="mdi-alert-circle-outline"
+              size="18"
+              color="warning"
+            />
+            <VIcon v-else icon="mdi-check-circle-outline" size="18" color="success" />
+            <span class="ll-scan-banner__title num">
+              <template v-if="scanStatus.state === 'queued'">{{ t('localLibrary.scanQueued') }}</template>
+              <template v-else-if="scanScanning">
+                {{ t('localLibrary.scanning', { progress: scanStatus.progress }) }}
+              </template>
+              <template v-else-if="scanStatus.state === 'failed'">
+                {{ scanStatus.message || t('localLibrary.scanFailedTitle') }}
+              </template>
+              <template v-else>
+                {{
+                  t('localLibrary.scanResult', {
+                    time: new Date(scanStatus.updated_at * 1000).toLocaleString(),
+                    changed: scanStatus.changed,
+                    removed: scanStatus.removed,
+                  })
+                }}
+              </template>
+            </span>
+            <span v-if="scanScanning && scanStatus.message" class="ll-scan-banner__sub text-truncate">
+              {{ scanStatus.message }}
+            </span>
+          </div>
+          <VBtn
+            v-if="!scanScanning"
+            icon="mdi-close"
+            size="x-small"
+            variant="text"
+            :aria-label="t('common.close')"
+            @click="scanBannerDismissed = true"
+          />
+        </div>
+        <VProgressLinear
+          v-if="scanScanning"
+          color="primary"
+          height="4"
+          rounded
+          class="mt-2"
+          :indeterminate="scanStatus.state === 'queued' || !scanStatus.progress"
+          :model-value="scanStatus.progress"
+        />
+      </VCard>
+
       <VWindow v-model="shelf" class="disable-tab-transition" :touch="false">
         <VWindowItem v-for="tab in ['browse', 'playing', 'favorites']" :key="tab" :value="tab">
           <div class="ll-tab-content">
@@ -2086,6 +2234,39 @@ onBeforeUnmount(() => {
 
 .ll-tab-content {
   padding-inline: 0.25rem;
+}
+
+.ll-scan-banner {
+  margin-inline: 0.75rem;
+  padding-block: 10px;
+  padding-inline: 14px;
+}
+
+.ll-scan-banner__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ll-scan-banner__info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+
+.ll-scan-banner__title {
+  color: var(--mp-fg);
+  font-size: var(--mp-text-subbody);
+  font-weight: 600;
+}
+
+.ll-scan-banner__sub {
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+  max-inline-size: 46ch;
 }
 
 .ll-detail-page {

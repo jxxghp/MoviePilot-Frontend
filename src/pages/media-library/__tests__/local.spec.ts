@@ -150,6 +150,8 @@ describe('本地媒体库', () => {
     const menu = getNavMenus(t).find(item => item.to === '/media-library/local')
     expect(menu).toBeTruthy()
     expect(menu?.title).toBe('navItems.mediaInfo')
+    expect(menu?.icon).toBe('mdi-play-box-multiple-outline')
+    expect(menu?.icon).not.toBe('mdi-movie-open-outline')
     expect(menu?.tabs?.map(tab => tab.tab)).toEqual(['browse', 'playing', 'favorites'])
   })
 
@@ -362,6 +364,29 @@ describe('本地媒体库', () => {
       { feedback: 'silent' },
     )
     expect(await screen.findByText(/更新 2 部，移除 1 部/u)).toBeTruthy()
+  })
+
+  it('本地媒体库管理界面实时展示索引进度、当前阶段文案及分库索引中标识', async () => {
+    const row = { id: 'a', name: '家庭', root: '/volume/movies', users: [], allowed_ratings: {}, merge_group: '' }
+    calls.get.mockResolvedValue({
+      folders: [row],
+      revision: 'r1',
+      members: {},
+      scan: {
+        state: 'running',
+        library_id: 'a',
+        progress: 45,
+        updated_at: 123,
+        changed: 0,
+        removed: 0,
+        message: '正在扫描 家庭（1/1）',
+      },
+    })
+    await renderWithProviders(Settings)
+    await fireEvent.click(screen.getByText('本地媒体库'))
+    expect(await screen.findByText('正在扫描媒体库 45%')).toBeTruthy()
+    expect(await screen.findByText('正在扫描 家庭（1/1）')).toBeTruthy()
+    expect(await screen.findByText('索引中')).toBeTruthy()
   })
 
   it('编辑后只保存当前库并保留原修订号、合并组和空白名单', async () => {
