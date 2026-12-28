@@ -14,6 +14,16 @@ const props = defineProps({
   width: String,
   /** 未指定时使用卡片固有宽高比。 */
   height: String,
+  /** 在多服务器聚合视图下显示所属媒体服务器角标，区分同名媒体库。 */
+  showServerBadge: {
+    type: Boolean,
+    default: false,
+  },
+  /** 覆盖展示用的服务器显示名称（例如将 MoviePilot Local 显示为本地）。 */
+  serverLabel: {
+    type: String,
+    default: '',
+  },
 })
 const globalSettingsStore = useGlobalSettingsStore()
 
@@ -26,6 +36,7 @@ const imgUrl = ref('')
 let compositeImageUrl: string | null = null
 let disposed = false
 
+/** 释放本次合成的封面资源。 */
 function releaseCompositeImage() {
   if (!compositeImageUrl) return
   URL.revokeObjectURL(compositeImageUrl)
@@ -55,6 +66,10 @@ const countLabel = computed(() => {
   if (!showCountCorner.value) return ''
   return formatLibraryCount(libraryItemCount.value || 0)
 })
+
+// 左上角所属服务器角标文本。
+const resolvedServerLabel = computed(() => props.serverLabel || props.media?.server || '')
+const isLocalLibrary = computed(() => props.media?.server_type?.toLowerCase() === 'local')
 
 /**
  * 格式化右上角媒体库数量。
@@ -87,6 +102,7 @@ function imageErrorHandler() {
  * 获取媒体服务器默认封面图。
  */
 function getDefaultImage() {
+  if (props.media?.server_type === 'local') return new URL('../../assets/images/no-image.jpeg', import.meta.url).href
   if (props.media?.server_type === 'plex') return plex
   else if (props.media?.server_type === 'emby') return emby
   else if (props.media?.server_type === 'zspace') return getLogoUrl('zspace')
@@ -273,6 +289,14 @@ onBeforeUnmount(() => {
               </template>
               <template #default>
                 <div class="library-card-shade" aria-hidden="true" />
+                <div v-if="props.showServerBadge && resolvedServerLabel" class="library-card-server-badge">
+                  <VIcon
+                    :icon="isLocalLibrary ? 'mdi-folder-play-outline' : 'mdi-server-outline'"
+                    size="12"
+                    class="me-1"
+                  />
+                  <span>{{ resolvedServerLabel }}</span>
+                </div>
                 <div v-if="showCountCorner" class="library-card-count-corner">
                   <span class="num">{{ countLabel }}</span>
                 </div>
@@ -332,6 +356,33 @@ onBeforeUnmount(() => {
 }
 
 .library-card-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-card-server-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: calc(100% - 4.25rem);
+  padding-block: 0.2rem;
+  padding-inline: 0.45rem;
+  border: 1px solid rgba(248, 250, 252, 0.18);
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  background: rgba(13, 14, 17, 0.68);
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-micro);
+  font-weight: 600;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  line-height: 1.1;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.library-card-server-badge span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

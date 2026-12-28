@@ -1,0 +1,402 @@
+<script setup lang="ts">
+import api from '@/api'
+import { getApiErrorMessage } from '@/api/client'
+import { hasLocalLibrary, type LocalFolder, type LibrarySettings } from '@/utils/localLibrary'
+
+const { t } = useI18n()
+const opened = ref(false)
+const busy = ref(false)
+const settings = ref<LibrarySettings>()
+const draft = ref<LocalFolder>()
+const removing = ref(false)
+const error = ref('')
+const notice = ref('')
+const endpoint = 'mediaserver/local-libraries'
+const ratingPresets = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'TV-Y', 'TV-G', 'TV-PG', 'TV-14', 'TV-MA']
+
+const members = computed(() =>
+  Object.entries(settings.value?.members ?? {})
+    .map(([id, title]) => ({ value: Number(id), title }))
+    .sort((a, b) => a.value - b.value),
+)
+
+/** 统计单库分级限制成员数，便于在列表卡片上一眼识别权限配置。 */
+function restrictedMemberCount(row: LocalFolder): number {
+  return Object.keys(row.allowed_ratings ?? {}).filter(id => row.users.includes(Number(id))).length
+}
+
+/** 打开时重新读取，失败后禁止用空配置覆盖已有目录。 */
+async function load() {
+  opened.value = true
+  settings.value = undefined
+  notice.value = ''
+  resetEditor()
+  busy.value = true
+  try {
+    settings.value = await api.get<LibrarySettings>(endpoint, { feedback: 'silent' })
+    hasLocalLibrary.value = settings.value.folders.length > 0
+  } catch (e) {
+    error.value = getApiErrorMessage(e) || t('localLibrary.failed')
+  } finally {
+    busy.value = false
+  }
+}
+
+/** 复制嵌套分级数组，取消编辑不会改变原快照。 */
+function edit(row?: LocalFolder) {
+  resetEditor()
+  notice.value = ''
+  draft.value = row
+    ? structuredClone(toRaw(row))
+    : { id: '', name: '', root: '', merge_group: '', convert: false, users: [], allowed_ratings: {} }
+}
+
+/** 关闭弹窗或切回列表时释放目录草稿。 */
+function resetEditor() {
+  draft.value = undefined
+  removing.value = false
+  error.value = ''
+}
+
+/** 关闭分级与启用空白名单的权限语义不同。 */
+function toggleRatings(id: number, enabled: boolean | null) {
+  if (!draft.value) return
+  if (enabled) draft.value.allowed_ratings[id] = []
+  else delete draft.value.allowed_ratings[id]
+}
+
+/** 一次只写一个目录；保存失败保留草稿，版本过期时可显式重载。 */
+async function submit(action: 'save' | 'remove' | 'refresh') {
+  if (busy.value || !settings.value) return
+  const row = draft.value
+  const body =
+    action === 'save' && row
+      ? {
+          ...row,
+          allowed_ratings: Object.fromEntries(
+            Object.entries(row.allowed_ratings).filter(([id]) => row.users.includes(Number(id))),
+          ),
+        }
+      : { id: row?.id || '' }
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    settings.value = await api.post<LibrarySettings>(
+      endpoint,
+      { ...body, action, revision: settings.value.revision },
+      { feedback: 'silent' },
+    )
+    hasLocalLibrary.value = settings.value.folders.length > 0
+    resetEditor()
+    notice.value =
+      action === 'refresh'
+        ? t('localLibrary.refreshed')
+        : action === 'remove'
+          ? t('localLibrary.removed')
+          : t('localLibrary.saved')
+  } catch (e) {
+    error.value = getApiErrorMessage(e) || t('localLibrary.failed')
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <VBtn variant="tonal" prepend-icon="mdi-movie-open-outline" @click="load">{{ t('localLibrary.title') }}</VBtn>
+  <VDialog v-model="opened" max-width="640" :persistent="busy" scrollable @after-leave="resetEditor">
+    <VCard class="local-settings-dialog">
+      <VCardItem class="pb-3">
+        <template #prepend>
+          <VAvatar color="primary" variant="tonal" rounded="lg" size="38">
+            <VIcon :icon="draft ? 'mdi-folder-edit-outline' : 'mdi-movie-open-outline'" size="20" />
+          </VAvatar>
+        </template>
+        <VCardTitle class="d-flex align-center gap-2">
+          <span>{{
+            removing
+              ? t('localLibrary.confirmTitle')
+              : draft
+                ? draft.id
+                  ? t('localLibrary.edit')
+                  : t('localLibrary.new')
+                : t('localLibrary.title')
+          }}</span>
+          <VChip v-if="!draft && settings?.folders.length" size="x-small" variant="tonal" color="primary">
+            {{ settings.folders.length }}
+          </VChip>
+        </VCardTitle>
+        <VCardSubtitle v-if="!draft">{{ t('localLibrary.subtitle') }}</VCardSubtitle>
+        <template #append>
+          <VBtn
+            icon="mdi-close"
+            variant="text"
+            :aria-label="t('common.close')"
+            :disabled="busy"
+            @click="opened = false"
+          />
+        </template>
+      </VCardItem>
+      <VDivider />
+      <VProgressLinear v-if="busy" indeterminate color="primary" />
+
+      <VCardText class="py-4">
+        <VAlert v-if="error" type="error" variant="tonal" class="mb-4">
+          {{ error }}
+          <template #append>
+            <VBtn variant="text" size="small" @click="load">{{ t('localLibrary.reload') }}</VBtn>
+          </template>
+        </VAlert>
+
+        <VAlert
+          v-else-if="notice && !draft"
+          type="success"
+          variant="tonal"
+          density="compact"
+          closable
+          class="mb-4"
+          @click:close="notice = ''"
+        >
+          {{ notice }}
+        </VAlert>
+
+        <!-- 移除确认卡片 -->
+        <VSheet v-if="removing && draft" rounded="lg" border class="pa-4 local-confirm-box">
+          <div class="d-flex align-start gap-3">
+            <VIcon icon="mdi-alert-circle-outline" color="error" size="24" class="mt-0.5 flex-shrink-0" />
+            <div>
+              <div class="text-body-1 font-weight-medium">{{ t('localLibrary.confirm', { name: draft.name }) }}</div>
+              <div class="text-caption text-medium-emphasis mt-1 font-mono">{{ draft.root }}</div>
+            </div>
+          </div>
+        </VSheet>
+
+        <!-- 添加 / 编辑媒体库表单 -->
+        <div v-else-if="draft" class="d-flex flex-column gap-5">
+          <div class="d-flex flex-column gap-3">
+            <div class="text-overline text-medium-emphasis">{{ t('localLibrary.sectionBasic') }}</div>
+            <VTextField
+              v-model.trim="draft.name"
+              :label="t('localLibrary.name')"
+              prepend-inner-icon="mdi-label-outline"
+              maxlength="100"
+              density="comfortable"
+            />
+            <VTextField
+              v-model.trim="draft.root"
+              :label="t('localLibrary.root')"
+              prepend-inner-icon="mdi-folder-outline"
+              placeholder="/media/movies"
+              :hint="t('localLibrary.pathHint')"
+              persistent-hint
+              density="comfortable"
+            />
+          </div>
+
+          <VDivider />
+
+          <div class="d-flex flex-column gap-3">
+            <div class="text-overline text-medium-emphasis">{{ t('localLibrary.sectionAccess') }}</div>
+            <VSelect
+              v-model="draft.users"
+              :label="t('localLibrary.members')"
+              :items="members"
+              prepend-inner-icon="mdi-account-group-outline"
+              multiple
+              chips
+              closable-chips
+              :hint="t('localLibrary.membersHint')"
+              persistent-hint
+              density="comfortable"
+            />
+            <div v-if="draft.users.length" class="d-flex flex-column gap-2">
+              <VSheet v-for="id in draft.users" :key="id" rounded="lg" border class="pa-3 local-rating-card">
+                <VCheckbox
+                  :model-value="draft.allowed_ratings[id] !== undefined"
+                  density="compact"
+                  hide-details
+                  :label="t('localLibrary.restrict', { name: settings?.members[id] || id })"
+                  @update:model-value="toggleRatings(id, $event)"
+                />
+                <VCombobox
+                  v-if="draft.allowed_ratings[id]"
+                  v-model="draft.allowed_ratings[id]"
+                  :items="ratingPresets"
+                  :label="t('localLibrary.ratings')"
+                  multiple
+                  chips
+                  closable-chips
+                  density="compact"
+                  class="mt-2"
+                  :hint="t('localLibrary.ratingsHint')"
+                  persistent-hint
+                />
+              </VSheet>
+            </div>
+          </div>
+
+          <VDivider />
+
+          <div class="d-flex flex-column gap-3">
+            <div class="text-overline text-medium-emphasis">{{ t('localLibrary.sectionPlayback') }}</div>
+            <VTextField
+              v-model.trim="draft.merge_group"
+              :label="t('localLibrary.group')"
+              prepend-inner-icon="mdi-layers-triple-outline"
+              :hint="t('localLibrary.groupHint')"
+              persistent-hint
+              maxlength="48"
+              density="comfortable"
+            />
+            <VSheet rounded="lg" border class="px-4 py-2 d-flex align-center justify-space-between gap-3">
+              <div>
+                <div class="text-body-2 font-weight-medium">{{ t('localLibrary.convert') }}</div>
+                <div class="text-caption text-medium-emphasis">{{ t('localLibrary.convertHint') }}</div>
+              </div>
+              <VSwitch v-model="draft.convert" color="primary" hide-details inset class="flex-shrink-0" />
+            </VSheet>
+          </div>
+        </div>
+
+        <!-- 媒体库列表与空状态 -->
+        <template v-else-if="settings">
+          <div v-if="settings.folders.length" class="d-flex flex-column gap-3">
+            <VSheet
+              v-for="row in settings.folders"
+              :key="row.id"
+              rounded="lg"
+              border
+              class="local-folder-row pa-3 d-flex align-center gap-3"
+              @click="!busy && edit(row)"
+            >
+              <VAvatar color="primary" variant="tonal" rounded="lg" size="42" class="flex-shrink-0">
+                <VIcon icon="mdi-folder-play-outline" size="22" />
+              </VAvatar>
+              <div class="flex-grow-1 min-w-0">
+                <div class="text-body-1 font-weight-semibold text-truncate">{{ row.name }}</div>
+                <div class="text-caption text-medium-emphasis text-truncate font-mono mt-0.5">{{ row.root }}</div>
+                <div class="d-flex align-center gap-1.5 flex-wrap mt-2">
+                  <VChip size="x-small" variant="tonal" prepend-icon="mdi-account-outline">
+                    {{
+                      row.users.length
+                        ? t('localLibrary.memberCount', { count: row.users.length })
+                        : t('localLibrary.adminOnly')
+                    }}
+                  </VChip>
+                  <VChip
+                    v-if="restrictedMemberCount(row) > 0"
+                    size="x-small"
+                    variant="tonal"
+                    color="warning"
+                    prepend-icon="mdi-shield-account-outline"
+                  >
+                    {{ t('localLibrary.ratingRestricted') }}
+                  </VChip>
+                  <VChip
+                    v-if="row.convert"
+                    size="x-small"
+                    variant="tonal"
+                    color="success"
+                    prepend-icon="mdi-filmstrip-box-multiple"
+                  >
+                    {{ t('localLibrary.transcodeEnabled') }}
+                  </VChip>
+                  <VChip
+                    v-if="row.merge_group"
+                    size="x-small"
+                    variant="outlined"
+                    prepend-icon="mdi-layers-triple-outline"
+                  >
+                    {{ t('localLibrary.mergeGroupTag', { group: row.merge_group }) }}
+                  </VChip>
+                </div>
+              </div>
+              <VBtn
+                icon="mdi-pencil-outline"
+                variant="text"
+                size="small"
+                :aria-label="t('localLibrary.edit')"
+                :disabled="busy"
+                @click.stop="edit(row)"
+              />
+            </VSheet>
+          </div>
+          <VSheet v-else rounded="lg" border class="pa-8 text-center">
+            <VAvatar color="primary" variant="tonal" size="56" class="mb-3">
+              <VIcon icon="mdi-folder-plus-outline" size="28" />
+            </VAvatar>
+            <div class="text-subtitle-1 font-weight-semibold mb-1">{{ t('localLibrary.emptyTitle') }}</div>
+            <div class="text-body-2 text-medium-emphasis">{{ t('localLibrary.emptySubtitle') }}</div>
+          </VSheet>
+        </template>
+      </VCardText>
+
+      <VDivider />
+      <VCardActions class="px-4 py-3 flex-wrap gap-2">
+        <template v-if="draft">
+          <VBtn
+            v-if="draft.id && !removing"
+            color="error"
+            variant="tonal"
+            prepend-icon="mdi-trash-can-outline"
+            :disabled="busy"
+            @click="removing = true"
+          >
+            {{ t('localLibrary.remove') }}
+          </VBtn>
+          <VSpacer />
+          <VBtn variant="text" :disabled="busy" @click="removing ? (removing = false) : resetEditor()">
+            {{ t('common.cancel') }}
+          </VBtn>
+          <VBtn v-if="removing" color="error" variant="flat" :loading="busy" @click="submit('remove')">
+            {{ t('localLibrary.remove') }}
+          </VBtn>
+          <VBtn
+            v-else
+            variant="flat"
+            color="primary"
+            :disabled="!draft.name || !draft.root"
+            :loading="busy"
+            @click="submit('save')"
+          >
+            {{ t('common.save') }}
+          </VBtn>
+        </template>
+        <template v-else-if="settings">
+          <VBtn
+            v-if="settings.folders.length"
+            variant="tonal"
+            prepend-icon="mdi-refresh"
+            :loading="busy"
+            @click="submit('refresh')"
+          >
+            {{ t('localLibrary.refresh') }}
+          </VBtn>
+          <VSpacer />
+          <VBtn variant="flat" color="primary" prepend-icon="mdi-plus" :disabled="busy" @click="edit()">
+            {{ t('localLibrary.new') }}
+          </VBtn>
+        </template>
+      </VCardActions>
+    </VCard>
+  </VDialog>
+</template>
+
+<style scoped>
+.local-folder-row {
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.local-folder-row:hover {
+  border-color: rgba(var(--v-theme-primary), 0.55);
+  background: rgba(var(--v-theme-primary), 0.04);
+}
+
+.font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+</style>

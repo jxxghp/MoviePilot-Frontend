@@ -8,12 +8,22 @@ import DashboardMediaState from '@/components/misc/DashboardMediaState.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useDashboardMediaGridCapacity } from '@/composables/useDashboardMediaGridCapacity'
 import { useDashboardSnapshot } from '@/composables/useDashboardSnapshot'
+import { useUserStore } from '@/stores'
+import {
+  dashboardMediaServer,
+  formatMediaServerName,
+  isLocalServer,
+  syncDashboardMediaServer,
+  updateDashboardMediaServer,
+} from '@/utils/localLibrary'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
 
 // 国际化
 const { t } = useI18n()
 const display = useDisplay()
+const userStore = useUserStore()
+syncDashboardMediaServer(userStore.userID)
 
 const PLAYING_CARD_MIN_WIDTH = 240
 const MEDIA_GRID_HORIZONTAL_PADDING = 40
@@ -51,7 +61,32 @@ const {
   rows: mediaGridRows,
 })
 
-const displayedPlayingList = computed(() => playingList.value.slice(0, playingItemCount.value))
+const serverOptions = computed(() =>
+  [...new Set(playingList.value.map(item => item.dashboardServer))].map(server => ({
+    value: server,
+    title: formatMediaServerName(server, t('localLibrary.sourceLocal')),
+    isLocal: isLocalServer(server),
+  })),
+)
+const activeServer = computed(() =>
+  serverOptions.value.some(option => option.value === dashboardMediaServer.value) ? dashboardMediaServer.value : '',
+)
+const activeServerLabel = computed(() =>
+  activeServer.value
+    ? formatMediaServerName(activeServer.value, t('localLibrary.sourceLocal'))
+    : t('localLibrary.allServers'),
+)
+
+const displayedPlayingList = computed(() => {
+  const filtered = activeServer.value
+    ? playingList.value.filter(item => item.dashboardServer === activeServer.value)
+    : playingList.value
+  return filtered.slice(0, playingItemCount.value)
+})
+
+function selectServer(server: string) {
+  updateDashboardMediaServer(userStore.userID, server)
+}
 
 let playingLoadId = 0
 
@@ -183,8 +218,55 @@ onActivated(() => {
     <VCard v-if="displayedPlayingList.length > 0" class="dashboard-media-card" data-glass-optical-boundary>
       <VCardItem class="dashboard-media-header">
         <VCardTitle>{{ t('dashboard.playing') }}</VCardTitle>
-        <template v-if="loadFailed" #append>
-          <DashboardRetryButton deferred :label="t('dashboard.staleData')" @retry="loadData" />
+        <template #append>
+          <div class="d-flex align-center gap-2">
+            <VMenu v-if="serverOptions.length > 1" location="bottom end">
+              <template #activator="{ props: menuProps }">
+                <VBtn
+                  v-bind="menuProps"
+                  size="small"
+                  variant="tonal"
+                  rounded="pill"
+                  :aria-label="t('localLibrary.source')"
+                  :prepend-icon="
+                    activeServer
+                      ? isLocalServer(activeServer)
+                        ? 'mdi-folder-play-outline'
+                        : 'mdi-server-outline'
+                      : 'mdi-server-network'
+                  "
+                  append-icon="mdi-chevron-down"
+                >
+                  {{ activeServerLabel }}
+                </VBtn>
+              </template>
+              <VList density="compact" min-width="160">
+                <VListItem
+                  :active="activeServer === ''"
+                  prepend-icon="mdi-server-network"
+                  :title="t('localLibrary.allServers')"
+                  @click="selectServer('')"
+                >
+                  <template v-if="activeServer === ''" #append>
+                    <VIcon icon="mdi-check" size="16" color="primary" />
+                  </template>
+                </VListItem>
+                <VListItem
+                  v-for="server in serverOptions"
+                  :key="server.value"
+                  :active="activeServer === server.value"
+                  :prepend-icon="server.isLocal ? 'mdi-folder-play-outline' : 'mdi-server-outline'"
+                  :title="server.title"
+                  @click="selectServer(server.value)"
+                >
+                  <template v-if="activeServer === server.value" #append>
+                    <VIcon icon="mdi-check" size="16" color="primary" />
+                  </template>
+                </VListItem>
+              </VList>
+            </VMenu>
+            <DashboardRetryButton v-if="loadFailed" deferred :label="t('dashboard.staleData')" @retry="loadData" />
+          </div>
         </template>
       </VCardItem>
 

@@ -50,6 +50,11 @@ const router = createRouter({
           beforeEnter: () => window.MoviePilotNative?.searchPageVersion === 1 || '/apps',
         },
         {
+          path: '/media-library/local',
+          component: () => import('../pages/media-library/local.vue'),
+          meta: { requiresAuth: true },
+        },
+        {
           path: '/media-library/search',
           component: () => import('../pages/media-library/search.vue'),
           meta: { requiresAuth: true, permission: 'discovery' },

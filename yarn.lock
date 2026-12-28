@@ -5543,6 +5543,11 @@ headers-polyfill@^5.0.1:
     "@types/set-cookie-parser" "^2.4.10"
     set-cookie-parser "^3.0.1"
 
+hls.js@1.7.5:
+  version "1.7.5"
+  resolved "https://registry.npmjs.org/hls.js/-/hls.js-1.7.5.tgz#43ac4c1ee623f1641b59fb9adc43423ea5e11038"
+  integrity sha512-QeE7+eC4fQ5LoeUbfg86tf6M5Nr9LMPMtRCRN42SsKM7AAKGjNULFFlWfKlNZDtBbFBmwQ8VM/pKIcx7TvNE5g==
+
 hookable@^5.5.3:
   version "5.5.3"
   resolved "https://registry.npmjs.org/hookable/-/hookable-5.5.3.tgz"

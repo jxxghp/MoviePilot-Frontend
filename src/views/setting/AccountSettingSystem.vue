@@ -9,6 +9,7 @@ import { manageLlmProvider } from '@/api/manage'
 import { useGlobalSettingsStore } from '@/stores'
 import { DownloaderConf, MediaServerConf } from '@/api/types'
 import DownloaderCard from '@/components/cards/DownloaderCard.vue'
+import LocalLibrarySettings from '@/views/setting/LocalLibrarySettings.vue'
 import MediaServerCard from '@/components/cards/MediaServerCard.vue'
 import DatabaseBackupPanel from '@/components/system/DatabaseBackupPanel.vue'
 import TransferHistoryMaintenancePanel from '@/components/system/TransferHistoryMaintenancePanel.vue'
@@ -2420,7 +2421,7 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
         </VCardText>
         <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar media-server-toolbar">
               <div class="mp-setting-toolbar__group">
                 <VBtn
                   type="submit"
@@ -2449,6 +2450,9 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
                     </VList>
                   </VMenu>
                 </VBtn>
+              </div>
+              <div class="mp-setting-toolbar__secondary ms-auto">
+                <LocalLibrarySettings />
               </div>
             </div>
           </VForm>
@@ -3770,6 +3774,17 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
 </template>
 
 <style scoped>
+.media-server-toolbar {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.media-server-toolbar > .mp-setting-toolbar__group,
+.media-server-toolbar > .mp-setting-toolbar__secondary {
+  inline-size: auto;
+}
+
 .music-feature-setting {
   margin-block-end: 1.75rem;
 }

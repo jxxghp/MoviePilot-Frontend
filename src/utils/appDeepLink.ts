@@ -73,6 +73,7 @@ interface MediaServerLinkTarget {
   serverId?: string
   link?: string
   server_type?: string
+  name?: string
 }
 
 // Emby hash 路由中的目标参数
@@ -202,6 +203,16 @@ function getMediaServerPlayUrl(target: MediaServerLinkTarget): string | null {
  * @param target 媒体服务器跳转目标
  */
 export async function openMediaServerItem(target: MediaServerLinkTarget): Promise<void> {
+  if (target.server_type === 'local') {
+    const id = target.item_id ?? target.id
+    if (!id) return
+    const { default: router } = await import('@/router')
+    await router.push({
+      path: '/media-library/local',
+      query: target.name ? { library: String(id) } : { item: String(id) },
+    })
+    return
+  }
   const playUrl = getMediaServerPlayUrl(target)
   if (!playUrl) return
   await openMediaServerWithAutoDetect(playUrl, undefined, target.server_type)

@@ -1,3 +1,4 @@
+import { hasLocalLibrary } from '@/utils/localLibrary'
 import type { NavMenu, NavMenuTabItem } from '@/@layouts/types'
 import type { Composer } from 'vue-i18n'
 import { PERMISSION_FEATURE } from '@/utils/permission'
@@ -73,6 +74,18 @@ export function getNavMenus(t: Composer['t']): NavMenu[] {
             tabs: getDiscoverTabs(),
           } as NavMenu,
         ]),
+    ...(hasLocalLibrary.value
+      ? [
+          {
+            title: t('localLibrary.title'),
+            icon: 'mdi-movie-open-outline',
+            iconColor: 'primary',
+            to: '/media-library/local',
+            header: t('menu.discovery'),
+            admin: false,
+          } as NavMenu,
+        ]
+      : []),
     {
       title: t('navItems.movie'),
       full_title: t('navItems.movieSubscribe'),

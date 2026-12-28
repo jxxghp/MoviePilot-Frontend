@@ -1,4 +1,7 @@
 <script lang="ts" setup>
+import { hasLocalLibrary, LOCAL_SERVER } from '@/utils/localLibrary'
+import { listMediaServerClients } from '@/api/mediaServer'
+
 import VerticalNavSectionTitle from '@/@layouts/components/VerticalNavSectionTitle.vue'
 import VerticalNavLayout from '@layouts/components/VerticalNavLayout.vue'
 import VerticalNavLink from '@layouts/components/VerticalNavLink.vue'
@@ -540,7 +543,7 @@ function rebuildSidebarMenus() {
 }
 
 let sidebarMenusMounted = false
-watch([() => pluginSidebarNavStore.items, userPermissions], () => {
+watch([hasLocalLibrary, () => pluginSidebarNavStore.items, userPermissions], () => {
   if (sidebarMenusMounted) rebuildSidebarMenus()
 })
 
@@ -571,6 +574,25 @@ watch(
   superUser => {
     if (superUser) pluginRuntimeStore.start()
     else pluginRuntimeStore.stop()
+  },
+  { immediate: true },
+)
+
+// 会话退出时清空入口，旧实例的晚到响应不能向新账号展示库。
+watch(
+  () => userStore.userID,
+  (_id, _old, onCleanup) => {
+    let active = true
+    hasLocalLibrary.value = false
+    onCleanup(() => {
+      active = false
+      hasLocalLibrary.value = false
+    })
+    void listMediaServerClients()
+      .then(rows => {
+        if (active) hasLocalLibrary.value = rows.some(row => row.name === LOCAL_SERVER && row.type === 'local')
+      })
+      .catch(() => {})
   },
   { immediate: true },
 )

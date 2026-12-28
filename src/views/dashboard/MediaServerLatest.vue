@@ -8,15 +8,30 @@ import DashboardMediaState from '@/components/misc/DashboardMediaState.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useDashboardMediaGridCapacity } from '@/composables/useDashboardMediaGridCapacity'
 import { useDashboardSnapshot } from '@/composables/useDashboardSnapshot'
+import { useUserStore } from '@/stores'
+import {
+  dashboardMediaServer,
+  formatMediaServerName,
+  isLocalServer,
+  syncDashboardMediaServer,
+  updateDashboardMediaServer,
+} from '@/utils/localLibrary'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
 
 // 国际化
 const { t } = useI18n()
 const display = useDisplay()
+const userStore = useUserStore()
+syncDashboardMediaServer(userStore.userID)
 
 const LATEST_CARD_MIN_WIDTH = 144
 const MEDIA_GRID_HORIZONTAL_PADDING = 40
+
+interface DashboardLatestEntry {
+  item: MediaServerPlayItem
+  server: string
+}
 
 const { readSnapshot, writeSnapshot } = useDashboardSnapshot<{
   [key: string]: MediaServerPlayItem[]
@@ -25,6 +40,52 @@ const currentSnapshot = readSnapshot()
 
 // 最近入库列表
 const latestList = ref<{ [key: string]: MediaServerPlayItem[] }>(currentSnapshot?.value ?? {})
+const serverOptions = computed(() =>
+  Object.keys(latestList.value).map(server => ({
+    value: server,
+    title: formatMediaServerName(server, t('localLibrary.sourceLocal')),
+    isLocal: isLocalServer(server),
+  })),
+)
+const activeServer = computed(() =>
+  serverOptions.value.some(option => option.value === dashboardMediaServer.value) ? dashboardMediaServer.value : '',
+)
+const activeServerLabel = computed(() =>
+  activeServer.value
+    ? formatMediaServerName(activeServer.value, t('localLibrary.sourceLocal'))
+    : t('localLibrary.allServers'),
+)
+
+/** 在「全部服务器」模式下交替聚合各服务器的最近入库条目，避免单台服务器占满整屏。 */
+const visibleLatestEntries = computed<DashboardLatestEntry[]>(() => {
+  const limit = latestItemCount.value
+  if (activeServer.value) {
+    return (latestList.value[activeServer.value] ?? []).slice(0, limit).map(item => ({
+      item,
+      server: activeServer.value,
+    }))
+  }
+  const buckets = Object.entries(latestList.value).filter(([, rows]) => rows.length > 0)
+  const merged: DashboardLatestEntry[] = []
+  let round = 0
+  while (merged.length < limit) {
+    let added = false
+    for (const [server, rows] of buckets) {
+      if (round < rows.length) {
+        merged.push({ item: rows[round], server })
+        added = true
+        if (merged.length >= limit) break
+      }
+    }
+    if (!added) break
+    round++
+  }
+  return merged
+})
+
+function selectServer(server: string) {
+  updateDashboardMediaServer(userStore.userID, server)
+}
 // 空结果同样是成功快照；刷新失败不能把已确认的空状态改写成首次加载失败。
 const hasSnapshot = ref(currentSnapshot !== undefined)
 const isLoading = ref(!currentSnapshot)
@@ -172,30 +233,77 @@ onActivated(() => {
       </template>
     </DashboardMediaState>
 
-    <VCard
-      v-for="(data, name) in latestList"
-      :key="name"
-      class="dashboard-work-card dashboard-media-card"
-      data-glass-optical-boundary
-    >
+    <VCard v-else class="dashboard-work-card dashboard-media-card" data-glass-optical-boundary>
       <VCardItem class="dashboard-media-header">
-        <VCardTitle>{{ t('dashboard.latest') }} - {{ name }}</VCardTitle>
-        <template v-if="loadFailed" #append>
-          <DashboardRetryButton deferred :label="t('dashboard.staleData')" @retry="loadData" />
+        <VCardTitle>
+          {{ t('dashboard.latest') }}
+          <span v-if="serverOptions.length === 1" class="text-body-2 text-medium-emphasis ms-2 font-weight-regular">
+            {{ serverOptions[0].title }}
+          </span>
+        </VCardTitle>
+        <template #append>
+          <div class="d-flex align-center gap-2">
+            <VMenu v-if="serverOptions.length > 1" location="bottom end">
+              <template #activator="{ props: menuProps }">
+                <VBtn
+                  v-bind="menuProps"
+                  size="small"
+                  variant="tonal"
+                  rounded="pill"
+                  :aria-label="t('localLibrary.source')"
+                  :prepend-icon="
+                    activeServer
+                      ? isLocalServer(activeServer)
+                        ? 'mdi-folder-play-outline'
+                        : 'mdi-server-outline'
+                      : 'mdi-server-network'
+                  "
+                  append-icon="mdi-chevron-down"
+                >
+                  {{ activeServerLabel }}
+                </VBtn>
+              </template>
+              <VList density="compact" min-width="160">
+                <VListItem
+                  :active="activeServer === ''"
+                  prepend-icon="mdi-server-network"
+                  :title="t('localLibrary.allServers')"
+                  @click="selectServer('')"
+                >
+                  <template v-if="activeServer === ''" #append>
+                    <VIcon icon="mdi-check" size="16" color="primary" />
+                  </template>
+                </VListItem>
+                <VListItem
+                  v-for="server in serverOptions"
+                  :key="server.value"
+                  :active="activeServer === server.value"
+                  :prepend-icon="server.isLocal ? 'mdi-folder-play-outline' : 'mdi-server-outline'"
+                  :title="server.title"
+                  @click="selectServer(server.value)"
+                >
+                  <template v-if="activeServer === server.value" #append>
+                    <VIcon icon="mdi-check" size="16" color="primary" />
+                  </template>
+                </VListItem>
+              </VList>
+            </VMenu>
+            <DashboardRetryButton v-if="loadFailed" deferred :label="t('dashboard.staleData')" @retry="loadData" />
+          </div>
         </template>
       </VCardItem>
 
       <div class="dashboard-media-content px-5 pb-3">
         <ProgressiveCardGrid
           class="dashboard-media-grid"
-          :items="data.slice(0, latestItemCount)"
-          :get-item-key="item => item.id || item.link || item.title"
+          :items="visibleLatestEntries"
+          :get-item-key="entry => `${entry.server}:${entry.item.id || entry.item.link || entry.item.title}`"
           :min-item-width="LATEST_CARD_MIN_WIDTH"
           :item-aspect-ratio="1.5"
           tabindex="0"
         >
-          <template #default="{ item }">
-            <PosterCard :media="item" :server="String(name)" />
+          <template #default="{ item: entry }">
+            <PosterCard :media="entry.item" :server="entry.server" />
           </template>
         </ProgressiveCardGrid>
       </div>

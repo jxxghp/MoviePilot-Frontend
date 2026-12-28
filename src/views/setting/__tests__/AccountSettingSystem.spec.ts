@@ -1179,8 +1179,9 @@ describe('AccountSettingSystem', () => {
     await renderSettings()
     expect(await screen.findByText('服务器1 / emby / 12')).toBeInTheDocument()
     const card = getSettingsCard('媒体服务器')
+    expect(card.getByRole('button', { name: '本地媒体库' })).toBeInTheDocument()
 
-    await user.click(card.getAllByRole('button').at(-1)!)
+    await user.click(card.getByRole('button', { name: '添加' }))
     await user.click(await screen.findByText('Emby', { selector: '.v-list-item-title' }))
     expect(screen.getByText('服务器4 / emby / 12')).toBeInTheDocument()
 
@@ -1213,10 +1214,10 @@ describe('AccountSettingSystem', () => {
     expect(await screen.findByText('Transmission', { selector: '.v-list-item-title' })).toBeInTheDocument()
 
     const mediaCard = getSettingsCard('媒体服务器')
-    await user.click(mediaCard.getAllByRole('button').at(-1)!)
+    await user.click(mediaCard.getByRole('button', { name: '添加' }))
     await user.click(await screen.findByText('Jellyfin', { selector: '.v-list-item-title' }))
     expect(screen.getByText('服务器4 / jellyfin / 12')).toBeInTheDocument()
-    await user.click(mediaCard.getAllByRole('button').at(-1)!)
+    await user.click(mediaCard.getByRole('button', { name: '添加' }))
     await user.click(await screen.findByText('Jellyfin', { selector: '.v-list-item-title' }))
     expect(screen.getByText('服务器5 / jellyfin / 12')).toBeInTheDocument()
   })
