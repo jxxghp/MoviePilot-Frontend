@@ -409,6 +409,35 @@ describe('本地媒体库', () => {
     expect(await screen.findByText('索引中')).toBeTruthy()
   })
 
+  it('小屏分库列表、新增和编辑共用全屏弹窗，保存有图标且调整到桌面宽度保留草稿', async () => {
+    const previousWidth = window.innerWidth
+    const row = { id: 'a', name: '家庭', root: '/movies', users: [], allowed_ratings: {}, merge_group: '' }
+    calls.get.mockResolvedValue({ folders: [row], revision: 'r1', members: {} })
+    try {
+      window.innerWidth = 390
+      window.dispatchEvent(new Event('resize'))
+      await renderWithProviders(Settings)
+      await fireEvent.click(screen.getByText('本地媒体库'))
+      const add = await screen.findByRole('button', { name: '添加媒体库' })
+      const dialog = add.closest('.v-dialog')
+      expect(dialog).toHaveClass('v-dialog--fullscreen', 'v-dialog--scrollable')
+      await fireEvent.click(add)
+      const save = await screen.findByRole('button', { name: '保存' })
+      expect(save.querySelector('.v-btn__prepend .v-icon')).not.toBeNull()
+      expect(save.closest('.v-dialog')).toHaveClass('v-dialog--fullscreen')
+      await fireEvent.click(screen.getByRole('button', { name: '取消' }))
+      await fireEvent.click(await screen.findByText('家庭'))
+      expect(screen.getByDisplayValue('/movies').closest('.v-dialog')).toHaveClass('v-dialog--fullscreen')
+      window.innerWidth = 1280
+      window.dispatchEvent(new Event('resize'))
+      await waitFor(() => expect(dialog).not.toHaveClass('v-dialog--fullscreen'))
+      expect(screen.getByDisplayValue('/movies')).toBeTruthy()
+    } finally {
+      window.innerWidth = previousWidth
+      window.dispatchEvent(new Event('resize'))
+    }
+  })
+
   it('使用存储实例编号编辑远端分库，不把提供方配置或本地转码选项写回', async () => {
     const row = {
       id: 'a',

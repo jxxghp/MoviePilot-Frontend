@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useDisplay } from 'vuetify'
 import api from '@/api'
 import { getApiErrorMessage } from '@/api/client'
 import PathField from '@/components/field/PathField.vue'
 import { hasLocalLibrary, type LocalFolder, type LibrarySettings } from '@/utils/localLibrary'
 
 const { t } = useI18n()
+const { mdAndUp } = useDisplay()
 const opened = ref(false)
 const busy = ref(false)
 const settings = ref<LibrarySettings>()
@@ -174,7 +176,14 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
 
 <template>
   <VBtn variant="tonal" prepend-icon="mdi-play-box-multiple-outline" @click="load">{{ t('localLibrary.title') }}</VBtn>
-  <VDialog v-model="opened" max-width="640" :persistent="busy" scrollable @after-leave="resetEditor">
+  <VDialog
+    v-model="opened"
+    :max-width="mdAndUp ? 640 : undefined"
+    :fullscreen="!mdAndUp"
+    :persistent="busy"
+    scrollable
+    @after-leave="resetEditor"
+  >
     <VCard class="local-settings-dialog">
       <VCardItem class="pb-3">
         <template #prepend>
@@ -210,7 +219,7 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
       <VDivider />
       <VProgressLinear v-if="busy" indeterminate color="primary" />
 
-      <VCardText class="py-4">
+      <VCardText :key="removing ? 'confirm' : draft ? 'editor' : 'list'" class="py-4">
         <VAlert v-if="error" type="error" variant="tonal" class="mb-4">
           {{ error }}
           <template #append>
@@ -547,6 +556,7 @@ async function submit(action: 'save' | 'remove' | 'refresh', libraryId?: string)
             v-else
             variant="flat"
             color="primary"
+            prepend-icon="mdi-content-save"
             :disabled="!draft.name || !draft.root || missingStorage"
             :loading="busy"
             @click="submit('save')"
