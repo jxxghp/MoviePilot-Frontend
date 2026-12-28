@@ -1,4 +1,5 @@
 import SubscribeActivityDialog from '@/components/dialog/SubscribeActivityDialog.vue'
+import { NativeSheetAdapter } from '@/native/sheet'
 import i18n, { setI18nLanguage } from '@/plugins/i18n'
 import type { SubscriptionActivityEvent, SubscriptionActivityPage } from '@/api/types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
@@ -279,6 +280,113 @@ describe('SubscribeActivityDialog', () => {
       expect(within(menu).getByText(label)).toBeInTheDocument()
     expect(within(menu).queryByText('全部时间')).not.toBeInTheDocument()
     unmount()
+  })
+
+  it.each(['mouse', 'touch'])('shows the recorded priority failures on the info icon with %s input', async input => {
+    const touch = input === 'touch'
+    const matchMedia = window.matchMedia
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      ...matchMedia(query),
+      matches: touch && query.includes('pointer: coarse'),
+    }))
+    const event = refreshEvent()
+    const reason = '未命中优先级规则组「电影高清」'
+    const levels = [
+      { priority: 1, expression: '4K & HDR', reason: '4K 命中，HDR 未命中包含条件' },
+      { priority: 2, expression: '1080P', reason: '1080P 未命中包含条件' },
+    ]
+    event.counts.related = 4
+    event.details.resources?.push(
+      {
+        title: 'Example.SDR',
+        site: '站点 A',
+        decision: 'rejected',
+        reason,
+        priority_levels: [{ priority: 1, expression: '4K & HDR', reason: '4K 未命中包含条件' }],
+      },
+      { title: 'Example.4K', site: '站点 A', decision: 'rejected', reason, priority_levels: levels },
+      { title: 'Example.HD', site: '站点 B', decision: 'rejected', reason: '未达到洗版条件', priority_levels: [] },
+    )
+    server.use(http.get(activityUrl, ({ request }) => activityPage(request, { items: [event], next_cursor: null })))
+    const { emitted } = await renderActivity(false, touch ? 390 : 1436)
+    const user = userEvent.setup()
+    const row = within((await screen.findByText('Example.4K')).closest('tr')!)
+    const label = row.getByText(reason)
+    expect(label).toBeVisible()
+    expect(label.closest('button')).toBeNull()
+    const table = within(label.closest('table')!)
+    expect(table.getAllByRole('button')).toHaveLength(2)
+    const trigger = row.getByRole('button')
+    expect(trigger).toHaveAccessibleName(/逐档匹配.*Example.4K/)
+    expect(table.getByText('分辨率 720p 不符合 2160p 条件')).toBeVisible()
+    expect(table.getByText('未达到洗版条件')).toBeVisible()
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+
+    if (touch) {
+      const adapter = new NativeSheetAdapter(document)
+      adapter.setActive(true)
+      try {
+        const sheet = adapter.read('订阅活动')!
+        expect(adapter.execute('presentation.attach', { id: sheet.id })).toBe(true)
+        await user.click(trigger)
+        const tip = await screen.findByRole('tooltip')
+        adapter.read('订阅活动')
+        expect(tip.closest('[data-native-sheet-background]')).toBeNull()
+        await user.click(trigger)
+        await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
+      } finally {
+        adapter.setActive(false)
+      }
+      await user.click(trigger)
+    } else {
+      // jsdom 缺少 PointerEvent，为桌面主指针下的触摸点击补上实际输入来源。
+      const tap = () =>
+        fireEvent(trigger, Object.assign(new MouseEvent('click', { bubbles: true }), { pointerType: 'touch' }))
+      await tap()
+      expect(await screen.findByRole('tooltip')).toBeVisible()
+      await tap()
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
+      await user.hover(trigger)
+    }
+    const tooltip = await screen.findByRole('tooltip')
+    expect(trigger).toHaveAttribute('aria-describedby', tooltip.id)
+    for (const level of levels) {
+      const item = within(tooltip).getByText('P' + level.priority).parentElement!
+      expect(within(item).getByText(level.expression)).toBeVisible()
+      expect(within(item).getByText(level.reason)).toBeVisible()
+    }
+    if (touch) await user.click(label)
+    else await user.unhover(trigger)
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
+    if (!touch) {
+      trigger.focus()
+      const focusedTip = await screen.findByRole('tooltip')
+      expect(focusedTip).toBeVisible()
+      // jsdom 不计算布局，模拟实测的 95px 溢出，并验证滚动键阻止外层的默认滚动。
+      Object.defineProperties(focusedTip, { clientHeight: { value: 344 }, scrollHeight: { value: 439 } })
+      const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })
+      await fireEvent(trigger, down)
+      expect(down.defaultPrevented).toBe(true)
+      expect(focusedTip.scrollTop).toBeGreaterThan(0)
+      await user.keyboard('{PageDown}')
+      expect(focusedTip.scrollTop).toBe(95)
+      await user.keyboard('{Home}')
+      expect(focusedTip.scrollTop).toBe(0)
+      await user.keyboard('{End}')
+      expect(focusedTip.scrollTop).toBe(95)
+      expect(trigger).toHaveFocus()
+      expect(focusedTip).toBeVisible()
+      await user.tab()
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
+
+      trigger.focus()
+      expect(await screen.findByRole('tooltip')).toBeVisible()
+      await user.hover(table.getByRole('button', { name: /Example.SDR/ }))
+      expect(await screen.findByText('4K 未命中包含条件')).toBeVisible()
+      expect(screen.getAllByRole('tooltip')).toHaveLength(1)
+      expect(trigger).not.toHaveAttribute('aria-describedby')
+    }
+    expect(emitted('close')).toBeUndefined()
   })
 
   it('keeps waiting distinct from failures and preserves the runtime log entry', async () => {
