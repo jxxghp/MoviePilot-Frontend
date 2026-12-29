@@ -5,6 +5,7 @@ import AppFilterBar from '@/components/filter/AppFilterBar.vue'
 import LocalAudioMiniPlayer, { type MiniAudioTrack } from '@/components/LocalAudioMiniPlayer.vue'
 import LocalLibraryCard, { type LocalLibraryCardItem } from '@/components/cards/LocalLibraryCard.vue'
 import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
+import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useTheme } from 'vuetify'
 import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
@@ -173,6 +174,14 @@ const indexEntries = ref<BrowseIndexEntry[]>([])
 const activeIndexLetter = ref('')
 const totalCount = ref<number | null>(null)
 const pageSize = 36
+// 连续滚动每次最多保留六页。更早和更晚的内容用服务端的原始偏移重新读取。
+const maxWindowPages = 6
+const windowPages = ref(0)
+const windowStart = ref(0)
+const windowFull = computed(() => windowPages.value >= maxWindowPages)
+const windowStarts: number[] = []
+const libraryPage = ref<HTMLElement | null>(null)
+const windowIds = new Set<string>()
 
 const parent = ref<Item>()
 const detail = ref<Item>()
@@ -505,6 +514,11 @@ const posterGridStyle = computed(() => ({
   '--ll-card-min': `${posterMinWidth.value}px`,
   '--ll-card-gap': `${posterGap.value}px`,
 }))
+
+/** 通过服务端稳定编号关联虚拟卡片和布局缓存。 */
+function posterKey(item: LocalLibraryCardItem): string {
+  return item.item_id
+}
 
 const showTypeFilter = computed(() => {
   const types = filterOptions.value.item_types ?? []
@@ -1250,9 +1264,32 @@ function goSiblingPage(page: number) {
   void loadSiblingEpisodes(seasonId, page, undefined, edge)
 }
 
-/** 读取授权目录与当前层级内容；根网格支持自动增量滚动，详情集列表采用 20 条/页翻页。 */
-async function load(append = false, startOffset = 0) {
-  if (append && (busy.value || loadingMore.value || !more.value)) return
+/** 追加新卡片。重复条目只影响展示，服务端分页仍继续使用原始偏移。 */
+function appendPosters(rows: Item[]) {
+  for (const row of rows) {
+    if (windowIds.has(row.item_id)) continue
+    windowIds.add(row.item_id)
+    items.value.push(row)
+  }
+  windowPages.value++
+}
+
+/** 切换整组分页并返回网格开头。保留游标以便返回字母跳转后的起点。 */
+async function moveWindow(forward: boolean) {
+  if (busy.value || loadingMore.value) return
+  if (forward && !more.value) return
+  const previous = shelf.value === 'favorites' ? 1 : pageSize
+  const offset = forward ? next : (windowStarts.pop() ?? Math.max(0, windowStart.value - previous))
+  if (forward) windowStarts.push(windowStart.value)
+  const request = load(false, offset, true)
+  const id = sequence
+  await request
+  if (id === sequence) libraryPage.value?.querySelector('.ll-virtual-grid')?.scrollIntoView?.({ block: 'start' })
+}
+
+/** 读取授权目录与当前层级内容。改变页窗口时复用已请求的目录、筛选项和字母位置。 */
+async function load(append = false, startOffset = 0, move = false) {
+  if (append && (busy.value || loadingMore.value || !more.value || windowFull.value)) return
   const id = ++sequence
   if (append) {
     loadingMore.value = true
@@ -1262,9 +1299,15 @@ async function load(append = false, startOffset = 0) {
     error.value = ''
     next = startOffset
     items.value = []
+    windowIds.clear()
+    windowPages.value = 0
+    windowStart.value = startOffset
+    if (!move) windowStarts.length = 0
     // 新查询使旧筛选项和字母索引失效。滚动追加同一查询的下一页时仍可接收它们。
-    browseSeq++
-    indexEntries.value = []
+    if (!move) {
+      browseSeq++
+      indexEntries.value = []
+    }
     episodesSeq++
     siblingSeq++
     detailChildSeq++
@@ -1293,7 +1336,7 @@ async function load(append = false, startOffset = 0) {
     const server = LOCAL_SERVER
     const itemid = String(route.query.item || '')
 
-    if (!append) {
+    if (!append && !move) {
       loadedFullPath = route.fullPath
       loadedItemId = itemid
       clearTimeout(indexRetry)
@@ -1357,7 +1400,7 @@ async function load(append = false, startOffset = 0) {
         params: { server, count: shelf.value === 'playing' ? 100 : pageSize, page: next + 1 },
       })
       if (sequence !== id) return
-      items.value.push(...(rows ?? []))
+      appendPosters(rows ?? [])
       totalCount.value = items.value.length
       next++
       more.value = shelf.value === 'favorites' && (rows?.length ?? 0) === pageSize
@@ -1385,9 +1428,11 @@ async function load(append = false, startOffset = 0) {
     })
     if (sequence !== id) return
     const loaded = page?.items ?? []
-    items.value.push(...loaded)
+    if (parent.value) items.value.push(...loaded)
+    else appendPosters(loaded)
     totalCount.value = typeof page?.total_count === 'number' ? page.total_count : items.value.length
-    next = page?.next_start_index ?? items.value.length
+    const previous = next
+    next = page?.next_start_index ?? previous + loaded.length
 
     if (isPagedDetailChild) {
       detailChildPage.value = 1
@@ -1396,7 +1441,7 @@ async function load(append = false, startOffset = 0) {
       detailChildHasMore.value = Boolean(page?.has_more)
       more.value = false
     } else {
-      more.value = Boolean(page?.has_more)
+      more.value = Boolean(page?.has_more && next > previous)
     }
 
     // 剧集层级：在分季加载完成后，按 20 条/页加载默认分季的单集列表（对齐 App 三级详情结构）
@@ -1671,6 +1716,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
+    ref="libraryPage"
     class="local-library-page"
     :class="{
       'local-library-page--detail': isDetailView,
@@ -1965,21 +2011,28 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- App 风格无框圆角海报/专辑网格 -->
-            <div v-else-if="shelf === tab && items.length > 0" class="ll-poster-grid" :style="posterGridStyle">
-              <LocalLibraryCard
-                v-for="row in items"
-                :key="row.item_id"
-                :item="row"
-                variant="poster"
-                :active="row.item_id === audioCurrentId"
-                @open="openItem(row)"
-                @play="
-                  playInMiniAudio(
-                    row,
-                    items.filter(item => item.item_type === 'Audio'),
-                  )
-                "
-              />
+            <div v-else-if="shelf === tab && items.length > 0" class="ll-virtual-grid">
+              <ProgressiveCardGrid
+                :items="items"
+                :min-item-width="posterMinWidth"
+                :gap="posterGap"
+                :get-item-key="posterKey"
+              >
+                <template #default="{ item: row }">
+                  <LocalLibraryCard
+                    :item="row"
+                    variant="poster"
+                    :active="row.item_id === audioCurrentId"
+                    @open="openItem(row)"
+                    @play="
+                      playInMiniAudio(
+                        row,
+                        items.filter(item => item.item_type === 'Audio'),
+                      )
+                    "
+                  />
+                </template>
+              </ProgressiveCardGrid>
             </div>
 
             <!-- 空态 -->
@@ -2710,12 +2763,25 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 根视图滚动自动加载哨兵（详情页集列表改用 20 条/页翻页，不触发全量平铺加载） -->
-    <div v-if="!route.query.item && more" ref="loadMoreTrigger" class="ll-load-more">
+    <div v-if="!route.query.item && (more || windowStart > 0)" class="ll-load-more">
+      <span v-if="more && !windowFull" ref="loadMoreTrigger" aria-hidden="true" />
+      <VBtn
+        v-if="windowStart > 0 && !busy && !loadingMore"
+        variant="tonal"
+        size="small"
+        rounded="pill"
+        @click="moveWindow(false)"
+      >
+        {{ t('localLibrary.prevPage') }}
+      </VBtn>
       <div v-if="loadingMore" class="ll-load-more__spinner">
         <VProgressCircular indeterminate size="20" width="2.5" color="primary" />
         <span>{{ t('common.loading') }}</span>
       </div>
-      <VBtn v-else variant="tonal" size="small" rounded="pill" @click="load(true)">
+      <VBtn v-else-if="more && windowFull" variant="tonal" size="small" rounded="pill" @click="moveWindow(true)">
+        {{ t('localLibrary.nextPage') }}
+      </VBtn>
+      <VBtn v-else-if="more" variant="tonal" size="small" rounded="pill" @click="load(true)">
         {{ t('common.loadMore') }}
       </VBtn>
     </div>
@@ -2899,6 +2965,11 @@ onBeforeUnmount(() => {
   gap: var(--ll-card-gap, 16px);
   padding-inline: 0.5rem;
   grid-template-columns: repeat(auto-fill, minmax(min(var(--ll-card-min, 144px), 100%), 1fr));
+}
+
+.ll-virtual-grid {
+  padding-inline: 0.5rem;
+  scroll-margin-block-start: 5rem;
 }
 
 /* 详情页横向滚动单集滑轨（每页 20 条，滚动至左右顶点时浮动显示翻页箭头） */
@@ -3923,6 +3994,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 12px;
   min-block-size: 64px;
   margin-block-start: 20px;
 }

@@ -37,6 +37,40 @@ describe('本地媒体库', () => {
     expect(formatEpisodeCode({ season_number: null, episode_number: 120 })).toBe('E120')
   })
 
+  it('到达六页后换用新的分页窗口，可返回且不重复请求分库与筛选项', async () => {
+    const offsets: number[] = []
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+      if (url.endsWith('/library')) return [{ id: 'movies', name: '电影' }]
+      if (url.endsWith('/filters')) return {}
+      if (url.endsWith('/browse')) {
+        const start = Number(params?.start_index)
+        offsets.push(start)
+        return {
+          items: [{ item_id: `movie-${start}`, title: `窗口影片 ${start}`, item_type: 'Movie' }],
+          total_count: 7,
+          has_more: start < 216,
+          next_start_index: start + 36,
+        }
+      }
+    })
+    const { container } = await renderWithProviders(Library, { initialRoute: '/media-library/local' })
+    expect(await screen.findByText('窗口影片 0')).toBeTruthy()
+    for (let page = 1; page < 6; page++) {
+      await fireEvent.click(await screen.findByRole('button', { name: '加载更多' }))
+      await waitFor(() => expect(offsets.at(-1)).toBe(page * 36))
+    }
+    await fireEvent.click(await screen.findByRole('button', { name: '下一页' }))
+    expect(await screen.findByText('窗口影片 216')).toBeTruthy()
+    expect(container.querySelector('.ll-virtual-grid')?.textContent).not.toContain('窗口影片 0')
+    expect(screen.queryByRole('button', { name: '加载更多' })).toBeNull()
+    await fireEvent.click(screen.getByRole('button', { name: '上一页' }))
+    expect(await screen.findByText('窗口影片 0')).toBeTruthy()
+    expect(offsets).toEqual([0, 36, 72, 108, 144, 180, 216, 0])
+    expect(
+      calls.get.mock.calls.filter(([url]) => ['mediaserver/library', 'mediaserver/filters'].includes(url)),
+    ).toHaveLength(2)
+  })
+
   it('版本选择区分同规格原画，兼容转码保留档位和字幕说明', () => {
     const rows = [
       { id: 'a', name: '原版', container: 'mp4' },
