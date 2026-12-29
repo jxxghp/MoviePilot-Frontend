@@ -2,7 +2,12 @@
 import api from '@/api'
 import type { MediaServerPlayItem, TmdbEpisode } from '@/api/types'
 import type { PlayableEpisode } from '@/types/playback'
+import LocalLibraryCard, { type LocalLibraryCardItem } from '@/components/cards/LocalLibraryCard.vue'
 import MediaEpisodePickerDialog from '@/components/dialog/MediaEpisodePickerDialog.vue'
+import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
+import NoDataFound from '@/components/states/NoDataFound.vue'
+import GlassMediaBackdrop from '@/components/theme/GlassMediaBackdrop.vue'
+import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import noImage from '@images/no-image.jpeg'
 import { useGlobalSettingsStore } from '@/stores'
 import { useNativePageHeader } from '@/native/page'
@@ -29,6 +34,7 @@ const route = useRoute()
 const router = useRouter()
 const settings = useGlobalSettingsStore()
 const musicEnabled = computed(isMusicEnabled)
+const { minItemWidth: gridMinItemWidth, gap: gridGap } = usePosterCardLayout()
 
 const searchText = ref<string | null>('')
 const activeFilter = ref<LibraryFilter>('all')
@@ -48,6 +54,24 @@ let episodeGeneration = 0
 
 const keyword = computed(() => route.query.query?.toString().trim() || '')
 const isNativePlayback = computed(() => canUseNativeMediaPlayback())
+const webPageTitle = computed(() =>
+  keyword.value ? `${t('dialog.searchBar.mediaLibrary')}: ${keyword.value}` : t('dialog.searchBar.mediaLibrary'),
+)
+const webCards = computed<LocalLibraryCardItem[]>(() =>
+  results.value
+    .filter(item => Boolean(item.item_id ?? item.id))
+    .map(item => ({
+      item_id: String(item.item_id ?? item.id),
+      title: item.title,
+      subtitle: item.subtitle,
+      item_type: resolveLocalItemType(item),
+      year: item.year,
+      image: item.image,
+      played: item.played,
+      percent: item.percent,
+      unplayed_count: item.unplayed_count,
+    })),
+)
 const filterOptions = computed<Array<{ value: LibraryFilter; label: string }>>(() => [
   { value: 'all', label: t('common.all') },
   { value: '电影', label: t('localLibrary.typeMovie') },
@@ -113,7 +137,21 @@ function episodeImage(path: string) {
   return getTmdbImageUrl(path, 'w500', settings.globalSettings.TMDB_IMAGE_DOMAIN)
 }
 
-/** 原生端保留跨服务器搜索，Web 仅请求可在站内播放的本地媒体。 */
+/** 将后端媒体库搜索条目的中文业务类型规范为本地媒体库卡片类型。 */
+function resolveLocalItemType(item: MediaServerPlayItem): string {
+  if (item.item_type) return item.item_type
+  if (item.type === '电影') return 'Movie'
+  if (item.type === '电视剧') return 'Series'
+  if (item.type === '音乐') return 'Audio'
+  return 'Movie'
+}
+
+/** 为渐进卡片网格提供稳定的本地条目键。 */
+function cardKey(item: LocalLibraryCardItem): string {
+  return item.item_id
+}
+
+/** 原生端保留跨服务器搜索，Web 仅请求本地媒体库并展示统一媒体卡片。 */
 async function searchLibrary() {
   const query = keyword.value
   const generation = ++requestGeneration.value
@@ -127,15 +165,15 @@ async function searchLibrary() {
   failed.value = false
   try {
     const defaultTypes = musicEnabled.value ? ['电影', '电视剧', '音乐'] : ['电影', '电视剧']
-    const types = activeFilter.value === 'all' ? defaultTypes : [activeFilter.value]
     const native = canUseNativeMediaPlayback()
+    const types = native && activeFilter.value !== 'all' ? [activeFilter.value] : defaultTypes
     const items = await api.get<MediaServerPlayItem[]>('mediaserver/search', {
       params: { keyword: query, type: types, limit: 40, ...(!native ? { server: LOCAL_SERVER } : {}) },
       paramsSerializer: { indexes: null },
       feedback: 'silent',
     })
     if (generation === requestGeneration.value) {
-      // 兼容不识别 server 参数的旧服务，纯 Web 下不展示无法播放的外部结果。
+      // 兼容不识别 server 参数的旧服务，纯 Web 下只展示本地媒体库结果。
       results.value = (items || []).filter(item => native || isLocalServer(item.server, item.server_type))
     }
   } catch (error) {
@@ -243,16 +281,10 @@ function openLocal(item: string, server: string) {
   if (isLocalServer(server)) void router.push({ path: '/media-library/play', query: { item } })
 }
 
-/** 纯 Web 下允许从搜索结果直达本地媒体库详情页，便于查看播放规格、简介与多版本。 */
-function openLocalDetail(item: MediaServerPlayItem) {
-  const id = item.item_id || item.id
-  if (!id || !isLocalServer(item.server, item.server_type)) return
-  void router.push({ path: '/media-library/local', query: { item: String(id) } })
-}
-
-/** 判断结果项是否可在纯 Web 下提供本地详情页入口。 */
-function canOpenLocalDetail(item: MediaServerPlayItem): boolean {
-  return !isNativePlayback.value && Boolean(item.item_id || item.id) && isLocalServer(item.server, item.server_type)
+/** 纯 Web 下点击媒体库卡片直接进入本地媒体库项目详情页。 */
+function openLocalDetail(item: Pick<LocalLibraryCardItem, 'item_id'>) {
+  if (!item.item_id) return
+  void router.push({ path: '/media-library/local', query: { item: item.item_id } })
 }
 
 /** 按所选季集条目打开原生视频播放器，并将服务器来源一并传给后端。 */
@@ -309,7 +341,45 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 </script>
 
 <template>
-  <main class="library-search-page app-surface">
+  <!-- Web 端与媒体信息搜索结果页保持一致：页头标题 + 本地媒体库海报卡片网格，点击进入项目详情 -->
+  <div v-if="!isNativePlayback">
+    <VPageContentTitle :title="webPageTitle" />
+    <LoadingBanner v-if="loading" class="mt-12" />
+    <div v-else-if="failed" class="d-flex flex-column align-center ga-2 py-8">
+      <span class="text-body-2 text-medium-emphasis">{{ t('error.networkError') }}</span>
+      <VBtn prepend-icon="mdi-refresh" size="small" variant="tonal" @click="searchLibrary">
+        {{ t('common.retry') }}
+      </VBtn>
+    </div>
+    <div v-else class="library-search-web-grid pt-3 px-0 px-sm-2">
+      <GlassMediaBackdrop v-if="webCards.length > 0">
+        <ProgressiveCardGrid
+          :items="webCards"
+          :min-item-width="gridMinItemWidth"
+          :gap="gridGap"
+          :item-aspect-ratio="1.5"
+          :get-item-key="cardKey"
+          tabindex="0"
+        >
+          <template #default="{ item }">
+            <LocalLibraryCard
+              :item="item"
+              variant="poster"
+              @open="openLocalDetail(item)"
+              @play="openLocalDetail(item)"
+            />
+          </template>
+        </ProgressiveCardGrid>
+      </GlassMediaBackdrop>
+      <NoDataFound v-else error-code="404" :error-title="t('common.noData')" />
+    </div>
+    <Teleport to="body">
+      <VScrollToTopBtn />
+    </Teleport>
+  </div>
+
+  <!-- 原生 App 端保留跨服务器搜索与选集直播 -->
+  <main v-else class="library-search-page app-surface">
     <header class="library-search-header">
       <form class="library-search-form" role="search" @submit.prevent="submitSearch">
         <VTextField
@@ -358,12 +428,7 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
     <section class="library-search-results" aria-live="polite">
       <LoadingBanner v-if="loading" class="py-8" />
       <div v-else-if="results.length" class="library-result-list">
-        <div
-          v-for="item in results"
-          :key="`${item.server}:${item.item_id || item.id}`"
-          class="library-result-item"
-          :class="{ 'has-detail-action': canOpenLocalDetail(item) }"
-        >
+        <div v-for="item in results" :key="`${item.server}:${item.item_id || item.id}`" class="library-result-item">
           <button
             class="library-result-row"
             type="button"
@@ -403,16 +468,6 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
               aria-hidden="true"
             />
           </button>
-          <VBtn
-            v-if="canOpenLocalDetail(item)"
-            icon="mdi-information-outline"
-            variant="text"
-            size="small"
-            class="library-result-detail-btn"
-            :aria-label="`${item.title} · ${t('common.viewDetails')}`"
-            :title="t('common.viewDetails')"
-            @click="openLocalDetail(item)"
-          />
         </div>
       </div>
       <VAlert
@@ -455,6 +510,10 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 </template>
 
 <style scoped>
+.library-search-web-grid {
+  padding-block-end: calc(1.5rem + var(--mp-bottom-clearance, 0px));
+}
+
 .library-search-page {
   max-inline-size: 56rem;
   margin-block: 0.5rem calc(1.5rem + var(--mp-bottom-clearance, 0px));
@@ -606,10 +665,6 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
   cursor: pointer;
 }
 
-.library-result-item.has-detail-action .library-result-row {
-  padding-inline-end: 0.5rem;
-}
-
 .library-result-row:focus-visible {
   outline: 2px solid var(--mp-ring);
   outline-offset: -2px;
@@ -701,16 +756,6 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
   transform: translateX(1px);
 }
 
-.library-result-detail-btn {
-  flex: 0 0 auto;
-  margin-inline-end: 0.5rem;
-  color: var(--mp-muted-fg);
-}
-
-.library-result-detail-btn:hover {
-  color: var(--mp-primary-fg);
-}
-
 .library-search-alert {
   margin-block-start: 0.5rem;
 }
@@ -747,6 +792,10 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 }
 
 @media (width <= 600px) {
+  .library-search-web-grid {
+    padding-block-end: calc(1.5rem + var(--mp-bottom-clearance, 0px));
+  }
+
   .library-search-page {
     padding: 0.875rem;
   }
@@ -768,10 +817,6 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 
   .library-result-poster {
     inline-size: 3.25rem;
-  }
-
-  .library-result-detail-btn {
-    margin-inline-end: 0.25rem;
   }
 }
 </style>

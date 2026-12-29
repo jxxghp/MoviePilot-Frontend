@@ -11,6 +11,22 @@ const mocks = vi.hoisted(() => ({ get: vi.fn() }))
 
 vi.mock('@/api', () => ({ default: { get: mocks.get } }))
 
+const PageContentTitleStub = {
+  props: ['title'],
+  template: '<h1>{{ title }}</h1>',
+}
+
+const VImgStub = {
+  props: ['src'],
+  template: '<img :src="src" />',
+}
+
+const searchGlobalStubs = {
+  VPageContentTitle: PageContentTitleStub,
+  VScrollToTopBtn: true,
+  VImg: VImgStub,
+}
+
 const nativeLayout = new NativeLayoutAdapter(document, window)
 const libraryItems: MediaServerPlayItem[] = [
   {
@@ -65,6 +81,7 @@ describe('媒体库全局搜索结果', () => {
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
       initialState: { globalSettings: { data: { GLOBAL_IMAGE_CACHE: false }, initialized: true } },
+      global: { stubs: searchGlobalStubs },
     })
 
     expect(screen.queryByText('媒体库', { exact: true })).not.toBeInTheDocument()
@@ -123,6 +140,7 @@ describe('媒体库全局搜索结果', () => {
     const user = userEvent.setup()
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
+      global: { stubs: searchGlobalStubs },
     })
     await user.click(await screen.findByRole('button', { name: '星际穿越, 电视剧' }))
     expect(await screen.findByText('S00E03')).toBeVisible()
@@ -132,7 +150,7 @@ describe('媒体库全局搜索结果', () => {
     await waitFor(() => expect(adapter.read('媒体库')).toBeUndefined())
   })
 
-  it('纯 Web 搜索本地电影与歌曲，直接播放且不把成员海报交给外站代理', async () => {
+  it('纯 Web 直接展示本地媒体卡片且不渲染独立搜索框或选集弹窗，点击后进入详情页', async () => {
     nativeLayout.setActive(false)
     delete window.MoviePilotNative
     const user = userEvent.setup()
@@ -142,33 +160,58 @@ describe('媒体库全局搜索结果', () => {
         server: 'MoviePilot Local',
         item_id: 'film',
         type: '电影',
+        item_type: 'Movie',
+        year: 2024,
         image: '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=film&index=-1',
       },
-      { title: '夏日', server: 'MoviePilot Local', item_id: 'song', type: '音乐' },
+      {
+        title: '繁花',
+        server: 'MoviePilot Local',
+        item_id: 'drama',
+        type: '电视剧',
+        item_type: 'Series',
+        year: 2023,
+      },
+      {
+        title: '夏日',
+        server: 'MoviePilot Local',
+        item_id: 'song',
+        type: '音乐',
+        item_type: 'Audio',
+      },
       ...libraryItems,
     ])
-    const { router } = await renderWithProviders(SearchPage, { initialRoute: '/media-library/search?query=山' })
-    const movie = await screen.findByRole('button', { name: '山河, 电影' })
-    expect(movie.textContent).toContain('本地')
+    const { router } = await renderWithProviders(SearchPage, {
+      initialRoute: '/media-library/search?query=山',
+      global: { stubs: searchGlobalStubs },
+    })
+    expect(screen.queryByRole('search')).toBeNull()
+    expect(screen.getByText('媒体库: 山')).toBeVisible()
+    const movie = await screen.findByRole('button', { name: '山河' })
     expect(mocks.get).toHaveBeenCalledWith(
       'mediaserver/search',
       expect.objectContaining({ params: expect.objectContaining({ server: 'MoviePilot Local' }) }),
     )
     expect(screen.queryByText('晴天')).toBeNull()
     expect(movie.querySelector('img')?.getAttribute('src')).toContain('mediaserver/chapter-image?')
+
     await user.click(movie)
-    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/play?item=film'))
-    await router.push('/media-library/search?query=夏日')
-    const song = await screen.findByRole('button', { name: '夏日, 音乐' })
-    expect(song.querySelector('img')?.classList.contains('library-result-poster--square')).toBe(true)
-    await user.click(await screen.findByRole('button', { name: '夏日 · 查看详情' }))
+    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/local?item=film'))
+
+    await router.push('/media-library/search?query=山')
+    const series = await screen.findByRole('button', { name: '繁花' })
+    await user.click(series)
+    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/local?item=drama'))
+    expect(mocks.get).not.toHaveBeenCalledWith('mediaserver/episodes', expect.anything())
+
+    await router.push('/media-library/search?query=山')
+    const song = await screen.findByRole('button', { name: '夏日' })
+    expect(song.classList.contains('ll-poster-card--square')).toBe(true)
+    await user.click(song)
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/local?item=song'))
-    await router.push('/media-library/search?query=夏日')
-    await user.click(await screen.findByRole('button', { name: '夏日, 音乐' }))
-    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/play?item=song'))
   })
 
-  it('搜索失败支持重试且清空输入框后提交不会抛错', async () => {
+  it('纯 Web 搜索失败支持重试，空结果展示统一空态', async () => {
     nativeLayout.setActive(false)
     delete window.MoviePilotNative
     const user = userEvent.setup()
@@ -176,24 +219,28 @@ describe('媒体库全局搜索结果', () => {
     mocks.get.mockImplementation(() => {
       attempt += 1
       if (attempt === 1) return Promise.reject(new Error('network error'))
-      return Promise.resolve([{ title: '希望', server: 'MoviePilot Local', item_id: 'hope', type: '电影' }])
+      if (attempt === 2)
+        return Promise.resolve([{ title: '希望', server: 'MoviePilot Local', item_id: 'hope', type: '电影' }])
+      return Promise.resolve([])
     })
 
-    await renderWithProviders(SearchPage, { initialRoute: '/media-library/search?query=希望' })
+    const { router } = await renderWithProviders(SearchPage, {
+      initialRoute: '/media-library/search?query=希望',
+      global: { stubs: searchGlobalStubs },
+    })
     const retry = await screen.findByRole('button', { name: '重试' })
     await user.click(retry)
-    expect(await screen.findByRole('button', { name: '希望, 电影' })).toBeVisible()
+    expect(await screen.findByRole('button', { name: '希望' })).toBeVisible()
 
-    const clearBtn = screen.getByRole('button', { name: /clear/i })
-    await user.click(clearBtn)
-    await user.click(screen.getByRole('button', { name: '搜索' }))
-    expect(mocks.get).toHaveBeenCalledTimes(2)
+    await router.push('/media-library/search?query=无匹配')
+    expect(await screen.findByText('暂无数据')).toBeVisible()
   })
 
   it('关闭音乐后不显示音乐筛选项且只查询影视', async () => {
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
       initialState: { globalSettings: { data: { MUSIC_ENABLE: false }, initialized: true } },
+      global: { stubs: searchGlobalStubs },
     })
 
     await screen.findByRole('button', { name: '星际穿越, 电视剧' })

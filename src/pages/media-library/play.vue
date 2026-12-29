@@ -131,6 +131,30 @@ interface LoadedSubtitle {
 
 type SideDrawer = 'none' | 'queue' | 'chapters'
 type ActivePopover = 'none' | 'version' | 'subtitle' | 'audio' | 'speed'
+type WebkitPresentationMode = 'inline' | 'fullscreen' | 'picture-in-picture'
+
+/** Safari / iOS WebKit 视频元素扩展能力声明。 */
+interface WebkitVideoElement extends HTMLVideoElement {
+  webkitSupportsFullscreen?: boolean
+  webkitDisplayingFullscreen?: boolean
+  webkitEnterFullscreen?: () => void
+  webkitExitFullscreen?: () => void
+  webkitPresentationMode?: WebkitPresentationMode
+  webkitSupportsPresentationMode?: (mode: WebkitPresentationMode) => boolean
+  webkitSetPresentationMode?: (mode: WebkitPresentationMode) => void
+}
+
+/** 兼容旧版 WebKit 元素的全屏请求接口。 */
+interface WebkitStageElement extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void> | void
+}
+
+/** 兼容旧版 WebKit 文档的全屏状态接口。 */
+interface WebkitDocument extends Document {
+  webkitFullscreenElement?: Element | null
+  webkitFullscreenEnabled?: boolean
+  webkitExitFullscreen?: () => Promise<void> | void
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -160,6 +184,7 @@ const muted = ref(false)
 const playbackRate = ref(1)
 const aspectCover = ref(false)
 const isFullscreen = ref(false)
+const isFullscreenSupported = ref(false)
 const isPipSupported = ref(false)
 const isPipActive = ref(false)
 
@@ -174,6 +199,7 @@ const htmlAudioTracks = ref<{ id: string; label: string; enabled: boolean }[]>([
 
 // HUD / 浮层状态
 const hudVisible = ref(true)
+const hudHovering = ref(false)
 const activeDrawer = ref<SideDrawer>('none')
 const activePopover = ref<ActivePopover>('none')
 const infoOpen = ref(false)
@@ -206,6 +232,8 @@ let seekFeedbackTimer: ReturnType<typeof setTimeout> | undefined
 let upNextTimer: ReturnType<typeof setInterval> | undefined
 let streamWaitTimer: ReturnType<typeof setTimeout> | undefined
 let hlsRecoveryCount = 0
+let lastMousePointer: { x: number; y: number } | null = null
+let suppressHoverRevealUntil = 0
 
 // 直接取流不经过 Axios。转码分片的服务端处理上限为 45 秒，另留出传输时间。
 const streamWaitMs = 30_000
@@ -465,6 +493,8 @@ function teardownVideo() {
   manifest.value = undefined
   loadedSubtitles.value = []
   isPlaying.value = false
+  isPipActive.value = false
+  hudHovering.value = false
   htmlAudioTracks.value = []
 }
 
@@ -587,6 +617,7 @@ async function loadStreamForSource(
     await nextTick()
     const el = videoRef.value
     if (!el || seq !== loadSeq) return
+    updateMediaCapabilities()
 
     const resumeSec = preserveSeconds !== null ? preserveSeconds : (data.resume_position_ms ?? 0) / 1000
     const useHls = sources.value.find(s => s.id === (sourceId || data.media_source_id))?.container === 'hls'
@@ -711,6 +742,7 @@ function handleLoadedMetadata() {
   el.playbackRate = playbackRate.value
   el.volume = volume.value
   el.muted = muted.value
+  updateMediaCapabilities()
 
   // 检测浏览器原生多音轨支持
   const rawTracks = (
@@ -866,6 +898,7 @@ function showSeekToast(text: string, side: 'left' | 'right' | 'center' = 'center
 
 /** 根据媒体元素的实际状态切换播放与暂停。 */
 function togglePlayPause() {
+  activePopover.value = 'none'
   const el = videoRef.value
   if (!el || !manifest.value) return
   // 自然播完后的旧会话已结算。重看和回拖重播都要重新取得可保存断点的会话。
@@ -922,6 +955,7 @@ function setRate(rate: number) {
 
 /** 切换播放器静音状态。 */
 function toggleMute() {
+  activePopover.value = 'none'
   muted.value = !muted.value
   if (videoRef.value) videoRef.value.muted = muted.value
   bumpHud()
@@ -962,7 +996,35 @@ function selectHtmlAudioTrack(trackId: string) {
     tr.enabled = (tr.id || String(i)) === trackId
   }
   htmlAudioTracks.value = htmlAudioTracks.value.map(tr => ({ ...tr, enabled: tr.id === trackId }))
+  const selected = htmlAudioTracks.value.find(tr => tr.id === trackId)
+  if (selected) showSeekToast(selected.label, 'center')
   activePopover.value = 'none'
+  bumpHud()
+}
+
+/** 切换字幕轨并保持控件活跃，便于继续微调字号或偏移。 */
+function selectSubtitleTrack(trackId: string) {
+  activeSubtitleId.value = trackId
+  bumpHud()
+}
+
+/** 在适应画面与铺满裁切之间切换，并给出即时状态提示。 */
+function toggleAspectCover() {
+  activePopover.value = 'none'
+  aspectCover.value = !aspectCover.value
+  showSeekToast(
+    aspectCover.value ? t('localLibrary.player.aspectCover') : t('localLibrary.player.aspectContain'),
+    'center',
+  )
+  bumpHud()
+}
+
+/** 切换播放信息弹窗并收起其他浮层。 */
+function toggleInfoPanel() {
+  activePopover.value = 'none'
+  activeDrawer.value = 'none'
+  infoOpen.value = !infoOpen.value
+  bumpHud()
 }
 
 /** 按指定秒数微调字幕时间轴并限制偏移范围。 */
@@ -1042,6 +1104,7 @@ function onTimelinePointerDown(event: PointerEvent) {
   currentTime.value = ratio * duration.value
   scrubHoverRatio.value = ratio
   scrubHoverTime.value = currentTime.value
+  bumpHud()
 }
 
 /** 随鼠标悬停或拖动更新目标时间。 */
@@ -1086,10 +1149,19 @@ function clearHudTimer() {
   }
 }
 
-/** 仅在播放且没有交互面板时自动收起控件。 */
+/** 仅在播放且没有交互面板、悬停或拖拽时自动收起控件。 */
 function scheduleHudAutoHide() {
   clearHudTimer()
-  if (!isPlaying.value || activeDrawer.value !== 'none' || activePopover.value !== 'none' || infoOpen.value) return
+  if (
+    !isPlaying.value ||
+    isScrubbing.value ||
+    hudHovering.value ||
+    activeDrawer.value !== 'none' ||
+    activePopover.value !== 'none' ||
+    infoOpen.value
+  ) {
+    return
+  }
   hudHideTimer = setTimeout(() => {
     hudVisible.value = false
   }, 3200)
@@ -1101,18 +1173,54 @@ function bumpHud() {
   scheduleHudAutoHide()
 }
 
-/** 区分画面点击与控件操作。 */
+/** 仅在桌面鼠标真实移动时唤醒控件，避免触控合成事件或点击收起时的微抖立刻重新显示。 */
+function handleStagePointerMove(event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return
+  const prev = lastMousePointer
+  lastMousePointer = { x: event.clientX, y: event.clientY }
+  if (!hudVisible.value) {
+    if (Date.now() < suppressHoverRevealUntil) return
+    if (prev && Math.hypot(event.clientX - prev.x, event.clientY - prev.y) < 6) return
+  }
+  bumpHud()
+}
+
+/** 桌面鼠标停留在顶部/居中/底部控制区时不自动隐藏控件。 */
+function handleControlBarPointerEnter(event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return
+  hudHovering.value = true
+  clearHudTimer()
+}
+
+/** 桌面鼠标离开控制区后恢复自动隐藏计时。 */
+function handleControlBarPointerLeave(event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return
+  hudHovering.value = false
+  scheduleHudAutoHide()
+}
+
+/** 点击视频空白区域先收起弹层，否则切换控件显示与隐藏（不直接暂停播放）。 */
 function handleStageClick(event: MouseEvent) {
   if (activePopover.value !== 'none') {
     activePopover.value = 'none'
+    scheduleHudAutoHide()
     return
   }
   if (activeDrawer.value !== 'none') {
     activeDrawer.value = 'none'
+    scheduleHudAutoHide()
     return
   }
-  if (event.detail === 1) {
-    togglePlayPause()
+  if (event.detail <= 1) {
+    if (hudVisible.value) {
+      hudVisible.value = false
+      hudHovering.value = false
+      clearHudTimer()
+      lastMousePointer = { x: event.clientX, y: event.clientY }
+      suppressHoverRevealUntil = Date.now() + 350
+    } else {
+      bumpHud()
+    }
   }
 }
 
@@ -1127,32 +1235,126 @@ function handleStageDblClick(event: MouseEvent) {
   else void toggleFullscreen()
 }
 
-/** 在标准全屏和浏览器兼容模式之间切换。 */
+/** 判断当前视频元素是否支持标准画中画接口。 */
+function supportsStandardPip(el: HTMLVideoElement | null): boolean {
+  return Boolean(
+    el &&
+    typeof document !== 'undefined' &&
+    document.pictureInPictureEnabled &&
+    typeof el.requestPictureInPicture === 'function' &&
+    !el.disablePictureInPicture,
+  )
+}
+
+/** 判断 Safari / WebKit 是否支持原生 presentationMode 画中画。 */
+function supportsWebkitPip(el: WebkitVideoElement | null): boolean {
+  return Boolean(
+    el &&
+    typeof el.webkitSupportsPresentationMode === 'function' &&
+    typeof el.webkitSetPresentationMode === 'function' &&
+    el.webkitSupportsPresentationMode('picture-in-picture'),
+  )
+}
+
+/** 按当前浏览器与媒体元素实际能力同步画中画及全屏按钮可用状态。 */
+function updateMediaCapabilities() {
+  const el = videoRef.value as WebkitVideoElement | null
+  const stage = stageRef.value as WebkitStageElement | null
+  const doc = typeof document !== 'undefined' ? (document as WebkitDocument) : null
+
+  isPipSupported.value = supportsStandardPip(el) || supportsWebkitPip(el)
+
+  const stageCanFullscreen = Boolean(
+    stage &&
+    doc &&
+    ((typeof stage.requestFullscreen === 'function' && doc.fullscreenEnabled !== false) ||
+      (typeof stage.webkitRequestFullscreen === 'function' && doc.webkitFullscreenEnabled !== false)),
+  )
+  const videoCanFullscreen = Boolean(
+    el && typeof el.webkitEnterFullscreen === 'function' && el.webkitSupportsFullscreen !== false,
+  )
+  isFullscreenSupported.value = stageCanFullscreen || videoCanFullscreen
+}
+
+/** 在标准全屏与 WebKit / iOS 原生视频全屏之间切换，受限时给出反馈。 */
 async function toggleFullscreen() {
+  activePopover.value = 'none'
+  bumpHud()
   if (typeof document === 'undefined') return
+  const doc = document as WebkitDocument
+  const stage = stageRef.value as WebkitStageElement | null
+  const el = videoRef.value as WebkitVideoElement | null
   try {
-    if (!document.fullscreenElement) {
-      await stageRef.value?.requestFullscreen?.()
-    } else {
-      await document.exitFullscreen()
+    if (doc.fullscreenElement) {
+      await doc.exitFullscreen()
+      return
     }
+    if (doc.webkitFullscreenElement && typeof doc.webkitExitFullscreen === 'function') {
+      await doc.webkitExitFullscreen()
+      return
+    }
+    if (el?.webkitDisplayingFullscreen && typeof el.webkitExitFullscreen === 'function') {
+      el.webkitExitFullscreen()
+      return
+    }
+    if (stage && typeof stage.requestFullscreen === 'function' && doc.fullscreenEnabled !== false) {
+      await stage.requestFullscreen()
+      return
+    }
+    if (stage && typeof stage.webkitRequestFullscreen === 'function' && doc.webkitFullscreenEnabled !== false) {
+      await stage.webkitRequestFullscreen()
+      return
+    }
+    if (el && typeof el.webkitEnterFullscreen === 'function' && el.webkitSupportsFullscreen !== false) {
+      el.webkitEnterFullscreen()
+      return
+    }
+    showSeekToast(t('localLibrary.player.fullscreenUnavailable'), 'center')
   } catch {
-    // 忽略浏览器权限拦截
+    showSeekToast(t('localLibrary.player.fullscreenUnavailable'), 'center')
   }
 }
 
-/** 按浏览器能力进入或退出画中画。 */
+/** 按浏览器能力进入或退出画中画，元数据未就绪或受限时给出明确提示。 */
 async function togglePip() {
-  const el = videoRef.value
+  activePopover.value = 'none'
+  bumpHud()
+  const el = videoRef.value as WebkitVideoElement | null
   if (!el || typeof document === 'undefined') return
   try {
     if (document.pictureInPictureElement) {
       await document.exitPictureInPicture()
-    } else if (document.pictureInPictureEnabled) {
-      await el.requestPictureInPicture()
+      return
     }
+    if (el.webkitPresentationMode === 'picture-in-picture' && typeof el.webkitSetPresentationMode === 'function') {
+      el.webkitSetPresentationMode('inline')
+      return
+    }
+    if (el.readyState < HTMLMediaElement.HAVE_METADATA) {
+      showSeekToast(t('localLibrary.player.pipWaitMetadata'), 'center')
+      return
+    }
+    if (supportsStandardPip(el)) {
+      await el.requestPictureInPicture()
+      return
+    }
+    if (supportsWebkitPip(el)) {
+      el.webkitSetPresentationMode?.('picture-in-picture')
+      return
+    }
+    showSeekToast(t('localLibrary.player.pipUnavailable'), 'center')
   } catch {
-    // 忽略画中画不可用错误
+    showSeekToast(t('localLibrary.player.pipUnavailable'), 'center')
+  }
+}
+
+/** 同步 Safari WebKit 展示模式变化时的画中画与全屏状态。 */
+function handleWebkitPresentationModeChange() {
+  const el = videoRef.value as WebkitVideoElement | null
+  if (!el) return
+  if (el.webkitPresentationMode) {
+    isPipActive.value = el.webkitPresentationMode === 'picture-in-picture'
+    isFullscreen.value = el.webkitPresentationMode === 'fullscreen'
   }
 }
 
@@ -1255,13 +1457,19 @@ function handleKeydown(event: KeyboardEvent) {
       break
     case 'i':
     case 'I':
-      infoOpen.value = !infoOpen.value
-      bumpHud()
+      toggleInfoPanel()
       break
     case 'Escape':
-      if (infoOpen.value) infoOpen.value = false
-      else if (activePopover.value !== 'none') activePopover.value = 'none'
-      else if (activeDrawer.value !== 'none') activeDrawer.value = 'none'
+      if (infoOpen.value) {
+        infoOpen.value = false
+        scheduleHudAutoHide()
+      } else if (activePopover.value !== 'none') {
+        activePopover.value = 'none'
+        scheduleHudAutoHide()
+      } else if (activeDrawer.value !== 'none') {
+        activeDrawer.value = 'none'
+        scheduleHudAutoHide()
+      }
       break
   }
 }
@@ -1269,7 +1477,9 @@ function handleKeydown(event: KeyboardEvent) {
 /** 同步浏览器当前的全屏状态。 */
 function handleFullscreenChange() {
   if (typeof document === 'undefined') return
-  isFullscreen.value = Boolean(document.fullscreenElement)
+  const doc = document as WebkitDocument
+  const el = videoRef.value as WebkitVideoElement | null
+  isFullscreen.value = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement || el?.webkitDisplayingFullscreen)
 }
 
 /** 页面转入后台时上报断点。 */
@@ -1294,9 +1504,10 @@ watch(
 )
 
 onMounted(() => {
+  updateMediaCapabilities()
   if (typeof document !== 'undefined') {
-    isPipSupported.value = Boolean(document.pictureInPictureEnabled)
     document.addEventListener('fullscreenchange', handleFullscreenChange)
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange)
     document.addEventListener('visibilitychange', handleVisibilityChange)
   }
   if (typeof window !== 'undefined') {
@@ -1314,6 +1525,7 @@ onBeforeUnmount(() => {
   teardownVideo()
   if (typeof document !== 'undefined') {
     document.removeEventListener('fullscreenchange', handleFullscreenChange)
+    document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
     document.removeEventListener('visibilitychange', handleVisibilityChange)
   }
   if (typeof window !== 'undefined') {
@@ -1328,8 +1540,7 @@ onBeforeUnmount(() => {
     ref="stageRef"
     class="cinema-stage"
     :class="{ 'cinema-stage--idle': !hudVisible && isPlaying }"
-    @mousemove="bumpHud"
-    @touchstart="bumpHud"
+    @pointermove="handleStagePointerMove"
   >
     <!-- 全屏视频画布 -->
     <video
@@ -1352,6 +1563,9 @@ onBeforeUnmount(() => {
       @error="handleVideoError"
       @enterpictureinpicture="isPipActive = true"
       @leavepictureinpicture="isPipActive = false"
+      @webkitbeginfullscreen="isFullscreen = true"
+      @webkitendfullscreen="isFullscreen = false"
+      @webkitpresentationmodechanged="handleWebkitPresentationModeChange"
     />
 
     <!-- 自定义影院字幕叠加层（随 HUD 自动避让底部控制栏） -->
@@ -1472,12 +1686,17 @@ onBeforeUnmount(() => {
     </Transition>
 
     <!-- ==================== 顶部影院控制条（对齐 App configureTopBar） ==================== -->
-    <header class="cinema-top-bar" :class="{ 'is-hidden': !hudVisible && isPlaying }">
+    <header
+      class="cinema-top-bar"
+      :class="{ 'is-hidden': !hudVisible && !errorMsg }"
+      @pointerenter="handleControlBarPointerEnter"
+      @pointerleave="handleControlBarPointerLeave"
+    >
       <div class="cinema-top-bar__left">
         <button
           type="button"
-          class="cinema-icon-btn"
-          :title="t('localLibrary.player.closeWindow')"
+          class="cinema-icon-btn cinema-tip-trigger cinema-tip-trigger--below cinema-tip-trigger--start"
+          :data-tooltip="t('localLibrary.player.closeWindow')"
           :aria-label="t('localLibrary.player.closeWindow')"
           @click="closePlayerWindow"
         >
@@ -1496,11 +1715,11 @@ onBeforeUnmount(() => {
       <div class="cinema-top-bar__right">
         <button
           type="button"
-          class="cinema-icon-btn"
-          :class="{ 'is-active': infoOpen }"
-          :title="t('localLibrary.player.info')"
+          class="cinema-icon-btn cinema-tip-trigger cinema-tip-trigger--below"
+          :class="{ 'is-active': infoOpen, 'cinema-tip-trigger--end': !chapters.length && queueEpisodes.length <= 1 }"
+          :data-tooltip="t('localLibrary.player.info')"
           :aria-label="t('localLibrary.player.info')"
-          @click="infoOpen = !infoOpen"
+          @click="toggleInfoPanel"
         >
           <VIcon icon="mdi-information-outline" size="21" />
         </button>
@@ -1508,9 +1727,9 @@ onBeforeUnmount(() => {
         <button
           v-if="chapters.length > 0"
           type="button"
-          class="cinema-icon-btn"
-          :class="{ 'is-active': activeDrawer === 'chapters' }"
-          :title="t('localLibrary.player.chapters')"
+          class="cinema-icon-btn cinema-tip-trigger cinema-tip-trigger--below"
+          :class="{ 'is-active': activeDrawer === 'chapters', 'cinema-tip-trigger--end': queueEpisodes.length <= 1 }"
+          :data-tooltip="t('localLibrary.player.chapters')"
           :aria-label="t('localLibrary.player.chapters')"
           @click="toggleDrawer('chapters')"
         >
@@ -1520,9 +1739,9 @@ onBeforeUnmount(() => {
         <button
           v-if="queueEpisodes.length > 1"
           type="button"
-          class="cinema-icon-btn"
+          class="cinema-icon-btn cinema-tip-trigger cinema-tip-trigger--below cinema-tip-trigger--end"
           :class="{ 'is-active': activeDrawer === 'queue' }"
-          :title="t('localLibrary.player.queue')"
+          :data-tooltip="t('localLibrary.player.queue')"
           :aria-label="t('localLibrary.player.queue')"
           @click="toggleDrawer('queue')"
         >
@@ -1532,11 +1751,18 @@ onBeforeUnmount(() => {
     </header>
 
     <!-- ==================== 居中快捷播放控制（仅 HUD 显式时可见） ==================== -->
-    <div v-if="!loading && !errorMsg" class="cinema-center-controls" :class="{ 'is-hidden': !hudVisible && isPlaying }">
+    <div
+      v-if="!loading && !errorMsg"
+      class="cinema-center-controls"
+      :class="{ 'is-hidden': !hudVisible && !errorMsg }"
+      @pointerenter="handleControlBarPointerEnter"
+      @pointerleave="handleControlBarPointerLeave"
+    >
       <button
         v-if="prevEpisode"
         type="button"
-        class="cinema-center-btn"
+        class="cinema-center-btn cinema-tip-trigger"
+        :data-tooltip="t('localLibrary.prevEpisode')"
         :aria-label="t('localLibrary.prevEpisode')"
         @click="switchEpisode(prevEpisode)"
       >
@@ -1545,7 +1771,8 @@ onBeforeUnmount(() => {
 
       <button
         type="button"
-        class="cinema-center-btn"
+        class="cinema-center-btn cinema-tip-trigger"
+        :data-tooltip="t('localLibrary.player.rewind10')"
         :aria-label="t('localLibrary.player.rewind10')"
         @click="seekBy(-10)"
       >
@@ -1554,8 +1781,9 @@ onBeforeUnmount(() => {
 
       <button
         type="button"
-        class="cinema-center-btn cinema-center-btn--primary"
-        :aria-label="isPlaying ? 'Pause' : 'Play'"
+        class="cinema-center-btn cinema-center-btn--primary cinema-tip-trigger"
+        :data-tooltip="isPlaying ? t('localLibrary.player.pause') : t('localLibrary.player.play')"
+        :aria-label="isPlaying ? t('localLibrary.player.pause') : t('localLibrary.player.play')"
         @click="togglePlayPause"
       >
         <VIcon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" size="36" />
@@ -1563,7 +1791,8 @@ onBeforeUnmount(() => {
 
       <button
         type="button"
-        class="cinema-center-btn"
+        class="cinema-center-btn cinema-tip-trigger"
+        :data-tooltip="t('localLibrary.player.forward10')"
         :aria-label="t('localLibrary.player.forward10')"
         @click="seekBy(10)"
       >
@@ -1573,7 +1802,8 @@ onBeforeUnmount(() => {
       <button
         v-if="nextEpisode"
         type="button"
-        class="cinema-center-btn"
+        class="cinema-center-btn cinema-tip-trigger"
+        :data-tooltip="t('localLibrary.nextEpisode')"
         :aria-label="t('localLibrary.nextEpisode')"
         @click="switchEpisode(nextEpisode)"
       >
@@ -1582,7 +1812,12 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- ==================== 底部影院控制栏（时间轴 + 完整播放控件） ==================== -->
-    <footer class="cinema-bottom-bar" :class="{ 'is-hidden': !hudVisible && isPlaying }">
+    <footer
+      class="cinema-bottom-bar"
+      :class="{ 'is-hidden': !hudVisible && !errorMsg }"
+      @pointerenter="handleControlBarPointerEnter"
+      @pointerleave="handleControlBarPointerLeave"
+    >
       <!-- 交互式进度时间轴（含缓冲轨、章节刻度与悬停预览时间） -->
       <div class="cinema-timeline-wrap">
         <div
@@ -1629,8 +1864,9 @@ onBeforeUnmount(() => {
         <div class="cinema-controls-group">
           <button
             type="button"
-            class="cinema-icon-btn"
-            :aria-label="isPlaying ? 'Pause' : 'Play'"
+            class="cinema-icon-btn cinema-tip-trigger cinema-tip-trigger--start"
+            :data-tooltip="isPlaying ? t('localLibrary.player.pause') : t('localLibrary.player.play')"
+            :aria-label="isPlaying ? t('localLibrary.player.pause') : t('localLibrary.player.play')"
             @click="togglePlayPause"
           >
             <VIcon :icon="isPlaying ? 'mdi-pause' : 'mdi-play'" size="24" />
@@ -1639,8 +1875,8 @@ onBeforeUnmount(() => {
           <button
             v-if="prevEpisode"
             type="button"
-            class="cinema-icon-btn"
-            :title="t('localLibrary.prevEpisode')"
+            class="cinema-icon-btn cinema-tip-trigger"
+            :data-tooltip="t('localLibrary.prevEpisode')"
             :aria-label="t('localLibrary.prevEpisode')"
             @click="switchEpisode(prevEpisode)"
           >
@@ -1650,8 +1886,8 @@ onBeforeUnmount(() => {
           <button
             v-if="nextEpisode"
             type="button"
-            class="cinema-icon-btn"
-            :title="t('localLibrary.nextEpisode')"
+            class="cinema-icon-btn cinema-tip-trigger"
+            :data-tooltip="t('localLibrary.nextEpisode')"
             :aria-label="t('localLibrary.nextEpisode')"
             @click="switchEpisode(nextEpisode)"
           >
@@ -1661,8 +1897,8 @@ onBeforeUnmount(() => {
           <div class="cinema-volume-group">
             <button
               type="button"
-              class="cinema-icon-btn"
-              :title="muted ? t('localLibrary.player.unmute') : t('localLibrary.player.mute')"
+              class="cinema-icon-btn cinema-tip-trigger"
+              :data-tooltip="muted ? t('localLibrary.player.unmute') : t('localLibrary.player.mute')"
               :aria-label="muted ? t('localLibrary.player.unmute') : t('localLibrary.player.mute')"
               @click="toggleMute"
             >
@@ -1680,7 +1916,7 @@ onBeforeUnmount(() => {
               step="0.05"
               :value="muted ? 0 : volume"
               class="cinema-volume-slider"
-              aria-label="Volume"
+              :aria-label="t('localLibrary.player.volume')"
               @input="onVolumeInput"
             />
           </div>
@@ -1688,18 +1924,20 @@ onBeforeUnmount(() => {
           <span class="cinema-time-readout num"> {{ formatTime(currentTime) }} / {{ formatTime(duration) }} </span>
         </div>
 
-        <div class="cinema-controls-group">
+        <div class="cinema-controls-group cinema-controls-group--actions">
           <!-- 版本选择弹出菜单 -->
           <div v-if="sources.length > 1" class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-icon-btn"
+              class="cinema-pill-btn cinema-tip-trigger"
               :class="{ 'is-active': activePopover === 'version' }"
-              :title="t('localLibrary.player.version')"
+              :data-tooltip="activePopover === 'version' ? undefined : t('localLibrary.player.version')"
               :aria-label="t('localLibrary.player.version')"
+              :aria-expanded="activePopover === 'version'"
               @click="togglePopover('version')"
             >
-              <VIcon icon="mdi-tune-variant" size="20" />
+              <VIcon icon="mdi-layers-outline" size="17" />
+              <span>{{ t('localLibrary.player.version') }}</span>
             </button>
 
             <div v-if="activePopover === 'version'" class="cinema-popover" @click.stop>
@@ -1722,13 +1960,15 @@ onBeforeUnmount(() => {
           <div v-if="htmlAudioTracks.length > 1" class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-icon-btn"
+              class="cinema-pill-btn cinema-tip-trigger"
               :class="{ 'is-active': activePopover === 'audio' }"
-              :title="t('localLibrary.player.audio')"
+              :data-tooltip="activePopover === 'audio' ? undefined : t('localLibrary.player.audio')"
               :aria-label="t('localLibrary.player.audio')"
+              :aria-expanded="activePopover === 'audio'"
               @click="togglePopover('audio')"
             >
-              <VIcon icon="mdi-waveform" size="20" />
+              <VIcon icon="mdi-waveform" size="17" />
+              <span>{{ t('localLibrary.player.audio') }}</span>
             </button>
 
             <div v-if="activePopover === 'audio'" class="cinema-popover" @click.stop>
@@ -1751,13 +1991,15 @@ onBeforeUnmount(() => {
           <div class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-icon-btn"
+              class="cinema-pill-btn cinema-tip-trigger"
               :class="{ 'is-active': activePopover === 'subtitle' || activeSubtitleId !== 'off' }"
-              :title="t('localLibrary.player.subtitles')"
+              :data-tooltip="activePopover === 'subtitle' ? undefined : t('localLibrary.player.subtitles')"
               :aria-label="t('localLibrary.player.subtitles')"
+              :aria-expanded="activePopover === 'subtitle'"
               @click="togglePopover('subtitle')"
             >
-              <VIcon icon="mdi-subtitles-outline" size="21" />
+              <VIcon icon="mdi-subtitles-outline" size="18" />
+              <span>{{ t('localLibrary.player.subtitles') }}</span>
             </button>
 
             <div v-if="activePopover === 'subtitle'" class="cinema-popover cinema-popover--wide" @click.stop>
@@ -1766,7 +2008,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="cinema-popover__item"
                 :class="{ 'is-selected': activeSubtitleId === 'off' }"
-                @click="activeSubtitleId = 'off'"
+                @click="selectSubtitleTrack('off')"
               >
                 <span>{{ t('localLibrary.player.subtitlesOff') }}</span>
                 <VIcon v-if="activeSubtitleId === 'off'" icon="mdi-check" size="16" />
@@ -1777,7 +2019,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="cinema-popover__item"
                 :class="{ 'is-selected': activeSubtitleId === sub.id }"
-                @click="activeSubtitleId = sub.id"
+                @click="selectSubtitleTrack(sub.id)"
               >
                 <span class="text-truncate">{{ sub.label }}</span>
                 <VIcon v-if="activeSubtitleId === sub.id" icon="mdi-check" size="16" />
@@ -1827,13 +2069,16 @@ onBeforeUnmount(() => {
           <div class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-icon-btn"
+              class="cinema-pill-btn cinema-tip-trigger num"
               :class="{ 'is-active': activePopover === 'speed' || playbackRate !== 1 }"
-              :title="`${t('localLibrary.player.speed')} (${playbackRate}×)`"
+              :data-tooltip="
+                activePopover === 'speed' ? undefined : `${t('localLibrary.player.speed')} (${playbackRate}×)`
+              "
               :aria-label="t('localLibrary.player.speed')"
+              :aria-expanded="activePopover === 'speed'"
               @click="togglePopover('speed')"
             >
-              <VIcon icon="mdi-speedometer" size="20" />
+              <span>{{ playbackRate === 1 ? t('localLibrary.player.speed') : `${playbackRate}×` }}</span>
             </button>
 
             <div v-if="activePopover === 'speed'" class="cinema-popover" @click.stop>
@@ -1855,22 +2100,28 @@ onBeforeUnmount(() => {
           <!-- 画面比例切换 -->
           <button
             type="button"
-            class="cinema-icon-btn"
-            :title="aspectCover ? t('localLibrary.player.aspectContain') : t('localLibrary.player.aspectCover')"
+            class="cinema-pill-btn cinema-tip-trigger"
+            :class="{ 'is-active': aspectCover, 'cinema-tip-trigger--end': !isPipSupported && !isFullscreenSupported }"
+            :data-tooltip="aspectCover ? t('localLibrary.player.aspectContain') : t('localLibrary.player.aspectCover')"
             :aria-label="aspectCover ? t('localLibrary.player.aspectContain') : t('localLibrary.player.aspectCover')"
-            @click="aspectCover = !aspectCover"
+            :aria-pressed="aspectCover"
+            @click="toggleAspectCover"
           >
-            <VIcon :icon="aspectCover ? 'mdi-arrow-collapse-all' : 'mdi-arrow-expand-all'" size="19" />
+            <VIcon :icon="aspectCover ? 'mdi-fit-to-screen' : 'mdi-aspect-ratio'" size="18" />
+            <span>{{
+              aspectCover ? t('localLibrary.player.aspectCoverShort') : t('localLibrary.player.aspectContainShort')
+            }}</span>
           </button>
 
           <!-- 画中画 -->
           <button
             v-if="isPipSupported"
             type="button"
-            class="cinema-icon-btn"
-            :class="{ 'is-active': isPipActive }"
-            :title="t('localLibrary.player.pip')"
+            class="cinema-icon-btn cinema-tip-trigger"
+            :class="{ 'is-active': isPipActive, 'cinema-tip-trigger--end': !isFullscreenSupported }"
+            :data-tooltip="t('localLibrary.player.pip')"
             :aria-label="t('localLibrary.player.pip')"
+            :aria-pressed="isPipActive"
             @click="togglePip"
           >
             <VIcon icon="mdi-picture-in-picture-bottom-right" size="20" />
@@ -1878,10 +2129,13 @@ onBeforeUnmount(() => {
 
           <!-- 全屏 -->
           <button
+            v-if="isFullscreenSupported"
             type="button"
-            class="cinema-icon-btn"
-            :title="isFullscreen ? t('localLibrary.player.exitFullscreen') : t('localLibrary.player.fullscreen')"
+            class="cinema-icon-btn cinema-tip-trigger cinema-tip-trigger--end"
+            :class="{ 'is-active': isFullscreen }"
+            :data-tooltip="isFullscreen ? t('localLibrary.player.exitFullscreen') : t('localLibrary.player.fullscreen')"
             :aria-label="isFullscreen ? t('localLibrary.player.exitFullscreen') : t('localLibrary.player.fullscreen')"
+            :aria-pressed="isFullscreen"
             @click="toggleFullscreen"
           >
             <VIcon :icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'" size="22" />
@@ -2201,8 +2455,9 @@ onBeforeUnmount(() => {
 }
 
 .cinema-seek-toast--center {
+  inset-block-start: calc(76px + var(--cinema-safe-top));
   inset-inline-start: 50%;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
 }
 
 .cinema-seek-toast--left {
@@ -2591,6 +2846,11 @@ onBeforeUnmount(() => {
   gap: 6px;
 }
 
+.cinema-controls-group--actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .cinema-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -2608,13 +2868,114 @@ onBeforeUnmount(() => {
     color 140ms ease;
 }
 
-.cinema-icon-btn:hover {
+.cinema-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  block-size: 34px;
+  padding-inline: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.cinema-icon-btn:hover,
+.cinema-pill-btn:hover {
   background: rgba(255, 255, 255, 0.16);
 }
 
-.cinema-icon-btn.is-active {
+.cinema-icon-btn.is-active,
+.cinema-pill-btn.is-active {
   background: rgba(var(--v-theme-primary), 0.32);
   border-color: rgba(var(--v-theme-primary), 0.6);
+}
+
+/* 仅在支持悬停的桌面指针设备上显示即时说明气泡，且随舞台留在全屏层内。 */
+.cinema-tip-trigger {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cinema-tip-trigger[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    inset-block-end: calc(100% + 8px);
+    inset-inline-start: 50%;
+    z-index: 26;
+    padding-block: 4px;
+    padding-inline: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 7px;
+    background: rgba(13, 14, 17, 0.92);
+    color: var(--mp-on-media);
+    font-size: var(--mp-text-micro);
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    transition:
+      opacity 120ms ease,
+      transform 120ms ease;
+  }
+
+  .cinema-tip-trigger[data-tooltip]:hover::after,
+  .cinema-tip-trigger[data-tooltip]:focus-visible::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  .cinema-tip-trigger--below[data-tooltip]::after {
+    inset-block-start: calc(100% + 8px);
+    inset-block-end: auto;
+    transform: translate(-50%, -4px);
+  }
+
+  .cinema-tip-trigger--below[data-tooltip]:hover::after,
+  .cinema-tip-trigger--below[data-tooltip]:focus-visible::after {
+    transform: translate(-50%, 0);
+  }
+
+  .cinema-tip-trigger--start[data-tooltip]::after {
+    inset-inline-start: 0;
+    transform: translateY(4px);
+  }
+
+  .cinema-tip-trigger--start.cinema-tip-trigger--below[data-tooltip]::after {
+    transform: translateY(-4px);
+  }
+
+  .cinema-tip-trigger--start[data-tooltip]:hover::after,
+  .cinema-tip-trigger--start[data-tooltip]:focus-visible::after {
+    transform: translateY(0);
+  }
+
+  .cinema-tip-trigger--end[data-tooltip]::after {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    transform: translateY(4px);
+  }
+
+  .cinema-tip-trigger--end.cinema-tip-trigger--below[data-tooltip]::after {
+    transform: translateY(-4px);
+  }
+
+  .cinema-tip-trigger--end[data-tooltip]:hover::after,
+  .cinema-tip-trigger--end[data-tooltip]:focus-visible::after {
+    transform: translateY(0);
+  }
 }
 
 .cinema-volume-group {
@@ -3051,7 +3412,19 @@ onBeforeUnmount(() => {
   }
 
   .cinema-controls-group {
-    gap: 2px;
+    gap: 4px;
+  }
+
+  .cinema-controls-group--actions {
+    inline-size: 100%;
+    justify-content: flex-end;
+  }
+
+  .cinema-pill-btn {
+    block-size: 32px;
+    padding-inline: 8px;
+    gap: 4px;
+    font-size: var(--mp-text-micro);
   }
 
   .cinema-center-controls {
@@ -3104,6 +3477,10 @@ onBeforeUnmount(() => {
 }
 
 @media (max-height: 480px) {
+  .cinema-controls-group--actions {
+    inline-size: auto;
+  }
+
   .cinema-center-controls {
     inset-block-start: 45%;
   }

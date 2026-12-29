@@ -2255,12 +2255,18 @@ export interface MediaServerPlayItem {
   year?: string | number
   // 类型
   type?: string
+  // 本地媒体库细分条目类型（Movie / Series / MusicAlbum / Audio 等）
+  item_type?: string
   // 海报
   image?: string
   // 链接
   link?: string
+  // 是否已看
+  played?: boolean
   // 播放百分比
   percent?: number
+  // 未看集数
+  unplayed_count?: number
   // 媒体服务器类型
   server_type?: string
   // 图片是否需要Cookies
