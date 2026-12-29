@@ -4503,7 +4503,7 @@ export default {
     searchBar: {
       filmTV: '影視',
       mediaLibrary: '媒體庫',
-      librarySearch: '已入庫的劇集和音樂',
+      librarySearch: '已入庫的電影、劇集和音樂',
       people: '人物',
       search: '搜索',
       searchPlaceholder: '搜索電影、劇集以及更多...',
