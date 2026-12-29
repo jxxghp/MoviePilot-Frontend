@@ -1162,4 +1162,62 @@ describe('本地媒体库', () => {
     expect(browseCalls).toBe(1)
     expect(document.body.querySelectorAll('[data-testid="scroll-top-btn"]')).toHaveLength(1)
   })
+
+  it('单集详情页在标题上方展示所属剧名与季名，并支持跳转回剧集和分季', async () => {
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+      if (url.endsWith('/library')) return [{ id: 'tv', name: '剧集' }]
+      if (url.endsWith('/detail')) {
+        if (params?.itemid === 'season-1') {
+          return {
+            item_id: 'season-1',
+            title: '第 1 季',
+            item_type: 'Season',
+            series_id: 'show-1',
+            series_name: '雷霆公诉',
+            season_number: 1,
+          }
+        }
+        if (params?.itemid === 'show-1') {
+          return {
+            item_id: 'show-1',
+            title: '雷霆公诉',
+            item_type: 'Series',
+            year: 2026,
+          }
+        }
+        return {
+          item_id: 'ep23',
+          title: '第 23 集',
+          item_type: 'Episode',
+          series_id: 'show-1',
+          series_name: '雷霆公诉',
+          season_id: 'season-1',
+          season_number: 1,
+          episode_number: 23,
+          year: 2026,
+          duration_ms: 46 * 60 * 1000,
+          media_sources: [],
+        }
+      }
+      if (url.endsWith('/browse')) return { items: [], total_count: 0, has_more: false }
+      return {}
+    })
+
+    const { router } = await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=tv&item=ep23',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+
+    expect(await screen.findByRole('button', { name: '雷霆公诉' })).toBeTruthy()
+    const seasonButton = await screen.findByRole('button', { name: '第 1 季' })
+    expect(await screen.findByRole('heading', { name: '第 23 集' })).toBeTruthy()
+
+    await fireEvent.click(seasonButton)
+    await waitFor(() => expect(router.currentRoute.value.query.item).toBe('season-1'))
+    expect(await screen.findByRole('heading', { name: '第 1 季' })).toBeTruthy()
+
+    await fireEvent.click(await screen.findByRole('button', { name: '雷霆公诉' }))
+    await waitFor(() => expect(router.currentRoute.value.query.item).toBe('show-1'))
+    expect(await screen.findByRole('heading', { name: '雷霆公诉' })).toBeTruthy()
+  })
 })
