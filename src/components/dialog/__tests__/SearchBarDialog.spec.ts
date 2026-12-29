@@ -7,11 +7,13 @@ import { seedMediaSourceCatalog } from '@tests/support/msw/handlers/catalog'
 import { createSubscribe } from '@tests/support/factories/subscribe'
 import { defineComponent, h, ref, type Component } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { hasLocalLibrary } from '@/utils/localLibrary'
 import { NativeLayoutAdapter } from '@/native/layout'
 
 const nativeLayout = new NativeLayoutAdapter(document, window)
 
 afterEach(() => {
+  hasLocalLibrary.value = false
   nativeLayout.setActive(false)
   delete window.MoviePilotNative
 })
@@ -195,6 +197,17 @@ describe('SearchBarDialog media source selection', () => {
     await user.click(screen.getByRole('button', { name: '清空历史' }))
     expect(localStorage.getItem('MP_RecentSearches')).toBeNull()
     expect(screen.queryByText('盗梦空间')).not.toBeInTheDocument()
+  })
+
+  it('浏览器获得本地库后才显示可用的媒体库搜索入口', async () => {
+    const user = userEvent.setup()
+    const { router } = await renderSearchBar()
+    await user.type(await screen.findByPlaceholderText('搜索电影、剧集以及更多...'), '夏夜曲')
+    expect(screen.queryByText('媒体库')).toBeNull()
+    hasLocalLibrary.value = true
+    await user.click(await screen.findByText('媒体库'))
+    await waitFor(() => expect(router.currentRoute.value.path).toBe('/media-library/search'))
+    expect(router.currentRoute.value.query).toEqual({ query: '夏夜曲' })
   })
 
   it('原生搜索分类增加媒体库，并跳转到媒体库搜索结果页', async () => {

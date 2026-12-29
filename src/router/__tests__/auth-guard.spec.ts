@@ -9,6 +9,7 @@ import { server } from '@tests/support/msw/server'
 import { http } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+/** 供守卫测试使用的精简路由输入。 */
 interface RouteLike {
   fullPath: string
   meta: Record<string, unknown>
@@ -23,7 +24,7 @@ interface RouteDefinition {
   redirect?: Redirect
   children?: RouteDefinition[]
   meta?: Record<string, unknown>
-  beforeEnter?: () => boolean | string
+  beforeEnter?: () => boolean | string | Promise<boolean | string>
 }
 
 type NavigationGuard = (to: RouteLike, from: RouteLike, next: ReturnType<typeof vi.fn>) => Promise<void>
@@ -68,6 +69,7 @@ vi.mock('@/utils/requestOptimizer', () => ({
   setNavigatingState: routerMocks.setRequestNavigatingState,
 }))
 
+/** 为当前用例生成待跳转的路由。 */
 function route(overrides: Partial<RouteLike> = {}): RouteLike {
   return {
     fullPath: '/apps',
@@ -77,6 +79,7 @@ function route(overrides: Partial<RouteLike> = {}): RouteLike {
   }
 }
 
+/** 通过真实路由表注册的守卫执行认证检查。 */
 async function runGuard(to: RouteLike) {
   await routerMocks.guard?.(to, route({ fullPath: '/', path: '/' }), routerMocks.next)
 }
@@ -119,15 +122,19 @@ describe('authentication route guard', () => {
     expect(routerMocks.next).toHaveBeenCalledWith('/login')
   })
 
-  it('registers library search behind authentication, discovery permission and native playback', () => {
+  it('媒体库搜索保留认证和发现权限，浏览器书签只对已授权本地成员开放', async () => {
     const library = routerMocks.routes
       .flatMap(route => route.children || [])
       .find(route => route.path === '/media-library/search')
     expect(library?.meta).toEqual({ requiresAuth: true, permission: 'discovery' })
-    expect(library?.beforeEnter?.()).toBe('/apps')
+    server.use(http.get('*/mediaserver/clients', () => apiJson([{ name: '外部', type: 'emby' }])))
+    expect(await library?.beforeEnter?.()).toBe('/apps')
+    server.use(http.get('*/mediaserver/clients', () => apiJson([{ name: 'MoviePilot Local', type: 'local' }])))
+    expect(await library?.beforeEnter?.()).toBe(true)
+    server.use(http.get('*/mediaserver/clients', () => apiJson([])))
     window.MoviePilotNative = { transportVersion: 1, playbackVersion: 1, postMessage: () => undefined }
     try {
-      expect(library?.beforeEnter?.()).toBe(true)
+      expect(await library?.beforeEnter?.()).toBe(true)
     } finally {
       delete window.MoviePilotNative
     }

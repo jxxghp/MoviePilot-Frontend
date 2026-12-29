@@ -7,8 +7,12 @@ import noImage from '@images/no-image.jpeg'
 import { useGlobalSettingsStore } from '@/stores'
 import { useNativePageHeader } from '@/native/page'
 import { getProxyImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
-import { getNativePlaybackArtworkURL, playMediaServerLibraryItem } from '@/utils/mediaPlayback'
-import { formatMediaServerName, isLocalServer, localResource } from '@/utils/localLibrary'
+import {
+  canUseNativeMediaPlayback,
+  getNativePlaybackArtworkURL,
+  playMediaServerLibraryItem,
+} from '@/utils/mediaPlayback'
+import { formatMediaServerName, isLocalServer, LOCAL_SERVER, localResource } from '@/utils/localLibrary'
 import { isMusicEnabled } from '@/utils/musicFeature'
 import { useI18n } from 'vue-i18n'
 
@@ -26,7 +30,7 @@ const router = useRouter()
 const settings = useGlobalSettingsStore()
 const musicEnabled = computed(isMusicEnabled)
 
-const searchText = ref('')
+const searchText = ref<string | null>('')
 const activeFilter = ref<LibraryFilter>('all')
 const results = ref<MediaServerPlayItem[]>([])
 const loading = ref(false)
@@ -43,6 +47,13 @@ const episodeMetadata = ref<Record<number, TmdbEpisode[]>>({})
 let episodeGeneration = 0
 
 const keyword = computed(() => route.query.query?.toString().trim() || '')
+const isNativePlayback = computed(() => canUseNativeMediaPlayback())
+const filterOptions = computed<Array<{ value: LibraryFilter; label: string }>>(() => [
+  { value: 'all', label: t('common.all') },
+  { value: '电影', label: t('localLibrary.typeMovie') },
+  { value: '电视剧', label: t('mediaType.tv') },
+  ...(musicEnabled.value ? [{ value: '音乐' as const, label: t('mediaType.music') }] : []),
+])
 const seasons = computed(() =>
   Object.keys(episodeMap.value)
     .map(Number)
@@ -102,7 +113,7 @@ function episodeImage(path: string) {
   return getTmdbImageUrl(path, 'w500', settings.globalSettings.TMDB_IMAGE_DOMAIN)
 }
 
-/** 请求媒体服务器搜索当前关键词的电视剧和音乐单曲。 */
+/** 原生端保留跨服务器搜索，Web 仅请求可在站内播放的本地媒体。 */
 async function searchLibrary() {
   const query = keyword.value
   const generation = ++requestGeneration.value
@@ -117,12 +128,16 @@ async function searchLibrary() {
   try {
     const defaultTypes = musicEnabled.value ? ['电影', '电视剧', '音乐'] : ['电影', '电视剧']
     const types = activeFilter.value === 'all' ? defaultTypes : [activeFilter.value]
+    const native = canUseNativeMediaPlayback()
     const items = await api.get<MediaServerPlayItem[]>('mediaserver/search', {
-      params: { keyword: query, type: types, limit: 40 },
+      params: { keyword: query, type: types, limit: 40, ...(!native ? { server: LOCAL_SERVER } : {}) },
       paramsSerializer: { indexes: null },
       feedback: 'silent',
     })
-    if (generation === requestGeneration.value) results.value = items || []
+    if (generation === requestGeneration.value) {
+      // 兼容不识别 server 参数的旧服务，纯 Web 下不展示无法播放的外部结果。
+      results.value = (items || []).filter(item => native || isLocalServer(item.server, item.server_type))
+    }
   } catch (error) {
     console.error(error)
     if (generation === requestGeneration.value) {
@@ -134,10 +149,15 @@ async function searchLibrary() {
   }
 }
 
-/** 提交输入框中的关键词并回到完整媒体库结果。 */
+/** 提交输入框中的关键词并回到完整媒体库结果；同词再次提交时直接重查以便失败后重试。 */
 function submitSearch() {
-  const query = searchText.value.trim()
+  const query = (searchText.value ?? '').trim()
   if (!query) return
+  if (query === keyword.value) {
+    if (activeFilter.value !== 'all') activeFilter.value = 'all'
+    else void searchLibrary()
+    return
+  }
   activeFilter.value = 'all'
   void router.replace({ path: '/media-library/search', query: { query } })
 }
@@ -194,7 +214,7 @@ async function openEpisodePicker(item: MediaServerPlayItem) {
   }
 }
 
-/** 选择媒体库命中的音乐单曲后直接打开 App 原生音频播放器。 */
+/** 按曲目构造原生播放队列，纯 Web 进入所选本地歌曲。 */
 function playTrack(item: MediaServerPlayItem) {
   const itemId = item.item_id || item.id
   if (!itemId || !item.server) return
@@ -221,6 +241,18 @@ function playTrack(item: MediaServerPlayItem) {
 /** 纯 Web 会话在同源播放器中打开本地结果，外部来源保留原生端播放约定。 */
 function openLocal(item: string, server: string) {
   if (isLocalServer(server)) void router.push({ path: '/media-library/play', query: { item } })
+}
+
+/** 纯 Web 下允许从搜索结果直达本地媒体库详情页，便于查看播放规格、简介与多版本。 */
+function openLocalDetail(item: MediaServerPlayItem) {
+  const id = item.item_id || item.id
+  if (!id || !isLocalServer(item.server, item.server_type)) return
+  void router.push({ path: '/media-library/local', query: { item: String(id) } })
+}
+
+/** 判断结果项是否可在纯 Web 下提供本地详情页入口。 */
+function canOpenLocalDetail(item: MediaServerPlayItem): boolean {
+  return !isNativePlayback.value && Boolean(item.item_id || item.id) && isLocalServer(item.server, item.server_type)
 }
 
 /** 按所选季集条目打开原生视频播放器，并将服务器来源一并传给后端。 */
@@ -282,67 +314,129 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
       <form class="library-search-form" role="search" @submit.prevent="submitSearch">
         <VTextField
           v-model="searchText"
+          class="library-search-input"
           :aria-label="t('dialog.searchBar.searchPlaceholder')"
           :placeholder="t('dialog.searchBar.searchPlaceholder')"
           prepend-inner-icon="mdi-magnify"
           variant="outlined"
           density="comfortable"
+          rounded="pill"
           hide-details
           clearable
         />
-        <VBtn icon="mdi-magnify" color="primary" variant="tonal" :aria-label="t('common.search')" type="submit" />
+        <VBtn
+          class="library-search-submit"
+          color="primary"
+          variant="flat"
+          rounded="pill"
+          :aria-label="t('common.search')"
+          type="submit"
+        >
+          {{ t('common.search') }}
+        </VBtn>
       </form>
-      <div class="library-search-filters" role="group" :aria-label="t('dialog.searchBar.mediaLibrary')">
-        <VBtnToggle v-model="activeFilter" mandatory density="comfortable" divided>
-          <VBtn value="all">{{ t('common.all') }}</VBtn>
-          <VBtn value="电影">{{ t('localLibrary.typeMovie') }}</VBtn>
-          <VBtn value="电视剧">{{ t('mediaType.tv') }}</VBtn>
-          <VBtn v-if="musicEnabled" value="音乐">{{ t('mediaType.music') }}</VBtn>
-        </VBtnToggle>
+      <div class="library-search-toolbar">
+        <div class="library-search-filters" role="group" :aria-label="t('dialog.searchBar.mediaLibrary')">
+          <button
+            v-for="option in filterOptions"
+            :key="option.value"
+            type="button"
+            class="library-filter-pill"
+            :class="{ 'is-active': activeFilter === option.value }"
+            :aria-pressed="activeFilter === option.value"
+            @click="activeFilter = option.value"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+        <span v-if="!loading && !failed && results.length" class="library-search-count">
+          {{ results.length }}
+        </span>
       </div>
     </header>
 
     <section class="library-search-results" aria-live="polite">
       <LoadingBanner v-if="loading" class="py-8" />
       <div v-else-if="results.length" class="library-result-list">
-        <button
+        <div
           v-for="item in results"
           :key="`${item.server}:${item.item_id || item.id}`"
-          class="library-result-row"
-          type="button"
-          :aria-label="`${item.title}, ${item.type}`"
-          @click="openResult(item)"
+          class="library-result-item"
+          :class="{ 'has-detail-action': canOpenLocalDetail(item) }"
         >
-          <img
-            class="library-result-poster"
-            :src="posterSource(item)"
-            :alt="item.title"
-            loading="lazy"
-            @error="markPosterUnavailable(item)"
-          />
-          <span class="library-result-copy">
-            <span class="library-result-title">{{ item.title }}</span>
-            <span v-if="item.subtitle" class="library-result-subtitle">{{ item.subtitle }}</span>
-            <span class="library-result-meta">
-              <span>{{ item.type }}</span>
-              <span v-if="item.year">{{ item.year }}</span>
-              <span v-if="item.server">{{ formatMediaServerName(item.server, t('localLibrary.sourceLocal')) }}</span>
+          <button
+            class="library-result-row"
+            type="button"
+            :aria-label="`${item.title}, ${item.type}`"
+            @click="openResult(item)"
+          >
+            <img
+              class="library-result-poster"
+              :class="{ 'library-result-poster--square': item.type === '音乐' }"
+              :src="posterSource(item)"
+              :alt="item.title"
+              loading="lazy"
+              @error="markPosterUnavailable(item)"
+            />
+            <span class="library-result-copy">
+              <span class="library-result-title">{{ item.title }}</span>
+              <span v-if="item.subtitle" class="library-result-subtitle">{{ item.subtitle }}</span>
+              <span class="library-result-meta">
+                <span class="library-result-badge">{{ item.type }}</span>
+                <span v-if="item.year" class="library-result-year">{{ item.year }}</span>
+                <span v-if="item.server" class="library-result-server">
+                  <VIcon
+                    :icon="
+                      isLocalServer(item.server, item.server_type) ? 'mdi-folder-play-outline' : 'mdi-server-outline'
+                    "
+                    size="13"
+                    aria-hidden="true"
+                  />
+                  <span>{{ formatMediaServerName(item.server, t('localLibrary.sourceLocal')) }}</span>
+                </span>
+              </span>
             </span>
-          </span>
-          <VIcon
-            class="library-result-action"
-            :icon="item.type === '电视剧' ? 'mdi-chevron-right' : 'mdi-play-circle-outline'"
-            size="24"
-            aria-hidden="true"
+            <VIcon
+              class="library-result-action"
+              :icon="item.type === '电视剧' ? 'mdi-chevron-right' : 'mdi-play-circle-outline'"
+              size="24"
+              aria-hidden="true"
+            />
+          </button>
+          <VBtn
+            v-if="canOpenLocalDetail(item)"
+            icon="mdi-information-outline"
+            variant="text"
+            size="small"
+            class="library-result-detail-btn"
+            :aria-label="`${item.title} · ${t('common.viewDetails')}`"
+            :title="t('common.viewDetails')"
+            @click="openLocalDetail(item)"
           />
-        </button>
+        </div>
       </div>
-      <VAlert v-else-if="failed" type="error" variant="tonal" density="compact">
-        {{ t('common.requestFailed') }}
+      <VAlert
+        v-else-if="failed"
+        class="library-search-alert"
+        type="error"
+        variant="tonal"
+        density="comfortable"
+        rounded="lg"
+      >
+        <div class="library-search-alert__body">
+          <span>{{ t('common.requestFailed') }}</span>
+          <VBtn variant="text" size="small" color="error" @click="searchLibrary">
+            {{ t('common.retry') }}
+          </VBtn>
+        </div>
       </VAlert>
       <div v-else-if="!loading" class="library-search-empty">
-        <VIcon icon="mdi-movie-open-outline" size="28" aria-hidden="true" />
-        <span>{{ t('common.noData') }}</span>
+        <div class="library-search-empty__icon" aria-hidden="true">
+          <VIcon :icon="keyword ? 'mdi-movie-open-outline' : 'mdi-magnify'" size="26" />
+        </div>
+        <span class="library-search-empty__text">
+          {{ keyword ? t('common.noData') : t('dialog.searchBar.librarySearch') }}
+        </span>
       </div>
     </section>
 
@@ -362,64 +456,176 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 
 <style scoped>
 .library-search-page {
-  max-inline-size: 48rem;
-  margin-block: 0.5rem 1.5rem;
+  max-inline-size: 56rem;
+  margin-block: 0.5rem calc(1.5rem + var(--mp-bottom-clearance, 0px));
   margin-inline: auto;
-  padding: 1.25rem;
+  padding: 1.25rem 1.375rem;
   border-radius: var(--app-surface-radius);
+  background: var(--mp-surface);
   color: var(--mp-fg);
 }
 
 .library-search-header {
   display: grid;
-  gap: 1rem;
+  gap: 0.875rem;
   padding-block-end: 1rem;
 }
 
 .library-search-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 2.75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.625rem;
+}
+
+.library-search-submit {
+  block-size: 2.75rem;
+  padding-inline: 1.25rem;
+  font-weight: 600;
+}
+
+.library-search-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .library-search-filters {
   display: flex;
+  align-items: center;
+  gap: 0.5rem;
   overflow-x: auto;
   padding-block: 0.125rem;
+  scrollbar-width: none;
+}
+
+.library-search-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.library-filter-pill {
+  flex: 0 0 auto;
+  block-size: 2rem;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--mp-filter-pill-border);
+  border-radius: 9999px;
+  background: var(--mp-filter-pill-bg);
+  box-shadow: var(--mp-filter-pill-shadow);
+  color: var(--mp-filter-pill-fg);
+  font-size: var(--mp-text-subbody);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.library-filter-pill:hover {
+  background: var(--mp-list-row-hover);
+}
+
+.library-filter-pill.is-active {
+  border-color: var(--mp-primary-border);
+  background: var(--mp-primary-soft);
+  color: var(--mp-primary-fg);
+  font-weight: 600;
+}
+
+.library-filter-pill:focus-visible {
+  outline: 2px solid var(--mp-ring);
+  outline-offset: 2px;
+}
+
+.library-search-count {
+  flex: 0 0 auto;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--mp-border-subtle);
+  border-radius: 9999px;
+  background: var(--mp-muted);
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .library-result-list {
-  border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  display: grid;
+  gap: 0.125rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--mp-list-row-divider);
+}
+
+.library-result-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 0.75rem;
+  transition: background-color 150ms ease;
+}
+
+.library-result-item + .library-result-item::before {
+  position: absolute;
+  inset-block-start: -0.0625rem;
+  inset-inline: 0.75rem;
+  block-size: 1px;
+  background: var(--mp-list-row-divider);
+  content: '';
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.library-result-item:hover,
+.library-result-item:focus-within {
+  background: var(--mp-list-row-hover);
+}
+
+.library-result-item:hover::before,
+.library-result-item:hover + .library-result-item::before,
+.library-result-item:focus-within::before,
+.library-result-item:focus-within + .library-result-item::before {
+  opacity: 0;
 }
 
 .library-result-row {
   display: grid;
-  grid-template-columns: 3.75rem minmax(0, 1fr) 1.5rem;
+  flex: 1 1 auto;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 1.5rem;
   align-items: center;
   gap: 0.875rem;
-  inline-size: 100%;
-  min-block-size: 6.25rem;
-  padding: 0.75rem 0.25rem;
+  min-inline-size: 0;
+  min-block-size: 5.75rem;
+  padding: 0.625rem 0.75rem;
   border: 0;
-  border-block-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 0.75rem;
   background: transparent;
   color: inherit;
   text-align: start;
   cursor: pointer;
 }
 
+.library-result-item.has-detail-action .library-result-row {
+  padding-inline-end: 0.5rem;
+}
+
 .library-result-row:focus-visible {
-  outline: 2px solid rgb(var(--v-theme-primary));
+  outline: 2px solid var(--mp-ring);
   outline-offset: -2px;
 }
 
 .library-result-poster {
-  inline-size: 3.75rem;
+  inline-size: 3.5rem;
   aspect-ratio: 2 / 3;
-  border-radius: 0.25rem;
-  background: rgba(var(--v-theme-on-surface), 0.06);
+  border: 1px solid var(--mp-border-subtle);
+  border-radius: 0.5rem;
+  background: var(--mp-muted);
   object-fit: cover;
+}
+
+.library-result-poster--square {
+  aspect-ratio: 1 / 1;
 }
 
 .library-result-copy {
@@ -436,31 +642,136 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 }
 
 .library-result-title {
+  color: var(--mp-fg);
   font-size: var(--mp-text-title);
   font-weight: 600;
+  line-height: var(--mp-leading-tight);
 }
 
-.library-result-subtitle,
-.library-result-meta {
-  color: rgb(var(--v-theme-on-surface-variant));
-  font-size: var(--mp-text-caption);
+.library-result-subtitle {
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-subbody);
+  line-height: var(--mp-leading-snug);
 }
 
 .library-result-meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
+  margin-block-start: 0.125rem;
+  color: var(--mp-muted-fg);
+  font-size: var(--mp-text-caption);
+}
+
+.library-result-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.0625rem 0.4375rem;
+  border: 1px solid var(--mp-border-subtle);
+  border-radius: 9999px;
+  background: var(--mp-muted);
+  color: var(--mp-fg);
+  font-size: var(--mp-text-micro);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.library-result-year {
+  font-variant-numeric: tabular-nums;
+}
+
+.library-result-server {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-inline-size: 0;
 }
 
 .library-result-action {
-  color: rgb(var(--v-theme-on-surface-variant));
+  color: var(--mp-muted-fg);
+  transition:
+    color 150ms ease,
+    transform 150ms ease;
+}
+
+.library-result-item:hover .library-result-action,
+.library-result-row:focus-visible .library-result-action {
+  color: var(--mp-primary-fg);
+  transform: translateX(1px);
+}
+
+.library-result-detail-btn {
+  flex: 0 0 auto;
+  margin-inline-end: 0.5rem;
+  color: var(--mp-muted-fg);
+}
+
+.library-result-detail-btn:hover {
+  color: var(--mp-primary-fg);
+}
+
+.library-search-alert {
+  margin-block-start: 0.5rem;
+}
+
+.library-search-alert__body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .library-search-empty {
   display: grid;
   justify-items: center;
-  gap: 0.5rem;
-  padding: 3rem 1rem;
-  color: rgb(var(--v-theme-on-surface-variant));
+  gap: 0.75rem;
+  padding: 3.5rem 1rem;
+  color: var(--mp-muted-fg);
+  text-align: center;
+}
+
+.library-search-empty__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border: 1px solid var(--mp-border-subtle);
+  border-radius: 9999px;
+  background: var(--mp-muted);
+  color: var(--mp-muted-fg);
+}
+
+.library-search-empty__text {
+  font-size: var(--mp-text-body);
+}
+
+@media (width <= 600px) {
+  .library-search-page {
+    padding: 0.875rem;
+  }
+
+  .library-search-form {
+    gap: 0.5rem;
+  }
+
+  .library-search-submit {
+    padding-inline: 0.875rem;
+  }
+
+  .library-result-row {
+    grid-template-columns: 3.25rem minmax(0, 1fr) 1.375rem;
+    gap: 0.75rem;
+    min-block-size: 5.25rem;
+    padding: 0.5rem 0.5rem;
+  }
+
+  .library-result-poster {
+    inline-size: 3.25rem;
+  }
+
+  .library-result-detail-btn {
+    margin-inline-end: 0.25rem;
+  }
 }
 </style>

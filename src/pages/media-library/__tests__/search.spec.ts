@@ -145,16 +145,49 @@ describe('媒体库全局搜索结果', () => {
         image: '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=film&index=-1',
       },
       { title: '夏日', server: 'MoviePilot Local', item_id: 'song', type: '音乐' },
+      ...libraryItems,
     ])
     const { router } = await renderWithProviders(SearchPage, { initialRoute: '/media-library/search?query=山' })
     const movie = await screen.findByRole('button', { name: '山河, 电影' })
     expect(movie.textContent).toContain('本地')
+    expect(mocks.get).toHaveBeenCalledWith(
+      'mediaserver/search',
+      expect.objectContaining({ params: expect.objectContaining({ server: 'MoviePilot Local' }) }),
+    )
+    expect(screen.queryByText('晴天')).toBeNull()
     expect(movie.querySelector('img')?.getAttribute('src')).toContain('mediaserver/chapter-image?')
     await user.click(movie)
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/play?item=film'))
     await router.push('/media-library/search?query=夏日')
+    const song = await screen.findByRole('button', { name: '夏日, 音乐' })
+    expect(song.querySelector('img')?.classList.contains('library-result-poster--square')).toBe(true)
+    await user.click(await screen.findByRole('button', { name: '夏日 · 查看详情' }))
+    await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/local?item=song'))
+    await router.push('/media-library/search?query=夏日')
     await user.click(await screen.findByRole('button', { name: '夏日, 音乐' }))
     await waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/media-library/play?item=song'))
+  })
+
+  it('搜索失败支持重试且清空输入框后提交不会抛错', async () => {
+    nativeLayout.setActive(false)
+    delete window.MoviePilotNative
+    const user = userEvent.setup()
+    let attempt = 0
+    mocks.get.mockImplementation(() => {
+      attempt += 1
+      if (attempt === 1) return Promise.reject(new Error('network error'))
+      return Promise.resolve([{ title: '希望', server: 'MoviePilot Local', item_id: 'hope', type: '电影' }])
+    })
+
+    await renderWithProviders(SearchPage, { initialRoute: '/media-library/search?query=希望' })
+    const retry = await screen.findByRole('button', { name: '重试' })
+    await user.click(retry)
+    expect(await screen.findByRole('button', { name: '希望, 电影' })).toBeVisible()
+
+    const clearBtn = screen.getByRole('button', { name: /clear/i })
+    await user.click(clearBtn)
+    await user.click(screen.getByRole('button', { name: '搜索' }))
+    expect(mocks.get).toHaveBeenCalledTimes(2)
   })
 
   it('关闭音乐后不显示音乐筛选项且只查询影视', async () => {

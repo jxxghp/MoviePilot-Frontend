@@ -5155,7 +5155,7 @@ export default {
     searchBar: {
       filmTV: 'Movies & TV',
       mediaLibrary: 'Media Library',
-      librarySearch: 'Series and music already in your library',
+      librarySearch: 'Movies, series and music in your library',
       people: 'People',
       search: 'Search',
       searchPlaceholder: 'Search movies, TV shows and more...',

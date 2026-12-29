@@ -1,3 +1,4 @@
+import { hasLocalLibrary, LOCAL_SERVER } from '@/utils/localLibrary'
 import { isMusicEnabled, isMusicRoute } from '@/utils/musicFeature'
 import { createRouter, createWebHashHistory, type RouteLocationNormalized } from 'vue-router'
 import { configureNProgress } from '@/api/nprogress'
@@ -63,8 +64,18 @@ const router = createRouter({
           path: '/media-library/search',
           component: () => import('../pages/media-library/search.vue'),
           meta: { requiresAuth: true, permission: 'discovery' },
-          // 库内播放仅交给已协商原生播放能力的 App，网页仍沿用现有媒体服务器入口。
-          beforeEnter: () => window.MoviePilotNative?.playbackVersion === 1 || '/apps',
+          // 直接打开书签时布局尚未装载。只确认当前账号有可见的本地库，不缓存跨账号的探测结果。
+          beforeEnter: async () => {
+            if (window.MoviePilotNative?.playbackVersion === 1 || hasLocalLibrary.value) return true
+            try {
+              const { listMediaServerClients } = await import('@/api/mediaServer')
+              const clients = await listMediaServerClients()
+              if (clients.some(row => row.name === LOCAL_SERVER && row.type === 'local')) return true
+            } catch {
+              // 服务不可用时保留原来的应用中心回退。
+            }
+            return '/apps'
+          },
         },
         {
           path: '/dashboard',

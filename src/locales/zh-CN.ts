@@ -5005,7 +5005,7 @@ export default {
     searchBar: {
       filmTV: '影视',
       mediaLibrary: '媒体库',
-      librarySearch: '已入库的剧集和音乐',
+      librarySearch: '已入库的电影、剧集和音乐',
       people: '人物',
       search: '搜索',
       searchPlaceholder: '搜索电影、剧集以及更多...',
