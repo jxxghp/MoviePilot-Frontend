@@ -36,6 +36,7 @@ const imgUrl = ref('')
 // 合成封面在组件存活期间复用，停用缓存页不释放仍被 VImg 引用的地址。
 let compositeImageUrl: string | null = null
 let disposed = false
+let coverRevision = 0
 
 /** 释放本次合成的封面资源。 */
 function releaseCompositeImage() {
@@ -146,9 +147,10 @@ function getImgUrl(url: string, use_cookies?: boolean) {
 /**
  * 根据多张图片生成媒体库封面。
  * @param imageList 媒体库封面候选图列表
+ * @param revision 合成开始时的版本，换图后丢弃旧结果
  * @param use_cookies 是否携带 Cookie 代理图片
  */
-async function drawImages(imageList: string[], use_cookies?: boolean) {
+async function drawImages(imageList: string[], revision: number, use_cookies?: boolean) {
   // 图片
   const IMAGES = [...imageList]
   if (IMAGES.length === 0) return getDefaultImage()
@@ -198,13 +200,13 @@ async function drawImages(imageList: string[], use_cookies?: boolean) {
         img.onerror = () => reject(new Error(`Failed to load image: ${imgSrc}`))
       })
     } catch (error) {
-      if (disposed) return
+      if (disposed || revision !== coverRevision) return
       console.error(error)
       ctx.fillStyle = '#e5e7eb'
       ctx.fillRect(MARGIN_WIDTH * index + POSTER_WIDTH * (index - 1), 0, POSTER_WIDTH, POSTER_HEIGHT)
       return
     }
-    if (disposed) return
+    if (disposed || revision !== coverRevision) return
 
     const x = MARGIN_WIDTH * index + POSTER_WIDTH * (index - 1)
     const y = 0 // 海报紧贴顶部
@@ -230,16 +232,16 @@ async function drawImages(imageList: string[], use_cookies?: boolean) {
   // 绘制多张图片
   const loopCount = Math.min(4, IMAGES.length)
   for (let i = 0; i < loopCount; i++) {
-    if (disposed) return ''
+    if (disposed || revision !== coverRevision) return ''
     await drawImageWithReflection(IMAGES[i], i + 1)
   }
 
-  if (disposed) return ''
+  if (disposed || revision !== coverRevision) return ''
   // 无损 PNG Blob 保持原像素并省去 Base64 字符串；浏览器获取画布快照仍可能占用主线程。
   try {
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
     // 切页可能先于编码回调完成；销毁后不能再创建无人持有的对象 URL。
-    if (disposed) return ''
+    if (disposed || revision !== coverRevision) return ''
     if (!blob) return getDefaultImage()
     compositeImageUrl = URL.createObjectURL(blob)
     return compositeImageUrl
@@ -248,12 +250,21 @@ async function drawImages(imageList: string[], use_cookies?: boolean) {
   }
 }
 
-onMounted(async () => {
-  const source = props.media?.image_list?.length
-    ? await drawImages(props.media.image_list, props.media.use_cookies)
-    : getImgUrl(props.media?.image || '', props.media?.use_cookies)
-  if (!disposed) imgUrl.value = source
-})
+/** 切换封面时释放旧的合成图，忽略上一轮仍在加载的海报。 */
+async function loadCover() {
+  const revision = ++coverRevision
+  releaseCompositeImage()
+  imageError.value = false
+  imageLoaded.value = false
+  const media = props.media
+  const source = media?.image_list?.length
+    ? await drawImages(media.image_list, revision, media.use_cookies)
+    : getImgUrl(media?.image || '', media?.use_cookies)
+  if (!disposed && revision === coverRevision) imgUrl.value = source
+}
+
+onMounted(loadCover)
+watch(() => props.media?.image, loadCover)
 
 onBeforeUnmount(() => {
   disposed = true

@@ -635,15 +635,44 @@ describe('PluginCard lifecycle actions', () => {
     })
     expect(mocks.openSharedDialog.mock.calls[0][3]).toEqual({ closeOn: ['close', 'switch'] })
 
-    const dataEvents = mocks.openSharedDialog.mock.calls[0][2] as { switch: () => void }
+    const dataEvents = mocks.openSharedDialog.mock.calls[0][2] as { saved: () => void; switch: () => void }
+    dataEvents.saved()
+    expect(emitted().save).toHaveLength(1)
+    expect(mocks.dialogCloses[0]).not.toHaveBeenCalled()
     dataEvents.switch()
     expect(mocks.openSharedDialog.mock.calls[1][3]).toEqual({ closeOn: ['close', 'save', 'switch'] })
 
-    const configEvents = mocks.openSharedDialog.mock.calls[1][2] as { save: () => void; switch: () => void }
+    const configEvents = mocks.openSharedDialog.mock.calls[1][2] as {
+      save: () => void
+      saved: () => void
+      switch: () => void
+    }
     configEvents.save()
-    expect(emitted().save).toHaveLength(1)
+    expect(emitted().save).toHaveLength(2)
     configEvents.switch()
     expect(mocks.openSharedDialog).toHaveBeenCalledTimes(3)
+  })
+
+  it('refreshes card state on config saved without closing the dialog or showing extra toast', async () => {
+    const { container, emitted } = await renderWithProviders(PluginCard, {
+      props: { plugin: { ...plugin, has_page: false } },
+    })
+
+    await fireEvent.click(container.querySelector('.v-card')!)
+    expect(mocks.openSharedDialog).toHaveBeenCalledOnce()
+
+    const dialogOptions = mocks.openSharedDialog.mock.calls[0][3] as { closeOn: string[] }
+    expect(dialogOptions.closeOn).toEqual(['close', 'save', 'switch'])
+    expect(dialogOptions.closeOn).not.toContain('saved')
+
+    const configEvents = mocks.openSharedDialog.mock.calls[0][2] as { saved: () => void }
+    configEvents.saved()
+
+    expect(emitted().save).toHaveLength(1)
+    expect(mocks.dialogCloses[0]).not.toHaveBeenCalled()
+    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    expect(mocks.toastError).not.toHaveBeenCalled()
+    expect(mocks.toastWarning).not.toHaveBeenCalled()
   })
 
   it('handles image lifecycle and ignores card clicks while sorting', async () => {

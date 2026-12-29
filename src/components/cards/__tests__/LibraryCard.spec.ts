@@ -101,11 +101,13 @@ describe('LibraryCard composite image lifecycle', () => {
     vi.unstubAllGlobals()
   })
 
+  /** 使用可控的图片加载器挂载媒体库卡片。 */
   function mountCard(value = media) {
     wrapper = mount(LibraryCard, { props: { media: value }, global: { stubs } })
     return wrapper
   }
 
+  /** 按顺序完成指定数量的海报请求。 */
   async function loadPosters(count = 2) {
     for (let index = 0; index < count; index += 1) {
       expect(images[index]).toBeDefined()
@@ -250,6 +252,17 @@ describe('LibraryCard composite image lifecycle', () => {
     expect(wrapper!.find('img').exists()).toBe(false)
     expect(wrapper!.find('.library-card-fallback-stage').exists()).toBe(true)
     expect(wrapper!.find('.mp-art-fallback--movie').exists()).toBe(true)
+  })
+
+  it('换图后忽略仍在编码的旧封面', async () => {
+    const card = mountCard()
+    await loadPosters()
+    const image = 'https://media.example.com/new.jpg'
+    await card.setProps({ media: { ...media, image_list: [], image } })
+    encoded[0](new Blob(['png']))
+    await flushPromises()
+    expect(card.find('img').attributes('src')).toContain(encodeURIComponent(image))
+    expect(createObjectURL).not.toHaveBeenCalled()
   })
 
   it('ignores late display-image events after unmount', async () => {

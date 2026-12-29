@@ -2,7 +2,7 @@ import type { MediaServerPlayItem } from '@/api/types'
 import { NativeLayoutAdapter } from '@/native/layout'
 import { NativeSheetAdapter } from '@/native/sheet'
 import SearchPage from '@/pages/media-library/search.vue'
-import { screen, waitFor } from '@testing-library/vue'
+import { screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@tests/support/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -75,7 +75,7 @@ describe('媒体库全局搜索结果', () => {
     expect(mocks.get).toHaveBeenCalledWith(
       'mediaserver/search',
       expect.objectContaining({
-        params: { keyword: '星际穿越', type: ['电视剧', '音乐'], limit: 40 },
+        params: { keyword: '星际穿越', type: ['电影', '电视剧', '音乐'], limit: 40 },
         paramsSerializer: { indexes: null },
       }),
     )
@@ -114,6 +114,27 @@ describe('媒体库全局搜索结果', () => {
     )
   })
 
+  it('按电影筛选并用原服务器和条目编号播放，重复同词可重查', async () => {
+    const user = userEvent.setup()
+    const play = vi.fn()
+    window.addEventListener('moviepilot:playback-open', play, { once: true })
+    mocks.get.mockResolvedValue([{ title: '流浪地球', server: 'Emby-客厅', item_id: 'movie-1', type: '电影' }])
+    await renderWithProviders(SearchPage, { initialRoute: '/media-library/search?query=地球' })
+    await user.click(await screen.findByRole('button', { name: '电影' }))
+    await waitFor(() =>
+      expect(mocks.get).toHaveBeenLastCalledWith(
+        'mediaserver/search',
+        expect.objectContaining({ params: { keyword: '地球', type: ['电影'], limit: 40 } }),
+      ),
+    )
+    await user.click(await screen.findByRole('button', { name: '流浪地球, 电影' }))
+    expect(play.mock.calls[0]?.[0].detail).toEqual({ itemId: 'movie-1', title: '流浪地球', server: 'Emby-客厅' })
+    await user.click(screen.getByRole('button', { name: '全部' }))
+    const count = mocks.get.mock.calls.length
+    await user.click(within(screen.getByRole('search')).getByRole('button', { name: '搜索' }))
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(count + 1))
+  })
+
   it('集元数据失败仍可选择已入库集，原生关闭执行统一按钮且不会播放', async () => {
     mocks.get.mockImplementation((path: string) => {
       if (path === 'mediaserver/search') return Promise.resolve(libraryItems)
@@ -132,7 +153,7 @@ describe('媒体库全局搜索结果', () => {
     await waitFor(() => expect(adapter.read('媒体库')).toBeUndefined())
   })
 
-  it('关闭音乐后不显示音乐筛选项且只查询电视剧', async () => {
+  it('关闭音乐后不显示音乐筛选项且只查询影视', async () => {
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
       initialState: { globalSettings: { data: { MUSIC_ENABLE: false }, initialized: true } },
@@ -143,7 +164,7 @@ describe('媒体库全局搜索结果', () => {
     expect(mocks.get).toHaveBeenCalledWith(
       'mediaserver/search',
       expect.objectContaining({
-        params: { keyword: '星际穿越', type: ['电视剧'], limit: 40 },
+        params: { keyword: '星际穿越', type: ['电影', '电视剧'], limit: 40 },
       }),
     )
   })

@@ -63,6 +63,21 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('Service Worker private API boundary', () => {
   it.each([
+    ['/api/v1/mediaserver/stream?server=Emby&itemid=movie', 'video', 'bytes=0-'],
+    ['/mp/api/v1/mediaserver/stream?itemid=track', 'audio', 'bytes=8388608-'],
+  ])(
+    '完全绕过 Service Worker 拦截 %s 的音视频分段取流，避免 iOS Safari / PWA 播放挂起',
+    async (path, destination, range) => {
+      await loadWorker()
+      const url = new URL(path, 'https://moviepilot.test')
+      const request = new Request(url, { headers: { Range: range } })
+      Object.defineProperty(request, 'destination', { value: destination })
+      const route = state.routes.find(({ match }) => match({ request, url }))
+      expect(route).toBeUndefined()
+    },
+  )
+
+  it.each([
     'plugin/file/demo/dist/assets/remoteEntry.js?v=1.2.3',
     'plugin/file/demo/dist/assets/chunk.js',
     'system/img/0?imgurl=https%3A%2F%2Fmedia.test%2Fposter.jpg',
@@ -79,6 +94,8 @@ describe('Service Worker private API boundary', () => {
   it.each([
     'site/',
     'user/current',
+    'mediaserver/stream-info?itemid=movie',
+    'mediaserver/stream-subtitle?itemid=movie',
     'recommend/tmdb_trending',
     'storage/avatars/private.png',
     'plugin/Demo/config',

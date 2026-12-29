@@ -22,7 +22,7 @@ import {
 import { useMediaSources } from '@/composables/useMediaSources'
 import type { NativePanelEntry, NativePanelSource } from '@/native/registry'
 import { nativePanelId } from '@/native/panel'
-import { nativeChromeActive } from '@/native/layout'
+import { canUseNativeMediaPlayback } from '@/utils/mediaPlayback'
 
 // 显示器宽度
 const display = useDisplay()
@@ -241,7 +241,7 @@ const mediaSearchActions = computed(() => {
       title: t('dialog.searchBar.filmTV'),
       description: t('resource.title'),
     },
-    ...(nativeChromeActive.value && window.MoviePilotNative?.playbackVersion === 1
+    ...(canUseNativeMediaPlayback()
       ? [
           {
             type: 'library' as const,
@@ -608,7 +608,9 @@ function searchMedia(searchType: MediaSearchType) {
   if (!searchWord.value || !hasDiscoveryPermission.value) return
   saveRecentSearches(searchWord.value)
   if (searchType === 'library') {
-    router.push({ path: '/media-library/search', query: { query: searchWord.value } })
+    const query = searchWord.value.trim()
+    if (!query) return
+    router.push({ path: '/media-library/search', query: { query } })
     closeSearch()
     return
   }
@@ -1145,7 +1147,7 @@ onMounted(() => {
                 {{ t('common.search') }} <span class="primary-text font-weight-medium">{{ searchWord }}</span>
                 {{ action.description }}
               </VListItemSubtitle>
-              <div class="search-item-source-row">
+              <div v-if="mediaSearchSourceOptions[action.type].length" class="search-item-source-row">
                 <VBtnToggle
                   v-model="selectedMediaSearchSources[action.type]"
                   class="search-item-source-toggle"

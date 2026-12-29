@@ -1,4 +1,5 @@
 import PluginAppPage from '@/pages/plugin/app.vue'
+import { usePluginSidebarNavStore } from '@/stores/pluginSidebarNav'
 import { renderWithProviders } from '@tests/support/render'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { defineComponent, h, inject, nextTick, reactive } from 'vue'
@@ -226,6 +227,33 @@ describe('plugin-app page', () => {
     expect(screen.queryByText('组件加载错误')).not.toBeInTheDocument()
     expect(screen.getByText('beta page')).toBeInTheDocument()
     expect(console.error).not.toHaveBeenCalled()
+  })
+
+  it('refreshes plugin sidebar navigation when the remote app page emits saved', async () => {
+    const savedPage = defineComponent({
+      name: 'SavedRemoteAppPage',
+      emits: ['saved'],
+      setup(_, { emit }) {
+        return () => h('button', { onClick: () => emit('saved'), type: 'button' }, '完成自管保存')
+      },
+    })
+    mocks.loadRemoteAppPageComponent.mockResolvedValue(savedPage)
+
+    const { pinia } = await renderWithProviders(PluginAppPage)
+    const sidebarStore = usePluginSidebarNavStore(pinia)
+    vi.mocked(sidebarStore.ensureSidebarNav)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('sidebar unavailable'))
+
+    const button = await screen.findByRole('button', { name: '完成自管保存' })
+    await fireEvent.click(button)
+    await waitFor(() => expect(sidebarStore.ensureSidebarNav).toHaveBeenCalledTimes(1))
+    expect(sidebarStore.ensureSidebarNav).toHaveBeenLastCalledWith(true)
+
+    await fireEvent.click(button)
+    await waitFor(() => expect(sidebarStore.ensureSidebarNav).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(console.error).toHaveBeenCalledOnce())
+    expect(screen.getByRole('button', { name: '完成自管保存' })).toBeInTheDocument()
   })
 
   it('shows an observable error state when the current remote load fails', async () => {

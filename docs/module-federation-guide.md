@@ -241,6 +241,22 @@ function notifyClose() {
 </template>
 ```
 
+#### 自行保存时使用 `saved`
+
+`save` 表示把配置交给宿主保存，宿主提交后关闭弹窗。组件已经通过 `api` 自行完成保存时改为触发 `saved`，宿主不重复提交、不提示也不关闭界面，只刷新动态侧栏与插件卡片状态：
+
+```ts
+const emit = defineEmits(['saved', 'close', 'switch'])
+
+async function saveBySelf() {
+  await saveThroughPluginApi(config.value)
+  // 配置参数可选，传入后宿主同步 initialConfig。
+  emit('saved', config.value)
+}
+```
+
+`Page`、`Config` 与 `AppPage` 都可以触发 `saved`，其中配置参数只对 `Config` 有效。不支持该事件的旧版主应用会忽略它，保存结果提示仍由组件自己显示。
+
 ### 5.3 Dashboard组件（仪表板）
 
 ```vue

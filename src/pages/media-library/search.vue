@@ -12,7 +12,7 @@ import { isMusicEnabled } from '@/utils/musicFeature'
 import { useI18n } from 'vue-i18n'
 
 /** 媒体库搜索支持的结果筛选类型。 */
-type LibraryFilter = 'all' | '电视剧' | '音乐'
+type LibraryFilter = 'all' | '电影' | '电视剧' | '音乐'
 
 /** 媒体服务器提供的季、集与真实单集条目标识。 */
 interface EpisodeMap {
@@ -25,7 +25,7 @@ const router = useRouter()
 const settings = useGlobalSettingsStore()
 const musicEnabled = computed(isMusicEnabled)
 
-const searchText = ref('')
+const searchText = ref<string | null>('')
 const activeFilter = ref<LibraryFilter>('all')
 const results = ref<MediaServerPlayItem[]>([])
 const loading = ref(false)
@@ -101,7 +101,7 @@ function episodeImage(path: string) {
   return getTmdbImageUrl(path, 'w500', settings.globalSettings.TMDB_IMAGE_DOMAIN)
 }
 
-/** 请求媒体服务器搜索当前关键词的电视剧和音乐单曲。 */
+/** 请求媒体服务器搜索当前关键词的电影、电视剧和音乐单曲。 */
 async function searchLibrary() {
   const query = keyword.value
   const generation = ++requestGeneration.value
@@ -114,7 +114,7 @@ async function searchLibrary() {
   loading.value = true
   failed.value = false
   try {
-    const defaultTypes = musicEnabled.value ? ['电视剧', '音乐'] : ['电视剧']
+    const defaultTypes = musicEnabled.value ? ['电影', '电视剧', '音乐'] : ['电影', '电视剧']
     const types = activeFilter.value === 'all' ? defaultTypes : [activeFilter.value]
     const items = await api.get<MediaServerPlayItem[]>('mediaserver/search', {
       params: { keyword: query, type: types, limit: 40 },
@@ -133,10 +133,15 @@ async function searchLibrary() {
   }
 }
 
-/** 提交输入框中的关键词并回到完整媒体库结果。 */
+/** 提交输入框中的关键词并回到完整媒体库结果；同词再次提交时直接重查以便失败后重试。 */
 function submitSearch() {
-  const query = searchText.value.trim()
+  const query = (searchText.value ?? '').trim()
   if (!query) return
+  if (query === keyword.value) {
+    if (activeFilter.value !== 'all') activeFilter.value = 'all'
+    else void searchLibrary()
+    return
+  }
   activeFilter.value = 'all'
   void router.replace({ path: '/media-library/search', query: { query } })
 }
@@ -229,10 +234,14 @@ function playEpisode(item: PlayableEpisode) {
   )
 }
 
-/** 选择电视剧时显示剧集清单；音乐条目则立即开始播放。 */
+/** 电视剧先选集，电影和单曲按所选服务的精确条目标识播放。 */
 function openResult(item: MediaServerPlayItem) {
   if (item.type === '电视剧') void openEpisodePicker(item)
-  else playTrack(item)
+  else if (item.type === '电影') {
+    const id = item.item_id || item.id
+    if (!id || !item.server) return
+    playMediaServerLibraryItem(String(id), item.title, item.server)
+  } else playTrack(item)
 }
 
 watch(
@@ -282,6 +291,7 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
       <div class="library-search-filters" role="group" :aria-label="t('dialog.searchBar.mediaLibrary')">
         <VBtnToggle v-model="activeFilter" mandatory density="comfortable" divided>
           <VBtn value="all">{{ t('common.all') }}</VBtn>
+          <VBtn value="电影">{{ t('mediaType.movie') }}</VBtn>
           <VBtn value="电视剧">{{ t('mediaType.tv') }}</VBtn>
           <VBtn v-if="musicEnabled" value="音乐">{{ t('mediaType.music') }}</VBtn>
         </VBtnToggle>
