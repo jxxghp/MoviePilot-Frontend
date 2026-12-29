@@ -17,6 +17,8 @@ import { useUserStore } from '@/stores'
 import {
   defaultLocalSource,
   formatEpisodeCode,
+  formatVideoResolution,
+  formatVideoResolutionTier,
   localScanTitle,
   localSourceChoices,
   hasLocalLibrary,
@@ -612,7 +614,7 @@ function formatVideoStreamDetail(stream?: MediaStream): string {
   if (!stream) return ''
   const parts: string[] = []
   if (stream.width && stream.height) {
-    const tier = stream.height >= 2000 ? '4K' : stream.height >= 1000 ? '1080P' : stream.height >= 700 ? '720P' : ''
+    const tier = formatVideoResolutionTier(stream.width, stream.height)
     parts.push(tier ? `${stream.width} × ${stream.height} (${tier})` : `${stream.width} × ${stream.height}`)
   }
   if (stream.codec) parts.push(stream.codec.toUpperCase())
@@ -884,12 +886,8 @@ function formatSourceSpec(src?: MediaSource): string {
   if (!src) return ''
   const parts: string[] = []
   const video = (src.streams ?? []).find(s => s.type === 'video')
-  if (video?.height) {
-    if (video.height >= 2000) parts.push('4K')
-    else if (video.height >= 1000) parts.push('1080P')
-    else if (video.height >= 700) parts.push('720P')
-    else parts.push(`${video.height}P`)
-  }
+  const resolution = formatVideoResolution(video?.width, video?.height)
+  if (resolution) parts.push(resolution)
   if (video?.codec) parts.push(video.codec.toUpperCase())
   if (video?.video_range && video.video_range.toUpperCase() !== 'SDR') {
     parts.push(video.video_range.toUpperCase())

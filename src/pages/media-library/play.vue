@@ -7,6 +7,7 @@ import MediaArtworkPlaceholder from '@/components/MediaArtworkPlaceholder.vue'
 import {
   defaultLocalSource,
   formatEpisodeCode,
+  formatVideoResolution,
   LOCAL_SERVER,
   localResource,
   localSourceChoices,
@@ -321,13 +322,7 @@ function formatTime(seconds: number): string {
 
 /** 按视频宽高推断显示规格。 */
 function formatResolution(width?: number, height?: number): string {
-  if (!height && !width) return ''
-  const h = height ?? 0
-  if (h >= 2000) return '4K'
-  if (h >= 1350) return '1440P'
-  if (h >= 1000) return '1080P'
-  if (h >= 700) return '720P'
-  return h > 0 ? `${h}P` : `${width}px`
+  return formatVideoResolution(width, height)
 }
 
 /** 将字节数转为易读的大小。 */

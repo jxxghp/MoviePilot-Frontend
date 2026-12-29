@@ -151,6 +151,29 @@ export function defaultLocalSource(sources: { id: string; container?: string; co
   return compatible?.id ?? first.id
 }
 
+/** 结合视频宽高（兼容裁切黑边的宽银幕与竖屏片源）推断常见分辨率档位。 */
+export function formatVideoResolutionTier(width?: number, height?: number): string {
+  const w = width && width > 0 ? width : 0
+  const h = height && height > 0 ? height : 0
+  if (!w && !h) return ''
+  const longEdge = w && h ? Math.max(w, h) : w
+  const shortEdge = w && h ? Math.min(w, h) : h
+  if (longEdge >= 3800 || shortEdge >= 2000) return '4K'
+  if (longEdge >= 2500 || shortEdge >= 1350) return '1440P'
+  if (longEdge >= 1900 || shortEdge >= 1000) return '1080P'
+  if (longEdge >= 1200 || shortEdge >= 700) return '720P'
+  return ''
+}
+
+/** 按视频宽高格式化分辨率标签，非标准档位回退到具体像素高度或宽度。 */
+export function formatVideoResolution(width?: number, height?: number): string {
+  const tier = formatVideoResolutionTier(width, height)
+  if (tier) return tier
+  if (height && height > 0) return `${height}P`
+  if (width && width > 0) return `${width}px`
+  return ''
+}
+
 /** 详情和播放器都显示具体转码档位，同规格原画用来源名称区分。 */
 export function localSourceChoices<T extends { id: string; name?: string; container?: string }>(
   sources: T[],

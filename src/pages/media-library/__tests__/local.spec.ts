@@ -6,6 +6,8 @@ import { renderWithProviders } from '@tests/support/render'
 import {
   defaultLocalSource,
   formatEpisodeCode,
+  formatVideoResolution,
+  formatVideoResolutionTier,
   hasLocalLibrary,
   LOCAL_SERVER,
   localResource,
@@ -1253,5 +1255,73 @@ describe('本地媒体库', () => {
     await fireEvent.click(await screen.findByRole('button', { name: '雷霆公诉' }))
     await waitFor(() => expect(router.currentRoute.value.query.item).toBe('show-1'))
     expect(await screen.findByRole('heading', { name: '雷霆公诉' })).toBeTruthy()
+  })
+
+  it('按视频宽高推断裁切黑边宽银幕与竖屏片源的分辨率档位，并在详情与播放页正确展示 1080P', async () => {
+    expect(formatVideoResolutionTier(1920, 800)).toBe('1080P')
+    expect(formatVideoResolutionTier(3840, 1600)).toBe('4K')
+    expect(formatVideoResolutionTier(2560, 1068)).toBe('1440P')
+    expect(formatVideoResolutionTier(1280, 534)).toBe('720P')
+    expect(formatVideoResolutionTier(1440, 1080)).toBe('1080P')
+    expect(formatVideoResolutionTier(1080, 1920)).toBe('1080P')
+    expect(formatVideoResolutionTier(720, 480)).toBe('')
+    expect(formatVideoResolution(1920, 800)).toBe('1080P')
+    expect(formatVideoResolution(720, 480)).toBe('480P')
+    expect(formatVideoResolution(1920, undefined)).toBe('1080P')
+    expect(formatVideoResolution(640, undefined)).toBe('640px')
+
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/library')) return [{ id: 'movies', name: '电影' }]
+      if (url.endsWith('/detail')) {
+        return {
+          item_id: 'hope',
+          title: '希望',
+          item_type: 'Movie',
+          year: 2026,
+          media_sources: [
+            {
+              id: 'src1',
+              name: '希望 (2026) - 1080p',
+              container: 'mkv',
+              size: Math.round(9.4 * 1024 * 1024 * 1024),
+              streams: [{ type: 'video', width: 1920, height: 800, codec: 'h264', video_range: 'SDR' }],
+            },
+            {
+              id: 'src1_720',
+              name: '兼容播放 · 720p',
+              container: 'hls',
+            },
+          ],
+        }
+      }
+      if (url.endsWith('/stream-info')) {
+        return {
+          content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=hope',
+          play_session_id: 'ps-hope',
+          media_source_id: 'src1',
+          duration_ms: 600000,
+          subtitles: [],
+          chapters: [],
+        }
+      }
+      return { items: [], next_start_index: 0, has_more: false }
+    })
+
+    const detailView = await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=movies&item=hope',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+    expect(await screen.findByText(/1920 × 800 \(1080P\) · H264 · SDR/u)).toBeTruthy()
+    expect(await screen.findByText('1080P · H264 · MKV · 9.4 GB')).toBeTruthy()
+    expect(screen.queryByText(/\(720P\)|720P · H264/u)).toBeNull()
+    detailView.unmount()
+
+    await renderWithProviders(PlayerPage, {
+      initialRoute: '/media-library/play?item=hope&source=src1',
+    })
+    expect(await screen.findByText('希望 (2026)')).toBeTruthy()
+    await fireEvent.click(screen.getByRole('button', { name: '播放信息' }))
+    expect(await screen.findByText('1080P · H264')).toBeTruthy()
+    expect(screen.queryByText('720P · H264')).toBeNull()
   })
 })
