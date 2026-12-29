@@ -1,4 +1,5 @@
 import AccountSettingSystem from '@/views/setting/AccountSettingSystem.vue'
+import LocalLibrarySettings from '@/views/setting/LocalLibrarySettings.vue'
 import type { LlmModel, LlmProvider, LlmProviderAuthSession } from '@/composables/useLlmProviderDirectory'
 import type { GithubTokenStatus } from '@/composables/useGithubTokenAuth'
 import { useGlobalSettingsStore } from '@/stores'
@@ -566,6 +567,44 @@ describe('AccountSettingSystem', () => {
     mocks.openSharedDialog.mockImplementation(() => createDialogController())
     mocks.apiPost.mockResolvedValue({ success: true })
     mockLoadedSettings()
+  })
+
+  it('分库封面只随保存提交，取消不写入，移除传入空串', async () => {
+    const folder = {
+      id: 'movies',
+      name: '家庭影院',
+      root: '/movies',
+      users: [],
+      allowed_ratings: {},
+      merge_group: '',
+      convert: false,
+      cover_url: '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&index=-4&itemid=a',
+    }
+    const data = { revision: 'v1', enabled: true, folders: [folder], members: {} }
+    mocks.apiGet.mockResolvedValue(data)
+    mocks.apiPost.mockResolvedValue(data)
+    await renderWithProviders(LocalLibrarySettings)
+    await fireEvent.click(screen.getByRole('button', { name: '本地媒体库' }))
+    await fireEvent.click(await screen.findByText('家庭影院'))
+    await fireEvent.click(await screen.findByRole('button', { name: '移除封面' }))
+    await fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+    await fireEvent.click(await screen.findByText('家庭影院'))
+    await screen.findByRole('button', { name: '更换封面' })
+    const input = document.querySelector<HTMLInputElement>('input[type=file]')!
+    await userEvent.upload(input, new File(['abc'], 'cover.png', { type: 'image/png' }))
+    const save = screen.getByRole('button', { name: '保存' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await fireEvent.click(save)
+    expect(mocks.apiPost).toHaveBeenCalledWith(
+      'mediaserver/local-libraries',
+      expect.objectContaining({ action: 'save', cover_data: 'YWJj' }),
+    )
+    expect(mocks.apiPost.mock.calls[0][1]).not.toHaveProperty('cover_url')
+    await fireEvent.click(await screen.findByText('家庭影院'))
+    await fireEvent.click(await screen.findByRole('button', { name: '移除封面' }))
+    await fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(mocks.apiPost.mock.calls[1][1].cover_data).toBe('')
   })
 
   it('loads and saves music provider settings from advanced media settings', async () => {

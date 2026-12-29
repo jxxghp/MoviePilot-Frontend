@@ -5,6 +5,7 @@ import plex from '@images/misc/plex.png'
 import emby from '@images/misc/emby.png'
 import jellyfin from '@images/misc/jellyfin.png'
 import { getLogoUrl, getProxyImageUrl } from '@/utils/imageUtils'
+import { localResource } from '@/utils/localLibrary'
 import { openMediaServerItem } from '@/utils/appDeepLink'
 import { useGlobalSettingsStore } from '@/stores'
 
@@ -36,6 +37,7 @@ const imgUrl = ref('')
 // 合成封面在组件存活期间复用，停用缓存页不释放仍被 VImg 引用的地址。
 let compositeImageUrl: string | null = null
 let disposed = false
+let coverRevision = 0
 
 /** 释放本次合成的封面资源。 */
 function releaseCompositeImage() {
@@ -103,6 +105,10 @@ function imageLoadHandler() {
  */
 function imageErrorHandler() {
   if (disposed) return
+  if (isLocalLibrary.value && props.media?.image_list?.length && imgUrl.value === localResource(props.media.image)) {
+    void loadCover(true)
+    return
+  }
   imageError.value = true
   imgUrl.value = getDefaultImage()
   releaseCompositeImage()
@@ -148,19 +154,22 @@ function getImgUrl(url: string, use_cookies?: boolean) {
 /**
  * 根据多张图片生成媒体库封面。
  * @param imageList 媒体库封面候选图列表
+ * @param revision 合成开始时的版本，换图后丢弃旧结果
  * @param use_cookies 是否携带 Cookie 代理图片
  */
-async function drawImages(imageList: string[], use_cookies?: boolean) {
+async function drawImages(imageList: string[], use_cookies?: boolean, revision = coverRevision) {
   // 图片
   const IMAGES = [...imageList]
   if (IMAGES.length === 0) return getDefaultImage()
 
-  // 为所有图片添加system/img前缀
+  // 本地资源保留实例子路径，远端海报仍走图片代理。
   for (let i = 0; i < IMAGES.length; i++) {
-    IMAGES[i] = getProxyImageUrl(IMAGES[i], {
-      useCache: globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE,
-      useCookies: use_cookies,
-    })
+    IMAGES[i] = isLocalLibrary.value
+      ? localResource(IMAGES[i])
+      : getProxyImageUrl(IMAGES[i], {
+          useCache: globalSettingsStore.globalSettings.GLOBAL_IMAGE_CACHE,
+          useCookies: use_cookies,
+        })
   }
 
   // canvas
@@ -200,13 +209,13 @@ async function drawImages(imageList: string[], use_cookies?: boolean) {
         img.onerror = () => reject(new Error(`Failed to load image: ${imgSrc}`))
       })
     } catch (error) {
-      if (disposed) return
+      if (disposed || revision !== coverRevision) return
       console.error(error)
       ctx.fillStyle = '#e5e7eb'
       ctx.fillRect(MARGIN_WIDTH * index + POSTER_WIDTH * (index - 1), 0, POSTER_WIDTH, POSTER_HEIGHT)
       return
     }
-    if (disposed) return
+    if (disposed || revision !== coverRevision) return
 
     const x = MARGIN_WIDTH * index + POSTER_WIDTH * (index - 1)
     const y = 0 // 海报紧贴顶部
@@ -232,16 +241,16 @@ async function drawImages(imageList: string[], use_cookies?: boolean) {
   // 绘制多张图片
   const loopCount = Math.min(4, IMAGES.length)
   for (let i = 0; i < loopCount; i++) {
-    if (disposed) return ''
+    if (disposed || revision !== coverRevision) return ''
     await drawImageWithReflection(IMAGES[i], i + 1)
   }
 
-  if (disposed) return ''
+  if (disposed || revision !== coverRevision) return ''
   // 无损 PNG Blob 保持原像素并省去 Base64 字符串；浏览器获取画布快照仍可能占用主线程。
   try {
     const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
     // 切页可能先于编码回调完成；销毁后不能再创建无人持有的对象 URL。
-    if (disposed) return ''
+    if (disposed || revision !== coverRevision) return ''
     if (!blob) return getDefaultImage()
     compositeImageUrl = URL.createObjectURL(blob)
     return compositeImageUrl
@@ -250,12 +259,28 @@ async function drawImages(imageList: string[], use_cookies?: boolean) {
   }
 }
 
-onMounted(async () => {
-  const source = props.media?.image_list?.length
-    ? await drawImages(props.media.image_list, props.media.use_cookies)
-    : getImgUrl(props.media?.image || '', props.media?.use_cookies)
-  if (!disposed) imgUrl.value = source
-})
+/** 本地分库优先使用管理员封面，失败时再合成海报。异步合成不能覆盖刚换的新图。 */
+async function loadCover(fallback = false) {
+  const revision = ++coverRevision
+  releaseCompositeImage()
+  imageLoaded.value = false
+  imageError.value = false
+  const media = props.media
+  imgUrl.value = isLocalLibrary.value && !fallback ? localResource(media?.image) : ''
+  if (imgUrl.value) return
+  const source = media?.image_list?.length
+    ? await drawImages(media.image_list, media.use_cookies, revision)
+    : isLocalLibrary.value
+      ? ''
+      : getImgUrl(media?.image || '', media?.use_cookies)
+  if (!disposed && revision === coverRevision) imgUrl.value = source
+}
+
+onMounted(() => void loadCover())
+watch(
+  () => props.media?.image,
+  () => void loadCover(),
+)
 
 onBeforeUnmount(() => {
   disposed = true

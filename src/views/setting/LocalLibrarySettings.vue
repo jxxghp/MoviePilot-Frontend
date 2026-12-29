@@ -5,6 +5,7 @@ import { getApiErrorMessage } from '@/api/client'
 import PathField from '@/components/field/PathField.vue'
 import {
   localLibraryActive,
+  localResource,
   localScanTitle,
   setLocalLibraryVisible,
   type LocalFolder,
@@ -25,6 +26,14 @@ let requestId = 0
 const pendingEnabled = ref<boolean>()
 const settings = ref<LibrarySettings>()
 const draft = ref<LocalFolder>()
+const coverInput = ref<HTMLInputElement>()
+// 未选图时省略字段，空串只用于显式移除。
+const coverDraft = ref<string>()
+const coverPreview = computed(
+  () => coverDraft.value ?? (settings.value?.enabled === false ? '' : localResource(draft.value?.cover_url)),
+)
+const hasCover = computed(() => (coverDraft.value === undefined ? !!draft.value?.cover_url : !!coverDraft.value))
+const readingCover = ref(false)
 const removing = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -149,9 +158,34 @@ function edit(row?: LocalFolder) {
     : { id: '', name: '', root: '', merge_group: '', convert: false, users: [], allowed_ratings: {} }
 }
 
+/** 只把读取成功的图片放入当前草稿，取消或切换分库后丢弃迟到的结果。 */
+function selectCover(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  const row = draft.value
+  if (!file || !row || readingCover.value || busy.value) return
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
+    error.value = t('localLibrary.invalidCover')
+    return
+  }
+  readingCover.value = true
+  error.value = ''
+  const reader = new FileReader()
+  reader.onloadend = () => {
+    if (draft.value !== row) return
+    readingCover.value = false
+    if (typeof reader.result === 'string') coverDraft.value = reader.result
+    else error.value = t('localLibrary.invalidCover')
+  }
+  reader.readAsDataURL(file)
+}
+
 /** 关闭弹窗或切回列表时释放目录草稿。 */
 function resetEditor() {
   draft.value = undefined
+  coverDraft.value = undefined
+  readingCover.value = false
   removing.value = false
   error.value = ''
 }
@@ -176,7 +210,7 @@ async function toggleLibrary(enabled: boolean | null) {
 
 /** 一次只写一个目录、总开关或索引控制，保存失败保留草稿，版本过期时可显式重载。 */
 async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string, enabled?: boolean) {
-  if (busy.value || !settings.value) return
+  if (busy.value || !settings.value || readingCover.value) return
   if (action === 'refresh' && !active.value) return
   const row = draft.value
   const body =
@@ -185,6 +219,7 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
           id: row.id,
           name: row.name,
           root: row.root,
+          ...(coverDraft.value === undefined ? {} : { cover_data: coverDraft.value.split(',').pop() }),
           users: row.users,
           merge_group: row.merge_group,
           convert: canConvert.value && row.convert,
@@ -316,6 +351,36 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
               maxlength="100"
               density="comfortable"
             />
+            <div class="d-flex align-center flex-wrap gap-2">
+              <input
+                ref="coverInput"
+                hidden
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                @change="selectCover"
+              />
+              <VImg v-if="coverPreview" :src="coverPreview" width="96" max-width="96" height="64" cover rounded="lg" />
+              <VBtn
+                variant="tonal"
+                prepend-icon="mdi-image-outline"
+                :disabled="busy"
+                :loading="readingCover"
+                @click="coverInput?.click()"
+              >
+                {{ t(hasCover ? 'localLibrary.replaceCover' : 'localLibrary.uploadCover') }}
+              </VBtn>
+              <VBtn
+                v-if="hasCover"
+                variant="text"
+                color="error"
+                icon="mdi-close"
+                size="small"
+                :aria-label="t('localLibrary.removeCover')"
+                :title="t('localLibrary.removeCover')"
+                :disabled="busy || readingCover"
+                @click="coverDraft = ''"
+              />
+            </div>
             <VRow dense>
               <VCol v-if="canSelectStorage" cols="12" sm="4">
                 <VAutocomplete
@@ -545,7 +610,12 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
               @click="!busy && edit(row)"
             >
               <VAvatar color="primary" variant="tonal" rounded="lg" size="42" class="flex-shrink-0">
-                <VIcon icon="mdi-folder-play-outline" size="22" />
+                <VImg
+                  v-if="settings.enabled !== false && localResource(row.cover_url)"
+                  :src="localResource(row.cover_url)"
+                  cover
+                />
+                <VIcon v-else icon="mdi-folder-play-outline" size="22" />
               </VAvatar>
               <div class="flex-grow-1 min-w-0">
                 <div class="d-flex align-center gap-2">
@@ -637,7 +707,7 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
             color="error"
             variant="tonal"
             prepend-icon="mdi-trash-can-outline"
-            :disabled="busy"
+            :disabled="busy || readingCover"
             @click="removing = true"
           >
             {{ t('localLibrary.remove') }}
@@ -654,7 +724,7 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
             variant="flat"
             color="primary"
             prepend-icon="mdi-content-save"
-            :disabled="!draft.name || !draft.root || missingStorage"
+            :disabled="readingCover || !draft.name || !draft.root || missingStorage"
             :loading="busy"
             @click="submit('save')"
           >

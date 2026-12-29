@@ -239,6 +239,25 @@ describe('LibraryCard composite image lifecycle', () => {
     expect(revokeObjectURL).not.toHaveBeenCalled()
   })
 
+  it('本地分库优先使用同源封面，换图后立即更新，加载失败时回退海报', async () => {
+    const base = '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&index='
+    const local = { ...media, server_type: 'local', image: base + '-4&itemid=a', image_list: [base + '-1&itemid=p'] }
+    mountCard(local)
+    await flushPromises()
+    expect(wrapper!.get('img').attributes('src')).toContain(local.image)
+    expect(images).toHaveLength(0)
+    const next = { ...local, image: base + '-4&itemid=b' }
+    await wrapper!.setProps({ media: next })
+    expect(wrapper!.get('img').attributes('src')).toContain(next.image)
+    await wrapper!.get('img').trigger('error')
+    expect(images[0].src).toContain(local.image_list[0])
+    await wrapper!.setProps({ media: local })
+    images[0].onload?.()
+    await flushPromises()
+    expect(wrapper!.get('img').attributes('src')).toContain(local.image)
+    expect(encoded).toHaveLength(0)
+  })
+
   it('renders semantic artwork placeholder instead of raster no-image when a local library has no cover', async () => {
     mountCard({
       server: 'MoviePilot Local',

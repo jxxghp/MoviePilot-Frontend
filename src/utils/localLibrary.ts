@@ -15,6 +15,8 @@ export interface LocalFolder {
   id: string
   name: string
   root: string
+  /** 仅供同源预览，保存时不回传。 */
+  cover_url?: string | null
   /** 老配置没有此字段，沿用本机目录。 */
   storage?: string
   users: number[]
