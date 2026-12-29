@@ -14,6 +14,7 @@ import { useNativePageHeader } from '@/native/page'
 import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
 import {
+  defaultLocalSource,
   formatEpisodeCode,
   localScanTitle,
   localSourceChoices,
@@ -48,6 +49,8 @@ interface MediaStream {
 /** 可播放版本信息。 */
 interface MediaSource {
   id: string
+  /** 同一原画对应的自适应版本，由服务端按存储权限提供。 */
+  compatible_source_id?: string
   name?: string
   container?: string
   size?: number
@@ -1299,7 +1302,7 @@ async function load(append = false, startOffset = 0) {
         const item = await api.get<Item>('mediaserver/detail', { params: { server, itemid } })
         if (sequence !== id) return
         if (['Movie', 'Episode', 'Audio'].includes(item.item_type)) {
-          source.value = item.media_sources?.[0]?.id ?? ''
+          source.value = defaultLocalSource(item.media_sources)
           detail.value = item
           if (item.item_type === 'Episode' && item.season_id) {
             const initialPage =

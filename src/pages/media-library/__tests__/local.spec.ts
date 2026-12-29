@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@tests/support/render'
 import {
+  defaultLocalSource,
   formatEpisodeCode,
   hasLocalLibrary,
   LOCAL_SERVER,
@@ -373,6 +374,33 @@ describe('本地媒体库', () => {
     expect(calls.post.mock.calls.filter(([, body]) => body.state === 'stopped')).toHaveLength(1)
   })
 
+  it('没有兼容流时终止 WebKit 对无法识别的 MKV 整片拉取，保留原有断点', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+      calls.get.mockImplementation((url: string) =>
+        url.endsWith('/detail')
+          ? { item_id: 'm', item_type: 'Movie', title: '原画', media_sources: [{ id: 'a', container: 'mkv' }] }
+          : {
+              content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=m',
+              media_source_id: 'a',
+              play_session_id: 'session',
+              resume_position_ms: 10400,
+            },
+      )
+      const { container, unmount } = await renderWithProviders(PlayerPage, {
+        initialRoute: '/media-library/play?item=m',
+      })
+      await vi.advanceTimersByTimeAsync(8000)
+      expect(screen.getByText(/当前版本无法播放/u)).toBeTruthy()
+      expect(container.querySelector('video')!.hasAttribute('src')).toBe(false)
+      expect(calls.post).not.toHaveBeenCalled()
+      unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('首包超时可重试原版本，中途卡住后保留断点，避免过期计时器中断后续播放', async () => {
     vi.useFakeTimers()
     try {
@@ -740,7 +768,7 @@ describe('本地媒体库', () => {
     }
   })
 
-  it('使用存储实例编号编辑远端分库，不把提供方配置或本地转码选项写回', async () => {
+  it.each(['smb', 'u115', undefined])('仅明确支持的 SMB 分库可保存转码开关 %s', async kind => {
     const row = {
       id: 'a',
       name: '家庭',
@@ -752,7 +780,8 @@ describe('本地媒体库', () => {
       convert: false,
     }
     const snapshot = {
-      folders: [{ ...row, storage_type: 'smb' }],
+      folders: [{ ...row, storage_type: kind }],
+      storage_types: kind ? { 'smb-2': kind } : undefined,
       revision: 'r1',
       members: { '2': 'Sam' },
       storages: { 'smb-2': '家庭 NAS', 'u115-1': '网盘' },
@@ -763,7 +792,11 @@ describe('本地媒体库', () => {
     await fireEvent.click(screen.getByText('本地媒体库'))
     await fireEvent.click(await screen.findByText('家庭 NAS · /Movies'))
     expect(await screen.findByText('家庭 NAS')).toBeTruthy()
-    expect(screen.queryByText('允许按需转码')).toBeNull()
+    if (kind === 'smb') {
+      const toggle = screen.getByText('允许按需转码').closest('.v-sheet')!.querySelector('input')!
+      await fireEvent.click(toggle)
+      row.convert = true
+    } else expect(screen.queryByText('允许按需转码')).toBeNull()
     await fireEvent.click(await screen.findByText('保存'))
     await waitFor(() =>
       expect(calls.post).toHaveBeenCalledWith(
@@ -982,6 +1015,49 @@ describe('本地媒体库', () => {
     await fireEvent.scroll(nextStrip)
     expect(await screen.findByRole('button', { name: '上一页' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: '下一页' })).toBeNull()
+  })
+
+  it('MKV 仅默认切到同一版本的自适应流，支持原画时保留直出', () => {
+    const canPlay = vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+    const rows = [
+      { id: 'a', container: 'mkv', compatible_source_id: 'adaptive' },
+      { id: 'b_auto', container: 'hls' },
+    ]
+    expect(defaultLocalSource(rows)).toBe('a')
+    rows.push({ id: 'adaptive', container: 'hls' })
+    expect(defaultLocalSource(rows)).toBe('adaptive')
+    canPlay.mockReturnValue('maybe')
+    expect(defaultLocalSource(rows)).toBe('adaptive')
+    canPlay.mockReturnValue('probably')
+    expect(defaultLocalSource(rows)).toBe('a')
+  })
+
+  it.each(['', '&source=a'])('原生 HLS 直达选中兼容流，保留显式原画选择 %s', async query => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(type =>
+      type.includes('mpegurl') ? 'maybe' : '',
+    )
+    const selected = query ? 'a' : 'adaptive'
+    calls.get.mockImplementation((url: string, { params }) => {
+      if (url.endsWith('/detail'))
+        return {
+          item_id: 'm',
+          item_type: 'Movie',
+          title: '共享电影',
+          media_sources: [
+            { id: 'a', container: 'mkv', compatible_source_id: 'adaptive' },
+            { id: 'adaptive', container: 'hls' },
+          ],
+        }
+      return {
+        content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&media_source_id=' + params.media_source_id,
+        play_session_id: 'session',
+        media_source_id: params.media_source_id,
+      }
+    })
+    const { container } = await renderWithProviders(PlayerPage, { initialRoute: '/media-library/play?item=m' + query })
+    await waitFor(() =>
+      expect(new URL(container.querySelector('video')!.src).searchParams.get('media_source_id')).toBe(selected),
+    )
   })
 
   it('独立影院播放器配置 preload=metadata 并在赋值直链后显式触发 load', async () => {

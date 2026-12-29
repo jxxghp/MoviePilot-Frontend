@@ -4,7 +4,13 @@ import { localSeasonEpisodes } from '@/api/localEpisodes'
 import { getApiErrorMessage, resolveConnectionFailureReason } from '@/api/client'
 import { isAxiosError } from 'axios'
 import MediaArtworkPlaceholder from '@/components/MediaArtworkPlaceholder.vue'
-import { formatEpisodeCode, LOCAL_SERVER, localResource, localSourceChoices } from '@/utils/localLibrary'
+import {
+  defaultLocalSource,
+  formatEpisodeCode,
+  LOCAL_SERVER,
+  localResource,
+  localSourceChoices,
+} from '@/utils/localLibrary'
 import type Hls from 'hls.js'
 
 /** 原画或转码版本包含的音视频与字幕轨道。 */
@@ -30,6 +36,8 @@ interface MediaStream {
 /** 当前用户可选择的媒体版本。 */
 interface MediaSource {
   id: string
+  /** 同一原画对应的自适应版本，由服务端按存储权限提供。 */
+  compatible_source_id?: string
   name?: string
   container?: string
   size?: number
@@ -493,12 +501,14 @@ function playbackFailure(error: unknown, fallback: string) {
 /** 限制首包和播放中断后的等待时间。重复 waiting 事件不能无限推迟截止时间。 */
 function handleWaiting() {
   if (!manifest.value || streamWaitTimer !== undefined || (!loading.value && videoRef.value?.paused)) return
+  const unsupportedMkv =
+    loading.value && activeSource.value?.container === 'mkv' && !videoRef.value?.canPlayType('video/x-matroska')
   buffering.value = true
   streamWaitTimer = setTimeout(
     () => {
-      failStream(t('localLibrary.player.streamUnavailable'))
+      failStream(t(unsupportedMkv ? 'localLibrary.unsupported' : 'localLibrary.player.streamUnavailable'))
     },
-    isHlsSource.value ? 60_000 : streamWaitMs,
+    unsupportedMkv ? 8_000 : isHlsSource.value ? 60_000 : streamWaitMs,
   )
 }
 
@@ -590,9 +600,12 @@ async function loadStreamForSource(
     if (useHls) {
       const { default: HlsEngine } = await import('hls.js')
       if (seq !== loadSeq) return
-      if (!HlsEngine.isSupported()) {
-        if (!el.canPlayType('application/vnd.apple.mpegurl')) throw new Error('HLS unavailable')
+      // WebKit 优先原生 HLS，其他支持媒体源扩展的浏览器沿用 hls.js 处理分片衔接。
+      const nativeHls = el.canPlayType('application/vnd.apple.mpegurl')
+      if ((nativeHls && navigator.vendor === 'Apple Computer, Inc.') || !HlsEngine.isSupported()) {
+        if (!nativeHls) throw new Error('HLS unavailable')
         el.src = streamUrl
+        el.load()
         return
       }
       hlsPlayer = new HlsEngine({
@@ -662,7 +675,7 @@ async function loadPlaybackPage() {
     detail.value = item
     const requestedSource = String(route.query.source || '')
     const matched = item.media_sources?.find(s => s.id === requestedSource)
-    selectedSourceId.value = matched?.id ?? item.media_sources?.[0]?.id ?? ''
+    selectedSourceId.value = matched?.id ?? defaultLocalSource(item.media_sources)
 
     if (typeof document !== 'undefined') {
       document.title = `${displayTitle.value} - MoviePilot`

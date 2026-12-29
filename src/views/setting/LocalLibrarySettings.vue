@@ -94,6 +94,9 @@ const storageOptions = computed(() => [
 ])
 const currentStorage = computed(() => draft.value?.storage || 'local')
 const remoteStorage = computed(() => currentStorage.value !== 'local')
+const canConvert = computed(
+  () => !remoteStorage.value || settings.value?.storage_types?.[currentStorage.value] === 'smb',
+)
 const canSelectStorage = computed(() => storageOptions.value.length > 1 || remoteStorage.value)
 const missingStorage = computed(() => !storageOptions.value.some(item => item.value === currentStorage.value))
 
@@ -184,7 +187,7 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
           root: row.root,
           users: row.users,
           merge_group: row.merge_group,
-          convert: remoteStorage.value ? false : row.convert,
+          convert: canConvert.value && row.convert,
           ...(settings.value.storages ? { storage: currentStorage.value } : {}),
           allowed_ratings: Object.fromEntries(
             Object.entries(row.allowed_ratings).filter(([id]) => row.users.includes(Number(id))),
@@ -389,7 +392,7 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
 
           <div class="d-flex flex-column gap-3">
             <div class="text-overline text-medium-emphasis">
-              {{ t(remoteStorage ? 'localLibrary.mergeSection' : 'localLibrary.sectionPlayback') }}
+              {{ t(canConvert ? 'localLibrary.sectionPlayback' : 'localLibrary.mergeSection') }}
             </div>
             <VTextField
               v-model.trim="draft.merge_group"
@@ -401,7 +404,7 @@ async function submit(action: Exclude<DialogRequest, 'load'>, libraryId?: string
               density="comfortable"
             />
             <VSheet
-              v-if="!remoteStorage"
+              v-if="canConvert"
               rounded="lg"
               border
               class="px-4 py-2 d-flex align-center justify-space-between gap-3"

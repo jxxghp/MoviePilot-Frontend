@@ -32,6 +32,8 @@ export interface LibrarySettings {
   members: Record<string, string>
   /** 仅保存已配置的存储编号与名称，旧版服务没有此字段。 */
   storages?: Record<string, string>
+  /** 以服务端返回的实例类型决定是否允许共享目录按需转码。 */
+  storage_types?: Record<string, string>
   /** 旧服务端没有任务状态，沿用原同步刷新反馈。 */
   scan?: {
     state: 'idle' | 'queued' | 'running' | 'complete' | 'failed' | 'stopped'
@@ -131,6 +133,20 @@ export function formatEpisodeCode(row?: { season_number?: number | null; episode
   if (row?.episode_number == null) return ''
   const season = row.season_number == null ? '' : 'S' + String(row.season_number).padStart(2, '0')
   return season + 'E' + String(row.episode_number).padStart(2, '0')
+}
+
+/** 默认只替换浏览器无法确认支持的 MKV，合并库不能跨文件选用其他版本的兼容流。 */
+export function defaultLocalSource(sources: { id: string; container?: string; compatible_source_id?: string }[] = []) {
+  const first = sources[0]
+  if (
+    first?.container !== 'mkv' ||
+    !first.compatible_source_id ||
+    document.createElement('video').canPlayType('video/x-matroska') === 'probably'
+  ) {
+    return first?.id ?? ''
+  }
+  const compatible = sources.find(row => row.container === 'hls' && row.id === first.compatible_source_id)
+  return compatible?.id ?? first.id
 }
 
 /** 详情和播放器都显示具体转码档位，同规格原画用来源名称区分。 */
