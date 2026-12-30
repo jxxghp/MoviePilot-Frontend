@@ -287,6 +287,24 @@ export interface SubscribeCalendarPage {
   total: number
 }
 
+/** 当前用户权限范围内的各媒体类型订阅计数。 */
+export interface SubscribeTypeCounts {
+  all: number
+  movie: number
+  tv: number
+  music: number
+}
+
+/** 支持服务端筛选、搜索与排序的订阅分页响应。 */
+export interface SubscribePage {
+  items: Subscribe[]
+  total: number
+  page: number
+  count: number
+  has_more: boolean
+  type_counts?: SubscribeTypeCounts
+}
+
 /** 订阅删除成功后的机器可判断结果。 */
 export interface SubscribeDeletionResult {
   // 数据库删除事务已提交
