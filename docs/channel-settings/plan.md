@@ -11,7 +11,7 @@
 | 5    | 授权及账号生命周期 | 批量审批、删除确认、关联码及 Web Push 切号隔离。            |
 | 6    | 配套验证           | 全量组件测试、格式、lint、类型、生产构建和桌面/移动浏览器。 |
 
-前端与配套后端共同部署，不能仅凭旧接口存在就回退到旧表单。部署前备份后端数据库与配置，升级及回退步骤见[后端计划](https://github.com/jxxghp/MoviePilot/blob/v3/docs/channel-refactor/plan.md)。生产发布及真实平台验收单独安排。
+前端与配套后端共同部署，不能仅凭旧接口存在就回退到旧表单。部署前备份后端数据库与配置，升级及回退步骤见[渠道资源离线升级](https://github.com/jxxghp/MoviePilot/blob/v3/docs/channel-refactor/offline-upgrade.md)。生产发布及真实平台验收单独安排。
 
 ## 通用核心与平台表单分离
 

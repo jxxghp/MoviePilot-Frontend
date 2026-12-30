@@ -16,7 +16,7 @@
 | 提交前检查             | 当前源码的自动化及真实浏览器结果。                       | 见验证文档       |
 | 真实企业微信及生产部署 | 离线组件及浏览器验收不等于平台验收。                     | 部署前按环境执行 |
 
-授权、迁移与业务归属的任务状态由[后端任务清单](https://github.com/jxxghp/MoviePilot/blob/v3/docs/channel-refactor/tasks.md)维护。
+授权、迁移与业务归属规则见[后端渠道设计](https://github.com/jxxghp/MoviePilot/blob/v3/docs/channel-refactor/design.md)。
 
 ## 通用核心与平台表单分离
 
