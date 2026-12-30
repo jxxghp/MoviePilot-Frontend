@@ -293,14 +293,25 @@ function extractFallbackDomHeader(): void {
   }
 }
 
-async function loadInitialConfigIfNeeded(payload: PluginMountPayload): Promise<void> {
-  const passed = payload.props?.initialConfig
-  if (passed && typeof passed === 'object') {
-    initialConfigModel.value = passed as Record<string, unknown>
+function isNonEmptyPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0)
+}
+
+// 仅在目标页面为 config 时读取表单配置；会话内切页忽略初始挂载快照并拉取后端最新已保存值。
+async function loadInitialConfigIfNeeded(
+  payload: PluginMountPayload,
+  surface: PluginShellSurface,
+  fromSurfaceSwitch = false,
+): Promise<void> {
+  if (!fromSurfaceSwitch) {
+    initialConfigModel.value = {}
+  }
+  if (surface !== 'config') {
     return
   }
-  if (payload.surface !== 'config') {
-    initialConfigModel.value = {}
+  const passed = payload.props?.initialConfig
+  if (!fromSurfaceSwitch && isNonEmptyPlainObject(passed)) {
+    initialConfigModel.value = passed
     return
   }
   try {
@@ -308,13 +319,23 @@ async function loadInitialConfigIfNeeded(payload: PluginMountPayload): Promise<v
       feedback: 'silent',
     })) as { model?: Record<string, unknown>; data?: { model?: Record<string, unknown> } } | null
     const model = res?.model ?? res?.data?.model
-    initialConfigModel.value = model && typeof model === 'object' ? model : {}
+    if (model && typeof model === 'object' && !Array.isArray(model)) {
+      initialConfigModel.value = model
+    } else if (!fromSurfaceSwitch) {
+      initialConfigModel.value = {}
+    }
   } catch {
-    initialConfigModel.value = {}
+    if (!fromSurfaceSwitch) {
+      initialConfigModel.value = {}
+    }
   }
 }
 
-async function mountSurface(payload: PluginMountPayload, surface: PluginShellSurface): Promise<void> {
+async function mountSurface(
+  payload: PluginMountPayload,
+  surface: PluginShellSurface,
+  fromSurfaceSwitch = false,
+): Promise<void> {
   const generation = ++mountGeneration
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
   const remoteId = payload.pluginId
@@ -399,7 +420,7 @@ async function mountSurface(payload: PluginMountPayload, surface: PluginShellSur
     return
   }
 
-  await loadInitialConfigIfNeeded(payload)
+  await loadInitialConfigIfNeeded(payload, surface, fromSurfaceSwitch)
   if (generation !== mountGeneration) return
 
   const resolved = unwrapFederationDefault(loadedModule)
@@ -523,7 +544,7 @@ function handleSwitchSurface(): void {
   const mount = currentMount.value
   if (!mount) return
   const nextSurface: PluginShellSurface = activeSurface.value === 'config' ? 'dataPage' : 'config'
-  void mountSurface(mount, nextSurface)
+  void mountSurface(mount, nextSurface, true)
   pluginHostBridge.send('plugin.action', {
     mountId: mount.mountId,
     payload: { type: 'switch', surface: nextSurface },
@@ -583,10 +604,13 @@ const surfaceProps = computed(() => {
   }
   if (activeSurface.value === 'config') {
     base.initialConfig = initialConfigModel.value
-  } else if (activeSurface.value === 'dataPage') {
-    base.show_switch = mount?.showSwitch !== false
-  } else if (activeSurface.value === 'appPage') {
-    base.navKey = mount?.navKey || 'main'
+  } else {
+    delete base.initialConfig
+    if (activeSurface.value === 'dataPage') {
+      base.show_switch = mount?.showSwitch !== false
+    } else if (activeSurface.value === 'appPage') {
+      base.navKey = mount?.navKey || 'main'
+    }
   }
   return base
 })
