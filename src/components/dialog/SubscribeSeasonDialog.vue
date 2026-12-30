@@ -636,7 +636,7 @@ onBeforeUnmount(() => {
         </VAlert>
         <LoadingBanner v-if="!isRefreshed" class="mt-5" />
         <div v-else-if="seasonInfos.length > 0">
-          <VList lines="three" class="subscribe-season-list">
+          <VList class="subscribe-season-list">
             <VListItem
               v-for="(item, i) in seasonInfos"
               :key="item.season_number ?? i"
@@ -645,99 +645,114 @@ onBeforeUnmount(() => {
               class="subscribe-season-list-item"
               @click="toggleSeasonSelected(item.season_number ?? 0)"
             >
-              <template #prepend>
-                <VImg
-                  height="90"
-                  width="60"
-                  :src="getSeasonPoster(item.poster_path)"
-                  :alt="getSeasonPosterAlt(item)"
-                  aspect-ratio="2/3"
-                  class="subscribe-season-poster object-cover rounded ring-gray-500 me-3"
-                  cover
-                >
-                  <template #placeholder>
-                    <div class="w-full h-full">
-                      <VSkeletonLoader class="object-cover aspect-w-2 aspect-h-3" />
+              <div class="subscribe-season-card">
+                <div class="subscribe-season-card__body">
+                  <div class="subscribe-season-poster">
+                    <VImg
+                      height="90"
+                      width="60"
+                      :src="getSeasonPoster(item.poster_path)"
+                      :alt="getSeasonPosterAlt(item)"
+                      aspect-ratio="2/3"
+                      class="subscribe-season-poster__img"
+                      cover
+                    >
+                      <template #placeholder>
+                        <div class="w-full h-full">
+                          <VSkeletonLoader class="object-cover aspect-w-2 aspect-h-3" />
+                        </div>
+                      </template>
+                    </VImg>
+                  </div>
+                  <div class="subscribe-season-card__info">
+                    <div class="subscribe-season-card__header">
+                      <div class="subscribe-season-card__title">
+                        <span class="subscribe-season-title-main">{{ getSeasonTitle(item) }}</span>
+                        <span v-if="getSeasonName(item)" class="subscribe-season-name">
+                          · {{ getSeasonName(item) }}
+                        </span>
+                      </div>
+                      <VSwitch
+                        class="subscribe-season-switch"
+                        :model-value="isSeasonSelected(item.season_number ?? 0)"
+                        :aria-label="getSeasonTitle(item)"
+                        hide-details
+                        @click.stop
+                        @update:model-value="setSeasonSelected(item.season_number ?? 0, $event)"
+                      />
                     </div>
-                  </template>
-                </VImg>
-              </template>
-              <VListItemTitle>
-                <span>{{ getSeasonTitle(item) }}</span>
-                <span v-if="getSeasonName(item)" class="subscribe-season-name"> · {{ getSeasonName(item) }}</span>
-              </VListItemTitle>
-              <VListItemSubtitle
-                v-if="item.vote_average || item.air_date || typeof item.episode_count === 'number'"
-                class="mt-1 me-2"
-              >
-                <div class="subscribe-season-meta">
-                  <VChip v-if="item.vote_average" color="primary" size="small" class="mb-1">
-                    <VIcon icon="mdi-star" />
-                    {{ t('dialog.subscribeSeason.voteAverage', { score: item.vote_average }) }}
-                  </VChip>
-                  <span v-if="item.air_date" class="subscribe-season-meta-item">
-                    <VIcon icon="mdi-calendar-blank-outline" size="x-small" />
-                    {{ t('dialog.subscribeSeason.airDate', { date: formatAirDate(item.air_date) }) }}
-                  </span>
-                  <span v-if="typeof item.episode_count === 'number'" class="subscribe-season-meta-item">
-                    <VIcon icon="mdi-play-box-multiple-outline" size="x-small" />
-                    {{ t('dialog.subscribeSeason.episodeCount', { count: item.episode_count }) }}
-                  </span>
+                    <div
+                      v-if="item.vote_average || item.air_date || typeof item.episode_count === 'number'"
+                      class="subscribe-season-meta"
+                    >
+                      <span v-if="item.vote_average" class="subscribe-season-rating">
+                        <VIcon icon="mdi-star" size="13" />
+                        <span>{{ t('dialog.subscribeSeason.voteAverage', { score: item.vote_average }) }}</span>
+                      </span>
+                      <span v-if="typeof item.episode_count === 'number'" class="subscribe-season-meta-item">
+                        <VIcon icon="mdi-play-box-multiple-outline" size="14" />
+                        <span>{{ t('dialog.subscribeSeason.episodeCount', { count: item.episode_count }) }}</span>
+                      </span>
+                      <span v-if="item.air_date" class="subscribe-season-meta-item">
+                        <VIcon icon="mdi-calendar-blank-outline" size="14" />
+                        <span>{{ t('dialog.subscribeSeason.airDate', { date: formatAirDate(item.air_date) }) }}</span>
+                      </span>
+                    </div>
+                    <div
+                      v-if="seasonsNotExisted || isSeasonSubscribed(item.season_number ?? 0)"
+                      class="subscribe-season-status"
+                    >
+                      <VChip
+                        v-if="seasonsNotExisted"
+                        size="small"
+                        density="comfortable"
+                        :color="getExistColor(item.season_number ?? 0)"
+                      >
+                        {{ getExistText(item.season_number ?? 0) }}
+                        <VTooltip v-if="getExistHint(item.season_number ?? 0)" activator="parent" location="top">
+                          {{ getExistHint(item.season_number ?? 0) }}
+                        </VTooltip>
+                      </VChip>
+                      <VChip
+                        v-if="isSeasonSubscribed(item.season_number ?? 0)"
+                        size="small"
+                        density="comfortable"
+                        color="error"
+                      >
+                        {{ t('media.status.subscribed') }}
+                      </VChip>
+                    </div>
+                  </div>
                 </div>
-              </VListItemSubtitle>
-              <VListItemSubtitle>
-                <VChip
-                  v-if="seasonsNotExisted"
-                  class="mt-2"
-                  size="small"
-                  :color="getExistColor(item.season_number ?? 0)"
-                >
-                  {{ getExistText(item.season_number ?? 0) }}
-                  <VTooltip v-if="getExistHint(item.season_number ?? 0)" activator="parent" location="top">
-                    {{ getExistHint(item.season_number ?? 0) }}
-                  </VTooltip>
-                </VChip>
-                <VChip v-if="isSeasonSubscribed(item.season_number ?? 0)" class="mt-2 ms-2" size="small" color="error">
-                  {{ t('media.status.subscribed') }}
-                </VChip>
-              </VListItemSubtitle>
-              <template #append>
-                <VListItemAction start class="subscribe-season-actions">
-                  <VSwitch
-                    class="subscribe-season-switch"
-                    :model-value="isSeasonSelected(item.season_number ?? 0)"
-                    :aria-label="getSeasonTitle(item)"
-                    inset
-                    hide-details
-                    @click.stop
-                    @update:model-value="setSeasonSelected(item.season_number ?? 0, $event)"
-                  />
+                <div v-if="isSeasonSelected(item.season_number ?? 0)" class="subscribe-season-card__footer" @click.stop>
+                  <span class="subscribe-season-mode-label">
+                    {{ t('dialog.subscribeSeason.selectMode') }}
+                  </span>
                   <VBtnToggle
-                    v-if="isSeasonSelected(item.season_number ?? 0)"
                     :model-value="seasonModes[item.season_number ?? 0] || 'normal'"
                     density="compact"
                     divided
                     mandatory
+                    rounded="lg"
                     variant="outlined"
                     class="subscribe-season-mode-toggle"
-                    @click.stop
                     @update:model-value="updateSeasonMode(item.season_number ?? 0, $event)"
                   >
                     <VBtn
                       v-for="mode in subscribeModeOptions"
                       :key="mode.value"
                       :value="mode.value"
-                      @click.stop="updateSeasonMode(item.season_number ?? 0, mode.value)"
                       :color="getSubscribeModeColor(mode.value)"
                       size="small"
                       class="subscribe-season-mode-button"
+                      @click.stop="updateSeasonMode(item.season_number ?? 0, mode.value)"
                     >
-                      <VIcon :icon="mode.icon" size="small" />
+                      <VIcon :icon="mode.icon" size="15" />
                       <span>{{ mode.title }}</span>
                     </VBtn>
                   </VBtnToggle>
-                </VListItemAction>
-              </template>
+                </div>
+              </div>
             </VListItem>
           </VList>
         </div>
@@ -766,21 +781,21 @@ onBeforeUnmount(() => {
 <style scoped>
 /* stylelint-disable selector-pseudo-class-no-unknown */
 
-.subscribe-season-actions {
-  display: grid;
-  align-content: space-between;
-  align-self: stretch;
-  block-size: 100%;
-  gap: 0.5rem;
-  justify-items: end;
-  min-inline-size: 18rem;
+/* 固定无标签开关的宽度与紧凑高度，避免被弹性布局挤压或撑高单行标题区。 */
+.subscribe-season-switch {
+  --v-input-control-height: 1.75rem;
+
+  flex: 0 0 auto;
+  inline-size: 3.125rem;
+  min-inline-size: 3.125rem;
+  max-inline-size: 3.125rem;
+  margin-block-start: -0.125rem;
 }
 
-/* 固定无标签开关的宽度，避免操作区缺少模式按钮时被网格收缩，滑块偏出轨道。 */
-.subscribe-season-switch {
-  inline-size: 3.25rem;
-  min-inline-size: 3.25rem;
-  max-inline-size: 3.25rem;
+.subscribe-season-switch :deep(.v-input__control),
+.subscribe-season-switch :deep(.v-selection-control) {
+  justify-content: flex-end;
+  min-block-size: 1.75rem;
 }
 
 .subscribe-season-group-selector {
@@ -923,77 +938,170 @@ onBeforeUnmount(() => {
 
 .subscribe-season-list {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.75rem;
+  padding-block: 0.125rem;
 }
 
 .subscribe-season-list-item {
   border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  padding-block: 0.75rem !important;
+  padding-inline: 0.875rem !important;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.subscribe-season-list-item.v-list-item--active {
+  border-color: rgba(var(--v-theme-primary), 0.55);
+}
+
+.subscribe-season-list-item :deep(.v-list-item__content) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow: visible;
+}
+
+.subscribe-season-card {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.subscribe-season-card__body {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  min-inline-size: 0;
 }
 
 .subscribe-season-poster {
   flex: 0 0 3.75rem;
+  overflow: hidden;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 0.5rem;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  block-size: 5.625rem;
+  inline-size: 3.75rem;
+}
+
+.subscribe-season-poster__img {
+  block-size: 100%;
+  inline-size: 100%;
+}
+
+.subscribe-season-card__info {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-inline-size: 0;
+}
+
+.subscribe-season-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.subscribe-season-card__title {
+  flex: 1 1 auto;
+  color: rgb(var(--v-theme-on-surface));
+  font-size: var(--mp-text-title);
+  font-weight: 600;
+  line-height: 1.35;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.subscribe-season-list-item.v-list-item--active .subscribe-season-title-main {
+  color: var(--mp-primary-fg, rgb(var(--v-theme-primary)));
 }
 
 .subscribe-season-name {
-  color: rgba(var(--v-theme-on-surface), 0.68);
+  color: rgba(var(--v-theme-on-surface), 0.72);
   font-size: var(--mp-text-body);
   font-weight: 400;
 }
 
 .subscribe-season-meta {
   display: flex;
-  align-items: center;
-  gap: 0.375rem 0.75rem;
   flex-wrap: wrap;
+  align-items: center;
+  color: rgba(var(--v-theme-on-surface), 0.72);
+  font-size: var(--mp-text-caption);
+  gap: 0.25rem 0.625rem;
+  line-height: 1.35;
+  min-inline-size: 0;
+}
+
+.subscribe-season-rating {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  background: rgba(var(--v-theme-primary), 0.14);
+  color: var(--mp-primary-fg, rgb(var(--v-theme-primary)));
+  font-size: var(--mp-text-caption);
+  font-weight: 600;
+  gap: 0.1875rem;
+  line-height: 1.25;
+  padding-block: 0.125rem;
+  padding-inline: 0.4375rem;
+  white-space: nowrap;
 }
 
 .subscribe-season-meta-item {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
-.subscribe-season-list-item :deep(.v-list-item__append) {
-  align-items: stretch;
-  align-self: stretch;
+.subscribe-season-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-block-start: 0.125rem;
+}
+
+.subscribe-season-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  gap: 0.75rem;
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.625rem;
+}
+
+.subscribe-season-mode-label {
+  color: rgba(var(--v-theme-on-surface), 0.68);
+  font-size: var(--mp-text-caption);
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .subscribe-season-mode-toggle {
-  block-size: 2rem;
-  max-inline-size: 18rem;
+  block-size: 2.125rem;
+  flex-shrink: 0;
 }
 
 .subscribe-season-mode-button {
   min-inline-size: 0;
-  padding-inline: 0.5rem;
+  padding-inline: 0.625rem;
 }
 
 .subscribe-season-mode-button span {
   font-size: var(--mp-text-caption);
-  line-height: 1rem;
+  line-height: 1.2;
   margin-inline-start: 0.25rem;
   white-space: nowrap;
-}
-
-@media (width <= 960px) {
-  .subscribe-season-actions {
-    gap: 0.375rem;
-    min-inline-size: 6.75rem;
-  }
-
-  .subscribe-season-mode-toggle {
-    inline-size: 6.75rem;
-    max-inline-size: 6.75rem;
-  }
-
-  .subscribe-season-mode-button {
-    flex: 1 1 0;
-    padding-inline: 0.25rem;
-  }
-
-  .subscribe-season-mode-button span {
-    display: none;
-  }
 }
 
 @media (width <= 640px) {
@@ -1001,8 +1109,40 @@ onBeforeUnmount(() => {
     inline-size: 100% !important;
   }
 
-  .subscribe-season-list-item :deep(.v-list-item__content) {
-    min-inline-size: 0;
+  .subscribe-season-list-item {
+    padding-inline: 0.75rem !important;
+  }
+
+  .subscribe-season-card__body {
+    gap: 0.75rem;
+  }
+
+  .subscribe-season-card__title {
+    font-size: var(--mp-text-body);
+  }
+
+  .subscribe-season-name {
+    font-size: var(--mp-text-subbody);
+  }
+
+  .subscribe-season-card__footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.375rem;
+  }
+
+  .subscribe-season-mode-label {
+    display: none;
+  }
+
+  .subscribe-season-mode-toggle {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    inline-size: 100%;
+  }
+
+  .subscribe-season-mode-button {
+    padding-inline: 0.25rem;
   }
 
   .subscribe-season-group-option {

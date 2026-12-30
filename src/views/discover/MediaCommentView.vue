@@ -97,13 +97,12 @@ async function resolveDoubanIdByTmdb(): Promise<string> {
   }
 }
 
-// 拉取当前标签页数据；短评与影评共用分页协议，按已加载条数作为偏移
-async function fetchData() {
-  const tab = activeTab.value
-  if (!resolvedDoubanId.value || tabLoading.value[tab]) return
-  tabLoading.value[tab] = true
+// 拉取指定标签页数据；短评与影评共用分页协议，按已加载条数作为偏移
+async function fetchData(targetTab: 'interests' | 'reviews' = activeTab.value): Promise<boolean> {
+  if (!resolvedDoubanId.value || tabLoading.value[targetTab]) return false
+  tabLoading.value[targetTab] = true
   try {
-    if (tab === 'interests') {
+    if (targetTab === 'interests') {
       const page: MediaCommentPage = await api.get(
         `douban/interests/${resolvedDoubanId.value}/${props.type}?start=${interests.value.length}&count=${PAGE_SIZE}`,
       )
@@ -116,11 +115,13 @@ async function fetchData() {
       reviews.value.push(...(page.items ?? []))
       reviewsTotal.value = page.total ?? reviews.value.length
     }
+    return true
   } catch (error) {
     console.error(error)
+    return false
   } finally {
-    tabLoading.value[tab] = false
-    tabTriedLoading.value[tab] = true
+    tabLoading.value[targetTab] = false
+    tabTriedLoading.value[targetTab] = true
   }
 }
 
@@ -129,8 +130,8 @@ function handleTabChange(value: unknown) {
   const tab = value === 'reviews' ? 'reviews' : 'interests'
   activeTab.value = tab
   const loaded = tab === 'interests' ? interests.value.length : reviews.value.length
-  if (loaded === 0) {
-    fetchData()
+  if (loaded === 0 && !tabTriedLoading.value[tab]) {
+    fetchData(tab)
   }
 }
 
@@ -148,6 +149,9 @@ const hasMore = computed(() => {
   }
   return reviews.value.length < reviewsTotal.value
 })
+
+// 是否已拉取到任意短评或影评；无数据时隐藏整个评论区，避免显示空白标签页
+const hasComments = computed(() => interests.value.length > 0 || reviews.value.length > 0)
 
 // 当前标签页是否为空
 const isEmpty = computed(() => {
@@ -168,9 +172,16 @@ const { stop } = useIntersectionObserver(
     if (!resolvedDoubanId.value) {
       resolvedDoubanId.value = await resolveDoubanIdByTmdb()
     }
-    // 反查不到豆瓣条目时静默放弃，不显示空状态
+    // 反查不到豆瓣条目时静默放弃，不渲染空白标签页
     if (!resolvedDoubanId.value) return
-    await fetchData()
+    const loadedInterests = await fetchData('interests')
+    // 短评无数据时自动探测影评；两类均无数据时保持整体隐藏
+    if (loadedInterests && interests.value.length === 0) {
+      await fetchData('reviews')
+      if (reviews.value.length > 0) {
+        activeTab.value = 'reviews'
+      }
+    }
   },
   {
     rootMargin: '300px',
@@ -180,102 +191,106 @@ const { stop } = useIntersectionObserver(
 
 <template>
   <div ref="containerRef">
-    <div class="comment-header app-filter-bar app-filter-bar--compact">
-      <VTabs :model-value="activeTab" density="compact" @update:model-value="handleTabChange">
-        <VTab value="interests">
-          {{ $t('media.comments') }}
-          <span v-if="interestsTotal" class="comment-count">{{ interestsTotal }}</span>
-        </VTab>
-        <VTab value="reviews">
-          {{ $t('media.reviews') }}
-          <span v-if="reviewsTotal" class="comment-count">{{ reviewsTotal }}</span>
-        </VTab>
-      </VTabs>
-    </div>
-    <VWindow :model-value="activeTab" class="comment-window" @update:model-value="handleWindowChange">
-      <VWindowItem value="interests">
-        <VList v-if="interests.length > 0" density="compact" class="comment-list">
-          <VListItem v-for="item in interests" :key="item.id" class="comment-item">
-            <template #prepend>
-              <VAvatar size="32">
-                <VImg
-                  v-if="getAvatarSrc(item.author)"
-                  :src="getAvatarSrc(item.author)"
-                  cover
-                  @error="handleAvatarError(item.author)"
+    <template v-if="hasComments">
+      <div class="comment-header app-filter-bar app-filter-bar--compact">
+        <VTabs :model-value="activeTab" density="compact" @update:model-value="handleTabChange">
+          <VTab value="interests">
+            {{ $t('media.comments') }}
+            <span v-if="interestsTotal" class="comment-count">{{ interestsTotal }}</span>
+          </VTab>
+          <VTab value="reviews">
+            {{ $t('media.reviews') }}
+            <span v-if="reviewsTotal" class="comment-count">{{ reviewsTotal }}</span>
+          </VTab>
+        </VTabs>
+      </div>
+      <VWindow :model-value="activeTab" class="comment-window" @update:model-value="handleWindowChange">
+        <VWindowItem value="interests">
+          <VList v-if="interests.length > 0" density="compact" class="comment-list">
+            <VListItem v-for="item in interests" :key="item.id" class="comment-item">
+              <template #prepend>
+                <VAvatar size="32">
+                  <VImg
+                    v-if="getAvatarSrc(item.author)"
+                    :src="getAvatarSrc(item.author)"
+                    cover
+                    @error="handleAvatarError(item.author)"
+                  />
+                  <span v-else>{{ item.author?.name?.charAt(0) ?? '?' }}</span>
+                </VAvatar>
+              </template>
+              <VListItemTitle class="comment-author">
+                {{ item.author?.name }}
+                <VRating
+                  v-if="item.rating"
+                  :model-value="getRatingStars(item.rating)"
+                  density="compact"
+                  length="5"
+                  readonly
+                  size="x-small"
+                  class="ms-2"
                 />
-                <span v-else>{{ item.author?.name?.charAt(0) ?? '?' }}</span>
-              </VAvatar>
-            </template>
-            <VListItemTitle class="comment-author">
-              {{ item.author?.name }}
-              <VRating
-                v-if="item.rating"
-                :model-value="getRatingStars(item.rating)"
-                density="compact"
-                length="5"
-                readonly
-                size="x-small"
-                class="ms-2"
-              />
-            </VListItemTitle>
-            <div class="comment-text">{{ item.comment }}</div>
-            <VListItemSubtitle class="comment-meta">
-              <span v-if="item.create_time">{{ item.create_time }}</span>
-              <span v-if="item.vote_count" class="ms-2">{{ $t('media.usefulCount', { count: item.vote_count }) }}</span>
-            </VListItemSubtitle>
-          </VListItem>
-        </VList>
-      </VWindowItem>
-      <VWindowItem value="reviews">
-        <VList v-if="reviews.length > 0" density="compact" class="comment-list">
-          <VListItem v-for="item in reviews" :key="item.id" class="comment-item">
-            <template #prepend>
-              <VAvatar size="32">
-                <VImg
-                  v-if="getAvatarSrc(item.author)"
-                  :src="getAvatarSrc(item.author)"
-                  cover
-                  @error="handleAvatarError(item.author)"
+              </VListItemTitle>
+              <div class="comment-text">{{ item.comment }}</div>
+              <VListItemSubtitle class="comment-meta">
+                <span v-if="item.create_time">{{ item.create_time }}</span>
+                <span v-if="item.vote_count" class="ms-2">{{
+                  $t('media.usefulCount', { count: item.vote_count })
+                }}</span>
+              </VListItemSubtitle>
+            </VListItem>
+          </VList>
+        </VWindowItem>
+        <VWindowItem value="reviews">
+          <VList v-if="reviews.length > 0" density="compact" class="comment-list">
+            <VListItem v-for="item in reviews" :key="item.id" class="comment-item">
+              <template #prepend>
+                <VAvatar size="32">
+                  <VImg
+                    v-if="getAvatarSrc(item.author)"
+                    :src="getAvatarSrc(item.author)"
+                    cover
+                    @error="handleAvatarError(item.author)"
+                  />
+                  <span v-else>{{ item.author?.name?.charAt(0) ?? '?' }}</span>
+                </VAvatar>
+              </template>
+              <VListItemTitle class="comment-author">
+                {{ item.author?.name }}
+                <VRating
+                  v-if="item.rating"
+                  :model-value="getRatingStars(item.rating)"
+                  density="compact"
+                  length="5"
+                  readonly
+                  size="x-small"
+                  class="ms-2"
                 />
-                <span v-else>{{ item.author?.name?.charAt(0) ?? '?' }}</span>
-              </VAvatar>
-            </template>
-            <VListItemTitle class="comment-author">
-              {{ item.author?.name }}
-              <VRating
-                v-if="item.rating"
-                :model-value="getRatingStars(item.rating)"
-                density="compact"
-                length="5"
-                readonly
-                size="x-small"
-                class="ms-2"
-              />
-            </VListItemTitle>
-            <!-- 影评标题单独一行：VListItemTitle 是单行截断容器，长标题会被裁掉 -->
-            <div v-if="item.title" class="comment-title">{{ item.title }}</div>
-            <!-- 摘要用普通块级元素承载：VListItemSubtitle 是 -webkit-box 行数截断容器，会把正文压成一行 -->
-            <div class="comment-text">{{ item.abstract }}</div>
-            <VListItemSubtitle class="comment-meta">
-              <span v-if="item.create_time">{{ item.create_time }}</span>
-              <span v-if="item.useful_count" class="ms-2">
-                {{ $t('media.usefulCount', { count: item.useful_count }) }}
-              </span>
-            </VListItemSubtitle>
-          </VListItem>
-        </VList>
-      </VWindowItem>
-    </VWindow>
-    <div v-if="loading" class="comment-loading">
-      <VProgressCircular indeterminate size="24" />
-    </div>
-    <div v-else-if="hasMore" class="comment-more">
-      <VBtn variant="text" size="small" @click="fetchData">{{ $t('common.loadMore') }}</VBtn>
-    </div>
-    <div v-else-if="isEmpty" class="comment-empty">
-      <span>{{ $t('common.noData') }}</span>
-    </div>
+              </VListItemTitle>
+              <!-- 影评标题单独一行：VListItemTitle 是单行截断容器，长标题会被裁掉 -->
+              <div v-if="item.title" class="comment-title">{{ item.title }}</div>
+              <!-- 摘要用普通块级元素承载：VListItemSubtitle 是 -webkit-box 行数截断容器，会把正文压成一行 -->
+              <div class="comment-text">{{ item.abstract }}</div>
+              <VListItemSubtitle class="comment-meta">
+                <span v-if="item.create_time">{{ item.create_time }}</span>
+                <span v-if="item.useful_count" class="ms-2">
+                  {{ $t('media.usefulCount', { count: item.useful_count }) }}
+                </span>
+              </VListItemSubtitle>
+            </VListItem>
+          </VList>
+        </VWindowItem>
+      </VWindow>
+      <div v-if="loading" class="comment-loading">
+        <VProgressCircular indeterminate size="24" />
+      </div>
+      <div v-else-if="hasMore" class="comment-more">
+        <VBtn variant="text" size="small" @click="fetchData()">{{ $t('common.loadMore') }}</VBtn>
+      </div>
+      <div v-else-if="isEmpty" class="comment-empty">
+        <span>{{ $t('common.noData') }}</span>
+      </div>
+    </template>
   </div>
 </template>
 

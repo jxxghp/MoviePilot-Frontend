@@ -1,4 +1,4 @@
-import type { MediaInfo, MediaSeason, NotExistMediaInfo } from '@/api/types'
+import type { MediaInfo } from '@/api/types'
 import DialogCloseBtn from '@/@core/components/DialogCloseBtn.vue'
 import SubscribeSeasonDialog from '@/components/dialog/SubscribeSeasonDialog.vue'
 import type { SubscribeMode } from '@/composables/useMediaSubscribe'
@@ -368,6 +368,11 @@ describe('SubscribeSeasonDialog', () => {
     await user.click(within(seasonRow(0)).getByRole('button', { name: '普通订阅' }))
     await user.click(seasonRow(2))
     await user.click(within(seasonRow(2)).getByRole('button', { name: '分集洗版' }))
+    // 点击底部模式栏空白/标签区域不误取消当前季的选中状态
+    const modeFooter = seasonRow(2).querySelector('.subscribe-season-card__footer')
+    expect(modeFooter).not.toBeNull()
+    await user.click(modeFooter!)
+    expect(within(seasonRow(2)).getByRole('button', { name: '分集洗版' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '提交订阅' }))
 
     expect(events.subscribe).toHaveBeenCalledOnce()

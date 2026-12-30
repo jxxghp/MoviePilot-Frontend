@@ -150,7 +150,12 @@ describe('MediaCommentView', () => {
     server.use(
       http.get(INTERESTS_URL, () => {
         interestsRequested()
-        return apiJson({ start: 0, count: 0, total: 0, items: [] })
+        return apiJson({
+          start: 0,
+          count: 1,
+          total: 1,
+          items: [{ id: '1', comment: '先加载的一条短评', author: { id: '2', name: '豆友' } }],
+        })
       }),
       http.get(REVIEWS_URL, () => {
         reviewsRequested()
@@ -176,7 +181,9 @@ describe('MediaCommentView', () => {
     triggerIntersection()
     await waitFor(() => {
       expect(interestsRequested).toHaveBeenCalled()
+      expect(screen.getByText('先加载的一条短评')).toBeTruthy()
     })
+    expect(reviewsRequested).not.toHaveBeenCalled()
 
     const { fireEvent } = await import('@testing-library/vue')
     await fireEvent.click(screen.getByText('影评'))
@@ -193,7 +200,7 @@ describe('MediaCommentView', () => {
     expect(screen.getByText('2166 有用')).toBeTruthy()
   })
 
-  it('shows the author on the title line and the review title on its own line', async () => {
+  it('auto-falls back to reviews when interests are empty and renders author on the first line', async () => {
     server.use(
       http.get(INTERESTS_URL, () => apiJson({ start: 0, count: 0, total: 0, items: [] })),
       http.get(REVIEWS_URL, () =>
@@ -216,9 +223,6 @@ describe('MediaCommentView', () => {
 
     await renderComments()
     triggerIntersection()
-    const { fireEvent } = await import('@testing-library/vue')
-    await waitFor(() => expect(screen.getByText('影评')).toBeTruthy())
-    await fireEvent.click(screen.getByText('影评'))
 
     await waitFor(() => {
       expect(screen.getByText('Argenore')).toBeTruthy()
@@ -231,26 +235,70 @@ describe('MediaCommentView', () => {
     expect(titleNode.closest('.comment-meta')).toBeNull()
   })
 
-  it('shows empty state when the endpoint returns no items', async () => {
-    server.use(interestsResponse({ start: 0, count: 0, total: 0, items: [] }))
+  it('hides the comment tabs when both interests and reviews return no items', async () => {
+    let reviewsRequested = 0
+    server.use(
+      interestsResponse({ start: 0, count: 0, total: 0, items: [] }),
+      http.get(REVIEWS_URL, () => {
+        reviewsRequested += 1
+        return apiJson({ start: 0, count: 0, total: 0, items: [] })
+      }),
+    )
 
     await renderComments()
     triggerIntersection()
 
     await waitFor(() => {
-      expect(screen.getByText('暂无数据')).toBeTruthy()
+      expect(reviewsRequested).toBe(1)
     })
+    expect(screen.queryByText('短评')).toBeNull()
+    expect(screen.queryByText('影评')).toBeNull()
+    expect(screen.queryByText('暂无数据')).toBeNull()
   })
 
-  it('keeps the page usable when the endpoint fails', async () => {
-    server.use(http.get(INTERESTS_URL, () => HttpResponse.json({ detail: 'boom' }, { status: 500 })))
+  it('shows empty state on the reviews tab when interests exist but reviews are empty', async () => {
+    server.use(
+      interestsResponse({
+        start: 0,
+        count: 1,
+        total: 1,
+        items: [{ id: '1', comment: '只有短评', author: { id: '1', name: '豆友' } }],
+      }),
+      http.get(REVIEWS_URL, () => apiJson({ start: 0, count: 0, total: 0, items: [] })),
+    )
+
+    await renderComments()
+    triggerIntersection()
+    await waitFor(() => expect(screen.getByText('只有短评')).toBeTruthy())
+
+    const { fireEvent } = await import('@testing-library/vue')
+    await fireEvent.click(screen.getByText('影评'))
+
+    await waitFor(() => {
+      expect(screen.getByText('暂无数据')).toBeTruthy()
+    })
+    expect(screen.getByText('短评')).toBeTruthy()
+    expect(screen.getByText('影评')).toBeTruthy()
+  })
+
+  it('hides the comment tabs and keeps the page usable when the endpoint fails', async () => {
+    let interestsRequested = 0
+    server.use(
+      http.get(INTERESTS_URL, () => {
+        interestsRequested += 1
+        return HttpResponse.json({ detail: 'boom' }, { status: 500 })
+      }),
+    )
 
     await renderComments()
     triggerIntersection()
 
     await waitFor(() => {
-      expect(screen.getByText('暂无数据')).toBeTruthy()
+      expect(interestsRequested).toBe(1)
     })
+    expect(screen.queryByText('短评')).toBeNull()
+    expect(screen.queryByText('影评')).toBeNull()
+    expect(screen.queryByText('暂无数据')).toBeNull()
   })
 
   it('resolves the douban id from the tmdb id before loading comments', async () => {
@@ -279,8 +327,14 @@ describe('MediaCommentView', () => {
     expect(matchRequested).toBe(1)
   })
 
-  it('stays silent when the tmdb id has no douban match', async () => {
-    server.use(http.get('*/api/v1/douban/match/*/*', () => apiJson({ douban_id: null })))
+  it('stays silent and hides comment tabs when the tmdb id has no douban match', async () => {
+    let matchRequested = 0
+    server.use(
+      http.get('*/api/v1/douban/match/*/*', () => {
+        matchRequested += 1
+        return apiJson({ douban_id: null })
+      }),
+    )
 
     await renderWithProviders(MediaCommentView, {
       props: { tmdbid: 438631, type: '电影' },
@@ -288,8 +342,11 @@ describe('MediaCommentView', () => {
     triggerIntersection()
 
     await waitFor(() => {
-      expect(screen.queryByText('暂无数据')).toBeNull()
+      expect(matchRequested).toBe(1)
     })
+    expect(screen.queryByText('短评')).toBeNull()
+    expect(screen.queryByText('影评')).toBeNull()
+    expect(screen.queryByText('暂无数据')).toBeNull()
   })
 
   it('appends an in-flight page once across rapid tab switches and uses the next real offset', async () => {
@@ -302,7 +359,7 @@ describe('MediaCommentView', () => {
       http.get(INTERESTS_URL, async ({ request }) => {
         const start = new URL(request.url).searchParams.get('start')!
         offsets.push(start)
-        if (start === '0') await gate
+        if (start === '1') await gate
         return apiJson({
           start: Number(start),
           count: 1,
@@ -314,16 +371,18 @@ describe('MediaCommentView', () => {
     )
     await renderComments()
     triggerIntersection()
-    await waitFor(() => expect(offsets).toEqual(['0']))
+    await screen.findByText('comment-0')
     const { fireEvent } = await import('@testing-library/vue')
+    await fireEvent.click(screen.getByRole('button', { name: '加载更多' }))
+    await waitFor(() => expect(offsets).toEqual(['0', '1']))
     await fireEvent.click(screen.getByText('影评'))
     await fireEvent.click(screen.getByText('短评'))
     release()
-    await screen.findByText('comment-0')
-    await waitFor(() => expect(screen.getByRole('button', { name: '加载更多' })).toBeEnabled())
-    expect(screen.getAllByText('comment-0')).toHaveLength(1)
-    await fireEvent.click(screen.getByRole('button', { name: '加载更多' }))
     await screen.findByText('comment-1')
-    expect(offsets).toEqual(['0', '1'])
+    await waitFor(() => expect(screen.getByRole('button', { name: '加载更多' })).toBeEnabled())
+    expect(screen.getAllByText('comment-1')).toHaveLength(1)
+    await fireEvent.click(screen.getByRole('button', { name: '加载更多' }))
+    await screen.findByText('comment-2')
+    expect(offsets).toEqual(['0', '1', '2'])
   })
 })

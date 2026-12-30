@@ -75,11 +75,6 @@
       "count": 1
     }
   },
-  "src/components/dialog/__tests__/SubscribeSeasonDialog.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "src/components/field/CronField.vue": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
