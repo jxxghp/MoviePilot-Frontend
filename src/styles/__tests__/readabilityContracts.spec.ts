@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
 import { cwd } from 'node:process'
+import { compileString } from 'sass'
 import { describe, expect, it } from 'vitest'
 
 const root = cwd()
@@ -113,6 +114,22 @@ function collectSourceFiles(dir: string, extensions: readonly string[]): string[
 }
 
 describe('跨主题可读性与玻璃表面契约守卫', () => {
+  it('半透明表头样式只匹配普通表格，不覆盖固定表头的实色背景', () => {
+    const components = readFileSync(resolve(srcDir, '@core/scss/_components.scss'), 'utf8')
+    const start = components.indexOf('\n.v-data-table')
+    const tableRule = components.slice(start, components.indexOf('\n}', start) + 2)
+    const css = compileString(tableRule).css
+    expect(css).toContain('--v-table-header-background')
+    const selector = css.split('{')[0].trim()
+
+    const table = document.createElement('div')
+    table.className = 'v-table v-data-table'
+    table.innerHTML = '<div class="v-table__wrapper"><table><thead><tr><th></th></tr></thead></table></div>'
+    expect(table.querySelector(selector)).toBe(table.querySelector('th'))
+    table.classList.add('v-table--fixed-header')
+    expect(table.querySelector(selector)).toBeNull()
+  })
+
   it('禁止在业务样式中新增原始 rgb(var(--v-theme-*)) 语义前景色，统一使用 --mp-*-fg 令牌', () => {
     const files = collectSourceFiles(srcDir, ['.vue', '.scss']).filter(
       file =>
