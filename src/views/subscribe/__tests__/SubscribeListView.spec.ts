@@ -1572,6 +1572,61 @@ describe('SubscribeListView pagination, auto-fill, server search/sort, sort mode
     }
   })
 
+  it('refreshes all nine loaded pages and resumes at item 217', async () => {
+    vi.spyOn(document.body, 'scrollHeight', 'get').mockReturnValue(4000)
+    vi.useFakeTimers()
+    const movies = Array.from({ length: 241 }, (_, i) => movie(i + 1, 'Film ' + i, { date: '2026-01-01' }))
+    const calls: string[] = []
+    await renderList({
+      batchResponse: sequenceResponse([[], [executionBatch({ processed_count: 1 })]]),
+      listResponse: movies,
+      onListRequest: url => calls.push(url.searchParams.get('page') + '/' + url.searchParams.get('count')),
+    })
+    await flushAsync()
+    for (let i = 1; i < 9; i++) {
+      await fireEvent.click(screen.getByTestId('infinite-load-trigger'))
+      await flushAsync()
+    }
+    expect(screen.getAllByTestId(/^subscribe-card-/)).toHaveLength(216)
+    await vi.advanceTimersByTimeAsync(2500)
+    await flushAsync()
+    expect(screen.getAllByTestId(/^subscribe-card-/)).toHaveLength(216)
+    await fireEvent.click(screen.getByTestId('infinite-load-trigger'))
+    await flushAsync()
+    expect(calls.slice(-3)).toEqual(['1/192', '9/24', '10/24'])
+    expect(screen.getAllByTestId(/^subscribe-card-/)).toHaveLength(240)
+    expect(card(201)).toBeInTheDocument()
+    expect(card(217)).toBeInTheDocument()
+  })
+
+  it('allows another scroll after a filter change invalidates an outstanding page', async () => {
+    vi.spyOn(document.body, 'scrollHeight', 'get').mockReturnValue(4000)
+    const movies = Array.from({ length: 60 }, (_, i) => movie(i + 1, 'Film ' + i, { state: 'S' }))
+    const pages: string[] = []
+    let finish!: (items: Subscribe[]) => void
+    const pending = new Promise<Subscribe[]>(resolve => {
+      finish = resolve
+    })
+    const { rerender } = await renderList({
+      listResponse: url => {
+        const key = (url.searchParams.get('status') || 'all') + url.searchParams.get('page')
+        pages.push(key)
+        return key === 'all2' ? pending : movies
+      },
+    })
+    await waitFor(() => expect(screen.getAllByTestId(/^subscribe-card-/)).toHaveLength(24))
+    await flushAsync()
+    await fireEvent.click(screen.getByTestId('infinite-load-trigger'))
+    await waitFor(() => expect(pages).toEqual(['all1', 'all2']))
+    await rerender({ statusFilter: 'paused' })
+    await waitFor(() => expect(pages).toEqual(['all1', 'all2', 'paused1']))
+    finish(movies)
+    await flushAsync()
+    await fireEvent.click(screen.getByTestId('infinite-load-trigger'))
+    await waitFor(() => expect(screen.getAllByTestId(/^subscribe-card-/)).toHaveLength(48))
+    expect(pages).toEqual(['all1', 'all2', 'paused1', 'paused2'])
+  })
+
   it('preserves unloaded custom order ids when saving drag sort on paginated subscriptions', async () => {
     const allMovies = Array.from({ length: 30 }, (_, idx) => movie(idx + 1, `电影 ${idx + 1}`))
     const initialOrder = allMovies.map(item => ({ id: item.id }))

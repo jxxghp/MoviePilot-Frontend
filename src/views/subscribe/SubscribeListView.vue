@@ -36,6 +36,8 @@ import {
 const SubscribeHistoryDialog = defineAsyncComponent(() => import('@/components/dialog/SubscribeHistoryDialog.vue'))
 const ACTIVE_CARD_REFRESH_INTERVAL_MS = 15_000
 const SUBSCRIBE_PAGE_SIZE = 24
+// 服务端每次最多返回 200 条，刷新批次必须包含整数个滚动页。
+const MAX_REFRESH_PAGES = Math.floor(200 / SUBSCRIBE_PAGE_SIZE)
 const MAX_AUTO_FILL_PAGES = 12
 const KEYWORD_DEBOUNCE_MS = 220
 
@@ -462,11 +464,9 @@ async function saveSubscribeOrder() {
   }
 }
 
-// 构造发送给服务端分页接口的统一查询参数。
-function buildSubscribePageParams(targetPage: number, pageSize: number) {
+// 同一轮刷新共用一份查询条件，避免用户中途切换筛选时混入其他结果。
+function buildSubscribePageParams() {
   return {
-    page: targetPage,
-    count: pageSize,
     type: props.type || undefined,
     status: props.statusFilter && props.statusFilter !== 'all' ? props.statusFilter : undefined,
     keyword: debouncedKeyword.value || undefined,
@@ -502,22 +502,28 @@ async function applyInitialSubidOpen(items: Subscribe[], generation: number) {
   return items
 }
 
-// 读取单页订阅并按 ID 去重追加。
-async function loadSubscribePage(
-  targetPage: number,
-  generation: number,
-  replace: boolean,
-  pageSize = SUBSCRIBE_PAGE_SIZE,
-) {
-  const response = await api.get<SubscribePage>('subscribe/page', {
-    params: buildSubscribePageParams(targetPage, pageSize),
-    feedback: 'silent',
-  })
-  if (generation !== requestGeneration || isUnmounted) return { loaded: 0, hasMore: false }
+// 静默刷新按已加载的逻辑页数分批读取，全部成功后才替换列表，保留跨页选择和滚动位置。
+async function loadSubscribePage(targetPage: number, generation: number, replace: boolean) {
+  const params = buildSubscribePageParams()
+  const rawItems: Subscribe[] = []
+  let more: boolean
+  let loadedPage = replace ? 0 : targetPage - 1
+  do {
+    // 每批从准确的偏移量开始，尾批缩小时也必须能用整数页码表示。
+    let batchPages = Math.min(MAX_REFRESH_PAGES, targetPage - loadedPage)
+    while (loadedPage % batchPages !== 0) batchPages--
+    const response = await api.get<SubscribePage>('subscribe/page', {
+      params: { ...params, page: loadedPage / batchPages + 1, count: batchPages * SUBSCRIBE_PAGE_SIZE },
+      feedback: 'silent',
+    })
+    if (generation !== requestGeneration || isUnmounted) return { loaded: 0, hasMore: false }
+    const items = Array.isArray(response?.items) ? response.items : []
+    rawItems.push(...items)
+    more = items.length > 0 && Boolean(response?.has_more)
+    loadedPage += Math.ceil(items.length / SUBSCRIBE_PAGE_SIZE)
+  } while (more && loadedPage < targetPage)
 
-  const rawItems = Array.isArray(response?.items) ? response.items : []
-  hasMore.value = Boolean(response?.has_more)
-
+  hasMore.value = more
   if (replace) {
     seenIds.clear()
     const deduped: Subscribe[] = []
@@ -529,7 +535,7 @@ async function loadSubscribePage(
     const hydrated = await applyInitialSubidOpen(deduped, generation)
     if (generation !== requestGeneration || isUnmounted) return { loaded: 0, hasMore: false }
     dataList.value = hydrated
-    page.value = targetPage
+    page.value = Math.max(1, loadedPage)
     return { loaded: deduped.length, hasMore: hasMore.value }
   }
 
@@ -542,10 +548,7 @@ async function loadSubscribePage(
   if (additions.length > 0) {
     dataList.value = [...dataList.value, ...additions]
   }
-  page.value = targetPage
-  if (rawItems.length === 0) {
-    hasMore.value = false
-  }
+  page.value = loadedPage
   return { loaded: additions.length, hasMore: hasMore.value }
 }
 
@@ -572,22 +575,17 @@ async function requestSubscriptions(context: KeepAliveRefreshContext = {}) {
   const showLoading = !context.silent || !isRefreshed.value
   const isInitialLoad = !isRefreshed.value
   const generation = ++requestGeneration
+  // 旧翻页请求已失效，其 finally 不再负责释放新一轮查询的加载状态。
+  loadingMore.value = false
   lastSubscriptionRequestAt = Date.now()
 
   try {
     if (showLoading) {
       loading.value = true
     }
-    if (context.silent && dataList.value.length > SUBSCRIBE_PAGE_SIZE) {
-      const windowSize = Math.min(200, Math.ceil(dataList.value.length / SUBSCRIBE_PAGE_SIZE) * SUBSCRIBE_PAGE_SIZE)
-      await loadSubscribePage(1, generation, true, windowSize)
-      if (generation !== requestGeneration) return
-      page.value = Math.max(1, Math.ceil(dataList.value.length / SUBSCRIBE_PAGE_SIZE))
-    } else {
-      infiniteScrollKey.value++
-      await loadSubscribePage(1, generation, true)
-      if (generation !== requestGeneration) return
-    }
+    if (!context.silent) infiniteScrollKey.value++
+    await loadSubscribePage(context.silent ? page.value : 1, generation, true)
+    if (generation !== requestGeneration) return
     loadError.value = false
     isRefreshed.value = true
     if (hasMore.value) {
@@ -616,7 +614,7 @@ async function handleInfiniteLoad({ done }: { done: (status: 'empty' | 'error' |
     done('empty')
     return
   }
-  if (loading.value || loadingMore.value) {
+  if (subscriptionRequest || loading.value || loadingMore.value) {
     done('ok')
     return
   }
