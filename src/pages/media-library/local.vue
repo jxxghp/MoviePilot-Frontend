@@ -270,16 +270,21 @@ const scanBannerVisible = computed(() => {
   return !scanBannerDismissed.value
 })
 let scanPollTimer: ReturnType<typeof setTimeout> | undefined
+let scanRequestSeq = 0
+let hasBeenDeactivated = false
 
-/** 查询后台本地媒体库索引状态，仅在排队或扫描时轮询。 */
+/** 查询后台本地媒体库索引状态，仅在页面激活且排队或扫描时轮询。 */
 async function fetchScanStatus(reloadOnFinish = false) {
-  if (!userStore.superUser) return
+  if (!userStore.superUser || !isPageActive.value) return
+  const reqId = ++scanRequestSeq
   clearTimeout(scanPollTimer)
   const wasScanning = scanScanning.value
   try {
     const res = await api.get<LibrarySettings>('mediaserver/local-libraries', { feedback: 'silent' })
+    if (reqId !== scanRequestSeq) return
     scanRevision.value = res?.revision ?? ''
     scanStatus.value = res?.scan
+    if (!isPageActive.value) return
     if (scanScanning.value) {
       scanBannerDismissed.value = false
       scanPollTimer = setTimeout(() => void fetchScanStatus(true), 2000)
@@ -303,14 +308,17 @@ async function stopHeaderScan() {
       revision = current?.revision ?? ''
       scanRevision.value = revision
     }
+    const reqId = ++scanRequestSeq
+    clearTimeout(scanPollTimer)
     const updated = await api.post<LibrarySettings>(
       'mediaserver/local-libraries',
       { id: scanStatus.value?.library_id || '', action: 'stop', revision },
       { feedback: 'silent' },
     )
-    scanRevision.value = updated?.revision ?? revision
-    scanStatus.value = updated?.scan
-    clearTimeout(scanPollTimer)
+    if (reqId === scanRequestSeq) {
+      scanRevision.value = updated?.revision ?? revision
+      scanStatus.value = updated?.scan
+    }
   } catch {
     void fetchScanStatus(false)
   } finally {
@@ -339,18 +347,21 @@ async function handleHeaderRefreshAction() {
       revision = current?.revision ?? ''
       scanRevision.value = revision
     }
+    const reqId = ++scanRequestSeq
+    clearTimeout(scanPollTimer)
     const updated = await api.post<LibrarySettings>(
       'mediaserver/local-libraries',
       { id: selected.value || '', action: 'refresh', revision },
       { feedback: 'silent' },
     )
-    scanRevision.value = updated?.revision ?? revision
-    scanStatus.value = updated?.scan
-    if (scanScanning.value) {
-      clearTimeout(scanPollTimer)
-      scanPollTimer = setTimeout(() => void fetchScanStatus(true), 1500)
-    } else {
-      void load()
+    if (reqId === scanRequestSeq) {
+      scanRevision.value = updated?.revision ?? revision
+      scanStatus.value = updated?.scan
+      if (scanScanning.value && isPageActive.value) {
+        scanPollTimer = setTimeout(() => void fetchScanStatus(true), 1500)
+      } else if (!scanScanning.value) {
+        void load()
+      }
     }
   } catch {
     void load()
@@ -1345,6 +1356,7 @@ async function load(append = false, startOffset = 0, move = false) {
       folders.value = rows ?? []
       setLocalLibraryVisible(folders.value.length > 0)
       if (!folders.value.length) {
+        scanRequestSeq++
         clearTimeout(scanPollTimer)
         scanStatus.value = undefined
         indexEntries.value = []
@@ -1361,9 +1373,9 @@ async function load(append = false, startOffset = 0, move = false) {
       }
       if (explicit && (!folder || selected.value)) librarySelection(userID, LOCAL_SERVER, selected.value)
       // 普通成员无法读取管理任务。仅在第一次建库尚无快照时重查本人可见的目录。
-      if (indexing.value && !scanScanning.value) {
+      if (indexing.value && !scanScanning.value && isPageActive.value) {
         indexRetry = setTimeout(() => {
-          if (id === sequence && !scanScanning.value) void load()
+          if (id === sequence && isPageActive.value && !scanScanning.value) void load()
         }, 4000)
       }
 
@@ -1629,10 +1641,11 @@ function shouldReloadForCurrentRoute(fullPath: string): boolean {
 }
 
 /** 同步路由对应的媒体库数据。 */
-function syncRouteLoad(fullPath: string) {
-  if (!shouldReloadForCurrentRoute(fullPath)) return
+function syncRouteLoad(fullPath: string): boolean {
+  if (!shouldReloadForCurrentRoute(fullPath)) return false
   loadedFullPath = fullPath
   void load()
+  return true
 }
 
 if (route.path === base) {
@@ -1654,7 +1667,7 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', syncAllStripEdges)
   }
-  if (userStore.superUser) {
+  if (userStore.superUser && route.path === base && !route.query.item) {
     scanBannerDismissed.value = true
     void fetchScanStatus(false)
   }
@@ -1669,6 +1682,11 @@ onActivated(() => {
   void nextTick(() => {
     syncAllStripEdges()
   })
+  // KeepAlive 首次挂载会紧随 onMounted 触发 activated，初始加载已由 setup/onMounted 完成。
+  if (!hasBeenDeactivated) return
+  if (userStore.superUser && route.path === base && !route.query.item) {
+    void fetchScanStatus(true)
+  }
   const queryTab = route.query.tab
   if (
     typeof queryTab === 'string' &&
@@ -1678,11 +1696,16 @@ onActivated(() => {
     shelf.value = queryTab
     return
   }
-  syncRouteLoad(route.fullPath)
+  const reloaded = syncRouteLoad(route.fullPath)
+  if (!reloaded && !userStore.superUser && indexing.value && !scanScanning.value && !busy.value) {
+    void load()
+  }
 })
 
 onDeactivated(() => {
   isPageActive.value = false
+  hasBeenDeactivated = true
+  scanRequestSeq++
   if (searchDebounceTimer) {
     clearTimeout(searchDebounceTimer)
     searchDebounceTimer = undefined
@@ -1702,6 +1725,7 @@ onBeforeUnmount(() => {
   episodesSeq++
   siblingSeq++
   detailChildSeq++
+  scanRequestSeq++
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
   clearTimeout(scanPollTimer)
   clearTimeout(indexRetry)
