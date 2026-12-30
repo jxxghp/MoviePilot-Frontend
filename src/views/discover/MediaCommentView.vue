@@ -192,14 +192,20 @@ const { stop } = useIntersectionObserver(
 <template>
   <div ref="containerRef">
     <template v-if="hasComments">
-      <div class="comment-header app-filter-bar app-filter-bar--compact">
-        <VTabs :model-value="activeTab" density="compact" @update:model-value="handleTabChange">
-          <VTab value="interests">
-            {{ $t('media.comments') }}
+      <div class="comment-header">
+        <VTabs
+          :model-value="activeTab"
+          class="comment-tabs"
+          density="compact"
+          hide-slider
+          @update:model-value="handleTabChange"
+        >
+          <VTab value="interests" class="comment-tab" :ripple="false">
+            <span class="comment-tab-label">{{ $t('media.comments') }}</span>
             <span v-if="interestsTotal" class="comment-count">{{ interestsTotal }}</span>
           </VTab>
-          <VTab value="reviews">
-            {{ $t('media.reviews') }}
+          <VTab value="reviews" class="comment-tab" :ripple="false">
+            <span class="comment-tab-label">{{ $t('media.reviews') }}</span>
             <span v-if="reviewsTotal" class="comment-count">{{ reviewsTotal }}</span>
           </VTab>
         </VTabs>
@@ -296,13 +302,102 @@ const { stop } = useIntersectionObserver(
 
 <style lang="scss" scoped>
 .comment-header {
-  margin-block-end: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  margin-block: 0.75rem 0.625rem;
+  padding: 0.25rem;
+  border: 1px solid var(--mp-reading-border);
+  border-radius: 9999px;
+  background: var(--mp-reading-surface);
+  backdrop-filter: var(--app-grouped-list-backdrop-filter, blur(8px));
+}
+
+.comment-tabs {
+  --v-tabs-height: 2rem;
+
+  border-block-end: 0 !important;
+  background: transparent;
+}
+
+.comment-tabs :deep(.v-slide-group__content) {
+  gap: 0.25rem;
+}
+
+.comment-tabs :deep(.v-tab.comment-tab) {
+  min-inline-size: 0;
+  block-size: 2rem;
+  padding-inline: 0.9375rem;
+  border-radius: 9999px !important;
+  color: rgba(var(--v-theme-on-surface), 0.72);
+  font-size: var(--mp-text-subbody);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  transition:
+    background-color 160ms var(--mp-motion-ease-standard, ease),
+    color 160ms var(--mp-motion-ease-standard, ease),
+    box-shadow 160ms var(--mp-motion-ease-standard, ease);
+}
+
+.comment-tabs :deep(.v-tab.comment-tab .v-btn__overlay),
+.comment-tabs :deep(.v-tab.comment-tab .v-btn__underlay) {
+  border-radius: 9999px;
+}
+
+.comment-tabs :deep(.v-tab.comment-tab .v-tab__slider) {
+  display: none;
+}
+
+.comment-tabs :deep(.v-tab.comment-tab:hover:not(.v-tab--selected)) {
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.comment-tabs :deep(.v-tab.comment-tab.v-tab--selected) {
+  background: rgba(var(--v-theme-primary), 0.18);
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-primary), 0.3);
+  color: var(--mp-primary-fg) !important;
+  font-weight: 600;
+}
+
+.comment-tabs :deep(.v-tab.comment-tab.v-tab--selected .v-btn__overlay) {
+  opacity: 0;
+}
+
+.comment-tab-label {
+  line-height: 1;
 }
 
 .comment-count {
-  margin-inline-start: 0.25rem;
-  opacity: 0.6;
-  font-size: var(--mp-text-caption);
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 0.375rem;
+  padding-block: 0.0625rem;
+  padding-inline: 0.375rem;
+  border-radius: 9999px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  font-size: var(--mp-text-micro);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1.25;
+  opacity: 0.85;
+}
+
+.comment-tabs :deep(.v-tab.comment-tab.v-tab--selected) .comment-count {
+  background: rgba(var(--v-theme-primary), 0.18);
+  color: var(--mp-primary-fg);
+  opacity: 1;
+}
+
+:global(html[data-theme-radius='none']) .comment-header {
+  border-radius: 0.5rem;
+}
+
+:global(html[data-theme-radius='none']) .comment-tabs :deep(.v-tab.comment-tab),
+:global(html[data-theme-radius='none']) .comment-tabs :deep(.v-tab.comment-tab .v-btn__overlay),
+:global(html[data-theme-radius='none']) .comment-tabs :deep(.v-tab.comment-tab .v-btn__underlay) {
+  border-radius: 0.25rem !important;
 }
 
 .comment-window {
