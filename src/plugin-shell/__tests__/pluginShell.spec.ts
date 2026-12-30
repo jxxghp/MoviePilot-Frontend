@@ -1072,4 +1072,137 @@ describe('plugin-shell local runtime', () => {
     expect(sentMessages.some(m => m.type === 'plugin.close')).toBe(false)
     expect(wrapper.find('.cfg-snapshot').text()).toBe('{"enabled":false,"mode":"manual"}')
   })
+
+  it('loads saved form model when switching from dataPage to config and refreshes after in-session save', async () => {
+    let backendSavedModel: Record<string, unknown> = {
+      enabled: true,
+      linked_cleanup_enabled: true,
+      cloud_delete_enabled: true,
+    }
+
+    window.__mpAndroidPluginHostV2 = {
+      postMessage: raw => {
+        const msg = JSON.parse(raw) as WebToHostEnvelope
+        sentMessages.push(msg)
+        if (msg.type === 'api.request') {
+          window.__mpPluginHostReceive?.({
+            protocol: PLUGIN_HOST_PROTOCOL,
+            major: PLUGIN_HOST_PROTOCOL_MAJOR,
+            type: 'bridge.response',
+            payload: {
+              requestId: String(msg.payload.requestId),
+              ok: true,
+              data: {
+                status: 200,
+                body: { render_mode: 'vue', conf: [], model: backendSavedModel },
+              },
+            },
+          })
+        }
+      },
+    }
+
+    const SwitchableDataPage = defineComponent({
+      name: 'SwitchableDataPage',
+      emits: ['switch'],
+      setup(_, { emit }) {
+        return () =>
+          h('div', { class: 'switchable-data-page' }, [
+            h('button', { class: 'to-config-btn', type: 'button', onClick: () => emit('switch') }, 'open-settings'),
+          ])
+      },
+    })
+
+    const SwitchableConfigPage = defineComponent({
+      name: 'SwitchableConfigPage',
+      props: {
+        initialConfig: { type: Object, default: () => ({}) },
+      },
+      emits: ['switch', 'saved'],
+      setup(props, { emit }) {
+        return () =>
+          h('div', { class: 'switchable-config-page' }, [
+            h('span', { class: 'loaded-cfg' }, JSON.stringify(props.initialConfig)),
+            h('button', { class: 'to-data-btn', type: 'button', onClick: () => emit('switch') }, 'back-to-data'),
+          ])
+      },
+    })
+
+    remoteMocks.getFederationRemote.mockImplementation((_remoteId: string, expose: string) => {
+      if (expose === './Page') return Promise.resolve({ default: SwitchableDataPage })
+      if (expose === './Config') return Promise.resolve({ default: SwitchableConfigPage })
+      return Promise.reject(new Error(`Unexpected expose: ${expose}`))
+    })
+
+    const wrapper = mount(PluginShellHost, {
+      global: {
+        plugins: [vuetify],
+        components: {
+          VDialogCloseBtn: defineComponent({
+            name: 'ShellDialogCloseBtn',
+            setup(_, { attrs }) {
+              return () => h(VIcon, { ...attrs, icon: 'ri-close-line' })
+            },
+          }),
+        },
+      },
+      attachTo: document.body,
+    })
+
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'plugin.mount',
+      payload: {
+        mountId: 'm-switch',
+        pluginId: 'Cirvel',
+        pluginName: 'Cirvel',
+        surface: 'dataPage',
+        remoteEntryUrl: '/plugin-remote/Cirvel/0.1.1/assets/remoteEntry.js',
+        props: { initialConfig: {} },
+        visualTokens: getDefaultVisualTokens(),
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.switchable-data-page').exists()).toBe(true)
+    })
+    // dataPage 挂载阶段不提前请求表单配置
+    expect(sentMessages.some(m => m.type === 'api.request')).toBe(false)
+
+    // 从状态页切入设置页时应按目标 surface 请求 plugin/form/Cirvel，不能把空对象当成默认全关配置传入
+    await wrapper.find('.to-config-btn').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('.switchable-config-page').exists()).toBe(true)
+    })
+
+    expect(sentMessages.some(m => m.type === 'api.request' && m.payload.path === '/api/v1/plugin/form/Cirvel')).toBe(
+      true,
+    )
+    expect(JSON.parse(wrapper.find('.loaded-cfg').text())).toEqual({
+      enabled: true,
+      linked_cleanup_enabled: true,
+      cloud_delete_enabled: true,
+    })
+
+    // 会话内保存新配置后切回状态页再进设置页，应拿到后端最新配置而非初始挂载快照
+    backendSavedModel = {
+      enabled: true,
+      linked_cleanup_enabled: false,
+      cloud_delete_enabled: true,
+    }
+    await wrapper.find('.to-data-btn').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('.switchable-data-page').exists()).toBe(true)
+    })
+    await wrapper.find('.to-config-btn').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('.switchable-config-page').exists()).toBe(true)
+    })
+    expect(JSON.parse(wrapper.find('.loaded-cfg').text())).toEqual({
+      enabled: true,
+      linked_cleanup_enabled: false,
+      cloud_delete_enabled: true,
+    })
+  })
 })
