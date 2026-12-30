@@ -39,38 +39,46 @@ describe('本地媒体库', () => {
     expect(formatEpisodeCode({ season_number: null, episode_number: 120 })).toBe('E120')
   })
 
-  it('到达六页后换用新的分页窗口，可返回且不重复请求分库与筛选项', async () => {
+  it('使用较小分页并在首屏未满时自动续载至满屏，不再显示加载更多或下一页按钮', async () => {
     const offsets: number[] = []
-    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
-      if (url.endsWith('/library')) return [{ id: 'movies', name: '电影' }]
-      if (url.endsWith('/filters')) return {}
-      if (url.endsWith('/browse')) {
-        const start = Number(params?.start_index)
-        offsets.push(start)
-        return {
-          items: [{ item_id: `movie-${start}`, title: `窗口影片 ${start}`, item_type: 'Movie' }],
-          total_count: 7,
-          has_more: start < 216,
-          next_start_index: start + 36,
-        }
-      }
+    const limits: number[] = []
+    const scrollHeightSpy = vi.spyOn(document.body, 'scrollHeight', 'get').mockImplementation(() => {
+      // 前 2 页共 48 条未铺满 1000px 视口，加载第 3 页后超过视口高度自动停止。
+      return offsets.length < 3 ? 600 : 1400
     })
-    const { container } = await renderWithProviders(Library, { initialRoute: '/media-library/local' })
-    expect(await screen.findByText('窗口影片 0')).toBeTruthy()
-    for (let page = 1; page < 6; page++) {
-      await fireEvent.click(await screen.findByRole('button', { name: '加载更多' }))
-      await waitFor(() => expect(offsets.at(-1)).toBe(page * 36))
+    const innerHeightDescriptor = Object.getOwnPropertyDescriptor(window, 'innerHeight')
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1000 })
+    try {
+      calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+        if (url.endsWith('/library')) return [{ id: 'movies', name: '电影' }]
+        if (url.endsWith('/filters')) return {}
+        if (url.endsWith('/browse')) {
+          const start = Number(params?.start_index)
+          const limit = Number(params?.limit)
+          offsets.push(start)
+          limits.push(limit)
+          return {
+            items: [{ item_id: `movie-${start}`, title: `自动影片 ${start}`, item_type: 'Movie' }],
+            total_count: 100,
+            has_more: start + limit < 100,
+            next_start_index: start + limit,
+          }
+        }
+      })
+      await renderWithProviders(Library, { initialRoute: '/media-library/local' })
+      expect(await screen.findByText('自动影片 0')).toBeTruthy()
+      await waitFor(() => expect(offsets).toEqual([0, 24, 48]))
+      expect(limits).toEqual([24, 24, 24])
+      expect(await screen.findByText('自动影片 48')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: '加载更多' })).toBeNull()
+      expect(screen.queryByRole('button', { name: '下一页' })).toBeNull()
+      expect(
+        calls.get.mock.calls.filter(([url]) => ['mediaserver/library', 'mediaserver/filters'].includes(url)),
+      ).toHaveLength(2)
+    } finally {
+      scrollHeightSpy.mockRestore()
+      if (innerHeightDescriptor) Object.defineProperty(window, 'innerHeight', innerHeightDescriptor)
     }
-    await fireEvent.click(await screen.findByRole('button', { name: '下一页' }))
-    expect(await screen.findByText('窗口影片 216')).toBeTruthy()
-    expect(container.querySelector('.ll-virtual-grid')?.textContent).not.toContain('窗口影片 0')
-    expect(screen.queryByRole('button', { name: '加载更多' })).toBeNull()
-    await fireEvent.click(screen.getByRole('button', { name: '上一页' }))
-    expect(await screen.findByText('窗口影片 0')).toBeTruthy()
-    expect(offsets).toEqual([0, 36, 72, 108, 144, 180, 216, 0])
-    expect(
-      calls.get.mock.calls.filter(([url]) => ['mediaserver/library', 'mediaserver/filters'].includes(url)),
-    ).toHaveLength(2)
   })
 
   it('版本选择区分同规格原画，兼容转码保留档位和字幕说明', () => {

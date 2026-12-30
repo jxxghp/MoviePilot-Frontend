@@ -52,6 +52,7 @@ export const subscribeApiUrls = {
   fork: new URL('subscribe/fork', API_BASE_URL).href,
   queryByMedia: (mediaId: string) => new URL(`subscribe/media/${mediaId}`, API_BASE_URL).href,
   list: new URL('subscribe/', API_BASE_URL).href,
+  page: new URL('subscribe/page', API_BASE_URL).href,
   orderConfig: (type: SubscribeMediaType) =>
     new URL(
       `user/config/${{ 电影: 'SubscribeMovieOrder', 电视剧: 'SubscribeTvOrder', 音乐: 'SubscribeMusicOrder' }[type]}`,
@@ -111,6 +112,121 @@ export function subscribeListHandler(
     onRequest(url)
     const body = typeof response === 'function' ? await response(url) : response
     return dataResponse(body, status)
+  })
+}
+
+function getMockSubscribeTimeValue(value?: string) {
+  if (!value) return 0
+  const directTime = Date.parse(value)
+  if (!Number.isNaN(directTime)) return directTime
+  const compatibleTime = Date.parse(value.replace(/-/g, '/'))
+  return Number.isNaN(compatibleTime) ? 0 : compatibleTime
+}
+
+function getMockSubscribeStatus(subscribe: Subscribe) {
+  if (subscribe.state === 'P') return 'pending'
+  if (subscribe.state === 'S') return 'paused'
+  if (subscribe.type === '电影' || (subscribe.type === '音乐' && subscribe.music_type !== 'album')) return 'all'
+  if (subscribe.type === '音乐' && subscribe.music_type === 'album') {
+    const totalTracks = subscribe.total_tracks || 0
+    if (totalTracks <= 0) return 'all'
+    const completedTracks = Math.min(Math.max(subscribe.completed_tracks ?? 0, 0), totalTracks)
+    if (completedTracks >= totalTracks) return 'completed'
+    return completedTracks > 0 ? 'subscribing' : 'not_started'
+  }
+  if (subscribe.total_episode && subscribe.total_episode > 0) {
+    const lackEpisode = subscribe.lack_episode || 0
+    const startEpisode = Math.max(subscribe.start_episode || 1, 1)
+    const skippedEpisodes = Math.min(startEpisode - 1, subscribe.total_episode)
+    const completedInScope = Math.max((subscribe.completed_episode ?? 0) - skippedEpisodes, 0)
+    if (lackEpisode === 0) return 'completed'
+    return completedInScope > 0 ? 'subscribing' : 'not_started'
+  }
+  return 'not_started'
+}
+
+/**
+ * 模拟服务端 `GET subscribe/page` 的类型、状态、关键词、排序与分页行为。
+ */
+export function subscribePageHandler(
+  response: Subscribe[] | ((url: URL) => Subscribe[] | Promise<Subscribe[]>) = [],
+  status = 200,
+  onRequest: (url: URL) => void = () => {},
+  customOrderIds: number[] = [],
+) {
+  return http.get(subscribeApiUrls.page, async ({ request }) => {
+    const url = new URL(request.url)
+    onRequest(url)
+    if (status >= 400) return dataResponse([], status)
+
+    const allItems = typeof response === 'function' ? await response(url) : response
+    const rows = Array.isArray(allItems) ? [...allItems] : []
+    const typeCounts = {
+      all: rows.length,
+      movie: rows.filter(item => item.type === '电影').length,
+      tv: rows.filter(item => item.type === '电视剧').length,
+      music: rows.filter(item => item.type === '音乐').length,
+    }
+
+    const typeFilter = url.searchParams.get('type')?.trim() || ''
+    const statusFilter = url.searchParams.get('status')?.trim().toLowerCase() || ''
+    const keyword = url.searchParams.get('keyword')?.trim().toLowerCase() || ''
+    const sortBy = url.searchParams.get('sort_by')?.trim().toLowerCase() || 'date'
+    const page = Math.max(1, Number(url.searchParams.get('page') || 1))
+    const count = Math.max(1, Number(url.searchParams.get('count') || 24))
+
+    const filtered = rows.filter(item => {
+      if (typeFilter && item.type !== typeFilter) return false
+      if (keyword) {
+        const haystacks = [item.name, item.keyword, item.year, item.username, item.description]
+        if (!haystacks.some(field => field && String(field).toLowerCase().includes(keyword))) return false
+      }
+      if (statusFilter && statusFilter !== 'all') {
+        if (statusFilter === 'best_version') {
+          if (!item.best_version) return false
+        } else if (statusFilter === 'active') {
+          if (item.state === 'S') return false
+        } else if (getMockSubscribeStatus(item) !== statusFilter) {
+          return false
+        }
+      }
+      return true
+    })
+
+    const orderMap = new Map(customOrderIds.map((id, index) => [id, index]))
+    filtered.sort((a, b) => {
+      if (sortBy === 'custom') {
+        const aIdx = orderMap.get(a.id) ?? Number.MAX_SAFE_INTEGER
+        const bIdx = orderMap.get(b.id) ?? Number.MAX_SAFE_INTEGER
+        if (aIdx !== bIdx) return aIdx - bIdx
+        return getMockSubscribeTimeValue(b.date) - getMockSubscribeTimeValue(a.date)
+      }
+      if (sortBy === 'last_update') {
+        return getMockSubscribeTimeValue(b.last_update) - getMockSubscribeTimeValue(a.last_update)
+      }
+      if (sortBy === 'lack_episode') {
+        const diff = (b.lack_episode || 0) - (a.lack_episode || 0)
+        return diff || getMockSubscribeTimeValue(b.date) - getMockSubscribeTimeValue(a.date)
+      }
+      if (sortBy === 'name' || sortBy === 'title') {
+        return String(a.name || '').localeCompare(String(b.name || ''))
+      }
+      return getMockSubscribeTimeValue(b.date) - getMockSubscribeTimeValue(a.date)
+    })
+
+    const start = (page - 1) * count
+    const pageItems = filtered.slice(start, start + count)
+    return dataResponse(
+      {
+        items: pageItems,
+        total: filtered.length,
+        page,
+        count,
+        has_more: start + pageItems.length < filtered.length,
+        type_counts: typeCounts,
+      } as unknown as JsonBodyType,
+      status,
+    )
   })
 }
 

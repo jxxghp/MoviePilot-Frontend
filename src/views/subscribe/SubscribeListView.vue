@@ -2,7 +2,14 @@
 import { getPluginIconUrl } from '@/utils/pluginIcon'
 import draggable from 'vuedraggable'
 import api from '@/api'
-import type { Plugin, Subscribe, SubscriptionBatchStatus, SubscribeDeletionResult, User } from '@/api/types'
+import type {
+  Plugin,
+  Subscribe,
+  SubscribeDeletionResult,
+  SubscribePage,
+  SubscriptionBatchStatus,
+  User,
+} from '@/api/types'
 import NoDataFound from '@/components/states/NoDataFound.vue'
 import SubscribeCard from '@/components/cards/SubscribeCard.vue'
 import SubscribeExecutionDialog from '@/components/dialog/SubscribeExecutionDialog.vue'
@@ -28,6 +35,9 @@ import {
 
 const SubscribeHistoryDialog = defineAsyncComponent(() => import('@/components/dialog/SubscribeHistoryDialog.vue'))
 const ACTIVE_CARD_REFRESH_INTERVAL_MS = 15_000
+const SUBSCRIBE_PAGE_SIZE = 24
+const MAX_AUTO_FILL_PAGES = 12
+const KEYWORD_DEBOUNCE_MS = 220
 
 // 国际化
 const { t } = useI18n()
@@ -92,6 +102,7 @@ const isRefreshed = ref(false)
 
 // 刷新状态
 const loading = ref(false)
+const loadingMore = ref(false)
 
 // 最近一次列表请求是否失败，用于保留旧数据时持续展示错误状态。
 const loadError = ref(false)
@@ -99,6 +110,15 @@ let initialSubscriptionOpened = false
 let lastSubscriptionRequestAt = Number.NEGATIVE_INFINITY
 let subscriptionRequest: Promise<void> | undefined
 let pendingSubscriptionRefreshContext: KeepAliveRefreshContext | undefined
+let requestGeneration = 0
+let keywordDebounceTimer: ReturnType<typeof setTimeout> | undefined
+let isMountedReady = false
+
+// 分页与无限滚动状态
+const page = ref(1)
+const hasMore = ref(false)
+const infiniteScrollKey = ref(0)
+const seenIds = new Set<number>()
 
 // 数据列表
 const dataList = ref<Subscribe[]>([])
@@ -287,12 +307,21 @@ watch(
 const isBatchMode = ref(false)
 const selectedSubscribes = ref<number[]>([])
 
-const normalizedKeyword = computed(() => props.keyword?.trim().toLowerCase() || '')
+const normalizedKeyword = computed(() => props.keyword?.trim() || '')
+const debouncedKeyword = ref(normalizedKeyword.value)
 const selectedSubscribesSet = computed(() => new Set(selectedSubscribes.value))
 const hasCustomOrder = computed(() => orderConfig.value.length > 0)
 const isAllSubscribesSelected = computed(
   () => displayList.value.length > 0 && displayList.value.every(item => selectedSubscribesSet.value.has(item.id)),
 )
+
+/** 检查文档内容高度是否已超过视口，未满屏时自动加载下一页直至铺满首屏。 */
+function hasScroll() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return true
+  const viewportHeight = window.innerHeight || document.documentElement.clientHeight
+  const contentHeight = Math.max(document.body?.scrollHeight ?? 0, document.documentElement?.scrollHeight ?? 0)
+  return contentHeight - viewportHeight > 2
+}
 
 // 归一化订阅排序方式，只有电视剧订阅使用缺失集数排序。
 const normalizedSortBy = computed<SubscribeSortBy | ''>(() => {
@@ -332,100 +361,12 @@ const scrollToIndex = computed(() => {
   return targetIndex >= 0 ? targetIndex : undefined
 })
 
-// 根据运行状态与进度判断订阅状态，洗版模式不覆盖暂停、待定和进度状态。
-function getSubscribeStatus(subscribe: Subscribe) {
-  // 根据订阅状态判断
-  if (subscribe.state === 'P') {
-    return 'pending' // 待定
-  } else if (subscribe.state === 'S') {
-    return 'paused' // 暂停
-  }
-
-  // 电影和单曲仍是原子下载目标；旧专辑没有总曲目数时保留原有兼容状态。
-  if (subscribe.type === '电影' || (subscribe.type === '音乐' && subscribe.music_type !== 'album')) {
-    return 'all'
-  }
-
-  // 专辑按后端累计的去重曲目数筛选列表状态，只有达到总曲目数才算完成。
-  if (subscribe.type === '音乐' && subscribe.music_type === 'album') {
-    const totalTracks = subscribe.total_tracks || 0
-    if (totalTracks <= 0) return 'all'
-    const completedTracks = Math.min(Math.max(subscribe.completed_tracks ?? 0, 0), totalTracks)
-    if (completedTracks >= totalTracks) return 'completed'
-    return completedTracks > 0 ? 'subscribing' : 'not_started'
-  }
-
-  // 电视剧根据集数情况判断：后端 completed_episode 会把起始集前的集数视为逻辑完成，
-  // 判断是否已开始订阅时需扣除起始集前跳过的集数，避免新订阅无法进入“未开始”筛选。
-  if (subscribe.total_episode && subscribe.total_episode > 0) {
-    const lackEpisode = subscribe.lack_episode || 0
-    const startEpisode = Math.max(subscribe.start_episode || 1, 1)
-    const skippedEpisodes = Math.min(startEpisode - 1, subscribe.total_episode)
-    const completedInScope = Math.max((subscribe.completed_episode ?? 0) - skippedEpisodes, 0)
-
-    if (lackEpisode === 0) {
-      return 'completed' // 订阅完成
-    } else if (completedInScope > 0) {
-      return 'subscribing' // 订阅中
-    } else {
-      return 'not_started' // 未开始
-    }
-  }
-
-  return 'not_started' // 默认未开始
-}
-
 // API请求键值（计算属性）
 const orderRequestKey = computed(() => {
   if (props.type === '电影') return 'SubscribeMovieOrder'
   if (props.type === '音乐') return 'SubscribeMusicOrder'
   return 'SubscribeTvOrder'
 })
-
-// 转换订阅时间字段为可排序时间戳。
-function getSubscribeTimeValue(value?: string) {
-  if (!value) return 0
-
-  const directTime = Date.parse(value)
-  if (!Number.isNaN(directTime)) return directTime
-
-  const compatibleTime = Date.parse(value.replace(/-/g, '/'))
-  return Number.isNaN(compatibleTime) ? 0 : compatibleTime
-}
-
-// 按自定义顺序排序订阅，未配置顺序的订阅按添加时间倒序补齐。
-function sortByCustomOrder(a: Subscribe, b: Subscribe, orderIndexMap: Map<number, number>) {
-  const aIndex = orderIndexMap.get(a.id) ?? Number.MAX_SAFE_INTEGER
-  const bIndex = orderIndexMap.get(b.id) ?? Number.MAX_SAFE_INTEGER
-
-  if (aIndex !== bIndex) {
-    return aIndex - bIndex
-  }
-
-  return getSubscribeTimeValue(b.date) - getSubscribeTimeValue(a.date)
-}
-
-// 按当前排序选项调整订阅列表顺序。
-function sortSubscribeList(list: Subscribe[]) {
-  const orderIndexMap = new Map(orderConfig.value.map((item, index) => [item.id, index]))
-
-  list.sort((a, b) => {
-    if (effectiveSortBy.value === 'custom') {
-      return sortByCustomOrder(a, b, orderIndexMap)
-    }
-
-    if (effectiveSortBy.value === 'last_update') {
-      return getSubscribeTimeValue(b.last_update) - getSubscribeTimeValue(a.last_update)
-    }
-
-    if (effectiveSortBy.value === 'lack_episode') {
-      const lackEpisodeDiff = (b.lack_episode || 0) - (a.lack_episode || 0)
-      return lackEpisodeDiff || getSubscribeTimeValue(b.date) - getSubscribeTimeValue(a.date)
-    }
-
-    return getSubscribeTimeValue(b.date) - getSubscribeTimeValue(a.date)
-  })
-}
 
 // 同步订阅排序默认值给父组件。
 function syncDefaultSortBy() {
@@ -434,39 +375,37 @@ function syncDefaultSortBy() {
   }
 }
 
-// 监听数据、筛选和排序变化，同步更新显示列表
+// 同步数据列表到展示列表；排序和筛选由服务端完成，此处保留权限兜底与选择集收敛。
 watch(
-  [dataList, normalizedKeyword, () => props.statusFilter, orderConfig, effectiveSortBy],
-  () => {
-    const nextDisplayList = permittedSubscribes.value.filter(data => {
-      if (data.type !== props.type) {
-        return false
-      }
-
-      if (normalizedKeyword.value && !data.name?.toLowerCase().includes(normalizedKeyword.value)) {
-        return false
-      }
-
-      if (props.statusFilter && props.statusFilter !== 'all') {
-        // 洗版是独立模式，同一订阅也应能按暂停、待定或进度筛选到。
-        const matchesStatus =
-          props.statusFilter === 'best_version'
-            ? Boolean(data.best_version)
-            : getSubscribeStatus(data) === props.statusFilter
-        if (!matchesStatus) return false
-      }
-
-      return true
-    })
-
-    sortSubscribeList(nextDisplayList)
-
-    displayList.value = nextDisplayList
-    const visibleIds = new Set(nextDisplayList.map(item => item.id))
+  permittedSubscribes,
+  nextList => {
+    displayList.value = [...nextList]
+    const visibleIds = new Set(nextList.map(item => item.id))
     selectedSubscribes.value = selectedSubscribes.value.filter(id => visibleIds.has(id))
   },
   { immediate: true },
 )
+
+// 关键词输入防抖后触发服务端检索，清空时立即恢复全量排序分页。
+watch(normalizedKeyword, value => {
+  if (keywordDebounceTimer) {
+    clearTimeout(keywordDebounceTimer)
+    keywordDebounceTimer = undefined
+  }
+  if (!value) {
+    debouncedKeyword.value = ''
+    return
+  }
+  keywordDebounceTimer = setTimeout(() => {
+    debouncedKeyword.value = value
+  }, KEYWORD_DEBOUNCE_MS)
+})
+
+// 筛选条件、搜索词或排序方式变化时，回到第 1 页重新向服务端查询全部数据。
+watch([() => props.type, debouncedKeyword, () => props.statusFilter, effectiveSortBy], () => {
+  if (!isMountedReady) return
+  void fetchSubscriptions()
+})
 
 watch(
   [canSortContext, sortMode],
@@ -499,11 +438,18 @@ async function loadSubscribeOrderConfig() {
   }
 }
 
-// 保存顺序设置
+// 保存顺序设置：合并当前已加载页的新顺序与未加载页的原有自定义顺序，避免翻页状态下丢失尾部排序。
 async function saveSubscribeOrder() {
   const confirmedOrder = orderConfig.value.map(item => ({ ...item }))
-  const orderObj = displayList.value.map(item => ({ id: item.id }))
+  const previousDisplay = [...dataList.value]
+  const loadedIds = new Set(displayList.value.map(item => item.id))
+  const trailingOrder = confirmedOrder.filter(item => !loadedIds.has(item.id))
+  const orderObj = [
+    ...displayList.value.map(item => ({ id: item.id })),
+    ...trailingOrder.map(item => ({ id: item.id })),
+  ]
   orderConfig.value = orderObj
+  dataList.value = [...displayList.value]
   emit('update:sortBy', 'custom')
 
   try {
@@ -511,34 +457,144 @@ async function saveSubscribeOrder() {
   } catch (error) {
     console.error(error)
     orderConfig.value = confirmedOrder
-    const restoredDisplayList = [...displayList.value]
-    sortSubscribeList(restoredDisplayList)
-    displayList.value = restoredDisplayList
+    dataList.value = previousDisplay
     $toast.error(t('subscribe.requestFailed'))
   }
 }
 
-// 获取订阅列表；批次状态使用独立错误边界，不参与列表成功判定。
+// 构造发送给服务端分页接口的统一查询参数。
+function buildSubscribePageParams(targetPage: number, pageSize: number) {
+  return {
+    page: targetPage,
+    count: pageSize,
+    type: props.type || undefined,
+    status: props.statusFilter && props.statusFilter !== 'all' ? props.statusFilter : undefined,
+    keyword: debouncedKeyword.value || undefined,
+    sort_by: effectiveSortBy.value,
+    sort_order: effectiveSortBy.value === 'custom' ? undefined : 'desc',
+  }
+}
+
+// 首次定位指定 subid；若目标订阅位于后续页，则单独拉取并标记打开编辑弹窗。
+async function applyInitialSubidOpen(items: Subscribe[], generation: number) {
+  if (initialSubscriptionOpened) return items
+  initialSubscriptionOpened = true
+  if (!props.subid) return items
+
+  const targetId = props.subid.toString()
+  const existing = items.find(subscribe => subscribe.id.toString() === targetId)
+  if (existing) {
+    existing.page_open = true
+    return items
+  }
+  try {
+    const target = await api.get<Subscribe>(`subscribe/${targetId}`, { feedback: 'silent' })
+    if (generation !== requestGeneration || !target?.id) return items
+    if (props.type && target.type !== props.type) return items
+    target.page_open = true
+    if (!seenIds.has(target.id)) {
+      seenIds.add(target.id)
+      return [target, ...items]
+    }
+  } catch {
+    // 无权或不存在的目标不阻断当前订阅页展示。
+  }
+  return items
+}
+
+// 读取单页订阅并按 ID 去重追加。
+async function loadSubscribePage(
+  targetPage: number,
+  generation: number,
+  replace: boolean,
+  pageSize = SUBSCRIBE_PAGE_SIZE,
+) {
+  const response = await api.get<SubscribePage>('subscribe/page', {
+    params: buildSubscribePageParams(targetPage, pageSize),
+    feedback: 'silent',
+  })
+  if (generation !== requestGeneration || isUnmounted) return { loaded: 0, hasMore: false }
+
+  const rawItems = Array.isArray(response?.items) ? response.items : []
+  hasMore.value = Boolean(response?.has_more)
+
+  if (replace) {
+    seenIds.clear()
+    const deduped: Subscribe[] = []
+    for (const item of rawItems) {
+      if (seenIds.has(item.id)) continue
+      seenIds.add(item.id)
+      deduped.push(item)
+    }
+    const hydrated = await applyInitialSubidOpen(deduped, generation)
+    if (generation !== requestGeneration || isUnmounted) return { loaded: 0, hasMore: false }
+    dataList.value = hydrated
+    page.value = targetPage
+    return { loaded: deduped.length, hasMore: hasMore.value }
+  }
+
+  const additions: Subscribe[] = []
+  for (const item of rawItems) {
+    if (seenIds.has(item.id)) continue
+    seenIds.add(item.id)
+    additions.push(item)
+  }
+  if (additions.length > 0) {
+    dataList.value = [...dataList.value, ...additions]
+  }
+  page.value = targetPage
+  if (rawItems.length === 0) {
+    hasMore.value = false
+  }
+  return { loaded: additions.length, hasMore: hasMore.value }
+}
+
+// 未撑满首屏且服务端仍有下一页时，自动续载直至满屏或到达末尾。
+async function fillViewportSubscribes(generation: number) {
+  let fetched = 0
+  await nextTick()
+  while (
+    generation === requestGeneration &&
+    !isUnmounted &&
+    hasMore.value &&
+    !hasScroll() &&
+    fetched < MAX_AUTO_FILL_PAGES
+  ) {
+    const result = await loadSubscribePage(page.value + 1, generation, false)
+    if (generation !== requestGeneration || result.loaded === 0) break
+    fetched++
+    await nextTick()
+  }
+}
+
+// 获取订阅列表；静默轮询刷新保持当前已加载窗口大小，显式查询从第 1 页开始并自动铺满首屏。
 async function requestSubscriptions(context: KeepAliveRefreshContext = {}) {
   const showLoading = !context.silent || !isRefreshed.value
   const isInitialLoad = !isRefreshed.value
+  const generation = ++requestGeneration
   lastSubscriptionRequestAt = Date.now()
 
   try {
     if (showLoading) {
       loading.value = true
     }
-    const subscribes = await api.get<Subscribe[]>('subscribe/', { feedback: 'silent' })
-    if (!initialSubscriptionOpened) {
-      initialSubscriptionOpened = true
-      const initialSubscription = subscribes.find(subscribe => subscribe.id.toString() === props.subid?.toString())
-      if (initialSubscription) initialSubscription.page_open = true
+    if (context.silent && dataList.value.length > SUBSCRIBE_PAGE_SIZE) {
+      const windowSize = Math.min(200, Math.ceil(dataList.value.length / SUBSCRIBE_PAGE_SIZE) * SUBSCRIBE_PAGE_SIZE)
+      await loadSubscribePage(1, generation, true, windowSize)
+      if (generation !== requestGeneration) return
+      page.value = Math.max(1, Math.ceil(dataList.value.length / SUBSCRIBE_PAGE_SIZE))
+    } else {
+      infiniteScrollKey.value++
+      await loadSubscribePage(1, generation, true)
+      if (generation !== requestGeneration) return
     }
-    dataList.value = subscribes
     loadError.value = false
     isRefreshed.value = true
+    if (hasMore.value) {
+      await fillViewportSubscribes(generation)
+    }
   } catch (error) {
-    if (isCancelledRequest(error)) return
+    if (isCancelledRequest(error) || generation !== requestGeneration) return
     console.error(error)
     loadError.value = true
     if (isInitialLoad) {
@@ -548,8 +604,57 @@ async function requestSubscriptions(context: KeepAliveRefreshContext = {}) {
       $toast.error(t('subscribe.requestFailed'))
     }
   } finally {
-    if (showLoading) {
+    if (showLoading && generation === requestGeneration) {
       loading.value = false
+    }
+  }
+}
+
+// 响应底部滚动加载下一页；未形成滚动条时继续补页直到满屏。
+async function handleInfiniteLoad({ done }: { done: (status: 'empty' | 'error' | 'loading' | 'ok') => void }) {
+  if (!hasMore.value) {
+    done('empty')
+    return
+  }
+  if (loading.value || loadingMore.value) {
+    done('ok')
+    return
+  }
+  const generation = requestGeneration
+  loadingMore.value = true
+  try {
+    if (!hasScroll()) {
+      let fetched = 0
+      while (
+        generation === requestGeneration &&
+        !isUnmounted &&
+        hasMore.value &&
+        !hasScroll() &&
+        fetched < MAX_AUTO_FILL_PAGES
+      ) {
+        const result = await loadSubscribePage(page.value + 1, generation, false)
+        if (generation !== requestGeneration || result.loaded === 0) break
+        fetched++
+        await nextTick()
+      }
+    } else {
+      await loadSubscribePage(page.value + 1, generation, false)
+    }
+    if (generation !== requestGeneration) {
+      done('ok')
+      return
+    }
+    done(hasMore.value ? 'ok' : 'empty')
+  } catch (error) {
+    if (isCancelledRequest(error)) {
+      done('ok')
+      return
+    }
+    console.error(error)
+    done('error')
+  } finally {
+    if (generation === requestGeneration) {
+      loadingMore.value = false
     }
   }
 }
@@ -573,7 +678,10 @@ async function runSubscriptionRefresh(context: KeepAliveRefreshContext) {
     pendingSubscriptionRefreshContext = undefined
     await requestSubscriptions(nextContext)
 
-    if (!pendingSubscriptionRefreshContext) return
+    if (!pendingSubscriptionRefreshContext) {
+      subscriptionRequest = undefined
+      return
+    }
     nextContext = pendingSubscriptionRefreshContext
   }
 }
@@ -967,6 +1075,7 @@ onMounted(async () => {
   isUnmounted = false
   document.addEventListener('visibilitychange', handleExecutionVisibilityChange)
   await loadSubscribeOrderConfig()
+  isMountedReady = true
   await fetchData()
 })
 
@@ -983,6 +1092,10 @@ watch(
 
 onBeforeUnmount(() => {
   isUnmounted = true
+  if (keywordDebounceTimer) {
+    clearTimeout(keywordDebounceTimer)
+    keywordDebounceTimer = undefined
+  }
   clearExecutionPoll()
   document.removeEventListener('visibilitychange', handleExecutionVisibilityChange)
 })
@@ -1091,52 +1204,78 @@ defineExpose({
     </div>
   </VAlert>
 
-  <draggable
-    v-if="displayList.length > 0 && canDragSort"
-    v-model="displayList"
-    @end="saveSubscribeOrder"
-    item-key="id"
-    tag="div"
-    :component-data="{ class: 'grid gap-4 grid-subscribe-card px-2' }"
-  >
-    <template #item="{ element }">
-      <SubscribeCard
-        :key="element.id"
-        :media="element"
-        :source="getSubscribeSource(element)"
-        :batch-mode="isBatchMode"
-        :selected="selectedSubscribesSet.has(element.id)"
-        :sortable="true"
-        @remove="fetchData"
-        @save="fetchData"
-        @select="toggleSelectSubscribe(element.id)"
-      />
-    </template>
-  </draggable>
-  <ProgressiveCardGrid
-    v-else-if="displayList.length > 0 && shouldVirtualizeList"
+  <VInfiniteScroll
+    v-if="displayList.length > 0"
+    :key="infiniteScrollKey"
+    mode="intersect"
+    side="end"
     :items="displayList"
-    :get-item-key="item => item.id"
-    :min-item-width="subscribeGridMinItemWidth"
-    :estimated-item-height="subscribeGridEstimatedItemHeight"
-    :gap="subscribeGridGap"
-    :scroll-to-index="scrollToIndex"
-    class="px-2"
+    :margin="480"
+    class="overflow-visible"
+    @load="handleInfiniteLoad"
   >
-    <template #default="{ item }">
-      <SubscribeCard
-        :key="item.id"
-        :media="item"
-        :source="getSubscribeSource(item)"
-        :batch-mode="isBatchMode"
-        :selected="selectedSubscribesSet.has(item.id)"
-        :sortable="false"
-        @remove="fetchData"
-        @save="fetchData"
-        @select="toggleSelectSubscribe(item.id)"
-      />
+    <template #loading>
+      <div class="d-flex align-center justify-center ga-2 py-4 text-medium-emphasis">
+        <VProgressCircular indeterminate size="20" width="2.5" color="primary" />
+        <span class="text-body-2">{{ t('common.loading') }}</span>
+      </div>
     </template>
-  </ProgressiveCardGrid>
+    <template #empty />
+    <template #error="{ props: retryProps }">
+      <div class="d-flex flex-column align-center ga-2 py-4">
+        <span class="text-body-2 text-medium-emphasis">{{ t('error.networkError') }}</span>
+        <VBtn v-bind="retryProps" prepend-icon="mdi-refresh" size="small" variant="tonal">
+          {{ t('common.retry') }}
+        </VBtn>
+      </div>
+    </template>
+    <draggable
+      v-if="canDragSort"
+      v-model="displayList"
+      @end="saveSubscribeOrder"
+      item-key="id"
+      tag="div"
+      :component-data="{ class: 'grid gap-4 grid-subscribe-card px-2' }"
+    >
+      <template #item="{ element }">
+        <SubscribeCard
+          :key="element.id"
+          :media="element"
+          :source="getSubscribeSource(element)"
+          :batch-mode="isBatchMode"
+          :selected="selectedSubscribesSet.has(element.id)"
+          :sortable="true"
+          @remove="fetchData"
+          @save="fetchData"
+          @select="toggleSelectSubscribe(element.id)"
+        />
+      </template>
+    </draggable>
+    <ProgressiveCardGrid
+      v-else-if="shouldVirtualizeList"
+      :items="displayList"
+      :get-item-key="item => item.id"
+      :min-item-width="subscribeGridMinItemWidth"
+      :estimated-item-height="subscribeGridEstimatedItemHeight"
+      :gap="subscribeGridGap"
+      :scroll-to-index="scrollToIndex"
+      class="px-2"
+    >
+      <template #default="{ item }">
+        <SubscribeCard
+          :key="item.id"
+          :media="item"
+          :source="getSubscribeSource(item)"
+          :batch-mode="isBatchMode"
+          :selected="selectedSubscribesSet.has(item.id)"
+          :sortable="false"
+          @remove="fetchData"
+          @save="fetchData"
+          @select="toggleSelectSubscribe(item.id)"
+        />
+      </template>
+    </ProgressiveCardGrid>
+  </VInfiniteScroll>
   <NoDataFound
     v-if="displayList.length === 0 && isRefreshed && !loadError"
     error-code="404"
