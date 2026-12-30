@@ -268,10 +268,9 @@
   }
 }
 
-.v-data-table {
-  th {
-    background: rgb(var(--v-table-header-background)) !important;
-  }
+// 固定表头保留 Vuetify 的不透明表面色，避免滚动时下方内容透出。
+.v-data-table:not(.v-table--fixed-header) > .v-table__wrapper > table > thead > tr > th {
+  background: rgb(var(--v-table-header-background)) !important;
 }
 
 // 👉 Pagination
