@@ -231,30 +231,28 @@ const installedPluginNames = computed(() => {
 // 过滤后的已安装插件列表
 const filteredDataList = ref<Plugin[]>([])
 
-// 未安装插件列表
-const uninstalledList = ref<Plugin[]>([])
-
-// 插件市场插件列表
-const marketList = ref<Plugin[]>([])
-
-// 排序后的未安装插件列表
-const sortedUninstalledList = ref<Plugin[]>([])
-
-// 显示的未安装插件列表
-const marketPageSize = 20
-const marketVisibleCount = ref(marketPageSize)
-const displayUninstalledList = computed(() => sortedUninstalledList.value.slice(0, marketVisibleCount.value))
-// VInfiniteScroll 收到 done('empty') 后会锁定结束状态，筛选放宽或刷新重新出现更多条目时通过重挂恢复滚动加载。
-const marketInfiniteScrollKey = ref(0)
-let marketInfiniteExhausted = false
-
-/** 市场列表重新出现未展开条目时重挂无限滚动容器，解除先前的 empty 锁定。 */
-function resetMarketInfiniteScrollIfNeeded() {
-  if (marketInfiniteExhausted && marketVisibleCount.value < sortedUninstalledList.value.length) {
-    marketInfiniteExhausted = false
-    marketInfiniteScrollKey.value += 1
-  }
+/** 市场按服务端顺序追加，已安装更新独立于筛选和当前页。 */
+interface MarketPage {
+  items: Plugin[]
+  total: number
+  revision: string
+  stale: boolean
+  options?: { authors: string[]; labels: string[]; repos: string[]; updates: Plugin[] }
 }
+const marketPageSize = 20
+const marketList = ref<Plugin[]>([])
+const marketUpdates = ref<Plugin[]>([])
+const uninstalledList = computed(() => [...marketList.value, ...marketUpdates.value])
+const displayUninstalledList = computed(() => marketList.value.filter(item => !installingPluginIds.value.has(item.id)))
+const marketInfiniteScrollKey = ref(0)
+const marketStale = ref(false)
+let marketPage = 0
+let marketTotal = 0
+let marketRevision = ''
+let marketLoading = false
+let pendingAppend: Promise<boolean> | undefined
+let marketFilterTimer: ReturnType<typeof setTimeout> | undefined
+const repositoryKeys = new Map<string, string>()
 
 // 两个标签共用页面滚动条，切换时分别保存和恢复各自的位置。
 const tabScrollPositions: Record<'installed' | 'market', number> = {
@@ -274,7 +272,7 @@ const isAppMarketLoaded = ref(false)
 
 const marketLoadError = ref(false)
 
-// 只复用当前页面最近五分钟的完整市场清单；手动刷新和配置、安装变更仍重新查询。
+// 只复用当前页面最近五分钟的已加载市场页；手动刷新和配置、安装变更仍重新查询。
 const MARKET_CACHE_TTL = 5 * 60 * 1000
 let marketFetchedAt = Number.NEGATIVE_INFINITY
 let marketInstalledKey = ''
@@ -427,7 +425,7 @@ const labelFilterOptions = ref<string[]>([])
 // 插件库过滤项
 const repoFilterOptions = ref<string[]>([])
 
-/** 系统筛选菜单只投影当前排序和多选条件，筛选结果继续由原有 watcher 计算。 */
+/** 系统筛选菜单只投影当前排序和多选条件，筛选条件变化后统一重新查询首屏。 */
 function nativeMarketFilterPanel(): NativePanelSource {
   const filters = (['author', 'label', 'repo'] as const).map(key => {
     const options =
@@ -948,44 +946,20 @@ function normalizeMarketText(value: unknown) {
   return ''
 }
 
-/** 将插件市场逗号分隔字段转换为去重前的文本数组。 */
-function splitMarketValues(value: unknown) {
-  if (Array.isArray(value)) {
-    return value
-      .map(normalizeMarketText)
-      .map(item => item.trim())
-      .filter(Boolean)
+/** 仓库菜单显示短名称，提交筛选时保留服务端返回的完整仓库标识。 */
+function applyMarketOptions(options: NonNullable<MarketPage['options']>) {
+  authorFilterOptions.value = options.authors
+  labelFilterOptions.value = options.labels
+  repositoryKeys.clear()
+  for (const repo of options.repos) {
+    const title =
+      repo === 'local://'
+        ? localRepoLabel.value
+        : repo.replace(/^https:\/\/(github.com|raw.githubusercontent.com)\//, '')
+    repositoryKeys.set(repositoryKeys.has(title) ? repo : title, repo)
   }
-
-  return normalizeMarketText(value)
-    .split(',')
-    .map(item => item.trim())
-    .filter(Boolean)
-}
-
-/** 判断插件是否来源于本地插件仓库。 */
-function isLocalRepoSource(item: Plugin | string | undefined) {
-  if (!item) return false
-
-  const repoUrl = typeof item === 'string' ? item : normalizeMarketText(item.repo_url)
-
-  return Boolean((typeof item !== 'string' && item.is_local) || repoUrl.startsWith('local://'))
-}
-
-// 初始化过滤选项
-function initOptions(item: Plugin) {
-  const optionValue = (options: Array<string>, value: unknown, preferred = false) => {
-    const text = normalizeMarketText(value).trim()
-    if (!text || options.includes(text)) return
-    if (preferred) options.unshift(text)
-    else options.push(text)
-  }
-  const optionMutipleValue = (options: Array<string>, value: unknown) => {
-    splitMarketValues(value).forEach(v => !options.includes(v) && options.push(v))
-  }
-  optionValue(authorFilterOptions.value, item.plugin_author)
-  optionMutipleValue(labelFilterOptions.value, item.plugin_label)
-  optionValue(repoFilterOptions.value, handleRepoUrl(item), isLocalRepoSource(item))
+  repoFilterOptions.value = [...repositoryKeys.keys()]
+  marketUpdates.value = options.updates
 }
 
 // 关闭插件市场窗口
@@ -1244,13 +1218,14 @@ function openPlugin(item: Plugin) {
 
 // 关闭插件搜索窗口
 function closeSearchDialog() {
+  resetSearch()
   searchDialogController?.close()
   searchDialogController = null
 }
 
 // 过滤插件
 const filterPlugins = computed(() => {
-  const all_list = [...dataList.value, ...uninstalledList.value]
+  const all_list = [...dataList.value, ...displayUninstalledList.value]
   const normalizedKeyword = normalizeMarketText(keyword.value).toLowerCase()
   return all_list.filter((item: Plugin) => {
     // 需要忽略大小写
@@ -1376,24 +1351,20 @@ function mergeMarketMetadataIntoInstalled() {
   })
 }
 
-/** 从当前市场快照隐藏插件，保留用户的排序、分页和滚动位置。 */
+/** 安装期间隐藏对应卡片，让安装前启动的旧查询失效。 */
 function removeInstalledPluginFromMarket(pluginId: string) {
-  // 让安装前已发出的旧市场请求不能把过期条目写回列表。
-  marketWriterGeneration += 1
-  uninstalledList.value = uninstalledList.value.filter(plugin => plugin.id !== pluginId)
+  marketWriterGeneration++
+  pendingAppend = undefined
+  marketLoading = false
+  marketFetchedAt = Number.NEGATIVE_INFINITY
+  marketUpdates.value = marketUpdates.value.filter(plugin => plugin.id !== pluginId)
   marketList.value = marketList.value.filter(plugin => plugin.id !== pluginId)
 }
 
-/** 安装失败时恢复被隐藏的市场条目，避免失败被误显示为已安装。 */
+/** 回滚时只恢复对应项，不覆盖其它并发安装结果。 */
 function restorePluginToMarket(plugin: Plugin) {
-  marketWriterGeneration += 1
-  if (!uninstalledList.value.some(item => item.id === plugin.id)) {
-    uninstalledList.value = [...uninstalledList.value, plugin]
-  }
-  if (!marketList.value.some(item => item.id === plugin.id)) {
-    marketList.value = [...marketList.value, plugin]
-  }
-  initOptions(plugin)
+  const list = plugin.installed && plugin.has_update ? marketUpdates : marketList
+  if (!list.value.some(item => item.id === plugin.id)) list.value = [...list.value, plugin]
 }
 
 /** 同一轮市场刷新的下载统计和评分快照，缺失项表示对应请求失败。 */
@@ -1402,80 +1373,95 @@ interface PluginMarketMetrics {
   ratings?: { [key: string]: PluginRating }
 }
 
-type CompletePluginMarketMetrics = Required<PluginMarketMetrics>
-
-/** 将市场快照一次性投影到列表和过滤选项，避免请求过程暴露半成品状态。 */
-function applyMarketSnapshot(
-  marketResponse: Plugin[],
-  metrics?: CompletePluginMarketMetrics,
-  installedKey = getMarketInstalledKey(),
-) {
-  if (metrics) {
-    PluginStatistics.value = metrics.statistics
-    PluginRatings.value = metrics.ratings
-  }
-  mergeRatingsIntoPlugins(marketResponse, metrics?.ratings)
-  uninstalledList.value = marketResponse
-  mergeMarketMetadataIntoInstalled()
-  marketList.value = uninstalledList.value.filter(
-    item => !installingPluginIds.value.has(item.id) && !(item.has_update && item.installed),
-  )
-  authorFilterOptions.value = []
-  labelFilterOptions.value = []
-  repoFilterOptions.value = []
-  marketList.value.forEach(initOptions)
-  isAppMarketLoaded.value = true
-  marketLoadError.value = false
-  marketFetchedAt = Date.now()
-  marketInstalledKey = installedKey
-}
-
-/** 为市场清单的复用记录当前安装身份与版本，避免外部安装、更新后沿用旧清单。 */
+/** 已安装版本或来源变化时不能沿用上轮更新提示。 */
 function getMarketInstalledKey(): string {
   return JSON.stringify(dataList.value.map(plugin => [plugin.id, plugin.plugin_version, plugin.repo_url]).sort())
 }
 
-/** 查询完整市场清单，页面再次激活时复用短期快照，保留全局搜索、排序与过滤选项。 */
+/** 多选条件用重复参数提交，保留仓库地址和作者名中的特殊字符。 */
+function marketParams() {
+  return {
+    keyword: filterForm.name || '',
+    sort_by: activeSort.value || 'count',
+    author: [...filterForm.author],
+    label: [...filterForm.label],
+    repo: filterForm.repo.map(value => repositoryKeys.get(value) ?? value),
+  }
+}
+
+/** 首屏与续页共用接口，服务端在筛选与排序之后执行分页。 */
+async function requestMarket(params: Record<string, unknown>): Promise<MarketPage> {
+  return api.get<MarketPage, MarketPage>('plugin/market/page', { params, paramsSerializer: { indexes: null } })
+}
+
+/** 静默刷新按最多 200 条分批恢复已展开窗口，不混合不同版本的目录。 */
 async function fetchUninstalledPlugins(
-  force: boolean = false,
+  force = false,
   context: KeepAliveRefreshContext = {},
-  commit = true,
-): Promise<Plugin[] | undefined> {
-  const generation = ++marketWriterGeneration
+  manual = false,
+): Promise<boolean> {
   const installedKey = getMarketInstalledKey()
   if (
     !force &&
-    !isMarketRefreshing.value &&
+    !marketLoading &&
     context.silent &&
     context.source === 'activated' &&
     isAppMarketLoaded.value &&
     installedKey === marketInstalledKey &&
     Date.now() - marketFetchedAt < MARKET_CACHE_TTL
   )
-    return uninstalledList.value
-  // 一旦需要新清单，失败前的旧清单不再算作新鲜结果，便于下一次激活重试。
+    return true
+  clearTimeout(marketFilterTimer)
+  pendingAppend = undefined
+  const generation = ++marketWriterGeneration
+  const params = marketParams()
+  const pages = context.silent ? Math.max(1, marketPage) : 1
+  marketLoading = true
   marketFetchedAt = Number.NEGATIVE_INFINITY
-  if (!context.silent || !isAppMarketLoaded.value) {
-    marketLoadError.value = false
-  }
-
+  marketLoadError.value = false
   try {
-    const marketResponse: Plugin[] = await api.get('plugin/', {
-      params: {
-        state: 'market',
-        force: force,
-      },
-    })
-    if (generation !== marketWriterGeneration) return
-
-    if (commit) applyMarketSnapshot(marketResponse, undefined, installedKey)
-    return marketResponse
-  } catch (error) {
-    console.error(error)
-    if (generation === marketWriterGeneration && !isAppMarketLoaded.value) {
-      marketLoadError.value = true
+    const count = Math.min(pages, 10) * marketPageSize
+    const first = await requestMarket({ ...params, page: 1, count, force })
+    if (generation !== marketWriterGeneration || !first.options) return false
+    const items = [...first.items]
+    while (items.length < Math.min(first.total, pages * marketPageSize) && items.length % marketPageSize === 0) {
+      const next = await requestMarket({ ...params, page: items.length / marketPageSize + 1, count: marketPageSize })
+      if (generation !== marketWriterGeneration || next.revision !== first.revision || !next.items.length) return false
+      items.push(...next.items)
     }
-    return undefined
+    if (manual) {
+      const metrics = await getPluginMarketMetrics(items, false)
+      if (generation !== marketWriterGeneration || !metrics.statistics || !metrics.ratings) {
+        if (generation === marketWriterGeneration && !isAppMarketLoaded.value) marketLoadError.value = true
+        return false
+      }
+      PluginStatistics.value = metrics.statistics
+      PluginRatings.value = metrics.ratings
+      mergeRatingsIntoPlugins(dataList.value, metrics.ratings, true)
+    }
+    mergeRatingsIntoPlugins(items)
+    applyMarketOptions(first.options)
+    marketList.value = items
+    mergeMarketMetadataIntoInstalled()
+    marketPage = Math.max(1, Math.ceil(items.length / marketPageSize))
+    marketRevision = first.revision
+    marketTotal = first.total
+    marketStale.value = first.stale
+    marketFetchedAt = first.stale ? Number.NEGATIVE_INFINITY : Date.now()
+    marketInstalledKey = getMarketInstalledKey()
+    isAppMarketLoaded.value = true
+    if (!context.silent) tabScrollPositions.market = 0
+    marketInfiniteScrollKey.value++
+    return true
+  } catch (error) {
+    if (generation === marketWriterGeneration) marketLoadError.value = true
+    console.error(error)
+    return false
+  } finally {
+    if (generation === marketWriterGeneration) {
+      marketLoading = false
+      void fillMarketViewport()
+    }
   }
 }
 
@@ -1590,108 +1576,24 @@ async function refreshData(context: KeepAliveRefreshContext = {}, onInstalledRea
   await loadPluginFolders()
 }
 
-/** 只有列表、评分和统计均来自同一轮请求时才发布市场快照。 */
-async function refreshMarketData(
-  force = false,
-  context: KeepAliveRefreshContext = {},
-  resetScroll = false,
-): Promise<boolean> {
-  const installedKey = getMarketInstalledKey()
-  const marketResponse = await fetchUninstalledPlugins(force, context, false)
-  if (!marketResponse) return false
-
-  const metrics = await getPluginMarketMetrics(marketResponse, false)
-  if (metrics.statistics === undefined || metrics.ratings === undefined) {
-    if (!isAppMarketLoaded.value) marketLoadError.value = true
-    console.warn('插件市场指标快照不完整，保留上一份市场数据')
-    return false
-  }
-
-  applyMarketSnapshot(
-    marketResponse,
-    {
-      statistics: metrics.statistics,
-      ratings: metrics.ratings,
-    },
-    installedKey,
-  )
-  if (resetScroll) {
-    marketVisibleCount.value = marketPageSize
-    tabScrollPositions.market = 0
-  }
-  return true
-}
-
-// 对uninstalledList进行排序到sortedUninstalledList
-watch([marketList, filterForm, activeSort, PluginStatistics, PluginRatings], () => {
-  // 匹配过滤函数
-  const match = (filter: Array<string>, value: unknown) => {
-    const text = normalizeMarketText(value).trim()
-
-    return filter.length === 0 || (!!text && filter.includes(text))
-  }
-  const matchMultiple = (filter: Array<string>, value: unknown) =>
-    filter.length === 0 || splitMarketValues(value).some(v => filter.includes(v))
-  const filterText = (filter: string, value: unknown) => {
-    const text = normalizeMarketText(value).toLowerCase()
-
-    return !filter || (!!text && text.includes(filter.toLowerCase()))
-  }
-
-  sortedUninstalledList.value = []
-
-  // 过滤
-  marketList.value.forEach(value => {
-    if (value) {
-      if (
-        filterText(
-          filterForm.name,
-          `${normalizeMarketText(value.plugin_name)} ${normalizeMarketText(value.plugin_desc)}`,
-        ) &&
-        match(filterForm.author, value.plugin_author) &&
-        matchMultiple(filterForm.label, value.plugin_label) &&
-        match(filterForm.repo, handleRepoUrl(value))
-      ) {
-        sortedUninstalledList.value.push(value)
-      }
-    }
-  })
-
-  // 排序
-  const sortKey = activeSort.value || 'count'
-  if (sortKey === 'count') {
-    // 每个插件在一次排序中会被反复比较，统计值先统一取出再比较。
-    const statisticCounts = new Map(
-      sortedUninstalledList.value.map(plugin => [plugin.id, lookupPluginStatistic(plugin.id)]),
+/** 立即废弃旧请求，输入搜索词时合并短时间内的重复查询。 */
+watch(
+  [filterForm, activeSort],
+  () => {
+    clearTimeout(marketFilterTimer)
+    marketWriterGeneration++
+    pendingAppend = undefined
+    marketLoading = true
+    marketFilterTimer = setTimeout(
+      () => {
+        if (activeTab.value === 'market') window.scrollTo({ top: 0, behavior: 'auto' })
+        void fetchUninstalledPlugins()
+      },
+      filterForm.name ? 180 : 0,
     )
-    sortedUninstalledList.value = sortedUninstalledList.value.sort((a, b) => {
-      return (statisticCounts.get(b.id) ?? 0) - (statisticCounts.get(a.id) ?? 0)
-    })
-  } else if (sortKey === 'average_rating') {
-    sortedUninstalledList.value = sortedUninstalledList.value.sort((a, b) => {
-      const aRating = PluginRatings.value[a.id]?.average_rating ?? a.average_rating ?? 0
-      const bRating = PluginRatings.value[b.id]?.average_rating ?? b.average_rating ?? 0
-      return bRating - aRating
-    })
-  } else {
-    sortedUninstalledList.value = sortedUninstalledList.value.sort((a, b) => {
-      if (sortKey === 'add_time') {
-        return a.add_time !== undefined && b.add_time !== undefined && a.add_time > b.add_time ? 1 : -1
-      }
-
-      const aValue = a[sortKey]
-      const bValue = b[sortKey]
-      return aValue !== undefined && bValue !== undefined && aValue > bValue ? 1 : -1
-    })
-  }
-
-  // 静默刷新和排序只替换完整快照，保留用户已经展开的页数。
-  marketVisibleCount.value = Math.max(
-    marketPageSize,
-    Math.min(marketVisibleCount.value, sortedUninstalledList.value.length),
-  )
-  resetMarketInfiniteScrollIfNeeded()
-})
+  },
+  { deep: true },
+)
 
 // 新安装了插件
 async function pluginInstalled() {
@@ -1720,7 +1622,7 @@ async function refreshMarket() {
 
   isMarketRefreshing.value = true
   try {
-    const refreshed = await refreshMarketData(true, { silent: false, source: 'manual' }, true)
+    const refreshed = await fetchUninstalledPlugins(true, { silent: false, source: 'manual' }, true)
     if (!refreshed) return
 
     await nextTick()
@@ -1732,6 +1634,7 @@ async function refreshMarket() {
   }
 }
 
+/** 重新激活时保留已展开页数。 */
 async function refreshActiveTabData(context: KeepAliveRefreshContext = {}) {
   if (sortMode.value || isDraggingSortMode.value) return
 
@@ -1746,14 +1649,6 @@ async function refreshActiveTabData(context: KeepAliveRefreshContext = {}) {
   await getPluginMarketMetrics()
   // 文件夹配置可能在其它入口被插件操作改变，重新进入时同步一次。
   await loadPluginFolders()
-}
-
-// 处理掉github地址的前缀
-function handleRepoUrl(item: Plugin | string | undefined) {
-  const url = typeof item === 'string' ? item : normalizeMarketText(item?.repo_url)
-  if (!url) return ''
-  if (isLocalRepoSource(item)) return localRepoLabel.value
-  return url.replace('https://github.com/', '').replace('https://raw.githubusercontent.com/', '')
 }
 
 // 监测dataList变化或installedFilter、hasUpdateFilter变化时更新filteredDataList
@@ -1772,22 +1667,69 @@ watch([dataList, installedFilter, hasUpdateFilter, enabledFilter], () => {
   })
 })
 
-// 插件市场加载更多数据
-function loadMarketMore({ done }: { done: (status: 'ok' | 'empty' | 'loading' | 'error') => void }) {
-  if (marketVisibleCount.value >= sortedUninstalledList.value.length) {
-    marketInfiniteExhausted = true
-    done('empty')
-    return
-  }
-
-  marketInfiniteExhausted = false
-  marketVisibleCount.value = Math.min(marketVisibleCount.value + marketPageSize, sortedUninstalledList.value.length)
-  done('ok')
+/** 仅在市场可见且有后续页时继续读取，避免隐藏的标签页主动拉完整目录。 */
+function appendMarketPage(): Promise<boolean> {
+  if (pendingAppend) return pendingAppend
+  const request = readNextMarketPage().finally(() => {
+    if (pendingAppend === request) pendingAppend = undefined
+  })
+  pendingAppend = request
+  return request
 }
 
-// 组件挂载后
+/** 合并触底与自动满屏同时触发的加载，按请求代次提交结果。 */
+async function readNextMarketPage(): Promise<boolean> {
+  if (
+    marketLoading ||
+    marketLoadError.value ||
+    activeTab.value !== 'market' ||
+    !isPluginPageActive.value ||
+    marketPage * marketPageSize >= marketTotal
+  )
+    return false
+  const generation = marketWriterGeneration
+  marketLoading = true
+  try {
+    const next = await requestMarket({ ...marketParams(), page: marketPage + 1, count: marketPageSize })
+    if (generation !== marketWriterGeneration) return false
+    if (next.revision !== marketRevision) return await fetchUninstalledPlugins(false, { silent: true })
+    marketTotal = next.total
+    if (!next.items.length) {
+      marketTotal = marketList.value.length
+      return false
+    }
+    mergeRatingsIntoPlugins(next.items)
+    marketList.value.push(...next.items)
+    marketPage++
+    return true
+  } catch (error) {
+    if (generation === marketWriterGeneration) marketLoadError.value = true
+    console.error(error)
+    return false
+  } finally {
+    if (generation === marketWriterGeneration) marketLoading = false
+  }
+}
+
+/** 初次打开、筛选、切换标签或调整窗口后，逐页补到页面出现滚动条。 */
+async function fillMarketViewport() {
+  await nextTick()
+  for (let i = 0; i < 12 && activeTab.value === 'market' && isPluginPageActive.value; i++) {
+    const height = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight)
+    if (!height || height > window.innerHeight + 2 || !(await appendMarketPage())) break
+    await nextTick()
+  }
+}
+
+/** 触底自动加载，筛选刷新会重挂滚动容器以解除结束状态。 */
+async function loadMarketMore({ done }: { done: (status: 'ok' | 'empty' | 'loading' | 'error') => void }) {
+  if (activeTab.value !== 'market') return done('empty')
+  const appended = await appendMarketPage()
+  done(appended ? 'ok' : 'empty')
+}
 
 onMounted(async () => {
+  window.addEventListener('resize', fillMarketViewport)
   isPluginPageActive.value = true
   await loadPluginOrderConfig()
   await loadPluginFolders() // 加载文件夹配置
@@ -1815,6 +1757,7 @@ watch(activeTab, (newTab, oldTab) => {
   const generation = ++tabScrollRestoreGeneration
   void nextTick().then(() => {
     if (generation !== tabScrollRestoreGeneration) return
+    if (newTab === 'market') void fillMarketViewport()
     window.scrollTo({ behavior: 'auto', top: tabScrollPositions[newTab] })
   })
 
@@ -1842,6 +1785,7 @@ watch(
 
 onActivated(() => {
   isPluginPageActive.value = true
+  if (activeTab.value === 'market') void fillMarketViewport()
   if (activeTab.value === 'installed' && !document.hidden) {
     void reconcileInstalledRuntime()
   }
@@ -1852,29 +1796,85 @@ onDeactivated(() => {
 })
 
 onUnmounted(() => {
+  marketWriterGeneration++
+  clearTimeout(marketFilterTimer)
+  window.removeEventListener('resize', fillMarketViewport)
   isPluginPageActive.value = false
   folderCreateDialogController?.close()
-  searchDialogController?.close()
+  closeSearchDialog()
 })
 
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+let searchGeneration = 0
+let searchItems: Plugin[] = []
+let searchPage = 0
+let searchRevision = ''
+let searchBusy = false
+let searchMore = false
+
+/** 搜索弹窗单独分页，避免把市场标签的筛选条件带入全局查找。 */
+function resetSearch() {
+  clearTimeout(searchTimer)
+  searchGeneration++
+  searchBusy = false
+  searchItems = []
+  searchMore = true
+  searchPage = 0
+}
+
+/** 先展示已安装命中，再按需追加市场结果，不拼接不同快照。 */
+async function loadSearchPage() {
+  if (searchBusy || !searchMore) return
+  searchBusy = true
+  const generation = searchGeneration
+  try {
+    const result = await requestMarket({ page: searchPage + 1, count: marketPageSize, keyword: keyword.value })
+    if (generation !== searchGeneration) return
+    if (searchPage && searchRevision !== result.revision) {
+      resetSearch()
+      void loadSearchPage()
+      return
+    }
+    searchRevision = result.revision
+    searchItems.push(...result.items)
+    searchPage++
+    searchMore = result.items.length > 0 && searchItems.length < result.total
+    const installed = filterPlugins.value.filter(item => item.installed)
+    searchDialogController?.updateProps({ plugins: [...installed, ...searchItems], hasMore: searchMore })
+  } catch (error) {
+    console.error(error)
+  } finally {
+    if (generation === searchGeneration) searchBusy = false
+  }
+}
+
+/** 输入时先复用当前已加载的匹配项，再由服务端覆盖。 */
+function scheduleSearch() {
+  resetSearch()
+  searchTimer = setTimeout(loadSearchPage, 180)
+}
+
+/** 打开搜索弹窗，并在关闭后废弃迟到的响应。 */
 function openPluginSearchDialog() {
   searchDialogController = openSharedDialog(
     PluginSearchDialog,
-    {
-      keyword: keyword.value,
-      plugins: filterPlugins.value,
-    },
+    { keyword: keyword.value, plugins: filterPlugins.value },
     {
       'open-plugin': openPlugin,
+      'load-more': loadSearchPage,
+      close: resetSearch,
       'update:keyword': (value: string) => {
         keyword.value = value
-        searchDialogController?.updateProps({ keyword: value, plugins: filterPlugins.value })
+        searchDialogController?.updateProps({ keyword: value, plugins: filterPlugins.value, hasMore: false })
+        scheduleSearch()
       },
     },
     { closeOn: ['close'] },
   )
+  scheduleSearch()
 }
 
+/** 打开市场设置并同步变更。 */
 function openMarketSettingDialog() {
   openSharedDialog(
     PluginMarketSettingDialog,
@@ -2740,7 +2740,15 @@ function onDragStartPlugin(evt: { oldIndex?: number; item?: HTMLElement }) {
               </VBtn>
             </template>
           </NoDataFound>
-          <!-- 资源列表 -->
+          <VAlert
+            v-if="(marketLoadError && isAppMarketLoaded) || marketStale"
+            type="warning"
+            variant="tonal"
+            class="mb-3"
+          >
+            {{ t('common.serverConnectionFailed') }}
+            <VBtn variant="text" @click="refreshMarket()">{{ t('common.retry') }}</VBtn>
+          </VAlert>
           <VInfiniteScroll
             v-if="isAppMarketLoaded && !(isMarketRefreshing && displayUninstalledList.length === 0)"
             :key="marketInfiniteScrollKey"

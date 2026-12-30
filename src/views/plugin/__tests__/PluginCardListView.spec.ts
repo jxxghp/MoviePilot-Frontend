@@ -23,6 +23,7 @@ const apiUrls = {
   folderPlugins: (folderName: string) => new URL(`plugin/folders/${folderName}/plugins`, API_BASE_URL).href,
   install: (pluginId: string) => new URL(`plugin/install/${pluginId}`, API_BASE_URL).href,
   list: new URL('plugin/', API_BASE_URL).href,
+  market: new URL('plugin/market/page', API_BASE_URL).href,
   order: new URL('user/config/PluginOrder', API_BASE_URL).href,
   rating: new URL('plugin/rating', API_BASE_URL).href,
   runtime: new URL('plugin/runtime', API_BASE_URL).href,
@@ -501,6 +502,8 @@ interface ListResponses {
   installedStatus?: number
   market?: () => Plugin[] | Promise<Plugin[]>
   marketStatus?: number
+  marketQuery?: (params: URLSearchParams) => void
+  marketOrder?: Partial<Record<string, string[]>>
   order?: unknown[]
   rating?: (request: Request) => Record<string, PluginRating> | Promise<Record<string, PluginRating>>
   runtime?: () => PluginRuntimeSummary | Promise<PluginRuntimeSummary>
@@ -520,11 +523,47 @@ function registerListHandlers(responses: ListResponses = {}) {
     http.put(new URL('plugin/folders/:folderName/plugins/:pluginId', API_BASE_URL).href, () => apiJson(null)),
     http.delete(new URL('plugin/folders/:folderName/plugins/:pluginId', API_BASE_URL).href, () => apiJson(null)),
     http.get(apiUrls.list, async ({ request }) => {
-      const state = new URL(request.url).searchParams.get('state')
-      const plugins = state === 'installed' ? await responses.installed?.() : await responses.market?.()
-      return apiJson((plugins ?? []) as unknown as JsonBodyType, {
-        status: state === 'installed' ? (responses.installedStatus ?? 200) : (responses.marketStatus ?? 200),
+      if (new URL(request.url).searchParams.get('state') !== 'installed') return HttpResponse.error()
+      return apiJson(((await responses.installed?.()) ?? []) as unknown as JsonBodyType, {
+        status: responses.installedStatus ?? 200,
       })
+    }),
+    http.get(apiUrls.market, async ({ request }) => {
+      const params = new URL(request.url).searchParams
+      responses.marketQuery?.(params)
+      const page = Number(params.get('page'))
+      const count = Number(params.get('count'))
+      const all = (await responses.market?.()) ?? []
+      const updates = all.filter(item => item.installed && item.has_update)
+      const available = all.filter(item => !updates.includes(item))
+      const repo = (item: Plugin) => (item.repo_url?.startsWith('local://') ? 'local://' : (item.repo_url ?? ''))
+      const labels = (item: Plugin) => item.plugin_label?.split(',') ?? []
+      const options = {
+        authors: [...new Set(available.map(item => item.plugin_author).filter(Boolean))],
+        labels: [...new Set(available.flatMap(labels))],
+        repos: [...new Set(available.map(repo).filter(Boolean))],
+        updates,
+      }
+      const keyword = (params.get('keyword') ?? '').toLowerCase()
+      const items = available.filter(
+        item =>
+          (!keyword || [item.plugin_name, item.plugin_desc].some(value => value?.toLowerCase().includes(keyword))) &&
+          (!params.has('author') || params.getAll('author').includes(item.plugin_author ?? '')) &&
+          (!params.has('label') || params.getAll('label').some(label => labels(item).includes(label))) &&
+          (!params.has('repo') || params.getAll('repo').includes(repo(item))),
+      )
+      if (params.get('sort_by') === 'plugin_name') items.sort((a, b) => (a.plugin_name! < b.plugin_name! ? -1 : 1))
+      const order = responses.marketOrder?.[params.get('sort_by') ?? '']
+      if (order) items.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+      return apiJson(
+        {
+          items: items.slice((page - 1) * count, page * count),
+          total: items.length,
+          revision: 'v1',
+          options: page === 1 ? options : null,
+        } as unknown as JsonBodyType,
+        { status: responses.marketStatus ?? 200 },
+      )
     }),
     http.get(apiUrls.statistic, async () => apiJson((await responses.statistic?.()) ?? {})),
     http.get(apiUrls.runtime, async () =>
@@ -1019,12 +1058,14 @@ describe('PluginCardListView loading and request ownership', () => {
     expect(screen.queryByText('正在加载插件')).not.toBeInTheDocument()
 
     server.use(
-      http.get(apiUrls.list, ({ request }) => {
-        const state = new URL(request.url).searchParams.get('state')
-        const plugins =
-          state === 'market' ? [createPlugin({ id: 'MarketRecovered', plugin_name: '市场重试恢复插件' })] : []
-        return apiJson(plugins as unknown as JsonBodyType)
-      }),
+      http.get(apiUrls.market, () =>
+        apiJson({
+          items: [createPlugin({ id: 'MarketRecovered', plugin_name: '市场重试恢复插件' })],
+          total: 1,
+          revision: 'v2',
+          options: { authors: [], labels: [], repos: [], updates: [] },
+        } as unknown as JsonBodyType),
+      ),
     )
     await fireEvent.click(screen.getByRole('button', { name: '重试' }))
     expect(await screen.findByText('market:市场重试恢复插件')).toBeInTheDocument()
@@ -1142,9 +1183,39 @@ describe('PluginCardListView market filtering and pagination', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
+  it('fills a tall viewport automatically and restarts at page one when the filter changes', async () => {
+    const queries: URLSearchParams[] = []
+    const height = vi
+      .spyOn(document.documentElement, 'scrollHeight', 'get')
+      .mockImplementation(() => (queries.length < 3 ? 600 : 1600))
+    try {
+      await renderList({
+        market: () => Array.from({ length: 75 }, (_, i) => createPlugin({ id: 'Item' + i, plugin_name: '插件' + i })),
+        marketQuery: params => queries.push(params),
+      })
+      getHeaderConfig().modelValue.value = 'market'
+      await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(60))
+      expect(queries.map(query => query.get('page'))).toEqual(['1', '2', '3'])
+      expect(queries.every(query => query.get('count') === '20')).toBe(true)
+      await mocks.keepAliveHandler?.({ silent: true, source: 'manual' })
+      expect(queries.at(-1)?.get('count')).toBe('60')
+      getHeaderConfig()
+        .appendButtons.find(button => button.dataAttr === 'market-filter-btn')
+        ?.action?.()
+      await nextTick()
+      await fireEvent.update(screen.getByRole('textbox', { name: '名称' }), '插件74')
+      expect(await screen.findByText('market:插件74')).toBeInTheDocument()
+      expect(queries.at(-1)?.get('page')).toBe('1')
+      expect(queries.at(-1)?.get('keyword')).toBe('插件74')
+    } finally {
+      height.mockRestore()
+    }
+  })
+
   it('sorts market entries by rating descending when asynchronous ratings arrive', async () => {
     const ratings = createDeferred<Record<string, PluginRating>>()
     await renderList({
+      marketOrder: { average_rating: ['High', 'Medium', 'Low', 'Unrated'] },
       market: () => [
         createPlugin({ id: 'Low', plugin_name: '低评分插件' }),
         createPlugin({ id: 'Unrated', plugin_name: '未评分插件' }),
@@ -1210,9 +1281,9 @@ describe('PluginCardListView market filtering and pagination', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'load-more-market' }))
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(25))
-    expect(mocks.infiniteDone).toHaveBeenLastCalledWith('ok')
+    await waitFor(() => expect(mocks.infiniteDone).toHaveBeenLastCalledWith('ok'))
     await fireEvent.click(screen.getByRole('button', { name: 'load-more-market' }))
-    expect(mocks.infiniteDone).toHaveBeenLastCalledWith('empty')
+    await waitFor(() => expect(mocks.infiniteDone).toHaveBeenLastCalledWith('empty'))
 
     getHeaderConfig().modelValue.value = 'market'
     await nextTick()
@@ -1290,7 +1361,7 @@ describe('PluginCardListView market filtering and pagination', () => {
     await fireEvent.click(within(authorGroup).getByRole('button', { name: 'cwd0204' }))
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(2))
     await fireEvent.click(screen.getByRole('button', { name: 'load-more-market' }))
-    expect(mocks.infiniteDone).toHaveBeenLastCalledWith('empty')
+    await waitFor(() => expect(mocks.infiniteDone).toHaveBeenLastCalledWith('empty'))
 
     // 清除作者筛选后，先恢复首批 20 个插件，并解除 empty 锁定以继续分页加载全部 45 个插件
     await fireEvent.click(within(authorGroup).getByRole('button', { name: 'cwd0204' }))
@@ -1298,15 +1369,15 @@ describe('PluginCardListView market filtering and pagination', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'load-more-market' }))
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(40))
-    expect(mocks.infiniteDone).toHaveBeenLastCalledWith('ok')
+    await waitFor(() => expect(mocks.infiniteDone).toHaveBeenLastCalledWith('ok'))
 
     await fireEvent.click(screen.getByRole('button', { name: 'load-more-market' }))
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(45))
-    expect(mocks.infiniteDone).toHaveBeenLastCalledWith('ok')
+    await waitFor(() => expect(mocks.infiniteDone).toHaveBeenLastCalledWith('ok'))
 
     // 全部展开后触底，手动刷新市场回到第一页时同样应解除 empty 锁定
     await fireEvent.click(screen.getByRole('button', { name: 'load-more-market' }))
-    expect(mocks.infiniteDone).toHaveBeenLastCalledWith('empty')
+    await waitFor(() => expect(mocks.infiniteDone).toHaveBeenLastCalledWith('empty'))
 
     getHeaderButton('mdi-refresh').action?.()
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(20))
@@ -1314,7 +1385,7 @@ describe('PluginCardListView market filtering and pagination', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'load-more-market' }))
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(40))
-    expect(mocks.infiniteDone).toHaveBeenLastCalledWith('ok')
+    await waitFor(() => expect(mocks.infiniteDone).toHaveBeenLastCalledWith('ok'))
   })
 
   it('preserves loaded market pages when switching tabs without refetching', async () => {
@@ -1339,7 +1410,7 @@ describe('PluginCardListView market filtering and pagination', () => {
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(20))
     await fireEvent.click(screen.getByRole('button', { name: 'load-more-market' }))
     await waitFor(() => expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(40))
-    expect(marketRequests).toBe(1)
+    expect(marketRequests).toBe(2)
 
     getHeaderConfig().modelValue.value = 'installed'
     await nextTick()
@@ -1348,10 +1419,10 @@ describe('PluginCardListView market filtering and pagination', () => {
 
     expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(40)
     expect(screen.getByText('market:市场插件 39')).toBeInTheDocument()
-    expect(marketRequests).toBe(1)
+    expect(marketRequests).toBe(2)
 
     getHeaderButton('mdi-refresh').action?.()
-    await waitFor(() => expect(marketRequests).toBe(2))
+    await waitFor(() => expect(marketRequests).toBe(3))
     await waitForRequestsToFinish()
     expect(document.querySelectorAll('[data-testid^="market-"]')).toHaveLength(20)
     expect(screen.queryByText('market:市场插件 39')).not.toBeInTheDocument()
@@ -3051,6 +3122,7 @@ describe('PluginCardListView folders and persistence', () => {
         createPlugin({ id: 'Beta', plugin_name: '高安装量插件' }),
         createPlugin({ id: 'Gamma', plugin_name: '中安装量插件' }),
       ],
+      marketOrder: { count: ['Beta', 'Gamma', 'Alpha'] },
       statistic: () => ({ ALPHA: 5, beta: 90, Gamma: 40 }),
     })
     getHeaderConfig().modelValue.value = 'market'
@@ -3064,7 +3136,7 @@ describe('PluginCardListView folders and persistence', () => {
         expect.stringContaining('market:低安装量插件'),
       ])
     })
-    expect(screen.getByLabelText('market-count-Beta')).toHaveTextContent('90')
     await waitForRequestsToFinish()
+    expect(screen.getByLabelText('market-count-Beta')).toHaveTextContent('90')
   })
 })

@@ -15,6 +15,7 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  hasMore: Boolean,
   plugins: {
     type: Array as PropType<Plugin[]>,
     default: () => [],
@@ -22,6 +23,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits<{
+  (event: 'load-more'): void
   (event: 'close'): void
   (event: 'open-plugin', plugin: Plugin): void
   (event: 'update:keyword', value: string): void
@@ -106,8 +108,16 @@ function closeDialog() {
       <VCardText class="plugin-search-results pa-0">
         <VList v-if="plugins.length > 0" class="plugin-search-list">
           <VVirtualScroll :items="plugins" class="plugin-search-scroll">
-            <template #default="{ item }">
-              <VListItem class="plugin-search-result" @click="emit('open-plugin', item)">
+            <template #default="{ item, index }">
+              <VListItem
+                v-intersect="
+                  (visible: boolean) => {
+                    if (visible && hasMore && index === plugins.length - 1) emit('load-more')
+                  }
+                "
+                class="plugin-search-result"
+                @click="emit('open-plugin', item)"
+              >
                 <template #prepend>
                   <VAvatar>
                     <VImg :src="pluginIcon(item)" @error="pluginIconError(item)">
