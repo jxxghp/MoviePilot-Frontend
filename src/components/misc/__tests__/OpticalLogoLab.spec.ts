@@ -141,6 +141,30 @@ function watchMaterials(scene: Object3D) {
 }
 
 describe('OpticalLogoLab compilation lifecycle', () => {
+  it('yields WebGL setup to the first contentful paint and limits the wait when paint timing is missing', async () => {
+    const entries = vi.fn().mockReturnValue([])
+    vi.stubGlobal('PerformanceObserver', { supportedEntryTypes: ['paint'] })
+    vi.stubGlobal('performance', { now: () => Date.now(), getEntriesByName: entries })
+    try {
+      runtime.createContext.mockReturnValue(null)
+      wrapper = shallowMount(OpticalLogoLab, { global: { stubs: { VSlider: true } } })
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(60)
+      expect(runtime.createContext).not.toHaveBeenCalled()
+      entries.mockReturnValue([{}])
+      await vi.advanceTimersByTimeAsync(32)
+      expect(runtime.createContext).toHaveBeenCalledOnce()
+      wrapper.unmount()
+      entries.mockReturnValue([])
+      wrapper = shallowMount(OpticalLogoLab, { global: { stubs: { VSlider: true } } })
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(320)
+      expect(runtime.createContext).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('rejects slow software WebGL contexts before compiling the login logo', async () => {
     await mountUntilCompiling()
 

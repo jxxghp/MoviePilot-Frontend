@@ -2864,10 +2864,22 @@ onMounted(async () => {
   await nextTick()
   firstPaintFrameId = window.requestAnimationFrame(() => {
     firstPaintFrameId = null
-    initializeFrameId = window.requestAnimationFrame(() => {
+    const deadline = performance.now() + 250
+    /** 冷启动时两次动画帧仍可能早于首屏合成。留出绘制机会，避免同步创建 WebGL 上下文阻塞首屏。 */
+    function startAfterPaint() {
       initializeFrameId = null
-      if (rootRef.value) void initializeScene()
-    })
+      if (!rootRef.value) return
+      if (
+        performance.now() < deadline &&
+        window.PerformanceObserver?.supportedEntryTypes?.includes('paint') &&
+        performance.getEntriesByName('first-contentful-paint', 'paint').length === 0
+      ) {
+        initializeFrameId = window.requestAnimationFrame(startAfterPaint)
+        return
+      }
+      void initializeScene()
+    }
+    initializeFrameId = window.requestAnimationFrame(startAfterPaint)
   })
 })
 
