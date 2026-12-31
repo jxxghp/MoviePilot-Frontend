@@ -297,6 +297,8 @@ export interface SubscribeTypeCounts {
 
 /** 支持服务端筛选、搜索与排序的订阅分页响应。 */
 export interface SubscribePage {
+  /** 协商增量时每 24 条记录的有序版本，旧服务器不返回此字段。 */
+  block_versions?: string[]
   items: Subscribe[]
   total: number
   page: number
