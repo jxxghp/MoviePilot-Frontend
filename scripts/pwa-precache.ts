@@ -5,7 +5,7 @@ const MEDAL_ART_DIRECTORY = 'src/assets/images/community/medals/'
 
 /** 只延后展柜正反面和精绘高度图，顶栏佩戴徽章继续随应用安装。 */
 export function isOnDemandMedalArt(source: string): boolean {
-  return source.startsWith(MEDAL_ART_DIRECTORY) && /-(?:front|back)(?:-t[1-4])?(?:-height)?.webp$/.test(source)
+  return source.startsWith(MEDAL_ART_DIRECTORY) && /-(?:front|back)(?:-t[1-4])?(?:-height)?\.webp$/.test(source)
 }
 
 /** 从实际构建资产识别详情图，避免按发布文件名或哈希猜测其用途。 */
