@@ -5,6 +5,7 @@ import OpticalLogoLab from '@/components/misc/OpticalLogoLab.vue'
 
 const runtime = vi.hoisted(() => ({
   createContext: vi.fn(),
+  releasePending: vi.fn(),
   rendererOptions: [] as WebGLRendererParameters[],
   renderers: [] as Array<{ dispose: ReturnType<typeof vi.fn>; forceContextLoss: ReturnType<typeof vi.fn> }>,
   pending: [] as Array<{
@@ -81,7 +82,10 @@ let wrapper: ReturnType<typeof shallowMount> | undefined
 
 beforeEach(() => {
   vi.useFakeTimers()
-  runtime.createContext.mockReset().mockReturnValue({} as WebGL2RenderingContext)
+  runtime.releasePending.mockClear()
+  runtime.createContext.mockReset().mockReturnValue({
+    getExtension: (name: string) => (name === 'WEBGL_lose_context' ? { loseContext: runtime.releasePending } : null),
+  })
   runtime.renderers.length = 0
   runtime.rendererOptions.length = 0
   runtime.pending.length = 0
@@ -173,6 +177,7 @@ describe('OpticalLogoLab compilation lifecycle', () => {
     await settleCompilation()
     expect(owner.dispose).toHaveBeenCalledTimes(1)
     expect(owner.forceContextLoss).toHaveBeenCalledTimes(1)
+    expect(runtime.releasePending).not.toHaveBeenCalled()
     expect(materials.every(listener => listener.mock.calls.length > 0)).toBe(true)
     expect(runtime.ticker.add).not.toHaveBeenCalled()
   })
@@ -253,6 +258,7 @@ describe('OpticalLogoLab compilation lifecycle', () => {
     wrapper.unmount()
     wrapper = undefined
     await vi.dynamicImportSettled()
+    expect(runtime.releasePending).toHaveBeenCalledOnce()
     expect(runtime.renderers).toHaveLength(0)
     expect(runtime.ticker.add).not.toHaveBeenCalled()
   })
