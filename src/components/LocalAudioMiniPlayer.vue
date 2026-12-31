@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import api from '@/api'
+import { getApiErrorMessage } from '@/api/client'
+import { guardPlayback, playbackClock, type ControlledManifest } from '@/utils/localPlaybackControl'
 import { LOCAL_SERVER, localResource } from '@/utils/localLibrary'
 
 /** 迷你音频播放器队列中的单首曲目信息。 */
@@ -14,9 +16,8 @@ export interface MiniAudioTrack {
   duration_ms?: number
 }
 
-interface AudioManifest {
+interface AudioManifest extends ControlledManifest {
   content_url: string
-  play_session_id: string
   media_source_id: string
   resume_position_ms?: number
   duration_ms?: number
@@ -45,11 +46,12 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+let closeControl: (() => void) | undefined
 
 const audioRef = ref<HTMLAudioElement | null>(null)
 const loading = ref(false)
 const playing = ref(false)
-const error = ref(false)
+const error = ref('')
 const currentTime = ref(0)
 const duration = ref(0)
 const volume = ref(1)
@@ -95,6 +97,7 @@ const activeLyricIndex = computed(() => {
   return idx
 })
 
+/** 格式化曲目时间。 */
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '0:00'
   const total = Math.floor(seconds)
@@ -126,6 +129,7 @@ function parseLrc(raw: string): LyricLine[] {
   return lines.sort((a, b) => a.time - b.time)
 }
 
+/** 提交有序进度。 */
 function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
   const el = audioRef.value
   const info = manifest.value
@@ -155,8 +159,12 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
     .catch(() => {})
 }
 
+/** 结束会话并释放缓冲。 */
 function teardownAudio() {
+  closeControl?.()
+  closeControl = undefined
   reportProgress('stopped')
+  manifest.value = undefined
   const el = audioRef.value
   if (el) {
     el.pause()
@@ -169,20 +177,22 @@ function teardownAudio() {
   emit('update:playing', false)
 }
 
+/** 请求当前曲目并隔离旧响应。 */
 async function loadTrack(itemId: string) {
   if (!itemId) return
   const seq = ++loadSeq
   teardownAudio()
   loading.value = true
-  error.value = false
+  error.value = ''
   currentTime.value = 0
   duration.value = (currentTrack.value?.duration_ms ?? 0) / 1000
   lyrics.value = []
   activeSessionItemId = itemId
 
   try {
+    const opened = playbackClock()
     const info = await api.get<AudioManifest>('mediaserver/stream-info', {
-      params: { server: LOCAL_SERVER, itemid: itemId },
+      params: { playback_control: 1, server: LOCAL_SERVER, itemid: itemId },
       feedback: 'silent',
     })
     if (seq !== loadSeq) return
@@ -210,20 +220,29 @@ async function loadTrack(itemId: string) {
     await nextTick()
     const el = audioRef.value
     if (!el || seq !== loadSeq) return
+    closeControl = guardPlayback(el, info, opened, message => {
+      loadSeq++
+      teardownAudio()
+      loading.value = false
+      error.value = message || t('localLibrary.player.leaseEnded')
+    })
+    if (seq !== loadSeq) return
     el.src = streamUrl
     el.volume = volume.value
     el.muted = muted.value
     void el.play().catch(() => {
       loading.value = false
     })
-  } catch {
+  } catch (cause) {
     if (seq === loadSeq) {
-      error.value = true
+      teardownAudio()
+      error.value = getApiErrorMessage(cause) || t('localLibrary.unsupported')
       loading.value = false
     }
   }
 }
 
+/** 恢复曲目断点。 */
 function handleLoadedMetadata() {
   const el = audioRef.value
   if (!el) return
@@ -236,6 +255,7 @@ function handleLoadedMetadata() {
   }
 }
 
+/** 首次起播时记录进度。 */
 function handlePlaying() {
   loading.value = false
   playing.value = true
@@ -246,12 +266,14 @@ function handlePlaying() {
   }
 }
 
+/** 暂停时保存位置。 */
 function handlePause() {
   playing.value = false
   emit('update:playing', false)
   reportProgress('paused')
 }
 
+/** 同步时间轴。 */
 function handleTimeUpdate() {
   const el = audioRef.value
   if (!el) return
@@ -260,8 +282,15 @@ function handleTimeUpdate() {
   reportProgress('playing')
 }
 
+/** 自然结束时结算并选择下一曲。 */
 function handleEnded() {
   reportProgress('stopped')
+  if (closeControl) {
+    teardownAudio()
+    if (repeatOne.value) return void loadTrack(props.currentId)
+    if (props.queue.length > 1) playRelative(1)
+    return
+  }
   if (repeatOne.value && audioRef.value) {
     sessionStarted = false
     sessionStopped = false
@@ -277,7 +306,9 @@ function handleEnded() {
   }
 }
 
+/** 重播时重新获取已结束的授权。 */
 function togglePlay() {
+  if (!manifest.value && !loading.value) return void loadTrack(props.currentId)
   const el = audioRef.value
   if (!el) return
   if (el.paused) {
@@ -287,6 +318,7 @@ function togglePlay() {
   }
 }
 
+/** 按相对位置切换队列曲目。 */
 function playRelative(step: number) {
   if (!props.queue.length) return
   const base = currentIndex.value >= 0 ? currentIndex.value : 0
@@ -294,6 +326,7 @@ function playRelative(step: number) {
   emit('update:currentId', props.queue[nextIdx].item_id)
 }
 
+/** 拖动曲目进度。 */
 function onScrub(event: Event) {
   const el = audioRef.value
   if (!el || !duration.value) return
@@ -302,11 +335,13 @@ function onScrub(event: Event) {
   currentTime.value = val
 }
 
+/** 切换静音。 */
 function toggleMute() {
   muted.value = !muted.value
   if (audioRef.value) audioRef.value.muted = muted.value
 }
 
+/** 同步音量。 */
 function onVolumeInput(event: Event) {
   const val = Number((event.target as HTMLInputElement).value)
   volume.value = val
@@ -317,11 +352,15 @@ function onVolumeInput(event: Event) {
   }
 }
 
+/** 解码失败时释放会话。 */
 function handleAudioError() {
-  error.value = true
+  if (!manifest.value) return
+  teardownAudio()
+  error.value = t('localLibrary.unsupported')
   loading.value = false
 }
 
+/** 关闭播放器并通知父组件。 */
 function handleClose() {
   teardownAudio()
   emit('close')
@@ -406,7 +445,7 @@ onBeforeUnmount(() => {
           <div class="ll-mini-audio__text">
             <div class="ll-mini-audio__title">{{ currentTrack.title }}</div>
             <div v-if="artistLine || error" class="ll-mini-audio__sub">
-              <span v-if="error">{{ t('localLibrary.unsupported') }}</span>
+              <span v-if="error">{{ error }}</span>
               <span v-else>{{ artistLine }}</span>
             </div>
           </div>

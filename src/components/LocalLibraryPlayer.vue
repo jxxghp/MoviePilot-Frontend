@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import api from '@/api'
+import { getApiErrorMessage } from '@/api/client'
+import { guardPlayback, playbackClock, type ControlledManifest } from '@/utils/localPlaybackControl'
 import { LOCAL_SERVER, localResource } from '@/utils/localLibrary'
 import type Hls from 'hls.js'
 
 /** 后端授权后返回的播放会话，播放 URL 仅使用本实例的媒体路由。 */
-interface Manifest {
+interface Manifest extends ControlledManifest {
   content_url: string
-  play_session_id: string
   media_source_id: string
   resume_position_ms?: number
   subtitles: { url: string; title: string; language?: string }[]
@@ -15,10 +16,12 @@ interface Manifest {
 
 const props = defineProps<{ item: string; source: string; hls: boolean }>()
 const { t } = useI18n()
+let closeControl: (() => void) | undefined
 const video = ref<HTMLVideoElement>()
 const info = ref<Manifest>()
 const loading = ref(true)
 const failed = ref(false)
+const rejection = ref('')
 const syncFailed = ref(false)
 const captions = ref<{ src: string; label: string }[]>([])
 const chapters = computed(() => info.value?.chapters.filter(c => !c.preview_only) ?? [])
@@ -94,11 +97,18 @@ async function addCaption(track: Manifest['subtitles'][number]) {
 async function load() {
   loading.value = true
   try {
+    const opened = playbackClock()
     const data = await api.get<Manifest>('mediaserver/stream-info', {
-      params: { server: LOCAL_SERVER, itemid: props.item, media_source_id: props.source },
+      params: { playback_control: 1, server: LOCAL_SERVER, itemid: props.item, media_source_id: props.source },
     })
     const el = video.value
     if (disposed || !el) return
+    closeControl = guardPlayback(el, data, opened, message => {
+      rejection.value = message || t('localLibrary.player.leaseEnded')
+      failed.value = true
+      finish()
+    })
+    if (disposed) return
     info.value = data
     const url = localResource(data.content_url)
     if (!url) throw new Error('Invalid media route')
@@ -122,8 +132,10 @@ async function load() {
       el.src = url
       el.load()
     }
-  } catch {
+  } catch (cause) {
+    rejection.value = getApiErrorMessage(cause) || ''
     failed.value = true
+    finish()
   } finally {
     if (!disposed) loading.value = false
   }
@@ -147,6 +159,8 @@ function seekTo(startMs: number) {
 
 /** 关闭、切版或离开页面时先提交最后一次位置，再释放解码器和字幕地址。 */
 function finish() {
+  if (disposed) return
+  closeControl?.()
   report('stopped')
   disposed = true
   player?.destroy()
@@ -194,7 +208,7 @@ onBeforeUnmount(() => {
         @playing="playing"
         @timeupdate="report('playing')"
         @pause="report('paused')"
-        @ended="report('stopped')"
+        @ended="closeControl ? finish() : report('stopped')"
         @error="failed = true"
       >
         <track v-for="track in captions" :key="track.src" kind="subtitles" :label="track.label" :src="track.src" />
@@ -206,7 +220,7 @@ onBeforeUnmount(() => {
 
     <div v-if="failed || syncFailed" class="d-flex flex-column gap-2 pa-3">
       <VAlert v-if="failed" type="warning" variant="tonal" density="compact">
-        {{ t('localLibrary.unsupported') }}
+        {{ rejection || t('localLibrary.unsupported') }}
       </VAlert>
       <VAlert v-if="syncFailed" type="warning" variant="tonal" density="compact">
         {{ t('localLibrary.syncFailed') }}
