@@ -158,6 +158,8 @@ export default {
       'pip': 'Picture in Picture',
       'pipWaitMetadata': 'Picture in Picture is available once the video loads',
       'pipUnavailable': 'Picture in Picture is unavailable in this browser',
+      'pipStandaloneHint':
+        'Picture in Picture is unavailable when opened from the Home Screen. Open the player in a Safari tab instead.',
       'fullscreen': 'Fullscreen',
       'exitFullscreen': 'Exit Fullscreen',
       'fullscreenUnavailable': 'Fullscreen is unavailable in this browser',

@@ -1374,14 +1374,28 @@ function supportsStandardPip(el: HTMLVideoElement | null): boolean {
   )
 }
 
-/** 判断 Safari / WebKit 是否支持原生 presentationMode 画中画。 */
+/** 判断 Safari / WebKit 是否暴露了原生 presentationMode 画中画接口。 */
 function supportsWebkitPip(el: WebkitVideoElement | null): boolean {
-  return Boolean(
-    el &&
-    typeof el.webkitSupportsPresentationMode === 'function' &&
-    typeof el.webkitSetPresentationMode === 'function' &&
-    el.webkitSupportsPresentationMode('picture-in-picture'),
-  )
+  // 没有媒体源或尚未完成元数据加载时 webkitSupportsPresentationMode 可能返回 false，
+  // 据此判断会让 iPhone 上的画中画按钮直接消失，因此只按接口是否存在决定。
+  return Boolean(el && typeof el.webkitSetPresentationMode === 'function')
+}
+
+/** iOS 主屏幕独立应用模式下 WebKit 禁用了画中画，用于给出更准确的提示。 */
+function isStandaloneWebApp(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false
+  if ((navigator as Navigator & { standalone?: boolean }).standalone === true) return true
+  return typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches
+}
+
+/** 等待 WebKit 展示模式切换到画中画，iOS 上生效是异步的。 */
+async function waitForWebkitPip(el: WebkitVideoElement, timeout = 2000): Promise<boolean> {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (el.webkitPresentationMode === 'picture-in-picture') return true
+    await new Promise(resolve => setTimeout(resolve, 120))
+  }
+  return el.webkitPresentationMode === 'picture-in-picture'
 }
 
 /** 按当前浏览器与媒体元素实际能力同步画中画及全屏按钮可用状态。 */
@@ -1449,6 +1463,11 @@ async function togglePip() {
   bumpHud()
   const el = videoRef.value as WebkitVideoElement | null
   if (!el || typeof document === 'undefined') return
+  const unavailable = () =>
+    showSeekToast(
+      t(isStandaloneWebApp() ? 'localLibrary.player.pipStandaloneHint' : 'localLibrary.player.pipUnavailable'),
+      'center',
+    )
   try {
     if (document.pictureInPictureElement) {
       await document.exitPictureInPicture()
@@ -1462,17 +1481,20 @@ async function togglePip() {
       showSeekToast(t('localLibrary.player.pipWaitMetadata'), 'center')
       return
     }
+    // iPhone Safari 会拒绝标准接口，而 await 之后再调用备选接口已失去用户手势，
+    // 因此优先在本次点击的同步流程里调用 WebKit 展示模式。
+    if (supportsWebkitPip(el) && typeof el.webkitSetPresentationMode === 'function') {
+      if (el.paused) void el.play()
+      el.webkitSetPresentationMode('picture-in-picture')
+      if (await waitForWebkitPip(el)) return
+    }
     if (supportsStandardPip(el)) {
       await el.requestPictureInPicture()
       return
     }
-    if (supportsWebkitPip(el)) {
-      el.webkitSetPresentationMode?.('picture-in-picture')
-      return
-    }
-    showSeekToast(t('localLibrary.player.pipUnavailable'), 'center')
+    unavailable()
   } catch {
-    showSeekToast(t('localLibrary.player.pipUnavailable'), 'center')
+    unavailable()
   }
 }
 
