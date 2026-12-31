@@ -606,7 +606,12 @@ async function loadStreamForSource(
     const opened = playbackClock()
     const data = await api.get<StreamManifest>('mediaserver/stream-info', {
       ...playbackRequest,
-      params: { playback_control: 1, server: activeServer.value, itemid: itemId, media_source_id: sourceId || undefined },
+      params: {
+        playback_control: 1,
+        server: activeServer.value,
+        itemid: itemId,
+        media_source_id: sourceId || undefined,
+      },
     })
     if (seq !== loadSeq) return
     manifest.value = data
