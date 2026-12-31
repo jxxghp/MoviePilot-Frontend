@@ -532,6 +532,70 @@ describe('本地媒体库', () => {
     openSpy.mockRestore()
   })
 
+  it('进入片尾立即上报，服务端确认后原窗口按整剧真实未看数刷新，后续暂停不重复刷新', async () => {
+    let remaining = 3
+    const account = { user: { userID: 42 } }
+    calls.get.mockImplementation(async (url: string, { params } = {}) => {
+      if (url.endsWith('/library')) return [{ id: 'shows', name: '剧集' }]
+      if (url.endsWith('/clients')) return []
+      const series = { item_id: 'show', title: '星球', item_type: 'Series', unplayed_count: remaining }
+      if (url.endsWith('/browse')) return { items: [series], total_count: 1, has_more: false }
+      if (url.endsWith('/detail'))
+        return params.itemid === 'show'
+          ? series
+          : { item_id: 'e1', item_type: 'Episode', series_id: 'show', title: '启程', media_sources: [{ id: 'orig' }] }
+      if (url.endsWith('/stream-info'))
+        return {
+          content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=e1',
+          media_source_id: 'orig',
+          play_session_id: 'session',
+          duration_ms: 100_000,
+          completion_position_ms: 84_000,
+        }
+      return {}
+    })
+    calls.post
+      .mockResolvedValueOnce({ reported: true })
+      .mockResolvedValueOnce({ reported: false })
+      .mockResolvedValue({ reported: true })
+    const library = await renderWithProviders(Library, {
+      initialState: account,
+      initialRoute: '/media-library/local?library=shows',
+      global: {
+        stubs: { VScrollToTopBtn: true },
+        provide: { registerDynamicHeaderTab: vi.fn(), unregisterDynamicHeaderTab: vi.fn() },
+      },
+    })
+    await waitFor(() => expect(library.container.querySelector('.ll-watch-count')).toHaveTextContent('3'))
+    const player = await renderWithProviders(PlayerPage, {
+      initialState: account,
+      initialRoute: '/media-library/play?item=e1',
+    })
+    const video = player.container.querySelector('video')!
+    await waitFor(() => expect(video.src).toContain('itemid=e1'))
+    await fireEvent.playing(video)
+    video.currentTime = 83.999
+    await fireEvent.timeUpdate(video)
+    expect(calls.post).toHaveBeenCalledTimes(1)
+    video.currentTime = 84
+    await fireEvent.timeUpdate(video)
+    expect(calls.post).toHaveBeenLastCalledWith(
+      'mediaserver/progress',
+      expect.objectContaining({ state: 'playing', position_ms: 84000 }),
+      expect.anything(),
+    )
+    await fireEvent.timeUpdate(video)
+    expect(calls.post).toHaveBeenCalledTimes(2)
+    expect(library.container.querySelector('.ll-watch-count')).toHaveTextContent('3')
+    remaining = 1
+    await fireEvent.pause(video)
+    await waitFor(() => expect(library.container.querySelector('.ll-watch-count')).toHaveTextContent('1'))
+    await fireEvent.ended(video)
+    expect(
+      calls.get.mock.calls.filter(([url, config]) => url.endsWith('/detail') && config.params.itemid === 'show'),
+    ).toHaveLength(1)
+  })
+
   it('长季跨过第 100 集后仍可连播，换集停止消息沿用旧单集和原始播放会话', async () => {
     const requests: number[] = []
     calls.post.mockResolvedValue({ reported: true })

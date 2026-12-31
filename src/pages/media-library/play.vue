@@ -2,6 +2,8 @@
 import api from '@/api'
 import { guardPlayback, playbackClock, type ControlledManifest } from '@/utils/localPlaybackControl'
 import { localSeasonEpisodes } from '@/api/localEpisodes'
+import { useUserStore } from '@/stores'
+import { notifyLocalWatchChange } from '@/composables/useLocalWatchRefresh'
 import { getApiErrorMessage, resolveConnectionFailureReason } from '@/api/client'
 import { isAxiosError } from 'axios'
 import MediaArtworkPlaceholder from '@/components/MediaArtworkPlaceholder.vue'
@@ -109,6 +111,8 @@ interface ManifestChapter {
 /** 一次播放所绑定的来源、断点和进度会话。 */
 interface StreamManifest extends ControlledManifest {
   content_url: string
+  /** 本地视频当前版本的已看起点，达到时立即上报，播放仍可继续。 */
+  completion_position_ms?: number
   /** 外部服务器当前原画在 MP 上可用的 HLS 主清单。 */
   compatible_url?: string
   server?: string
@@ -165,6 +169,7 @@ interface WebkitDocument extends Document {
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const { t } = useI18n()
 let closeControl: (() => void) | undefined
 // 切换路由时先用上一会话的来源结算进度，再替换为新来源。
@@ -243,6 +248,8 @@ let reportSeq = 0
 let lastReportedAt = 0
 let sessionStarted = false
 let sessionStopped = false
+// 回执可能晚于切集。每份播放清单独立记录是否已发出片尾心跳和刷新通知。
+let completion = { sent: false, notified: false }
 let pendingSeekSeconds: number | null = null
 let hudHideTimer: ReturnType<typeof setTimeout> | undefined
 let splashTimer: ReturnType<typeof setTimeout> | undefined
@@ -465,9 +472,19 @@ function parseSubtitleCues(rawText: string): ParsedCue[] {
 function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
   const el = videoRef.value
   const info = manifest.value
-  const itemId = detail.value?.item_id
-  if (!el || !info || !itemId || sessionStopped || !sessionStarted) return
-  if (state === 'playing' && Date.now() - lastReportedAt < 10000) return
+  const item = detail.value
+  if (!el || !info || !item?.item_id || sessionStopped || !sessionStarted) return
+  const server = info.server || activeServer.value
+  const position = Math.round(el.currentTime * 1000)
+  const durationMs = Number.isFinite(el.duration) ? Math.round(el.duration * 1000) : undefined
+  // 服务端未探测到时长时，浏览器取得时长后也能及时上报。观看结果仍由服务端计算。
+  const boundary = info.completion_position_ms ?? (durationMs && Math.ceil(durationMs * 0.9))
+  const atCredits = server === LOCAL_SERVER && !!boundary && position >= boundary
+  const session = completion
+  const firstCreditsReport = atCredits && !session.sent
+  if (state === 'playing' && !firstCreditsReport && Date.now() - lastReportedAt < 10000) return
+  const userId = userStore.userID
+  if (atCredits) session.sent = true
   lastReportedAt = Date.now()
   if (state === 'stopped') sessionStopped = true
   const serial = ++reportSeq
@@ -475,25 +492,32 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
     .post<{ reported: boolean }>(
       'mediaserver/progress',
       {
-        server: info.server || activeServer.value,
-        item_id: itemId,
+        server,
+        item_id: item.item_id,
         media_source_id: info.media_source_id,
         play_session_id: info.play_session_id,
         seq: serial,
         state,
         platform: 'Web',
-        position_ms: Math.round(el.currentTime * 1000),
-        duration_ms: Number.isFinite(el.duration) ? Math.round(el.duration * 1000) : undefined,
+        position_ms: position,
+        duration_ms: durationMs,
         is_paused: el.paused,
         play_method: isHlsSource.value ? 'Transcode' : 'DirectPlay',
       },
       // 关闭或暂存页面时，断点仍需在路由跳转或页面冻结后完成发送。
-      state === 'stopped' || (state === 'paused' && document.hidden)
+      firstCreditsReport || state === 'stopped' || (state === 'paused' && document.hidden)
         ? { feedback: 'silent', skipNavigationCancellation: true, adapter: 'fetch', fetchOptions: { keepalive: true } }
         : { feedback: 'silent' },
     )
     .then(res => {
       if (info === manifest.value && serial === reportSeq) syncFailed.value = !res?.reported
+      if (atCredits && res?.reported && !session.notified && userId === userStore.userID) {
+        session.notified = true
+        notifyLocalWatchChange(
+          userId,
+          [item.item_id, item.season_id, item.series_id].filter((id): id is string => !!id),
+        )
+      }
     })
     .catch(() => {
       if (info === manifest.value && serial === reportSeq) syncFailed.value = true
@@ -524,6 +548,7 @@ function teardownVideo() {
   }
   sessionStarted = false
   sessionStopped = false
+  completion = { sent: false, notified: false }
   manifest.value = undefined
   loadedSubtitles.value = []
   isPlaying.value = false

@@ -9,6 +9,7 @@ import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/componen
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useTheme } from 'vuetify'
 import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
+import { useLocalWatchRefresh } from '@/composables/useLocalWatchRefresh'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { usePWA } from '@/composables/usePWA'
 import { nativeChromeActive } from '@/native/layout'
@@ -1642,6 +1643,40 @@ async function handleInfiniteLoad({ done }: { done: (status: 'empty' | 'error' |
     }
   }
 }
+
+/** 播放窗口确认进度后，原位刷新相关卡片。筛选和续播列表的成员可能改变，交给服务端重新取页。 */
+useLocalWatchRefresh(ids => {
+  if (!isPageActive.value || route.path !== base) {
+    if (loadedServer === LOCAL_SERVER) loadedFullPath = ''
+    return
+  }
+  if (!isLocalScope.value) return
+  if (busy.value || (!route.query.item && (shelf.value === 'playing' || played.value))) {
+    void load()
+    return
+  }
+  const rows = [detail.value, parent.value, ...items.value, ...seriesEpisodes.value, ...siblingEpisodes.value]
+  const revision = sequence
+  for (const itemid of new Set(ids)) {
+    const targets = rows.filter((row): row is Item => row?.item_id === itemid)
+    if (!targets.length) continue
+    void api
+      .get<Item>('mediaserver/detail', { params: { server: LOCAL_SERVER, itemid }, feedback: 'silent' })
+      .then(updated => {
+        if (sequence !== revision || userStore.userID !== userID || !isLocalScope.value) return
+        for (const row of targets) {
+          row.played = updated.played
+          row.unplayed_count = updated.unplayed_count
+          row.played_percentage = updated.played_percentage
+          row.percent = updated.played_percentage
+        }
+      })
+      .catch(() => {
+        // 保留已显示的计数，恢复页面时重新核对。
+        if (sequence === revision) loadedFullPath = ''
+      })
+  }
+})
 
 /** 先取得服务端回执，再更新当前条目的收藏/已看状态。 */
 async function toggle(field: 'played' | 'favorite') {

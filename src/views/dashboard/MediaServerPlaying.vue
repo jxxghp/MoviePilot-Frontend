@@ -8,6 +8,7 @@ import DashboardMediaState from '@/components/misc/DashboardMediaState.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useDashboardMediaGridCapacity } from '@/composables/useDashboardMediaGridCapacity'
 import { useDashboardSnapshot } from '@/composables/useDashboardSnapshot'
+import { useLocalWatchRefresh } from '@/composables/useLocalWatchRefresh'
 import { useUserStore } from '@/stores'
 import {
   dashboardMediaServer,
@@ -28,6 +29,7 @@ syncDashboardMediaServer(userStore.userID)
 const PLAYING_CARD_MIN_WIDTH = 240
 const MEDIA_GRID_HORIZONTAL_PADDING = 40
 
+/** 按服务器区分相同编号的续播条目。 */
 interface DashboardPlayingItem extends MediaServerPlayItem {
   /** 媒体项所属的配置服务器名称，用于跨服务器稳定去重。 */
   dashboardServer: string
@@ -84,6 +86,7 @@ const displayedPlayingList = computed(() => {
   return filtered.slice(0, playingItemCount.value)
 })
 
+/** 记住当前账号的仪表板媒体服务器选择。 */
 function selectServer(server: string) {
   updateDashboardMediaServer(userStore.userID, server)
 }
@@ -176,6 +179,16 @@ async function loadData() {
   loadFailed.value = false
   isLoading.value = false
 }
+
+// 重新取回列表，让下一条可续播记录补上已看条目留下的位置。
+useLocalWatchRefresh(ids => {
+  if (
+    playingList.value.some(
+      row => isLocalServer(row.dashboardServer) && ids.includes(String(row.item_id ?? row.id ?? '')),
+    )
+  )
+    void loadData()
+})
 
 watch(playingItemCount, count => {
   if (count <= 0) return

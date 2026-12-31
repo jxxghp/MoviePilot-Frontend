@@ -8,6 +8,7 @@ import DashboardMediaState from '@/components/misc/DashboardMediaState.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useDashboardMediaGridCapacity } from '@/composables/useDashboardMediaGridCapacity'
 import { useDashboardSnapshot } from '@/composables/useDashboardSnapshot'
+import { useLocalWatchRefresh } from '@/composables/useLocalWatchRefresh'
 import { useUserStore } from '@/stores'
 import {
   dashboardMediaServer,
@@ -28,6 +29,7 @@ syncDashboardMediaServer(userStore.userID)
 const LATEST_CARD_MIN_WIDTH = 144
 const MEDIA_GRID_HORIZONTAL_PADDING = 40
 
+/** 最近入库条目与其来源，用于多服务器交替展示。 */
 interface DashboardLatestEntry {
   item: MediaServerPlayItem
   server: string
@@ -83,6 +85,7 @@ const visibleLatestEntries = computed<DashboardLatestEntry[]>(() => {
   return merged
 })
 
+/** 记住当前账号的仪表板媒体服务器选择。 */
 function selectServer(server: string) {
   updateDashboardMediaServer(userStore.userID, server)
 }
@@ -194,6 +197,16 @@ async function loadData() {
   loadFailed.value = false
   isLoading.value = false
 }
+
+// 重新核对整剧未看数，跨季播放和重复上报都不在本地累减。
+useLocalWatchRefresh(ids => {
+  if (
+    Object.entries(latestList.value).some(
+      ([server, rows]) => isLocalServer(server) && rows.some(row => ids.includes(String(row.item_id ?? row.id ?? ''))),
+    )
+  )
+    void loadData()
+})
 
 watch(latestItemCount, count => {
   if (count <= 0) return
