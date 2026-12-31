@@ -1831,17 +1831,6 @@ onBeforeUnmount(() => {
       @pointerleave="handleControlBarPointerLeave"
     >
       <button
-        v-if="prevEpisode"
-        type="button"
-        class="cinema-center-btn cinema-tip-trigger"
-        :data-tooltip="t('localLibrary.prevEpisode')"
-        :aria-label="t('localLibrary.prevEpisode')"
-        @click="switchEpisode(prevEpisode)"
-      >
-        <VIcon icon="mdi-skip-previous" size="26" />
-      </button>
-
-      <button
         type="button"
         class="cinema-center-btn cinema-tip-trigger"
         :data-tooltip="t('localLibrary.player.rewind10')"
@@ -1869,17 +1858,6 @@ onBeforeUnmount(() => {
         @click="seekBy(10)"
       >
         <VIcon icon="mdi-fast-forward-10" size="26" />
-      </button>
-
-      <button
-        v-if="nextEpisode"
-        type="button"
-        class="cinema-center-btn cinema-tip-trigger"
-        :data-tooltip="t('localLibrary.nextEpisode')"
-        :aria-label="t('localLibrary.nextEpisode')"
-        @click="switchEpisode(nextEpisode)"
-      >
-        <VIcon icon="mdi-skip-next" size="26" />
       </button>
     </div>
 
