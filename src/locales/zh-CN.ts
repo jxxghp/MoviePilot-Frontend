@@ -157,6 +157,7 @@ export default {
       'pip': '画中画',
       'pipWaitMetadata': '视频加载完成后可使用画中画',
       'pipUnavailable': '当前浏览器暂不支持画中画',
+      'pipStandaloneHint': '主屏幕模式下无法使用画中画，请用 Safari 标签页打开播放页',
       'fullscreen': '全屏',
       'exitFullscreen': '退出全屏',
       'fullscreenUnavailable': '当前浏览器暂不支持全屏',

@@ -157,6 +157,7 @@ export default {
       'pip': '子母畫面',
       'pipWaitMetadata': '影片載入完成後可使用子母畫面',
       'pipUnavailable': '目前瀏覽器暫不支援子母畫面',
+      'pipStandaloneHint': '主畫面模式下無法使用子母畫面，請用 Safari 分頁開啟播放頁',
       'fullscreen': '全螢幕',
       'exitFullscreen': '離開全螢幕',
       'fullscreenUnavailable': '目前瀏覽器暫不支援全螢幕',
