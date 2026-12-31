@@ -2197,7 +2197,8 @@ onBeforeUnmount(() => {
                 @load="handleInfiniteLoad"
               >
                 <template #loading>
-                  <div class="ll-load-more__spinner">
+                  <!-- 该槽在 intersect 模式下始终渲染（兼作触底哨兵），仅在真正续载下一页时显示进度。 -->
+                  <div v-if="loadingMore" class="ll-load-more__spinner">
                     <VProgressCircular indeterminate size="20" width="2.5" color="primary" />
                     <span>{{ t('common.loading') }}</span>
                   </div>
