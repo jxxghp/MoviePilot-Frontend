@@ -410,6 +410,30 @@ async function querySystemUptime() {
   }
 }
 
+/** 解析主程序版本号为可比较分段，支持 `v3.4.2` 与 `v3.4.2-N` 两种格式。 */
+function parseReleaseVersion(version: string) {
+  const match = version.match(/^v?(\d+)\.(\d+)\.(\d+)(?:-(\d+))?$/)
+  if (!match) return null
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+    build: match[4] !== undefined ? Number(match[4]) : -1,
+  }
+}
+
+/** 判断版本 a 是否严格高于版本 b；任一格式非法时返回 false。 */
+function isVersionNewer(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false
+  const pa = parseReleaseVersion(a)
+  const pb = parseReleaseVersion(b)
+  if (!pa || !pb) return false
+  if (pa.major !== pb.major) return pa.major > pb.major
+  if (pa.minor !== pb.minor) return pa.minor > pb.minor
+  if (pa.patch !== pb.patch) return pa.patch > pb.patch
+  return pa.build > pb.build
+}
+
 /** 只展示主程序正式版本，避免独立工具 Release 混入历史及最新版本判断。 */
 async function queryAllRelease() {
   try {
@@ -493,7 +517,7 @@ onBeforeUnmount(() => {
                       <span class="flex-grow flex flex-row items-center truncate">
                         <code class="truncate">{{ systemEnv.VERSION }}</code>
                         <a
-                          v-if="latestRelease === systemEnv.VERSION"
+                          v-if="latestRelease && systemEnv.VERSION && !isVersionNewer(latestRelease, systemEnv.VERSION)"
                           href="https://github.com/jxxghp/MoviePilot/releases"
                           target="_blank"
                           rel="noopener noreferrer"
@@ -734,7 +758,7 @@ onBeforeUnmount(() => {
                       {{ t('setting.about.viewChangelog') }}
                     </VBtn>
                     <VBtn
-                      v-if="release.tag_name === latestRelease && latestRelease !== systemEnv.VERSION"
+                      v-if="release.tag_name === latestRelease && isVersionNewer(latestRelease, systemEnv.VERSION)"
                       color="primary"
                       variant="tonal"
                       :loading="updating"

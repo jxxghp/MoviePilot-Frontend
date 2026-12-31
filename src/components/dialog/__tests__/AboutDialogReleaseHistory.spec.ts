@@ -29,9 +29,9 @@ function release(tag: string) {
 }
 
 /** 使用旧后端返回的混合 Release 列表挂载关于弹窗。 */
-async function renderReleaseHistory(releases: unknown[]) {
+async function renderReleaseHistory(releases: unknown[], version = 'v3.1.2-1') {
   mocks.apiGet.mockImplementation((path: string) => {
-    if (path === 'system/env') return Promise.resolve({ VERSION: 'v3.1.2-1' })
+    if (path === 'system/env') return Promise.resolve({ VERSION: version })
     if (path === 'system/versions') return Promise.resolve(releases)
     if (path === 'dashboard/processes') return Promise.resolve([])
     if (path === 'site/supporting') return Promise.resolve({})
@@ -104,5 +104,19 @@ describe('AboutDialog application release history', () => {
     await fireEvent.click(upgradeButton)
     expect(mocks.checkStatus).toHaveBeenCalled()
     expect(mocks.requestMenuUpdate).toHaveBeenCalledWith('application')
+  })
+
+  it('hides the upgrade button and marks current as latest when the running version is newer than the latest release', async () => {
+    // 当前运行版本 v3.4.2 高于最新正式 Release v3.1.2-1，不应再提供「立即升级」。
+    await renderReleaseHistory([release('v3.1.2-1'), release('v3.1.1')], 'v3.4.2')
+
+    const latestCard = (await screen.findByText('v3.1.2-1', { selector: 'span.text-lg' })).closest(
+      'div.mb-3',
+    ) as HTMLElement
+    // 最新 Release 卡片不出现「升级」按钮。
+    expect(within(latestCard).queryByRole('button', { name: '升级' })).not.toBeInTheDocument()
+
+    // 当前版本高于最新 Release，仍应在软件版本旁标记「最新」。
+    expect(await screen.findByText('最新')).toBeInTheDocument()
   })
 })
