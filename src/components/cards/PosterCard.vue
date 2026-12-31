@@ -260,13 +260,18 @@ const nativeCardMenu = computed(() =>
   text-wrap: wrap;
 }
 
+/* 显式关闭全局 body 的 text-wrap: pretty，避免 WebKit 在窄海报内提前折行并过早截断。 */
 .poster-card-overview {
+  flex: 0 0 auto;
+  inline-size: 100%;
+  min-inline-size: 0;
   min-block-size: 0;
   margin: 0;
   color: var(--mp-on-media-muted);
   font-size: var(--mp-text-caption);
   line-height: 1.38;
   overflow-wrap: anywhere;
+  text-wrap: wrap;
 }
 
 @container (width < 144px) {
