@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T">
 import { findNearestScrollTarget, invalidateScrollTargetCache, type ScrollTarget } from '@/utils/scrollTarget'
 import type { ComponentPublicInstance } from 'vue'
 
@@ -7,7 +7,7 @@ type ItemKey = string | number
 const props = withDefaults(
   defineProps<{
     /** 完整业务列表，slot 按调用方数据结构渲染，可见窗口不修改原数组。 */
-    items: any[]
+    items: T[]
     /** 自动分列时允许的最小条目宽度，单位为 CSS 像素。 */
     minItemWidth?: number
     /** 未提供固定高度估值时，按条目宽度乘此比率估算高度。 */
@@ -29,7 +29,7 @@ const props = withDefaults(
     /** overlay 默认完整挂载以保证弹窗交互；仅在调用方能接受虚拟回收时显式开启。 */
     virtualizeInOverlay?: boolean
     /** 稳定业务键；缺省使用索引，列表重排需显式传入。 */
-    getItemKey?: (item: any, index: number) => string | number
+    getItemKey?(item: NoInfer<T>, index: number): ItemKey | undefined
   }>(),
   {
     minItemWidth: 144,
@@ -49,7 +49,7 @@ const props = withDefaults(
 /** 当前虚拟窗口向原业务 slot 透传的条目及稳定身份。 */
 interface VirtualCell {
   /** 透传给条目 slot 的业务对象。 */
-  item: any
+  item: T
   /** 完整列表中的零基索引。 */
   index: number
   /** DOM 与测高缓存共同使用的稳定键。 */
@@ -385,12 +385,9 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max)
 }
 
-function getComparableKey(item: any, index: number): ItemKey {
-  if (props.getItemKey) {
-    return props.getItemKey(item, index)
-  }
-
-  return index
+/** 未提供键或条目尚未分配业务编号时，按当前列表位置区分卡片。 */
+function getComparableKey(item: T, index: number): ItemKey {
+  return props.getItemKey?.(item, index) ?? index
 }
 
 function getFallbackLayoutWidth() {
@@ -1250,7 +1247,8 @@ watch(
           class="progressive-card-grid__item"
           :data-progressive-grid-index="cell.index"
         >
-          <slot :item="cell.item" :index="cell.index" />
+          <!-- 复用网格已测量的列宽，卡片无需为响应式图片另建尺寸监听器。 -->
+          <slot :item="cell.item" :index="cell.index" :column-width="layoutWidth > 0 ? columnWidth : undefined" />
         </div>
       </div>
       <div

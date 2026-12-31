@@ -495,7 +495,7 @@ const heroPosterSrc = computed(() => {
 const heroPreview = computed(() => {
   const width = router.options.history.state?.localPosterWidth
   const item = currentItem.value
-  if (!item || route.query.item !== item.item_id || (width !== 768 && width !== 1280)) return ''
+  if (!item || route.query.item !== item.item_id || (width !== 512 && width !== 768 && width !== 1280)) return ''
   const raw = width === 1280 ? item.thumb || item.backdrop : item.poster || item.image || item.thumb
   if (!raw || localResource(raw) !== heroPosterSrc.value) return ''
   const preview = localResource(raw, width)
@@ -950,11 +950,11 @@ function formatHeroPlayLabel(ep?: Item): string {
 }
 
 /** 进入下一层级（电影/剧集/季/单集/专辑/单曲）。 */
-function openItem(item: LocalLibraryCardItem, episode = false) {
+function openItem(item: LocalLibraryCardItem, episode = false, posterWidth: 512 | 768 = 768) {
   const query: Record<string, string> = {}
   if (selected.value) query.library = selected.value
   query.item = item.item_id
-  void router.push({ path: base, query, state: { localPosterWidth: episode ? 1280 : 768 } })
+  void router.push({ path: base, query, state: { localPosterWidth: episode ? 1280 : posterWidth } })
 }
 
 /** 跳转到当前单集或分季所属的剧集/分季，避免切换路由瞬间读取空对象。 */
@@ -2127,12 +2127,13 @@ onBeforeUnmount(() => {
                   :gap="posterGap"
                   :get-item-key="posterKey"
                 >
-                  <template #default="{ item: row }">
+                  <template #default="{ item: row, columnWidth }">
                     <LocalLibraryCard
                       :item="row"
+                      :column-width="columnWidth"
                       variant="poster"
                       :active="row.item_id === audioCurrentId"
-                      @open="openItem(row)"
+                      @open="(entry, width) => openItem(entry, false, width)"
                       @play="
                         playInMiniAudio(
                           row,

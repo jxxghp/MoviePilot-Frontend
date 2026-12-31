@@ -16,6 +16,7 @@ import {
 } from '@/utils/localLibrary'
 import { getNavMenus } from '@/router/i18n-menu'
 import Library from '@/pages/media-library/local.vue'
+import LocalLibraryCard from '@/components/cards/LocalLibraryCard.vue'
 import PlayerPage from '@/pages/media-library/play.vue'
 import Settings from '@/views/setting/LocalLibrarySettings.vue'
 
@@ -229,6 +230,43 @@ describe('本地媒体库', () => {
       { parent_id: 's1', start_index: 0, limit: 20 },
       { parent_id: 's1', start_index: 20, limit: 20 },
     ])
+  })
+
+  it('网格竖版海报按实测列宽提供两档，进入详情只携带已加载的小图档位', async () => {
+    const poster = '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=1&index=-1'
+    const item = { item_id: '1', item_type: 'Movie', title: '卡片', poster }
+    const onOpen = vi.fn()
+    const image = defineComponent({
+      props: { src: String, srcset: String, sizes: String },
+      emits: ['load'],
+      template: `<img :src="src" :srcset="srcset" :sizes="sizes" @load="$emit('load', $event.target.currentSrc)" />`,
+    })
+    const view = await renderWithProviders(LocalLibraryCard, {
+      props: { item, columnWidth: 160, onOpen },
+      global: { stubs: { VImg: image } },
+    })
+    const img = view.container.querySelector('img')!
+    const small = localResource(poster, 512)
+    const large = localResource(poster, 768)
+    expect(img.src).toBe(large)
+    expect(img.srcset).toBe(`${small} 512w, ${large} 768w`)
+    expect(img.sizes).toBe('192px')
+    Object.defineProperty(img, 'currentSrc', { value: small, configurable: true })
+    await fireEvent.load(img)
+    await fireEvent.click(screen.getByRole('button', { name: '卡片' }))
+    expect(onOpen).toHaveBeenLastCalledWith(item, 512)
+    await view.rerender({ columnWidth: 260 })
+    expect(img.sizes).toBe('312px')
+    Object.defineProperty(img, 'currentSrc', { value: large })
+    await fireEvent.load(img)
+    await fireEvent.click(screen.getByRole('button', { name: '卡片' }))
+    expect(onOpen).toHaveBeenLastCalledWith(item)
+    await view.rerender({ item: { ...item, item_type: 'MusicAlbum' } })
+    expect(img.srcset).toBe('')
+    expect(img.src).toBe(large)
+    await view.rerender({ item, columnWidth: undefined })
+    expect(img.srcset).toBe('')
+    expect(img.src).toBe(large)
   })
 
   it('按实例路径重建播放地址，不把登录信息带到外站或其它接口', () => {

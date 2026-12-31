@@ -35,6 +35,8 @@ export interface LocalLibraryCardItem {
 interface Props {
   item: LocalLibraryCardItem
   variant?: 'poster' | 'episode'
+  /** 虚拟网格测得的卡片宽度，未测量时使用原规格。 */
+  columnWidth?: number
   fallbackArtwork?: string
   active?: boolean
 }
@@ -46,7 +48,8 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<{
-  open: [item: LocalLibraryCardItem]
+  /** 详情可复用实际加载的小图档位，不传资源地址。 */
+  open: [item: LocalLibraryCardItem, previewWidth?: 512]
   play: [item: LocalLibraryCardItem]
 }>()
 
@@ -80,6 +83,21 @@ const rawPosterSrc = computed(() =>
   localResource(props.item.poster || props.item.image || props.item.thumb || props.fallbackArtwork, 768),
 )
 
+// 只为网格竖版海报提供候选。浏览器会随列宽、缩放和显示器密度重新选图。
+const smallPoster = computed(() => {
+  if (!props.columnWidth || isMusicItem.value || !props.item.poster || props.variant !== 'poster') return ''
+  const url = localResource(props.item.poster, 512)
+  return url !== rawPosterSrc.value ? url : ''
+})
+const posterCandidates = computed(() =>
+  smallPoster.value ? `${smallPoster.value} 512w, ${rawPosterSrc.value} 768w` : undefined,
+)
+// 为封面裁切、悬停放大和非整数像素保留余量，宁可提前选用较清晰的档位。
+const posterSizes = computed(() =>
+  smallPoster.value && props.columnWidth ? `${Math.ceil(props.columnWidth * 1.2)}px` : undefined,
+)
+const loadedSmallPoster = ref(false)
+
 const rawEpisodeSrc = computed(() =>
   localResource(
     props.item.thumb || props.item.backdrop || props.fallbackArtwork || props.item.poster || props.item.image,
@@ -90,17 +108,20 @@ const rawEpisodeSrc = computed(() =>
 const isImageLoaded = ref(false)
 const imageError = ref(false)
 watch([rawPosterSrc, rawEpisodeSrc], () => {
+  loadedSmallPoster.value = false
   isImageLoaded.value = false
   imageError.value = false
 })
 
 /** 当前图片已经解码，允许淡入。 */
-function handleImageLoad() {
+function handleImageLoad(src?: string) {
+  loadedSmallPoster.value = Boolean(src && src === smallPoster.value)
   isImageLoaded.value = true
 }
 
 /** 取图失败时显示原有占位内容。 */
 function handleImageError() {
+  loadedSmallPoster.value = false
   isImageLoaded.value = false
   imageError.value = true
 }
@@ -170,7 +191,8 @@ const posterSubtitle = computed(() => {
 
 /** 把当前可见条目交给父页面导航。 */
 function handleOpen() {
-  emit('open', props.item)
+  if (loadedSmallPoster.value) emit('open', props.item, 512)
+  else emit('open', props.item)
 }
 
 /** 快捷播放只触发一次播放请求，不再冒泡到卡片的详情导航。 */
@@ -268,6 +290,8 @@ function handleQuickPlay(event: Event) {
       <VImg
         v-if="hasPosterImage"
         :src="rawPosterSrc"
+        :srcset="posterCandidates"
+        :sizes="posterSizes"
         :aspect-ratio="isMusicItem ? 1 : 2 / 3"
         transition="fade-transition"
         cover
