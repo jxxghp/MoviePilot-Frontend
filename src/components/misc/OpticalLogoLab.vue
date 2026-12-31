@@ -487,6 +487,8 @@ let RoomEnvironmentClass: typeof import('three/examples/jsm/environments/RoomEnv
   null
 
 let renderer: ThreeWebGLRenderer | null = null
+// 运行库尚在下载时，上下文仍归组件所有，卸载时不能等渲染器接管。
+let pendingContext: WebGL2RenderingContext | null = null
 // Three 的异步就绪轮询消费 compile 返回的集合；退休时清空该集合，阻止轮询已释放的 program。
 const compilingMaterials = new WeakMap<ThreeWebGLRenderer, Set<Set<ThreeMaterial>>>()
 let composer: EffectComposerInstance | null = null
@@ -2499,6 +2501,7 @@ function handleReducedMotionChange(event?: MediaQueryListEvent) {
   }
 }
 
+/** 丢失上下文后立即退出旧场景，并保留浏览器恢复入口。 */
 function handleContextLost(event: Event) {
   event.preventDefault()
   isReady.value = false
@@ -2507,11 +2510,13 @@ function handleContextLost(event: Event) {
   destroyScene(false)
 }
 
+/** 在恢复后的画布上重新初始化，作废前一次加载。 */
 function handleContextRestored() {
   destroyScene(false)
   void initializeScene()
 }
 
+/** 仅在画布通过 WebGL 准入后才下载渲染器和后处理模块。 */
 async function loadRuntime() {
   if (THREE && gsapApi) return
   const [
@@ -2676,9 +2681,6 @@ async function initializeScene() {
   if (!canvas) return
   phase.value = 'loading'
   try {
-    await loadRuntime()
-    if (token !== generation) return
-    const T = requireThree()
     const context = createDecorativeWebGLContext(canvas, {
       alpha: true,
       antialias: true,
@@ -2688,6 +2690,10 @@ async function initializeScene() {
       phase.value = 'fallback'
       return
     }
+    pendingContext = context
+    await loadRuntime()
+    if (token !== generation) return
+    const T = requireThree()
     renderer = new T.WebGLRenderer({
       alpha: true,
       antialias: true,
@@ -2696,6 +2702,7 @@ async function initializeScene() {
       failIfMajorPerformanceCaveat: true,
       powerPreference: 'high-performance',
     })
+    pendingContext = null
     renderer.setClearColor(0x000000, 0)
     renderer.outputColorSpace = T.SRGBColorSpace
     renderer.toneMapping = T.ACESFilmicToneMapping
@@ -2737,8 +2744,11 @@ async function initializeScene() {
   }
 }
 
+/** 释放当前代拥有的场景，卸载时一并归还尚未交给渲染器的上下文。 */
 function destroyScene(forceContextLoss: boolean) {
   generation += 1
+  if (forceContextLoss) pendingContext?.getExtension('WEBGL_lose_context')?.loseContext()
+  pendingContext = null
   cancelSceneCompilation()
   gsapApi?.ticker.remove(renderTick)
   killMotionTimelines()
@@ -2854,10 +2864,22 @@ onMounted(async () => {
   await nextTick()
   firstPaintFrameId = window.requestAnimationFrame(() => {
     firstPaintFrameId = null
-    initializeFrameId = window.requestAnimationFrame(() => {
+    const deadline = performance.now() + 250
+    /** 冷启动时两次动画帧仍可能早于首屏合成。留出绘制机会，避免同步创建 WebGL 上下文阻塞首屏。 */
+    function startAfterPaint() {
       initializeFrameId = null
-      if (rootRef.value) void initializeScene()
-    })
+      if (!rootRef.value) return
+      if (
+        performance.now() < deadline &&
+        window.PerformanceObserver?.supportedEntryTypes?.includes('paint') &&
+        performance.getEntriesByName('first-contentful-paint', 'paint').length === 0
+      ) {
+        initializeFrameId = window.requestAnimationFrame(startAfterPaint)
+        return
+      }
+      void initializeScene()
+    }
+    initializeFrameId = window.requestAnimationFrame(startAfterPaint)
   })
 })
 

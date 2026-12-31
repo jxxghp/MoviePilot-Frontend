@@ -95,11 +95,6 @@
       "count": 3
     }
   },
-  "src/components/misc/ProgressiveCardGrid.vue": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
   "src/components/pwa/PWAInstallPrompt.vue": {
     "@typescript-eslint/no-unused-vars": {
       "count": 3

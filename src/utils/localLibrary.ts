@@ -118,12 +118,25 @@ export function updateDashboardMediaServer(userId: number, server: string): void
 }
 
 /** 将指定媒体服务器的代理资源映射到当前实例，保留反代子路径并丢弃后端主机。 */
-export function mediaServerResource(raw: string | null | undefined, server: string | undefined): string {
+export function mediaServerResource(
+  raw: string | null | undefined,
+  server: string | undefined,
+  posterWidth?: 512 | 768 | 1280,
+): string {
   if (!raw) return ''
   try {
     const url = new URL(raw, location.href)
     const match = url.pathname.match(/\/api\/v1\/mediaserver\/(stream|chapter-image|stream-subtitle)$/)
     if (!match || !server || url.searchParams.get('server') !== server) return ''
+    // 仅内建库的作品图片使用缩略图，外部服务器、封面、章节及播放地址保持原查询。
+    if (
+      server === LOCAL_SERVER &&
+      posterWidth &&
+      match[1] === 'chapter-image' &&
+      ['-1', '-2', '-3'].includes(url.searchParams.get('index') ?? '')
+    ) {
+      url.searchParams.set('poster_width', String(posterWidth))
+    }
     return new URL(import.meta.env.VITE_API_BASE_URL + 'mediaserver/' + match[1] + url.search, location.href).href
   } catch {
     return ''
@@ -131,8 +144,8 @@ export function mediaServerResource(raw: string | null | undefined, server: stri
 }
 
 /** 本地库图片与音视频只接受绑定内置服务器的同源代理地址。 */
-export function localResource(raw?: string | null) {
-  return mediaServerResource(raw, LOCAL_SERVER)
+export function localResource(raw?: string | null, posterWidth?: 512 | 768 | 1280) {
+  return mediaServerResource(raw, LOCAL_SERVER, posterWidth)
 }
 
 /** 服务端会用 null 表示没有季集信息，特别篇的季号 0 则要保留。 */

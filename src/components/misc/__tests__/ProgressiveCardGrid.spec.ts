@@ -36,6 +36,23 @@ describe('ProgressiveCardGrid scroll target lifecycle', () => {
     })
   })
 
+  it('按测量的轨道宽度和间距向卡片传递列宽，未分配业务键的行仍可独立渲染', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(656)
+    try {
+      const { container } = render(ProgressiveCardGrid, {
+        props: { items: [{}, {}], minItemWidth: 144, gap: 16, getItemKey: () => undefined },
+        slots: {
+          default: ({ columnWidth }: { columnWidth: number }) => h('span', String(columnWidth)),
+        },
+      })
+      await waitFor(() => {
+        expect([...container.querySelectorAll('span')].map(node => node.textContent)).toEqual(['152', '152'])
+      })
+    } finally {
+      width.mockRestore()
+    }
+  })
+
   it('exposes the complete virtual track as a layout size source', () => {
     const { container } = render(ProgressiveCardGrid, {
       props: {

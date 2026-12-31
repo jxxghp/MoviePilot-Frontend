@@ -1015,7 +1015,22 @@
         document.body.style.removeProperty('overflow')
       }
 
+      // 启动层解析后立即启用主样式，让 WebKit 在执行应用脚本前有机会完成首帧。
+      function applyLaunchStyles() {
+        const hint = document.head.querySelector('link[rel="preload"][as="style"][data-launch-style]')
+        if (!hint) return
+
+        // 单独监听样式表，避免把预加载的完成事件当成 CSS 已解析。沿用原地址、跨域模式与层叠顺序。
+        const sheet = hint.cloneNode(false)
+        sheet.removeAttribute('as')
+        sheet.rel = 'stylesheet'
+        hint.removeAttribute('data-launch-style')
+        sheet.onload = sheet.onerror = () => sheet.removeAttribute('data-launch-style')
+        hint.after(sheet)
+      }
+
       removeNativeLoadingLayer()
+      applyLaunchStyles()
     </script>
     <script type="module" src="/src/main.ts"></script>
   </body>

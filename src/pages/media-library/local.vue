@@ -491,6 +491,16 @@ const heroPosterSrc = computed(() => {
   return ''
 })
 
+// 切换详情会重建页面。路由状态只传卡片尺寸，图片仍由当前获授权的条目提供。
+const heroPreview = computed(() => {
+  const width = router.options.history.state?.localPosterWidth
+  const item = currentItem.value
+  if (!item || route.query.item !== item.item_id || (width !== 512 && width !== 768 && width !== 1280)) return ''
+  const raw = width === 1280 ? item.thumb || item.backdrop : item.poster || item.image || item.thumb
+  if (!raw || localResource(raw) !== heroPosterSrc.value) return ''
+  const preview = localResource(raw, width)
+  return preview !== heroPosterSrc.value ? preview : ''
+})
 const heroImageError = ref(false)
 watch(heroPosterSrc, () => {
   heroImageError.value = false
@@ -940,11 +950,11 @@ function formatHeroPlayLabel(ep?: Item): string {
 }
 
 /** 进入下一层级（电影/剧集/季/单集/专辑/单曲）。 */
-function openItem(item: LocalLibraryCardItem) {
+function openItem(item: LocalLibraryCardItem, episode = false, posterWidth: 512 | 768 = 768) {
   const query: Record<string, string> = {}
   if (selected.value) query.library = selected.value
   query.item = item.item_id
-  void router.push({ path: base, query })
+  void router.push({ path: base, query, state: { localPosterWidth: episode ? 1280 : posterWidth } })
 }
 
 /** 跳转到当前单集或分季所属的剧集/分季，避免切换路由瞬间读取空对象。 */
@@ -2117,12 +2127,13 @@ onBeforeUnmount(() => {
                   :gap="posterGap"
                   :get-item-key="posterKey"
                 >
-                  <template #default="{ item: row }">
+                  <template #default="{ item: row, columnWidth }">
                     <LocalLibraryCard
                       :item="row"
+                      :column-width="columnWidth"
                       variant="poster"
                       :active="row.item_id === audioCurrentId"
-                      @open="openItem(row)"
+                      @open="(entry, width) => openItem(entry, false, width)"
                       @play="
                         playInMiniAudio(
                           row,
@@ -2162,7 +2173,13 @@ onBeforeUnmount(() => {
       <!-- 全宽延伸至顶部导航背后的沉浸式海报/背景图 -->
       <template v-if="heroBackdrop">
         <div class="vue-media-back vue-media-back-image absolute left-0 top-0 w-full h-96">
-          <VImg class="h-96" position="top" :src="heroBackdrop" cover />
+          <VImg
+            class="h-96"
+            position="top"
+            :src="heroBackdrop"
+            :lazy-src="heroBackdrop === heroPosterSrc ? heroPreview : undefined"
+            cover
+          />
         </div>
         <div class="vue-media-back vue-media-back-overlay absolute left-0 top-0 w-full h-96" />
       </template>
@@ -2217,7 +2234,8 @@ onBeforeUnmount(() => {
                 @error="heroImageError = true"
               >
                 <template #placeholder>
-                  <div class="w-full h-full">
+                  <img v-if="heroPreview" :src="heroPreview" alt="" class="w-full h-full object-cover" />
+                  <div v-else class="w-full h-full">
                     <VSkeletonLoader
                       class="ll-skeleton-fill object-cover"
                       :class="isAudioDetail || isAlbumView ? 'aspect-square' : 'aspect-w-2 aspect-h-3'"
@@ -2553,7 +2571,7 @@ onBeforeUnmount(() => {
                     :fallback-artwork="detail.backdrop || detail.poster"
                     :active="ep.item_id === detail.item_id"
                     class="ll-episode-strip__item"
-                    @open="openItem(ep)"
+                    @open="openItem(ep, true)"
                     @play="launchPlayerWindow(ep.item_id)"
                   />
                 </div>
@@ -2662,7 +2680,7 @@ onBeforeUnmount(() => {
                       variant="episode"
                       :fallback-artwork="activeSeasonObj?.backdrop || parent.backdrop || parent.poster"
                       class="ll-episode-strip__item"
-                      @open="openItem(ep)"
+                      @open="openItem(ep, true)"
                       @play="launchPlayerWindow(ep.item_id)"
                     />
                   </div>
@@ -2817,7 +2835,7 @@ onBeforeUnmount(() => {
                     variant="episode"
                     :fallback-artwork="parent.backdrop || parent.poster"
                     class="ll-episode-strip__item"
-                    @open="openItem(ep)"
+                    @open="openItem(ep, true)"
                     @play="launchPlayerWindow(ep.item_id)"
                   />
                 </div>

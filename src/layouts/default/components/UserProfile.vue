@@ -26,6 +26,7 @@ import type { SystemUpdateItemStatus } from '@/api/types'
 import { useLocalStorage } from '@vueuse/core'
 import { COMMUNITY_AUTH_CHANGED_EVENT, useCommunityContribution } from '@/composables/useCommunityContribution'
 import CommunityMedalEntry from '@/layouts/default/components/CommunityMedalEntry.vue'
+import { medalArt, warmMedalArt } from '@/utils/communityMedalArt'
 import { isMedalKey, unseenMedalKeys } from '@/utils/communityMedals'
 import { useNativeGlobalAction, type NativePanelEntry, type NativePanelSource } from '@/native/registry'
 import { nativeChromeActive } from '@/native/layout'
@@ -311,6 +312,18 @@ const hasUnseenMedals = computed(
 )
 const navbarActionTray = inject(NAVBAR_ACTION_TRAY_KEY, null)
 const communityMedalVisible = computed(() => community.eligible.value && community.medals.value.length > 0)
+// 复核成功后才预取持有的图，佩戴项优先。切换账号或解绑立即停止排队。
+watch(
+  [communityMedalVisible, community.loading, community.failed, community.profile],
+  ([visible, loading, failed, profile], _, onCleanup) => {
+    if (!visible || loading || failed || profile?.stale || profile?.refreshing || !navigator.onLine) return
+    const worn = wornRecord.value
+    const records = community.medals.value
+    const ordered = worn ? [worn, ...records.filter(item => item.key !== worn.key)] : records
+    onCleanup(warmMedalArt(ordered.map(item => medalArt(item.key, item.tier))))
+  },
+  { immediate: true },
+)
 const medalTeleportTarget = computed(() => navbarActionTray?.itemsContainer.value ?? null)
 
 watch(

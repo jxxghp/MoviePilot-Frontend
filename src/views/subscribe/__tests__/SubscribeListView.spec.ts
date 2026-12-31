@@ -17,6 +17,7 @@ import {
   type SubscribeMediaType,
 } from '@tests/support/msw/handlers/subscribe'
 import { server } from '@tests/support/msw/server'
+import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@tests/support/render'
 import { flushPromises } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, watch, type PropType } from 'vue'
@@ -1570,6 +1571,48 @@ describe('SubscribeListView pagination, auto-fill, server search/sort, sort mode
       scrollHeightSpy.mockRestore()
       if (innerHeightDescriptor) Object.defineProperty(window, 'innerHeight', innerHeightDescriptor)
     }
+  })
+
+  it('restores unchanged blocks and removes a deleted tail on subsequent polls', async () => {
+    vi.spyOn(document.body, 'scrollHeight', 'get').mockReturnValue(4000)
+    vi.useFakeTimers()
+    const movies = Array.from({ length: 48 }, (_, i) => movie(i + 1, 'Film ' + i))
+    await renderList({
+      listResponse: movies,
+      batchResponse: sequenceResponse([
+        [],
+        [executionBatch()],
+        [executionBatch({ processed_count: 1 })],
+        [executionBatch({ processed_count: 2 })],
+      ]),
+    })
+    await flushAsync()
+    await fireEvent.click(screen.getByTestId('infinite-load-trigger'))
+    await flushAsync()
+    const requested: (string | null)[] = []
+    const pages = [
+      { items: movies, block_versions: ['a', 'b'], total: 48 },
+      { items: [movie(25, 'Updated')], block_versions: ['a', 'c'], total: 25 },
+      { items: [], block_versions: ['a'], total: 24 },
+    ]
+    server.use(
+      http.get(subscribeApiUrls.page, ({ request }) => {
+        requested.push(new URL(request.url).searchParams.get('blocks'))
+        return HttpResponse.json({
+          success: true,
+          message: '',
+          data: { ...pages.shift(), page: 1, count: 48, has_more: false },
+        })
+      }),
+    )
+    for (const length of [48, 25, 24]) {
+      await vi.advanceTimersByTimeAsync(2500)
+      await flushAsync()
+      expect(screen.getAllByTestId(/^subscribe-card-/)).toHaveLength(length)
+      expect(card(1)).toBeInTheDocument()
+      if (length === 25) expect(card(25)).toHaveTextContent('Updated')
+    }
+    expect(requested).toEqual(['v1', 'v1.a.b', 'v1.a.c'])
   })
 
   it('refreshes all nine loaded pages and resumes at item 217', async () => {

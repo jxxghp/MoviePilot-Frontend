@@ -484,8 +484,7 @@ async function applyInitialSubidOpen(items: Subscribe[], generation: number) {
   const targetId = props.subid.toString()
   const existing = items.find(subscribe => subscribe.id.toString() === targetId)
   if (existing) {
-    existing.page_open = true
-    return items
+    return items.map(item => (item === existing ? { ...item, page_open: true } : item))
   }
   try {
     const target = await api.get<Subscribe>(`subscribe/${targetId}`, { feedback: 'silent' })
@@ -502,22 +501,50 @@ async function applyInitialSubidOpen(items: Subscribe[], generation: number) {
   return items
 }
 
+// 只保留当前窗口对应的原始页，避免拖拽排序、深链定位或请求中断改变服务端分块顺序。
+type SubscribeBlock = { version: string; rows: Subscribe[] }
+let loadedBlocks: SubscribeBlock[] = []
+
+/** 按服务端本轮顺序拼回未变的页，缺少版本时按旧接口完整读取。 */
+function restoreSubscribeBlocks(response: SubscribePage, previous: SubscribeBlock[], next: SubscribeBlock[]) {
+  const rows = Array.isArray(response?.items) ? response.items : []
+  if (!Array.isArray(response?.block_versions)) return rows
+  let offset = 0
+  const restored = response.block_versions.flatMap((version, index) => {
+    const saved = previous[index]
+    if (saved && saved.version === version) {
+      next.push(saved)
+      return saved.rows
+    }
+    const changed = rows.slice(offset, offset + SUBSCRIBE_PAGE_SIZE)
+    if (!changed.length) throw new Error('Incomplete subscription page')
+    offset += changed.length
+    next.push({ version, rows: changed })
+    return changed
+  })
+  if (offset !== rows.length) throw new Error('Unexpected subscription page size')
+  return restored
+}
+
 // 静默刷新按已加载的逻辑页数分批读取，全部成功后才替换列表，保留跨页选择和滚动位置。
-async function loadSubscribePage(targetPage: number, generation: number, replace: boolean) {
+async function loadSubscribePage(targetPage: number, generation: number, replace: boolean, silent = false) {
   const params = buildSubscribePageParams()
   const rawItems: Subscribe[] = []
+  const nextBlocks: SubscribeBlock[] = replace ? [] : [...loadedBlocks]
   let more: boolean
   let loadedPage = replace ? 0 : targetPage - 1
   do {
     // 每批从准确的偏移量开始，尾批缩小时也必须能用整数页码表示。
     let batchPages = Math.min(MAX_REFRESH_PAGES, targetPage - loadedPage)
     while (loadedPage % batchPages !== 0) batchPages--
+    const previous = silent ? loadedBlocks.slice(loadedPage, loadedPage + batchPages) : []
+    const blocks = ['v1', ...previous.map(block => block.version)].join('.')
     const response = await api.get<SubscribePage>('subscribe/page', {
-      params: { ...params, page: loadedPage / batchPages + 1, count: batchPages * SUBSCRIBE_PAGE_SIZE },
+      params: { ...params, blocks, page: loadedPage / batchPages + 1, count: batchPages * SUBSCRIBE_PAGE_SIZE },
       feedback: 'silent',
     })
     if (generation !== requestGeneration || isUnmounted) return { loaded: 0, hasMore: false }
-    const items = Array.isArray(response?.items) ? response.items : []
+    const items = restoreSubscribeBlocks(response, previous, nextBlocks)
     rawItems.push(...items)
     more = items.length > 0 && Boolean(response?.has_more)
     loadedPage += Math.ceil(items.length / SUBSCRIBE_PAGE_SIZE)
@@ -534,11 +561,13 @@ async function loadSubscribePage(targetPage: number, generation: number, replace
     }
     const hydrated = await applyInitialSubidOpen(deduped, generation)
     if (generation !== requestGeneration || isUnmounted) return { loaded: 0, hasMore: false }
+    loadedBlocks = nextBlocks
     dataList.value = hydrated
     page.value = Math.max(1, loadedPage)
     return { loaded: deduped.length, hasMore: hasMore.value }
   }
 
+  loadedBlocks = nextBlocks
   const additions: Subscribe[] = []
   for (const item of rawItems) {
     if (seenIds.has(item.id)) continue
@@ -584,7 +613,7 @@ async function requestSubscriptions(context: KeepAliveRefreshContext = {}) {
       loading.value = true
     }
     if (!context.silent) infiniteScrollKey.value++
-    await loadSubscribePage(context.silent ? page.value : 1, generation, true)
+    await loadSubscribePage(context.silent ? page.value : 1, generation, true, context.silent)
     if (generation !== requestGeneration) return
     loadError.value = false
     isRefreshed.value = true

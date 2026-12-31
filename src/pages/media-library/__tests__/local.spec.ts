@@ -18,6 +18,7 @@ import {
 } from '@/utils/localLibrary'
 import { getNavMenus } from '@/router/i18n-menu'
 import Library from '@/pages/media-library/local.vue'
+import LocalLibraryCard from '@/components/cards/LocalLibraryCard.vue'
 import PlayerPage from '@/pages/media-library/play.vue'
 import Settings from '@/views/setting/LocalLibrarySettings.vue'
 
@@ -44,6 +45,12 @@ describe('本地媒体库', () => {
     expect(mediaServerResource(raw, '其他影院')).toBe('')
     expect(mediaServerResource('https://outside.invalid/video.mp4', '影院 & Plex')).toBe('')
     expect(localResource(raw)).toBe('')
+    const artwork = '/api/v1/mediaserver/chapter-image?' + query.toString() + '&index=-1'
+    expect(mediaServerResource(artwork, '影院 & Plex', 512)).not.toContain('poster_width')
+    expect(localResource(artwork, 512)).toBe('')
+    expect(localResource('/api/v1/mediaserver/stream?server=MoviePilot+Local&index=-1', 512)).not.toContain(
+      'poster_width',
+    )
   })
 
   it('远端播放的字幕、版本、同季队列和下一集沿用同一服务器，切服务器前结算原会话', async () => {
@@ -363,12 +370,53 @@ describe('本地媒体库', () => {
     ])
   })
 
+  it('网格竖版海报按实测列宽提供两档，进入详情只携带已加载的小图档位', async () => {
+    const poster = '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=1&index=-1'
+    const item = { item_id: '1', item_type: 'Movie', title: '卡片', poster }
+    const onOpen = vi.fn()
+    const image = defineComponent({
+      props: { src: String, srcset: String, sizes: String },
+      emits: ['load'],
+      template: `<img :src="src" :srcset="srcset" :sizes="sizes" @load="$emit('load', $event.target.currentSrc)" />`,
+    })
+    const view = await renderWithProviders(LocalLibraryCard, {
+      props: { item, columnWidth: 160, onOpen },
+      global: { stubs: { VImg: image } },
+    })
+    const img = view.container.querySelector('img')!
+    const small = localResource(poster, 512)
+    const large = localResource(poster, 768)
+    expect(img.src).toBe(large)
+    expect(img.srcset).toBe(`${small} 512w, ${large} 768w`)
+    expect(img.sizes).toBe('192px')
+    Object.defineProperty(img, 'currentSrc', { value: small, configurable: true })
+    await fireEvent.load(img)
+    await fireEvent.click(screen.getByRole('button', { name: '卡片' }))
+    expect(onOpen).toHaveBeenLastCalledWith(item, 512)
+    await view.rerender({ columnWidth: 260 })
+    expect(img.sizes).toBe('312px')
+    Object.defineProperty(img, 'currentSrc', { value: large })
+    await fireEvent.load(img)
+    await fireEvent.click(screen.getByRole('button', { name: '卡片' }))
+    expect(onOpen).toHaveBeenLastCalledWith(item)
+    await view.rerender({ item: { ...item, item_type: 'MusicAlbum' } })
+    expect(img.srcset).toBe('')
+    expect(img.src).toBe(large)
+    await view.rerender({ item, columnWidth: undefined })
+    expect(img.srcset).toBe('')
+    expect(img.src).toBe(large)
+  })
+
   it('按实例路径重建播放地址，不把登录信息带到外站或其它接口', () => {
     const src = localResource('https://host.invalid/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=1')
     expect(new URL(src).origin).toBe(location.origin)
     expect(new URL(src).searchParams.get('itemid')).toBe('1')
     expect(localResource('https://host.invalid/api/v1/system/env?server=MoviePilot+Local')).toBe('')
     expect(localResource('/api/v1/mediaserver/stream?server=other')).toBe('')
+    const poster = '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=1&index='
+    expect(localResource(poster + '-1', 768)).toContain('poster_width=768')
+    for (const index of ['0', '-4']) expect(localResource(poster + index, 768)).toBe(localResource(poster + index))
+    expect(localResource(poster + '-1')).not.toContain('poster_width')
   })
 
   it('未启用本地媒体库时不显示菜单，启用后菜单显示为媒体库并附带多标签结构', () => {
