@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   MEDAL_ART_META,
+  warmMedalArt,
   medalDial,
   medalSpin,
   medalSpinMode,
@@ -167,4 +168,35 @@ describe('community medal ring spin', () => {
     localStorage.setItem('community-medal-spin-mode', 'continuous')
     expect(medalSpinMode(spin)).toBe('continuous')
   })
+})
+
+it('只预取指定档位，撤销后不继续请求下一枚', async () => {
+  const images: HTMLImageElement[] = []
+  vi.stubGlobal(
+    'Image',
+    class {
+      /** 收集未完成的取图请求。 */
+      constructor() {
+        const image = document.createElement('img')
+        images.push(image)
+        return image
+      }
+    },
+  )
+  try {
+    const art = resolveMedalArt('code', 2, files(['code-front-t1.webp', 'code-front-t2.webp', 'code-back.webp']))
+    const stop = warmMedalArt([null, art, art])
+    expect(images.map(image => image.getAttribute('src'))).toEqual([
+      '/assets/code-front-t2.webp',
+      '/assets/code-back.webp',
+    ])
+    expect(images.every(image => image.fetchPriority === 'low')).toBe(true)
+    stop()
+    for (const image of images) image.dispatchEvent(new Event('error'))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(images).toHaveLength(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

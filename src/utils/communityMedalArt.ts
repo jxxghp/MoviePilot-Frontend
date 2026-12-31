@@ -225,3 +225,32 @@ export function supportsRelief(art: MedalArt | null): art is MedalArt & {
 } {
   return !!art?.heights && !!art.shapes
 }
+
+/** 仅低优先级加载本人持有档位的静态资源。每次最多一枚，不持有解码结果，取消时停止后续请求。 */
+export function warmMedalArt(arts: (MedalArt | null)[]): () => void {
+  let cancelled = false
+  /** 同一枚的面图和高度图一起准备，任一失败仍由展台按原规则重试。 */
+  async function warm() {
+    for (const art of arts) {
+      if (cancelled) return
+      if (!art) continue
+      const urls = [art.front, art.back]
+      if (art.heights) urls.push(art.heights.front, art.heights.back)
+      await Promise.all(
+        urls.map(
+          url =>
+            new Promise<void>(resolve => {
+              const image = new Image()
+              image.fetchPriority = 'low'
+              image.onload = image.onerror = () => resolve()
+              image.src = url
+            }),
+        ),
+      )
+    }
+  }
+  void warm()
+  return () => {
+    cancelled = true
+  }
+}
