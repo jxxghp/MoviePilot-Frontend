@@ -171,6 +171,7 @@ export default {
       'playNow': 'Play now',
       'cancel': 'Cancel',
       'switchCompatible': 'Switch to compatible stream',
+      'leaseEnded': 'Playback authorization ended. Reopen the player to try again.',
       'streamUnavailable': 'Cannot read the video. Check your network and library storage connection, then try again.',
       'noChapters': 'No chapters available',
       'noSubtitles': 'No subtitles available',

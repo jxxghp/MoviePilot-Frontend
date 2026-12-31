@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import api from '@/api'
+import { guardPlayback, playbackClock, type ControlledManifest } from '@/utils/localPlaybackControl'
 import { localSeasonEpisodes } from '@/api/localEpisodes'
 import { getApiErrorMessage, resolveConnectionFailureReason } from '@/api/client'
 import { isAxiosError } from 'axios'
@@ -102,9 +103,8 @@ interface ManifestChapter {
 }
 
 /** 一次播放所绑定的来源、断点和进度会话。 */
-interface StreamManifest {
+interface StreamManifest extends ControlledManifest {
   content_url: string
-  play_session_id: string
   media_source_id: string
   resume_position_ms?: number
   duration_ms?: number
@@ -159,6 +159,7 @@ interface WebkitDocument extends Document {
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+let closeControl: (() => void) | undefined
 
 const stageRef = ref<HTMLElement | null>(null)
 const videoRef = ref<HTMLVideoElement | null>(null)
@@ -470,6 +471,8 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
 
 /** 使用当前条目结算播放记录，再释放流、字幕及媒体元素。 */
 function teardownVideo() {
+  closeControl?.()
+  closeControl = undefined
   reportProgress('stopped')
   clearHudTimer()
   finishWaiting()
@@ -595,9 +598,10 @@ async function loadStreamForSource(
   pendingSeekSeconds = preserveSeconds
 
   try {
+    const opened = playbackClock()
     const data = await api.get<StreamManifest>('mediaserver/stream-info', {
       ...playbackRequest,
-      params: { server: LOCAL_SERVER, itemid: itemId, media_source_id: sourceId || undefined },
+      params: { playback_control: 1, server: LOCAL_SERVER, itemid: itemId, media_source_id: sourceId || undefined },
     })
     if (seq !== loadSeq) return
     manifest.value = data
@@ -617,6 +621,10 @@ async function loadStreamForSource(
     await nextTick()
     const el = videoRef.value
     if (!el || seq !== loadSeq) return
+    closeControl = guardPlayback(el, data, opened, message =>
+      failStream(message || t('localLibrary.player.leaseEnded')),
+    )
+    if (seq !== loadSeq) return
     updateMediaCapabilities()
 
     const resumeSec = preserveSeconds !== null ? preserveSeconds : (data.resume_position_ms ?? 0) / 1000
@@ -862,7 +870,15 @@ function handleEnded() {
   if (!manifest.value) return
   finishWaiting()
   isPlaying.value = false
+  closeControl?.()
+  closeControl = undefined
   reportProgress('stopped')
+  if (manifest.value?.playback_lease) {
+    hlsPlayer?.destroy()
+    hlsPlayer = undefined
+    videoRef.value?.removeAttribute('src')
+    videoRef.value?.load()
+  }
   hudVisible.value = true
   if (nextEpisode.value && !upNextDismissed.value) {
     upNextVisible.value = true
@@ -1360,7 +1376,7 @@ function handleWebkitPresentationModeChange() {
 
 /** 退出前保存进度并返回本地条目。 */
 function closePlayerWindow() {
-  reportProgress('stopped')
+  teardownVideo()
   if (typeof window !== 'undefined' && window.opener) {
     window.close()
     return

@@ -136,7 +136,7 @@ describe('本地媒体库', () => {
     await fireEvent.click(await screen.findByRole('button', { name: '继续播放' }))
     await waitFor(() =>
       expect(calls.get).toHaveBeenCalledWith('mediaserver/stream-info', {
-        params: { server: LOCAL_SERVER, itemid: 'two' },
+        params: { playback_control: 1, server: LOCAL_SERVER, itemid: 'two' },
         feedback: 'silent',
       }),
     )
