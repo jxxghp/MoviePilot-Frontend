@@ -15,6 +15,7 @@ import topLevelAwait from 'vite-plugin-top-level-await'
 import { existsSync, readFileSync } from 'node:fs'
 import { responsiveInputCoreComponentNames } from './src/plugins/vuetify/responsiveInputNames'
 import { nativePasskeyPage } from './scripts/native-passkey'
+import { createPwaPrecachePolicy } from './scripts/pwa-precache'
 import {
   createDevServiceWorkerCleanupPlugin,
   isPwaDevelopmentEnabled,
@@ -24,6 +25,8 @@ import {
 // 读取 package.json 获取版本号
 const packageJson = JSON.parse(readFileSync('./package.json', 'utf-8'))
 const buildTime = new Date().getTime().toString()
+const pwaPrecache = createPwaPrecachePolicy()
+/** 测试进程不运行生产构建插件。 */
 const isTestMode = (mode: string) => mode === 'test' || process.env.VITEST === 'true'
 
 /** 使用压缩产物的内容版本，重复构建不因时间变化而使图标缓存失效。 */
@@ -74,6 +77,7 @@ export default defineConfig(({ command, mode, isPreview }) => ({
         remotes: {},
         shared: ['vue', 'vuetify'],
       }),
+    !isTestMode(mode) && pwaPrecache.plugin,
     !isTestMode(mode) &&
       VitePWA({
         injectRegister: false,
@@ -86,6 +90,7 @@ export default defineConfig(({ command, mode, isPreview }) => ({
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2,ttf,otf,eot}'],
           // 插件图标仅在实际展示时加载，避免登录即下载整个插件市场的图片。
           globIgnores: ['**/plugin_icon/**'],
+          manifestTransforms: [pwaPrecache.transform],
         },
         devOptions: {
           enabled: isPwaDevelopmentEnabled(mode, process.env.npm_lifecycle_event),
