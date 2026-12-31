@@ -221,6 +221,9 @@ describe('跨主题可读性与玻璃表面契约守卫', () => {
     const posterCardSource = readFileSync(resolve(root, 'src/components/cards/PosterCard.vue'), 'utf8')
     expect(posterCardSource).toMatch(/\.v-card-text\.poster-card-detail\s*\{[\s\S]*?padding-block:\s*2\.25rem/u)
     expect(posterCardSource).toMatch(/\.poster-card-title\s*\{[\s\S]*?text-wrap:\s*wrap;/u)
+    expect(posterCardSource).toMatch(
+      /\.poster-card-overview\s*\{[\s\S]*?inline-size:\s*100%;[\s\S]*?text-wrap:\s*wrap;/u,
+    )
   })
 
   it('平面模式关闭玻璃特效时，深浅色底部导航栏均保留磨砂底面与清晰前景对比', () => {
