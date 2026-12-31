@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@tests/support/render'
 import {
   defaultLocalSource,
+  prefersCompatibleSource,
   formatEpisodeCode,
   formatVideoResolution,
   formatVideoResolutionTier,
@@ -87,7 +88,13 @@ describe('本地媒体库', () => {
     expect(calls.get).toHaveBeenCalledWith(
       'mediaserver/stream-info',
       expect.objectContaining({
-        params: { playback_control: 1, server: 'Emby 客厅', itemid: 'e1', media_source_id: 'alternate' },
+        params: {
+          playback_control: 1,
+          web_playback: 1,
+          server: 'Emby 客厅',
+          itemid: 'e1',
+          media_source_id: 'alternate',
+        },
       }),
     )
     await fireEvent.click(screen.getByRole('button', { name: '字幕' }))
@@ -1199,6 +1206,125 @@ describe('本地媒体库', () => {
     expect(defaultLocalSource(rows)).toBe('adaptive')
     canPlay.mockReturnValue('probably')
     expect(defaultLocalSource(rows)).toBe('a')
+  })
+
+  it('优先按默认音轨和视频解码能力选流，普通 MP4 与未知编码先直放', () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(type =>
+      type.includes('hvc1') ? 'probably' : '',
+    )
+    const video = { type: 'video', codec: 'HEVC' }
+    const unsupported = { type: 'audio', codec: 'DTS' }
+    const audio = { type: 'audio', codec: 'aac', is_default: true }
+    const original = { id: 'original', container: 'MP4', compatible_source_id: 'matched' }
+    expect(prefersCompatibleSource({ ...original, streams: [video, unsupported, audio] })).toBe(false)
+    expect(prefersCompatibleSource({ ...original, streams: [{ type: 'video', codec: 'unknown' }] })).toBe(false)
+    expect(prefersCompatibleSource({ ...original, streams: [{ type: 'video', codec: 'av1' }] })).toBe(true)
+    expect(
+      defaultLocalSource([
+        { ...original, streams: [video, unsupported] },
+        { id: 'matched', container: 'hls' },
+      ]),
+    ).toBe('matched')
+  })
+
+  it.each(['mkv', 'mp4'])('远端 %s 的自动兼容播放、原画切回与进度都绑定所选原片', async containerType => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(type =>
+      type.includes('mpegurl') ? 'maybe' : '',
+    )
+    vi.stubGlobal('MediaError', { MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4, MEDIA_ERR_NETWORK: 2 })
+    calls.post.mockResolvedValue({ reported: true })
+    let sessions = 0
+    calls.get.mockImplementation((url: string, { params }) => {
+      if (url.endsWith('/detail'))
+        return {
+          item_id: 'film',
+          item_type: 'Movie',
+          server: 'Plex',
+          title: '电影',
+          media_sources: [
+            { id: 'other', container: 'mp4' },
+            { id: 'cut', container: containerType },
+          ],
+        }
+      const content_url =
+        '/api/v1/mediaserver/stream?server=Plex&itemid=film&media_source_id=cut&play_session_id=' + ++sessions
+      return {
+        content_url,
+        compatible_url: content_url + '&transcode=auto',
+        media_source_id: params.media_source_id,
+        play_session_id: String(sessions),
+        resume_position_ms: 12000,
+        duration_ms: 100000,
+      }
+    })
+    const { container } = await renderWithProviders(PlayerPage, {
+      initialRoute: '/media-library/play?server=Plex&item=film&source=cut',
+    })
+    const video = container.querySelector('video')!
+    await waitFor(() => expect(video.src).toContain('media_source_id=cut'))
+    if (containerType === 'mp4') {
+      expect(video.src).not.toContain('transcode=')
+      Object.defineProperty(video, 'error', { configurable: true, value: { code: 3 } })
+      await fireEvent.error(video)
+    }
+    await waitFor(() => expect(video.src).toContain('transcode=auto'))
+    await fireEvent.loadedMetadata(video)
+    expect(video.currentTime).toBe(12)
+    await fireEvent.playing(video)
+    expect(calls.post).toHaveBeenCalledWith(
+      'mediaserver/progress',
+      expect.objectContaining({
+        state: 'started',
+        server: 'Plex',
+        media_source_id: 'cut',
+        play_method: 'Transcode',
+      }),
+      expect.anything(),
+    )
+    video.currentTime = 25
+    await fireEvent.timeUpdate(video)
+    await fireEvent.click(screen.getByRole('button', { name: '版本' }))
+    const original = screen.getAllByRole('button', { name: new RegExp(containerType.toUpperCase()) }).at(-1)!
+    await fireEvent.click(original)
+    await waitFor(() => expect(video.src).toContain('media_source_id=cut'))
+    expect(video.src).not.toContain('transcode=')
+    await fireEvent.loadedMetadata(video)
+    expect(video.currentTime).toBe(25)
+    Object.defineProperty(video, 'error', { configurable: true, value: { code: 4 } })
+    await fireEvent.error(video)
+    expect(await screen.findByRole('button', { name: '切换到兼容转码流' })).toBeTruthy()
+    expect(sessions).toBe(containerType === 'mkv' ? 2 : 3)
+    await fireEvent.click(screen.getByRole('button', { name: '切换到兼容转码流' }))
+    await waitFor(() => expect(video.src).toContain('transcode=auto'))
+    await fireEvent.error(video)
+    expect(await screen.findByRole('button', { name: '原画直播' })).toBeTruthy()
+    expect(sessions).toBe(containerType === 'mkv' ? 3 : 4)
+    vi.unstubAllGlobals()
+  })
+
+  it('网络错误不会自动创建转码会话，也不能切换到其他原画的兼容版本', async () => {
+    vi.stubGlobal('MediaError', { MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4, MEDIA_ERR_NETWORK: 2 })
+    calls.get.mockImplementation((url: string) =>
+      url.endsWith('/detail')
+        ? {
+            item_id: 'film',
+            item_type: 'Movie',
+            title: '电影',
+            media_sources: [
+              { id: 'cut', container: 'mp4' },
+              { id: 'other_auto', container: 'hls' },
+            ],
+          }
+        : { content_url: '/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=film', media_source_id: 'cut' },
+    )
+    const { container } = await renderWithProviders(PlayerPage, { initialRoute: '/media-library/play?item=film' })
+    const video = container.querySelector('video')!
+    await waitFor(() => expect(video.src).toContain('itemid=film'))
+    Object.defineProperty(video, 'error', { value: { code: 2 } })
+    await fireEvent.error(video)
+    expect(screen.queryByRole('button', { name: '切换到兼容转码流' })).toBeNull()
+    expect(calls.get).toHaveBeenCalledTimes(2)
+    vi.unstubAllGlobals()
   })
 
   it.each(['', '&source=a'])('原生 HLS 直达选中兼容流，保留显式原画选择 %s', async query => {

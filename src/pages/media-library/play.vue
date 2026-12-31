@@ -12,6 +12,7 @@ import {
   LOCAL_SERVER,
   mediaServerResource,
   localSourceChoices,
+  prefersCompatibleSource,
 } from '@/utils/localLibrary'
 import type Hls from 'hls.js'
 
@@ -108,6 +109,8 @@ interface ManifestChapter {
 /** 一次播放所绑定的来源、断点和进度会话。 */
 interface StreamManifest extends ControlledManifest {
   content_url: string
+  /** 外部服务器当前原画在 MP 上可用的 HLS 主清单。 */
+  compatible_url?: string
   server?: string
   media_source_id: string
   resume_position_ms?: number
@@ -179,6 +182,10 @@ const timelineRef = ref<HTMLElement | null>(null)
 const detail = ref<PlayDetail>()
 const manifest = ref<StreamManifest>()
 const selectedSourceId = ref('')
+// 外部服务器转码仍使用原画的版本号上报进度。切换条目后重新判断能力。
+const webCompatible = ref(false)
+const webTranscoding = ref(false)
+let playbackMode: 'auto' | 'original' | 'compatible' = 'auto'
 const queueEpisodes = ref<QueueEpisode[]>([])
 
 const loading = ref(true)
@@ -252,12 +259,25 @@ const streamWaitMs = 30_000
 const playbackRequest = { timeout: streamWaitMs, feedback: 'silent', skipConnectionTracking: true } as const
 
 const sources = computed(() => detail.value?.media_sources ?? [])
-const sourceChoices = computed(() => localSourceChoices(sources.value, formatSourceLabel))
+const sourceChoices = computed(() => {
+  const choices = localSourceChoices(sources.value, formatSourceLabel)
+  if (!choices.length && webCompatible.value) {
+    choices.push({ id: '', title: t('localLibrary.player.directPlay') })
+  }
+  return choices
+})
 const activeSource = computed(() => sources.value.find(s => s.id === selectedSourceId.value) ?? sources.value[0])
-const isHlsSource = computed(() => activeSource.value?.container === 'hls')
+const isHlsSource = computed(() => webTranscoding.value || activeSource.value?.container === 'hls')
 const compatibleHlsSource = computed(() =>
-  sources.value.find(s => s.container === 'hls' && s.id !== selectedSourceId.value),
+  sources.value.find(s => s.container === 'hls' && s.id === activeSource.value?.compatible_source_id),
 )
+// 自动转码失败时给用户返回同一原画的入口，不能自动在两个地址之间反复重试。
+const originalSourceId = computed(() =>
+  webTranscoding.value
+    ? selectedSourceId.value
+    : sources.value.find(s => s.compatible_source_id === selectedSourceId.value)?.id,
+)
+const canSwitchCompatible = computed(() => !isHlsSource.value && (webCompatible.value || !!compatibleHlsSource.value))
 const chapters = computed(() => (manifest.value?.chapters ?? []).filter(c => !c.preview_only))
 
 const episodeCode = computed(() => formatEpisodeCode(detail.value))
@@ -541,10 +561,14 @@ function playbackFailure(error: unknown, fallback: string) {
 function handleWaiting() {
   if (!manifest.value || streamWaitTimer !== undefined || (!loading.value && videoRef.value?.paused)) return
   const unsupportedMkv =
-    loading.value && activeSource.value?.container === 'mkv' && !videoRef.value?.canPlayType('video/x-matroska')
+    loading.value &&
+    !isHlsSource.value &&
+    activeSource.value?.container?.toLowerCase() === 'mkv' &&
+    !videoRef.value?.canPlayType('video/x-matroska')
   buffering.value = true
   streamWaitTimer = setTimeout(
     () => {
+      if (unsupportedMkv && tryCompatible()) return
       failStream(t(unsupportedMkv ? 'localLibrary.unsupported' : 'localLibrary.player.streamUnavailable'))
     },
     unsupportedMkv ? 8_000 : isHlsSource.value ? 60_000 : streamWaitMs,
@@ -614,6 +638,7 @@ async function loadStreamForSource(
       ...playbackRequest,
       params: {
         playback_control: 1,
+        ...(activeServer.value !== LOCAL_SERVER && { web_playback: 1 }),
         server: activeServer.value,
         itemid: itemId,
         media_source_id: sourceId || undefined,
@@ -624,7 +649,13 @@ async function loadStreamForSource(
     if (data.duration_ms && data.duration_ms > 0) {
       duration.value = data.duration_ms / 1000
     }
-    const streamUrl = playbackResource(data.content_url)
+    const compatibleUrl = activeServer.value === LOCAL_SERVER ? '' : playbackResource(data.compatible_url)
+    webCompatible.value = !!compatibleUrl
+    webTranscoding.value =
+      webCompatible.value &&
+      (playbackMode === 'compatible' || (playbackMode === 'auto' && prefersCompatibleSource(activeSource.value)))
+    if (playbackMode === 'compatible' && !webTranscoding.value) throw new Error('HLS unavailable')
+    const streamUrl = webTranscoding.value ? compatibleUrl : playbackResource(data.content_url)
     if (!streamUrl) throw new Error('Invalid media route')
 
     if ((data.subtitles?.length ?? 0) > 0) {
@@ -644,15 +675,20 @@ async function loadStreamForSource(
     updateMediaCapabilities()
 
     const resumeSec = preserveSeconds !== null ? preserveSeconds : (data.resume_position_ms ?? 0) / 1000
-    const useHls = sources.value.find(s => s.id === (sourceId || data.media_source_id))?.container === 'hls'
+    const useHls = isHlsSource.value
     handleWaiting()
 
     if (useHls) {
+      // WebKit 原生播放无需下载 hls.js，其他浏览器优先通过媒体源扩展衔接分片。
+      const nativeHls = el.canPlayType('application/vnd.apple.mpegurl')
+      if (nativeHls && navigator.vendor === 'Apple Computer, Inc.') {
+        el.src = streamUrl
+        el.load()
+        return
+      }
       const { default: HlsEngine } = await import('hls.js')
       if (seq !== loadSeq) return
-      // WebKit 优先原生 HLS，其他支持媒体源扩展的浏览器沿用 hls.js 处理分片衔接。
-      const nativeHls = el.canPlayType('application/vnd.apple.mpegurl')
-      if ((nativeHls && navigator.vendor === 'Apple Computer, Inc.') || !HlsEngine.isSupported()) {
+      if (!HlsEngine.isSupported()) {
         if (!nativeHls) throw new Error('HLS unavailable')
         el.src = streamUrl
         el.load()
@@ -729,6 +765,9 @@ async function loadPlaybackPage() {
   teardownVideo()
   activeServer.value = route.query.server === undefined ? LOCAL_SERVER : String(route.query.server || '') || undefined
   detail.value = undefined
+  webCompatible.value = false
+  webTranscoding.value = false
+  playbackMode = 'auto'
   queueEpisodes.value = []
   currentTime.value = 0
   duration.value = 0
@@ -840,6 +879,7 @@ function handleLoadedMetadata() {
   void el.play().catch(error => {
     if (seq !== loadSeq) return
     if (error?.name === 'NotSupportedError') {
+      if (tryCompatible()) return
       failStream(t('localLibrary.unsupported'))
       return
     }
@@ -936,11 +976,29 @@ function handleEnded() {
   }
 }
 
-/** 在媒体无法解码时展示切换版本提示。 */
+/** 自动模式只在原画解码失败时切换一次，保留用户的手动原画选择和服务端停播决定。 */
+function tryCompatible(): boolean {
+  if (playbackMode !== 'auto' || !canSwitchCompatible.value) return false
+  switchCompatible()
+  return true
+}
+
+/** 本地库重新申请对应版本的租约，外部服务器沿用当前原画编号。 */
+function switchCompatible() {
+  if (compatibleHlsSource.value) selectSourceVersion(compatibleHlsSource.value.id)
+  else if (webCompatible.value) selectSourceVersion(selectedSourceId.value, true)
+}
+
+/** 网络错误交给用户重试，播放器明确报告格式或解码错误时才尝试兼容流。 */
 function handleVideoError() {
   if (!manifest.value) return
-  const network = videoRef.value?.error?.code === MediaError.MEDIA_ERR_NETWORK
-  failStream(network ? t('localLibrary.player.streamUnavailable') : t('localLibrary.unsupported'))
+  const code = videoRef.value?.error?.code
+  if (!code || code === MediaError.MEDIA_ERR_ABORTED) return
+  if ((code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) && tryCompatible())
+    return
+  failStream(
+    code === MediaError.MEDIA_ERR_NETWORK ? t('localLibrary.player.streamUnavailable') : t('localLibrary.unsupported'),
+  )
 }
 
 /** 在开始播放时短暂展示当前版本规格。 */
@@ -1040,16 +1098,19 @@ function onVolumeInput(event: Event) {
 }
 
 /** 切换版本前记录原会话并保留播放位置。 */
-function selectSourceVersion(sourceId: string) {
-  if (!detail.value || sourceId === selectedSourceId.value) {
+function selectSourceVersion(sourceId: string, transcode = false) {
+  if (!detail.value || (sourceId === selectedSourceId.value && transcode === webTranscoding.value)) {
     activePopover.value = 'none'
     return
   }
-  const resumeAt = currentTime.value
+  const resumeAt = pendingSeekSeconds ?? (videoRef.value?.currentTime || currentTime.value || null)
+  const seq = ++loadSeq
   teardownVideo()
+  playbackMode = transcode ? 'compatible' : 'original'
+  webCompatible.value = false
+  webTranscoding.value = false
   selectedSourceId.value = sourceId
   activePopover.value = 'none'
-  const seq = ++loadSeq
   void loadStreamForSource(detail.value.item_id, sourceId, seq, resumeAt)
 }
 
@@ -1709,13 +1770,22 @@ onBeforeUnmount(() => {
         <div class="cinema-error-card__text mb-4">{{ errorMsg }}</div>
         <div class="d-flex align-center justify-center gap-3 flex-wrap">
           <VBtn
-            v-if="compatibleHlsSource"
+            v-if="canSwitchCompatible"
             color="primary"
             rounded="pill"
             prepend-icon="mdi-swap-horizontal"
-            @click="selectSourceVersion(compatibleHlsSource.id)"
+            @click="switchCompatible"
           >
             {{ t('localLibrary.player.switchCompatible') }}
+          </VBtn>
+          <VBtn
+            v-else-if="originalSourceId !== undefined"
+            color="primary"
+            rounded="pill"
+            prepend-icon="mdi-swap-horizontal"
+            @click="selectSourceVersion(originalSourceId)"
+          >
+            {{ t('localLibrary.player.directPlay') }}
           </VBtn>
           <VBtn variant="tonal" color="white" rounded="pill" prepend-icon="mdi-refresh" @click="retryPlayback">
             {{ t('common.retry') }}
@@ -1976,7 +2046,7 @@ onBeforeUnmount(() => {
 
         <div class="cinema-controls-group cinema-controls-group--actions">
           <!-- 版本选择弹出菜单 -->
-          <div v-if="sources.length > 1" class="cinema-popover-anchor">
+          <div v-if="sources.length > 1 || webCompatible" class="cinema-popover-anchor">
             <button
               type="button"
               class="cinema-icon-btn cinema-tip-trigger"
@@ -1996,11 +2066,21 @@ onBeforeUnmount(() => {
                 :key="src.id"
                 type="button"
                 class="cinema-popover__item"
-                :class="{ 'is-selected': src.id === selectedSourceId }"
+                :class="{ 'is-selected': !webTranscoding && src.id === selectedSourceId }"
                 @click="selectSourceVersion(src.id)"
               >
                 <span class="cinema-source-label">{{ src.title }}</span>
-                <VIcon v-if="src.id === selectedSourceId" icon="mdi-check" size="16" />
+                <VIcon v-if="!webTranscoding && src.id === selectedSourceId" icon="mdi-check" size="16" />
+              </button>
+              <button
+                v-if="webCompatible"
+                type="button"
+                class="cinema-popover__item"
+                :class="{ 'is-selected': webTranscoding }"
+                @click="switchCompatible"
+              >
+                <span class="cinema-source-label">{{ t('localLibrary.player.hlsTranscode') }}</span>
+                <VIcon v-if="webTranscoding" icon="mdi-check" size="16" />
               </button>
             </div>
           </div>
