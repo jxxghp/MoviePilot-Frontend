@@ -14,6 +14,7 @@ import { federation } from '@module-federation/vite'
 import topLevelAwait from 'vite-plugin-top-level-await'
 import { existsSync, readFileSync } from 'node:fs'
 import { responsiveInputCoreComponentNames } from './src/plugins/vuetify/responsiveInputNames'
+import { launchStyles } from './scripts/launch-styles'
 import { nativePasskeyPage } from './scripts/native-passkey'
 import { createPwaPrecachePolicy } from './scripts/pwa-precache'
 import { localeStaticMessages } from './scripts/locale-static-messages'
@@ -231,6 +232,7 @@ export default defineConfig(({ command, mode, isPreview }) => ({
         // The function to generate import names of top-level await promise in each chunk module
         promiseImportName: i => `__mp_tla_${i}`,
       }),
+    launchStyles(),
     nativePasskeyPage(),
   ],
   define: {
