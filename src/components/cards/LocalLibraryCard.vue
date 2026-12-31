@@ -77,12 +77,13 @@ const durationText = computed(() => {
 })
 
 const rawPosterSrc = computed(() =>
-  localResource(props.item.poster || props.item.image || props.item.thumb || props.fallbackArtwork),
+  localResource(props.item.poster || props.item.image || props.item.thumb || props.fallbackArtwork, 768),
 )
 
 const rawEpisodeSrc = computed(() =>
   localResource(
     props.item.thumb || props.item.backdrop || props.fallbackArtwork || props.item.poster || props.item.image,
+    1280,
   ),
 )
 
@@ -93,10 +94,12 @@ watch([rawPosterSrc, rawEpisodeSrc], () => {
   imageError.value = false
 })
 
+/** 当前图片已经解码，允许淡入。 */
 function handleImageLoad() {
   isImageLoaded.value = true
 }
 
+/** 取图失败时显示原有占位内容。 */
 function handleImageError() {
   isImageLoaded.value = false
   imageError.value = true

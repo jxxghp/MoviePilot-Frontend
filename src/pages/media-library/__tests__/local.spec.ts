@@ -237,6 +237,10 @@ describe('本地媒体库', () => {
     expect(new URL(src).searchParams.get('itemid')).toBe('1')
     expect(localResource('https://host.invalid/api/v1/system/env?server=MoviePilot+Local')).toBe('')
     expect(localResource('/api/v1/mediaserver/stream?server=other')).toBe('')
+    const poster = '/api/v1/mediaserver/chapter-image?server=MoviePilot+Local&itemid=1&index='
+    expect(localResource(poster + '-1', 768)).toContain('poster_width=768')
+    for (const index of ['0', '-4']) expect(localResource(poster + index, 768)).toBe(localResource(poster + index))
+    expect(localResource(poster + '-1')).not.toContain('poster_width')
   })
 
   it('未启用本地媒体库时不显示菜单，启用后菜单显示为媒体库并附带多标签结构', () => {

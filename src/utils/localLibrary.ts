@@ -118,12 +118,20 @@ export function updateDashboardMediaServer(userId: number, server: string): void
 }
 
 /** 只允许代理到当前实例的媒体资源，保留反代子路径并丢弃服务端返回的主机。 */
-export function localResource(raw?: string | null) {
+export function localResource(raw?: string | null, posterWidth?: 512 | 768 | 1280) {
   if (!raw) return ''
   try {
     const url = new URL(raw, location.href)
     const match = url.pathname.match(/\/api\/v1\/mediaserver\/(stream|chapter-image|stream-subtitle)$/)
     if (!match || url.searchParams.get('server') !== LOCAL_SERVER) return ''
+    // 仅卡片的作品图片可请求缩略图，分库封面、章节和播放地址沿用原协议。
+    if (
+      posterWidth &&
+      match[1] === 'chapter-image' &&
+      ['-1', '-2', '-3'].includes(url.searchParams.get('index') ?? '')
+    ) {
+      url.searchParams.set('poster_width', String(posterWidth))
+    }
     return new URL(import.meta.env.VITE_API_BASE_URL + 'mediaserver/' + match[1] + url.search, location.href).href
   } catch {
     return ''
