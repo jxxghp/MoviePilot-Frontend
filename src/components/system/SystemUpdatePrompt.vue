@@ -96,16 +96,16 @@ const visibleItems = computed(() =>
 
 const visible = computed(() => props.enabled && visibleItems.value.length > 0)
 const updateBusy = computed(() => updateItems.value.some(item => ['downloading', 'installing'].includes(item.state)))
-const batchItems = computed(() => updateItems.value.filter(item => item.state !== 'idle'))
-const batchReady = computed(
-  () =>
-    batchItems.value.length > 0 &&
-    batchItems.value.every(item => item.state === 'ready') &&
-    !updateItems.value.some(item => item.state === 'idle' && item.error),
-)
-
 const isMergedMode = computed(() => visibleItems.value.length > 1)
-const useUnifiedFooter = computed(() => Boolean(status.value?.supports_batch_update) || visibleItems.value.length === 1)
+// all 会重新检查两类更新。已关闭检查的手动任务仍可见，但只能单独操作。
+const canBatch = computed(
+  () =>
+    isMergedMode.value &&
+    status.value?.supports_batch_update &&
+    status.value.auto_update &&
+    status.value.auto_update_resource,
+)
+const useUnifiedFooter = computed(() => !isMergedMode.value || canBatch.value)
 const primaryItem = computed(() => visibleItems.value[0] || null)
 
 /** 汇总多条可见更新的整体阶段，供统一标题、图标与说明使用。 */
@@ -160,7 +160,7 @@ const headerBadge = computed(() => {
 })
 
 const mergedDescription = computed(() => {
-  if (!status.value?.supports_batch_update) return ''
+  if (!canBatch.value) return ''
   if (hasInstallingItem.value || hasDownloadingItem.value || summaryState.value === 'failed') return ''
   if (summaryState.value === 'ready') return t('systemUpdate.installAllDescription')
   return t('systemUpdate.downloadAllDescription')
@@ -286,13 +286,9 @@ async function startDownload(item: SystemUpdateItemStatus, target: SystemUpdateT
   }
 }
 
-/** 合并更新只保留一个操作入口，状态取决于全部更新是否就绪。 */
+/** 单项按钮只反映自身状态，隐藏的待下载项和检查错误不影响当前操作。 */
 function actionState(item: SystemUpdateItemStatus): SystemUpdateState {
-  if (!status.value?.supports_batch_update) return item.state
-  if (updateItems.value.some(current => current.state === 'installing')) return 'installing'
-  if (updateBusy.value) return 'downloading'
-  if (batchReady.value) return 'ready'
-  return updateItems.value.some(current => current.state === 'failed' || current.error) ? 'failed' : 'available'
+  return canBatch.value ? summaryState.value : item.state
 }
 
 /** 按整体阶段保留操作名称，详细进度由正文展示，避免按钮重复状态文案。 */
@@ -319,15 +315,16 @@ function isActionBusy(item: SystemUpdateItemStatus): boolean {
   )
 }
 
-/** 沿用升级和重启按钮；新宿主依次准备全部更新，旧宿主保持单类操作。 */
+/** 仅在合并重启前执行全量检查，单项直接安装用户确认的已下载版本。 */
 async function runUpdate(item: SystemUpdateItemStatus) {
   if (actionPending.value || updateBusy.value) return
-  const target = status.value?.supports_batch_update ? 'all' : item.type
-  if (target === 'all' && batchReady.value) {
+  const target = canBatch.value ? 'all' : item.type
+  if (target === 'all' && summaryState.value === 'ready') {
     actionPending.value = true
     try {
       // 重启前刷新旧待安装目标，移除额外检查按钮后仍可直接更新到更高版本。
       await checkStatus()
+      if (!canBatch.value) return
     } catch (error) {
       console.error('[SystemUpdate] 检查最新版本失败', error)
       toast.error(t('systemUpdate.checkFailed'))
@@ -407,28 +404,29 @@ async function confirmInstall(item: SystemUpdateItemStatus, target: SystemUpdate
   const confirmed = await createConfirm({
     type: 'warn',
     title: t(
-      target === 'all' && batchItems.value.length > 1
+      target === 'all'
         ? 'systemUpdate.restartTitle'
         : item.type === 'resources'
           ? 'systemUpdate.resourcesRestartTitle'
           : 'systemUpdate.applicationRestartTitle',
     ),
     content: t(
-      target === 'all' && batchItems.value.length > 1
+      target === 'all'
         ? 'systemUpdate.installAllDescription'
         : item.type === 'resources'
           ? 'systemUpdate.resourcesRestartDescription'
           : 'systemUpdate.applicationRestartDescription',
     ),
   })
-  if (!confirmed) return
+  if (!confirmed || (target === 'all' && !canBatch.value)) return
 
   actionPending.value = true
   pendingTarget.value = target
   startSystemRestart()
   try {
     await api.post<null>('system/update/install', { target })
-    for (const current of target === 'all' ? batchItems.value : [item]) replaceItem({ ...current, state: 'installing' })
+    for (const current of target === 'all' ? visibleItems.value : [item])
+      replaceItem({ ...current, state: 'installing' })
     pollServiceRecovery()
   } catch (error) {
     console.error('[SystemUpdate] 启动安装失败', error)
@@ -439,7 +437,7 @@ async function confirmInstall(item: SystemUpdateItemStatus, target: SystemUpdate
   }
 }
 
-/** 头像菜单与卡片复用同一升级流程，任何入口都等待全部已发现更新就绪。 */
+/** 头像菜单按确认时展示的范围下载，防止等待确认期间的轮询将单项扩大为全部。 */
 async function handleMenuUpdate(event: Event) {
   if (actionPending.value || updateBusy.value) return
   const target = (event as CustomEvent<{ target?: SystemUpdateType }>).detail?.target
@@ -449,20 +447,21 @@ async function handleMenuUpdate(event: Event) {
     await runUpdate(item)
     return
   }
+  const downloadTarget = canBatch.value ? 'all' : item.type
   const confirmed = await createConfirm({
     type: 'warn',
     title: t(
       item.type === 'resources' ? 'systemUpdate.resourcesDownloadTitle' : 'systemUpdate.applicationDownloadTitle',
     ),
     content: t(
-      status.value?.supports_batch_update && batchItems.value.length > 1
+      downloadTarget === 'all'
         ? 'systemUpdate.downloadAllDescription'
         : item.type === 'resources'
           ? 'systemUpdate.resourcesDownloadDescription'
           : 'systemUpdate.applicationDownloadDescription',
     ),
   })
-  if (confirmed) await runUpdate(item)
+  if (confirmed && (downloadTarget !== 'all' || canBatch.value)) await startDownload(item, downloadTarget)
 }
 
 /** 服务重启后强制刷新，确保浏览器加载与新后端配套的前端资源。 */
@@ -646,7 +645,7 @@ window.addEventListener(SYSTEM_UPDATE_MENU_EVENT, handleMenuUpdate)
                   <span v-for="line in versionLines(item)" :key="line">{{ line }}</span>
                 </div>
               </div>
-              <!-- 旧后端不支持 target='all' 时，保留行内独立操作以避免误合并请求 -->
+              <!-- 不能合并的更新保留行内独立操作 -->
               <div v-if="!useUnifiedFooter" class="system-update-prompt__item-actions">
                 <VBtn
                   v-if="['available', 'ready', 'failed'].includes(item.state)"

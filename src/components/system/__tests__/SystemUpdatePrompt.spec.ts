@@ -356,6 +356,27 @@ describe('SystemUpdatePrompt', () => {
     expect(mocks.startRestart).not.toHaveBeenCalled()
   })
 
+  it.each(['idle', 'available'] as const)(
+    'downloads and installs only resources when application checks are disabled and the application is %s',
+    async application => {
+      mocks.updateStatus!.value = { ...batchStatus(application, 'available'), auto_update: false }
+      mocks.post
+        .mockResolvedValueOnce({ ...batchStatus(application, 'ready'), auto_update: false })
+        .mockResolvedValueOnce(null)
+      await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+
+      expect(screen.getByText('systemUpdate.resourcesAvailableTitle')).toBeInTheDocument()
+      await fireEvent.click(screen.getByRole('button', { name: 'systemUpdate.updateNow' }))
+      expect(mocks.post).toHaveBeenCalledExactlyOnceWith('system/update/download', { target: 'resources' })
+      await fireEvent.click(await screen.findByRole('button', { name: 'systemUpdate.restartNow' }))
+      await waitFor(() =>
+        expect(mocks.post).toHaveBeenNthCalledWith(2, 'system/update/install', { target: 'resources' }),
+      )
+      expect(mocks.check).not.toHaveBeenCalled()
+      expect(mocks.updateStatus!.value?.updates?.map(item => item.state)).toEqual([application, 'installing'])
+    },
+  )
+
   it('keeps one resource-only card and a resource-specific restart confirmation', async () => {
     mocks.updateStatus!.value = batchStatus('idle', 'ready')
     mocks.post.mockResolvedValue(null)
@@ -363,11 +384,55 @@ describe('SystemUpdatePrompt', () => {
     expect(document.querySelectorAll('.system-update-prompt__section')).toHaveLength(1)
     expect(document.querySelector('.system-update-prompt__batch')).not.toBeInTheDocument()
     await fireEvent.click(screen.getByRole('button', { name: 'systemUpdate.restartNow' }))
-    await waitFor(() => expect(mocks.post).toHaveBeenCalledExactlyOnceWith('system/update/install', { target: 'all' }))
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledExactlyOnceWith('system/update/install', { target: 'resources' }),
+    )
+    expect(mocks.check).not.toHaveBeenCalled()
     expect(mocks.confirm).toHaveBeenCalledWith(
       expect.objectContaining({ content: 'systemUpdate.resourcesRestartDescription' }),
     )
     expect(mocks.startRestart).toHaveBeenCalledOnce()
+  })
+
+  it('only retries the application when resource checks are disabled', async () => {
+    mocks.updateStatus!.value = { ...batchStatus('failed', 'available'), auto_update_resource: false }
+    mocks.post.mockResolvedValue({ ...batchStatus('downloading', 'available'), auto_update_resource: false })
+    await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+    await fireEvent.click(screen.getByRole('button', { name: 'common.retry' }))
+    expect(mocks.post).toHaveBeenCalledExactlyOnceWith('system/update/download', { target: 'application' })
+  })
+
+  it('keeps manually prepared updates separate when their automatic check is disabled', async () => {
+    mocks.updateStatus!.value = { ...batchStatus('ready', 'available'), auto_update: false }
+    mocks.post.mockResolvedValue({ ...batchStatus('ready', 'downloading'), auto_update: false })
+    await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+    expect(screen.getByRole('button', { name: 'systemUpdate.restartNow' })).toBeInTheDocument()
+    expect(screen.queryByText('systemUpdate.downloadAllDescription')).not.toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: 'systemUpdate.updateNow' }))
+    expect(mocks.post).toHaveBeenCalledExactlyOnceWith('system/update/download', { target: 'resources' })
+  })
+
+  it('keeps a resource menu confirmation scoped when an ignored application update becomes visible', async () => {
+    localStorage.setItem(
+      'moviepilot.system-update-reminders',
+      JSON.stringify({ application: { ignored: { version: 'v3.1.0' } } }),
+    )
+    mocks.updateStatus!.value = batchStatus('available', 'available')
+    mocks.confirm.mockImplementationOnce(async () => {
+      const next = batchStatus('available', 'available')
+      next.updates![0].version = 'v3.2.0'
+      mocks.updateStatus!.value = next
+      return true
+    })
+    mocks.post.mockResolvedValue(batchStatus('available', 'downloading'))
+    await renderWithProviders(SystemUpdatePrompt, { props: { enabled: true } })
+    window.dispatchEvent(new CustomEvent('moviepilot:system-update-menu', { detail: { target: 'resources' } }))
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledExactlyOnceWith('system/update/download', { target: 'resources' }),
+    )
+    expect(mocks.confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ content: 'systemUpdate.resourcesDownloadDescription' }),
+    )
   })
 
   it('keeps the existing single-target actions for an older backend', async () => {
