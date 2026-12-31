@@ -39,6 +39,7 @@ import { useServerConnectionProbe } from '@/composables/useServerConnectionProbe
 import { useWebPushNotifications, WEB_PUSH_PERMISSION_REQUEST_KEY } from '@/composables/useWebPushNotifications'
 import { useSystemRestartStatus } from '@/composables/useSystemRestart'
 import { loadMediaSources } from '@/composables/useMediaSources'
+import { getSessionSignal } from '@/utils/sharedDataCache'
 import { loadModuleCatalog } from '@/composables/useModuleCatalog'
 import { loadStorageCatalog } from '@/composables/useStorageOptions'
 import { useAppActivityLifecycle } from '@/composables/useAppActivityLifecycle'
@@ -802,19 +803,25 @@ function stopBackgroundLoading() {
 // 初始化登录后的全局设置和用户设置状态。
 async function initializeAuthenticatedState() {
   if (!isLogin.value) return
+  const session = getSessionSignal()
 
   // 登录态已确定时就按本地缓存提前注册并加载上次的助手形象，与下面的设置请求并行，
   // 不必等布局和 Agent 入口挂载。按需导入，未登录页面不加载这部分代码。
   import('@/stores/agentPet')
-    .then(({ primeAgentPetFromCache }) => primeAgentPetFromCache())
+    .then(({ primeAgentPetFromCache }) => {
+      if (!session.aborted) return primeAgentPetFromCache()
+    })
     .catch(error => console.warn('[agent-pet] 提前加载形象失败', error))
 
   try {
     globalLoadingStateManager.setLoadingState('global-settings', true)
     // 本地会话仅保留了 token 而缺失 user 持久化快照时，先从服务端恢复账号与权限，避免管理员被长期困在 /apps。
     const recoveredUser = userStore.userID < 0 ? await userStore.ensureCurrentUserLoaded() : false
+    if (session.aborted) return
     await globalSettingsStore.initialize()
+    if (session.aborted) return
     await globalSettingsStore.loadUserSettings()
+    if (session.aborted) return
     if (recoveredUser && userStore.superUser && route.path === '/apps') {
       const savedTarget = authStore.originalPath
       if (
@@ -834,6 +841,7 @@ async function initializeAuthenticatedState() {
     await Promise.all([restoreThemeCustomizerSettingsFromServer(vuetifyTheme)]).catch(error => {
       console.warn('[Theme] 从服务端恢复外观设置失败', error)
     })
+    if (session.aborted) return
     await Promise.all([loadMediaSources(), loadModuleCatalog(), loadStorageCatalog()])
   } finally {
     globalLoadingStateManager.setLoadingState('global-settings', false)

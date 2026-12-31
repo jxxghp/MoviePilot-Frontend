@@ -1,4 +1,5 @@
 import { useUserStore } from '@/stores/user'
+import { invalidateSharedData } from '@/utils/sharedDataCache'
 import { DEFAULT_PERMISSIONS } from '@/utils/permission'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -100,6 +101,90 @@ describe('user store', () => {
     expect(store.permissions).toMatchObject({ discovery: false, search: false, subscribe: true, manage: false })
   })
 
+  it('旧会话返回后不能覆盖后登录的普通成员或终止新会话的并发合并', async () => {
+    const store = useUserStore()
+    let releaseOld!: (value: unknown) => void
+    let releaseNew!: (value: unknown) => void
+    mocks.apiGet
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          releaseOld = resolve
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          releaseNew = resolve
+        }),
+      )
+    const old = store.ensureCurrentUserLoaded()
+    await vi.waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(1))
+    const firstSignal = mocks.apiGet.mock.calls[0][1].signal
+    invalidateSharedData()
+    store.reset()
+    expect(firstSignal.aborted).toBe(true)
+    const next = store.ensureCurrentUserLoaded()
+    await vi.waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2))
+    releaseOld({ id: 11, name: 'old', is_superuser: true })
+    expect(await old).toBe(false)
+    expect(store.userID).toBe(-1)
+    const shared = store.ensureCurrentUserLoaded()
+    releaseNew({ id: 22, name: 'new', is_superuser: false, permissions: { subscribe: true } })
+    await expect(Promise.all([next, shared])).resolves.toEqual([true, true])
+    expect(mocks.apiGet).toHaveBeenCalledTimes(2)
+    expect(store.userID).toBe(22)
+    expect(store.superUser).toBe(false)
+  })
+
+  it('已登录账号不接受身份恢复的迟到结果，重置时也不回写', async () => {
+    const store = useUserStore()
+    for (const login of [true, false]) {
+      store.reset()
+      let release!: (value: unknown) => void
+      mocks.apiGet.mockReturnValueOnce(
+        new Promise(resolve => {
+          release = resolve
+        }),
+      )
+      const restore = store.ensureCurrentUserLoaded()
+      await vi.waitFor(() => expect(mocks.apiGet).toHaveBeenCalled())
+      if (login)
+        store.loginUser({
+          userID: 22,
+          userName: 'new',
+          superUser: false,
+          permissions: { subscribe: true },
+          avatar: '',
+          level: 1,
+        })
+      else store.reset()
+      release({ id: 11, name: 'old', is_superuser: true })
+      expect(await restore).toBe(false)
+      expect(store.userID).toBe(login ? 22 : -1)
+      expect(store.superUser).toBe(false)
+      mocks.apiGet.mockClear()
+    }
+  })
+
+  it('账号恢复请求不跨 Pinia 实例合并', async () => {
+    const first = useUserStore()
+    const second = useUserStore(createPinia())
+    let release!: (value: unknown) => void
+    mocks.apiGet
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          release = resolve
+        }),
+      )
+      .mockResolvedValueOnce({ id: 2, name: 'b' })
+    const loading = first.ensureCurrentUserLoaded()
+    await vi.waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(1))
+    const other = second.ensureCurrentUserLoaded()
+    await vi.waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(2))
+    release({ id: 1, name: 'a' })
+    expect(await Promise.all([loading, other])).toEqual([true, true])
+    expect([first.userID, second.userID]).toEqual([1, 2])
+  })
+
   it('hydrates missing local user snapshot from user/current once and skips when already loaded', async () => {
     const store = useUserStore()
     mocks.apiGet.mockResolvedValue({
@@ -115,6 +200,7 @@ describe('user store', () => {
     expect(second).toBe(true)
     expect(mocks.apiGet).toHaveBeenCalledTimes(1)
     expect(mocks.apiGet).toHaveBeenCalledWith('user/current', {
+      signal: expect.any(AbortSignal),
       feedback: 'silent',
       skipNavigationCancellation: true,
     })

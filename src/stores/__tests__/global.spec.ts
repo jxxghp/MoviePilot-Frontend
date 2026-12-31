@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGlobalSettingsStore } from '@/stores/global'
+import { invalidateSharedData } from '@/utils/sharedDataCache'
 
 const mocks = vi.hoisted(() => ({
   fetchGlobalSettings: vi.fn(),
@@ -63,6 +64,30 @@ describe('useGlobalSettingsStore', () => {
     expect(cachedRef.GLOBAL_IMAGE_CACHE).toBe(true)
   })
 
+  it('旧会话的用户设置迟到时保留新会话设置，配置刷新不会取消有效会话', async () => {
+    const store = useGlobalSettingsStore()
+    let release!: (value: unknown) => void
+    mocks.apiGet
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          release = resolve
+        }),
+      )
+      .mockResolvedValueOnce({ AI_AGENT_ENABLE: false })
+    const old = store.loadUserSettings()
+    await vi.waitFor(() => expect(mocks.apiGet).toHaveBeenCalledTimes(1))
+    const signal = mocks.apiGet.mock.calls[0][1].signal
+    invalidateSharedData('configuration')
+    expect(signal.aborted).toBe(false)
+    invalidateSharedData()
+    expect(signal.aborted).toBe(true)
+    await Promise.all([store.loadUserSettings(), store.loadUserSettings()])
+    release({ AI_AGENT_ENABLE: true })
+    await old
+    expect(store.get('AI_AGENT_ENABLE')).toBe(false)
+    expect(mocks.apiGet).toHaveBeenCalledTimes(2)
+  })
+
   it('loads login settings once on demand and resets the loaded marker', async () => {
     const store = useGlobalSettingsStore()
     mocks.apiGet.mockResolvedValue({ MUSIC_ENABLE: false })
@@ -76,6 +101,7 @@ describe('useGlobalSettingsStore', () => {
     await store.ensureUserSettingsLoaded()
     expect(mocks.apiGet).toHaveBeenCalledTimes(2)
     expect(mocks.apiGet).toHaveBeenLastCalledWith('system/global/user', {
+      signal: expect.any(AbortSignal),
       feedback: 'silent',
       skipNavigationCancellation: true,
     })

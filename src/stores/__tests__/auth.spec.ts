@@ -1,3 +1,4 @@
+import { getMediaSourceCatalog, isMediaSourceCatalogLoaded, setMediaSourceCatalog } from '@/utils/mediaId'
 import { useAuthStore } from '@/stores/auth'
 import { usePluginSidebarNavStore } from '@/stores/pluginSidebarNav'
 import { useUserStore } from '@/stores/user'
@@ -39,6 +40,22 @@ describe('auth store', () => {
     authStore.clearToken()
     expect(authStore.getRemember).toBe(false)
     expect(authStore.getToken).toBeNull()
+  })
+
+  it('凭证变化时清除已加载的来源，同一凭证保持目录可用', () => {
+    const auth = useAuthStore()
+    const sources = [{ name: 'TMDB', media_source: 'themoviedb', media_types: ['电影'] }]
+    auth.setToken('first')
+    setMediaSourceCatalog(sources)
+    auth.setToken('first')
+    expect(isMediaSourceCatalogLoaded().value).toBe(true)
+    expect(getMediaSourceCatalog().value).toEqual(sources)
+    auth.setToken('second')
+    expect(isMediaSourceCatalogLoaded().value).toBe(false)
+    expect(getMediaSourceCatalog().value).toEqual([])
+    setMediaSourceCatalog(sources)
+    auth.clearToken()
+    expect(getMediaSourceCatalog().value).toEqual([])
   })
 
   it.each(['logout', 'resetSession'] as const)('%s 清理全部账号会话状态', action => {
