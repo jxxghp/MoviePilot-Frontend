@@ -1537,11 +1537,16 @@ describe('本地媒体库', () => {
       await fireEvent.click(video, { detail: 1 })
       expect(bottomBar.classList.contains('is-hidden')).toBe(false)
 
-      // 底部按钮带明确中文文案：版本、字幕、倍速、适应/铺满
-      expect(screen.getByRole('button', { name: '版本' }).textContent).toContain('版本')
-      expect(screen.getByRole('button', { name: '字幕' }).textContent).toContain('字幕')
+      // 底部操作按钮统一为纯图标，保留可访问名称与悬停提示文案
+      const versionBtn = screen.getByRole('button', { name: '版本' })
+      const subtitleBtn = screen.getByRole('button', { name: '字幕' })
       const speedBtn = screen.getByRole('button', { name: '倍速' })
-      expect(speedBtn.textContent).toContain('倍速')
+      expect(versionBtn.textContent?.trim()).toBe('')
+      expect(versionBtn.getAttribute('data-tooltip')).toBe('版本')
+      expect(subtitleBtn.textContent?.trim()).toBe('')
+      expect(subtitleBtn.getAttribute('data-tooltip')).toBe('字幕')
+      expect(speedBtn.textContent?.trim()).toBe('')
+      expect(speedBtn.getAttribute('data-tooltip')).toBe('倍速 (1×)')
 
       // 打开倍速菜单后点击空白区域仅关闭菜单，不隐藏控制栏
       await fireEvent.click(speedBtn)
@@ -1550,17 +1555,21 @@ describe('本地媒体库', () => {
       expect(screen.queryByRole('button', { name: '1.5×' })).toBeNull()
       expect(bottomBar.classList.contains('is-hidden')).toBe(false)
 
-      // 切换倍速后按钮直接展示当前倍速
+      // 切换倍速后按钮高亮并在悬停提示中体现当前倍速
       await fireEvent.click(speedBtn)
       await fireEvent.click(screen.getByRole('button', { name: '1.5×' }))
-      expect(speedBtn.textContent).toContain('1.5×')
+      expect(speedBtn.textContent?.trim()).toBe('')
+      expect(speedBtn.classList.contains('is-active')).toBe(true)
+      expect(speedBtn.getAttribute('data-tooltip')).toBe('倍速 (1.5×)')
 
-      // 画面比例按钮有高亮态、文案切换与居中反馈
+      // 画面比例按钮统一为纯图标，保留高亮态、提示文案与居中反馈
       const aspectBtn = screen.getByRole('button', { name: '铺满画面' })
-      expect(aspectBtn.textContent).toContain('适应')
+      expect(aspectBtn.textContent?.trim()).toBe('')
       await fireEvent.click(aspectBtn)
       expect(video.classList.contains('cinema-video--cover')).toBe(true)
-      expect(screen.getByRole('button', { name: '适应画面' }).textContent).toContain('铺满')
+      const activeAspectBtn = screen.getByRole('button', { name: '适应画面' })
+      expect(activeAspectBtn.textContent?.trim()).toBe('')
+      expect(activeAspectBtn.classList.contains('is-active')).toBe(true)
       expect(screen.getByText('铺满画面')).toBeTruthy()
 
       // 元数据未就绪时点击画中画给出提示；就绪后拒绝也给出提示，成功则进入画中画

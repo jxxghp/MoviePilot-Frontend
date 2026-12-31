@@ -2001,15 +2001,14 @@ onBeforeUnmount(() => {
           <div v-if="sources.length > 1" class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-pill-btn cinema-tip-trigger"
+              class="cinema-icon-btn cinema-tip-trigger"
               :class="{ 'is-active': activePopover === 'version' }"
               :data-tooltip="activePopover === 'version' ? undefined : t('localLibrary.player.version')"
               :aria-label="t('localLibrary.player.version')"
               :aria-expanded="activePopover === 'version'"
               @click="togglePopover('version')"
             >
-              <VIcon icon="mdi-layers-outline" size="17" />
-              <span>{{ t('localLibrary.player.version') }}</span>
+              <VIcon icon="mdi-layers-outline" size="20" />
             </button>
 
             <div v-if="activePopover === 'version'" class="cinema-popover" @click.stop>
@@ -2032,15 +2031,14 @@ onBeforeUnmount(() => {
           <div v-if="htmlAudioTracks.length > 1" class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-pill-btn cinema-tip-trigger"
+              class="cinema-icon-btn cinema-tip-trigger"
               :class="{ 'is-active': activePopover === 'audio' }"
               :data-tooltip="activePopover === 'audio' ? undefined : t('localLibrary.player.audio')"
               :aria-label="t('localLibrary.player.audio')"
               :aria-expanded="activePopover === 'audio'"
               @click="togglePopover('audio')"
             >
-              <VIcon icon="mdi-waveform" size="17" />
-              <span>{{ t('localLibrary.player.audio') }}</span>
+              <VIcon icon="mdi-waveform" size="20" />
             </button>
 
             <div v-if="activePopover === 'audio'" class="cinema-popover" @click.stop>
@@ -2063,15 +2061,14 @@ onBeforeUnmount(() => {
           <div class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-pill-btn cinema-tip-trigger"
+              class="cinema-icon-btn cinema-tip-trigger"
               :class="{ 'is-active': activePopover === 'subtitle' || activeSubtitleId !== 'off' }"
               :data-tooltip="activePopover === 'subtitle' ? undefined : t('localLibrary.player.subtitles')"
               :aria-label="t('localLibrary.player.subtitles')"
               :aria-expanded="activePopover === 'subtitle'"
               @click="togglePopover('subtitle')"
             >
-              <VIcon icon="mdi-subtitles-outline" size="18" />
-              <span>{{ t('localLibrary.player.subtitles') }}</span>
+              <VIcon icon="mdi-subtitles-outline" size="20" />
             </button>
 
             <div v-if="activePopover === 'subtitle'" class="cinema-popover cinema-popover--wide" @click.stop>
@@ -2141,7 +2138,7 @@ onBeforeUnmount(() => {
           <div class="cinema-popover-anchor">
             <button
               type="button"
-              class="cinema-pill-btn cinema-tip-trigger num"
+              class="cinema-icon-btn cinema-tip-trigger"
               :class="{ 'is-active': activePopover === 'speed' || playbackRate !== 1 }"
               :data-tooltip="
                 activePopover === 'speed' ? undefined : `${t('localLibrary.player.speed')} (${playbackRate}×)`
@@ -2150,7 +2147,7 @@ onBeforeUnmount(() => {
               :aria-expanded="activePopover === 'speed'"
               @click="togglePopover('speed')"
             >
-              <span>{{ playbackRate === 1 ? t('localLibrary.player.speed') : `${playbackRate}×` }}</span>
+              <VIcon icon="mdi-play-speed" size="20" />
             </button>
 
             <div v-if="activePopover === 'speed'" class="cinema-popover" @click.stop>
@@ -2172,17 +2169,14 @@ onBeforeUnmount(() => {
           <!-- 画面比例切换 -->
           <button
             type="button"
-            class="cinema-pill-btn cinema-tip-trigger"
+            class="cinema-icon-btn cinema-tip-trigger"
             :class="{ 'is-active': aspectCover, 'cinema-tip-trigger--end': !isPipSupported && !isFullscreenSupported }"
             :data-tooltip="aspectCover ? t('localLibrary.player.aspectContain') : t('localLibrary.player.aspectCover')"
             :aria-label="aspectCover ? t('localLibrary.player.aspectContain') : t('localLibrary.player.aspectCover')"
             :aria-pressed="aspectCover"
             @click="toggleAspectCover"
           >
-            <VIcon :icon="aspectCover ? 'mdi-fit-to-screen' : 'mdi-aspect-ratio'" size="18" />
-            <span>{{
-              aspectCover ? t('localLibrary.player.aspectCoverShort') : t('localLibrary.player.aspectContainShort')
-            }}</span>
+            <VIcon :icon="aspectCover ? 'mdi-fit-to-screen' : 'mdi-aspect-ratio'" size="20" />
           </button>
 
           <!-- 画中画 -->
@@ -2940,35 +2934,11 @@ onBeforeUnmount(() => {
     color 140ms ease;
 }
 
-.cinema-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  block-size: 34px;
-  padding-inline: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--mp-on-media);
-  font-size: var(--mp-text-caption);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease;
-}
-
-.cinema-icon-btn:hover,
-.cinema-pill-btn:hover {
+.cinema-icon-btn:hover {
   background: rgba(255, 255, 255, 0.16);
 }
 
-.cinema-icon-btn.is-active,
-.cinema-pill-btn.is-active {
+.cinema-icon-btn.is-active {
   background: rgba(var(--v-theme-primary), 0.32);
   border-color: rgba(var(--v-theme-primary), 0.6);
 }
@@ -3490,13 +3460,6 @@ onBeforeUnmount(() => {
   .cinema-controls-group--actions {
     inline-size: 100%;
     justify-content: flex-end;
-  }
-
-  .cinema-pill-btn {
-    block-size: 32px;
-    padding-inline: 8px;
-    gap: 4px;
-    font-size: var(--mp-text-micro);
   }
 
   .cinema-center-controls {
