@@ -1,5 +1,6 @@
 import api from '@/api'
 import type { MediaServerClient } from '@/api/types'
+import { getSharedData } from '@/utils/sharedDataCache'
 
 /** 媒体服务器播放同步模式。 */
 export type MediaServerSyncMode = 'session' | 'userdata' | 'scrobble' | 'none'
@@ -67,8 +68,13 @@ function normalizeBinding(raw: unknown): MediaServerAccountBinding | null {
   }
 }
 
+/** 合并布局和媒体库页面同时发起的查询。请求结束不保留结果，切回页面时重新核对授权。 */
+export function listMediaServerClients(): Promise<MediaServerClient[]> {
+  return getSharedData('configuration:mediaserver-clients', loadMediaServerClients, () => false)
+}
+
 /** 查询已启用且不包含连接配置的媒体服务器客户端。 */
-export async function listMediaServerClients(): Promise<MediaServerClient[]> {
+async function loadMediaServerClients(): Promise<MediaServerClient[]> {
   const result = await api.get<unknown>('mediaserver/clients', { feedback: 'silent' })
   if (!Array.isArray(result)) return []
 

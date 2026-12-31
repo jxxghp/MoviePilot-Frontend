@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
     post: vi.fn(),
   },
   loadRemoteComponentFromModule: vi.fn(),
-  navMenus: [{ title: 'Home', to: '/home' }],
+  navMenus: [{ title: 'Home', to: '/home' }] as { title: string; to: string; permission?: string }[],
   router: {
     currentRoute: { value: { query: {} } },
     push: vi.fn(),
@@ -290,6 +290,69 @@ describe('login page orchestration', () => {
     expect(formData.get('username')).toBe('alice')
     expect(formData.get('password')).toBe('secret')
     expect(formData.get('otp_password')).toBe('')
+  })
+
+  it('仅分库成员用新凭证核验可见性后进入媒体库，不继承搜索或订阅默认值', async () => {
+    mocks.navMenus = [{ title: '搜索', to: '/resource', permission: 'search' }]
+    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: {} }))
+    const { container } = await renderLogin()
+    const checking = deferred<unknown[]>()
+    mocks.api.get.mockImplementation((url: string) =>
+      url === 'mediaserver/clients' ? checking.promise : Promise.resolve([]),
+    )
+    await submitPassword(container)
+    await waitFor(() =>
+      expect(mocks.api.get).toHaveBeenCalledWith(
+        'mediaserver/clients',
+        expect.objectContaining({ headers: { Authorization: 'Bearer synthetic-token' } }),
+      ),
+    )
+    expect(useAuthStore().token).toBeNull()
+    checking.resolve([{ name: 'MoviePilot Local', type: 'local' }])
+    await waitFor(() => expect(mocks.router.push).toHaveBeenCalledWith('/media-library/local'))
+    expect(useUserStore().permissions).toMatchObject({ discovery: false, search: false, subscribe: false })
+    expect(useAuthStore().token).toBe('synthetic-token')
+  })
+
+  it('上个账号的入口、同名远端服务均不能作为当前用户的分库授权', async () => {
+    mocks.navMenus = [{ title: '媒体库', to: '/media-library/local' }]
+    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: {} }))
+    const { container } = await renderLogin()
+    mocks.api.get.mockResolvedValue([{ name: 'MoviePilot Local', type: 'emby' }])
+    await submitPassword(container)
+    expect(await screen.findByText('登录失败，您没有任何功能权限，请联系管理员！')).toBeInTheDocument()
+    expect(useAuthStore().token).toBeNull()
+    expect(mocks.router.push).not.toHaveBeenCalled()
+  })
+
+  it('页面销毁后迟到的分库核验不能恢复会话', async () => {
+    mocks.navMenus = []
+    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: {} }))
+    const { container, unmount } = await renderLogin()
+    const checking = deferred<unknown[]>()
+    mocks.api.get.mockImplementation((url: string) =>
+      url === 'mediaserver/clients' ? checking.promise : Promise.resolve([]),
+    )
+    await submitPassword(container)
+    await waitFor(() => expect(mocks.api.get).toHaveBeenCalledWith('mediaserver/clients', expect.anything()))
+    unmount()
+    checking.resolve([{ name: 'MoviePilot Local', type: 'local' }])
+    await checking.promise
+    await nextTick()
+    expect(useAuthStore().token).toBeNull()
+    expect(mocks.router.push).not.toHaveBeenCalled()
+  })
+
+  it('已有许可的菜单直接落地，未声明的分类不抢占默认入口', async () => {
+    mocks.navMenus = [
+      { title: '搜索', to: '/resource', permission: 'search' },
+      { title: '订阅', to: '/subscribe/movie', permission: 'subscribe' },
+    ]
+    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: { subscribe: true } }))
+    const { container } = await renderLogin()
+    await submitPassword(container)
+    await waitFor(() => expect(mocks.router.push).toHaveBeenCalledWith('/subscribe/movie'))
+    expect(mocks.api.get.mock.calls.some(([url]) => url === 'mediaserver/clients')).toBe(false)
   })
 
   it('does not create a session when no navigation entry is permitted', async () => {

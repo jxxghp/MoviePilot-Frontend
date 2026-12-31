@@ -93,6 +93,13 @@ describe('user store', () => {
     expect(useUserStore().permissions.features).toEqual({})
   })
 
+  it('从服务端恢复已知账号时只采纳明确授权的分类', async () => {
+    const store = useUserStore()
+    mocks.apiGet.mockResolvedValue({ id: 15, name: 'library', permissions: { subscribe: true } })
+    expect(await store.ensureCurrentUserLoaded()).toBe(true)
+    expect(store.permissions).toMatchObject({ discovery: false, search: false, subscribe: true, manage: false })
+  })
+
   it('hydrates missing local user snapshot from user/current once and skips when already loaded', async () => {
     const store = useUserStore()
     mocks.apiGet.mockResolvedValue({
