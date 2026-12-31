@@ -41,6 +41,14 @@ function getChipColor(type: string) {
 
 const hasImageSource = computed(() => Boolean(props.media?.image) && !imageLoadError.value)
 
+/** 部分服务将年份作为副标题返回，本地库单独提供年份，专辑等条目还可能有艺人信息。 */
+const posterSubtitle = computed(() => {
+  const year = props.media?.year?.toString().trim()
+  const subtitle = props.media?.subtitle?.trim()
+  if (!year || !subtitle || year === subtitle) return year || subtitle
+  return `${year} · ${subtitle}`
+})
+
 watch(
   () => props.media?.image,
   () => {
@@ -144,10 +152,13 @@ const nativeCardMenu = computed(() =>
             class="poster-card-detail w-full h-full flex flex-col justify-end absolute inset-0 cursor-pointer"
             @click.stop="goPlay(true)"
           >
-            <span v-if="props.media?.subtitle" class="poster-card-subtitle">{{ props.media?.subtitle }}</span>
+            <span v-if="posterSubtitle" class="poster-card-subtitle">{{ posterSubtitle }}</span>
             <h1 class="poster-card-title mb-1 line-clamp-2 overflow-hidden text-ellipsis">
               {{ props.media?.title }}
             </h1>
+            <p v-if="props.media?.overview" class="poster-card-overview line-clamp-3 overflow-hidden text-ellipsis">
+              {{ props.media.overview }}
+            </p>
           </VCardText>
         </VCard>
       </div>
@@ -159,6 +170,7 @@ const nativeCardMenu = computed(() =>
 /* stylelint-disable selector-pseudo-class-no-unknown */
 
 .poster-card-hover-area {
+  container-type: inline-size;
   block-size: 100%;
   inline-size: 100%;
 }
@@ -246,6 +258,31 @@ const nativeCardMenu = computed(() =>
   line-height: 1.3;
   overflow-wrap: anywhere;
   text-wrap: wrap;
+}
+
+.poster-card-overview {
+  min-block-size: 0;
+  margin: 0;
+  color: var(--mp-on-media-muted);
+  font-size: var(--mp-text-caption);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+@container (width < 144px) {
+  .v-card-text.poster-card-detail {
+    padding-block: 1.875rem 0.375rem;
+  }
+
+  .poster-card-title {
+    font-size: var(--mp-text-subbody);
+  }
+
+  .poster-card-overview {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-size: var(--mp-text-micro);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

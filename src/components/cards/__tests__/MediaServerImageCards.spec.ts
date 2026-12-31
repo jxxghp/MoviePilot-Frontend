@@ -54,6 +54,36 @@ const VImgStub = defineComponent({
       }),
 })
 
+describe('最近入库海报信息', () => {
+  it('本地电影没有副标题时仍显示年份和简介，切换到无元数据的影片时清空旧信息', async () => {
+    const movie = { title: '远山', server_type: 'local', year: 2023, overview: '一次穿过山谷的旅行。' }
+    const { getByText, queryByText, rerender } = await renderWithProviders(PosterCard, {
+      props: { media: movie },
+    })
+
+    expect(getByText('2023')).toBeVisible()
+    expect(getByText(movie.title)).toBeVisible()
+    expect(getByText(movie.overview)).toBeVisible()
+
+    await rerender({ media: { title: '海岸' } })
+    expect(getByText('海岸')).toBeVisible()
+    expect(queryByText('2023')).toBeNull()
+    expect(queryByText(movie.overview)).toBeNull()
+  })
+
+  it('兼容旧服务用副标题返回的年份，同时保留专辑的艺人信息', async () => {
+    const { getByText, rerender } = await renderWithProviders(PosterCard, {
+      props: { media: { title: '远山', subtitle: '2023' } },
+    })
+
+    expect(getByText('2023')).toBeVisible()
+    await rerender({ media: { title: '远山', year: 2023, subtitle: '2023' } })
+    expect(getByText('2023')).toBeVisible()
+    await rerender({ media: { title: '专辑', year: '2021', subtitle: '演唱者' } })
+    expect(getByText('2021 · 演唱者')).toBeVisible()
+  })
+})
+
 describe.each([
   ['PosterCard', PosterCard],
   ['PlayingBackdropCard', PlayingBackdropCard],

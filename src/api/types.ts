@@ -2269,6 +2269,8 @@ export interface MediaServerPlayItem {
   title: string
   // 副标题
   subtitle?: string
+  // 最近入库的剧情简介，旧服务端或未提供简介的条目可省略
+  overview?: string
   // 发行年份
   year?: string | number
   // 类型
