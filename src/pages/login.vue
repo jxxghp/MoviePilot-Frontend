@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AxiosError } from 'axios'
 import type { Component } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { useAuthStore, useUserStore } from '@/stores'
 import { authState, userState } from '@/stores/types'
 import api, { createPluginInstanceApi, pluginApi } from '@/api'
@@ -11,7 +12,13 @@ import { bufferToBase64Url, base64UrlToUint8Array } from '@/@core/utils/navigato
 import { SUPPORTED_LOCALES, SupportedLocale } from '@/types/i18n'
 import { getCurrentLocale, setI18nLanguage } from '@/plugins/i18n'
 import { getNavMenus } from '@/router/i18n-menu'
-import { buildUserPermissionContext, filterMenusByPermission } from '@/utils/permission'
+import {
+  buildUserPermissionContext,
+  filterMenusByPermission,
+  sessionPermissions,
+  type UserPermissions,
+} from '@/utils/permission'
+import { LOCAL_SERVER } from '@/utils/localLibrary'
 import { loadRemoteComponentFromModule, type RemoteModule } from '@/utils/federationLoader'
 import { usePluginStyleLease } from '@/composables/usePluginStyleLease'
 import type { MfaMethod } from '@/types/auth'
@@ -410,7 +417,7 @@ interface PassKeyFinishResponse {
   user_name: string
   avatar: string
   level: number
-  permissions: Record<string, boolean>
+  permissions: Partial<UserPermissions>
 }
 
 // 执行 PassKey WebAuthn 认证并返回登录完成信息。
@@ -621,7 +628,7 @@ async function switchLanguage(locale: SupportedLocale) {
 }
 
 /** 登录完成后恢复目标路由；应用级初始化由 App 统一处理。 */
-async function afterLogin(filteredMenus: ReturnType<typeof getNavMenus>) {
+async function afterLogin(defaultPath: RouteLocationRaw) {
   const originalPath = authStore.originalPath
   authStore.setOriginalPath(null)
 
@@ -630,8 +637,19 @@ async function afterLogin(filteredMenus: ReturnType<typeof getNavMenus>) {
     await router.push(originalPath)
   } else {
     // 跳转到第一个有权限的菜单
-    await router.push(filteredMenus[0]?.to || '/apps')
+    await router.push(defaultPath)
   }
+}
+
+/** 仅缺少普通菜单时，用本次刚签发的凭证核对分库成员，核对成功前不保存登录态。 */
+async function canEnterLocalLibrary(token: string): Promise<boolean> {
+  if (!token || authStore.token) return false
+  const clients = await api.get<unknown>('mediaserver/clients', {
+    headers: { Authorization: `Bearer ${token}` },
+    feedback: 'silent',
+    timeout: 8000,
+  })
+  return Array.isArray(clients) && clients.some(client => client?.type === 'local' && client.name === LOCAL_SERVER)
 }
 
 // 处理登录成功
@@ -642,15 +660,25 @@ async function handleLoginSuccess(response: PassKeyFinishResponse) {
     userName: response.user_name,
     avatar: response.avatar,
     level: response.level,
-    permissions: response.permissions,
+    permissions: sessionPermissions(response.permissions),
   }
 
   const userPermissions = buildUserPermissionContext(userPayload.superUser, userPayload.permissions)
 
-  const filteredMenus = filterMenusByPermission(navMenus.value, userPermissions)
-  if (filteredMenus.length === 0) {
-    errorMessage.value = t('login.noPermission')
-    return
+  // 登录前的媒体库可见性可能来自上一个账号，不能据此决定新成员的落点。
+  const firstMenu = filterMenusByPermission(navMenus.value, userPermissions).find(
+    menu => menu.to !== '/media-library/local',
+  )
+  let defaultPath = firstMenu?.to
+  if (!firstMenu) {
+    const generation = loginAttemptGeneration
+    const allowed = await canEnterLocalLibrary(response.access_token)
+    if (!isPageActive || !isCurrentLoginAttempt(generation) || authStore.token) return
+    if (!allowed) {
+      errorMessage.value = t('login.noPermission')
+      return
+    }
+    defaultPath = '/media-library/local'
   }
 
   const authPayLoad: authState = {
@@ -664,7 +692,7 @@ async function handleLoginSuccess(response: PassKeyFinishResponse) {
   authStore.$persist?.()
   userStore.$persist?.()
 
-  await afterLogin(filteredMenus)
+  await afterLogin(defaultPath || '/apps')
 }
 
 async function requestPasswordLogin(signal: AbortSignal): Promise<PassKeyFinishResponse> {

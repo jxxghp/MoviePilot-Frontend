@@ -2,7 +2,7 @@ import type { User } from '@/api/types'
 import { clearSharedDialogs } from '@/composables/useSharedDialog'
 import { defineStore } from 'pinia'
 import type { userState } from '@/stores/types'
-import { DEFAULT_PERMISSIONS } from '@/utils/permission'
+import { DEFAULT_PERMISSIONS, sessionPermissions } from '@/utils/permission'
 
 let pendingUserHydration: Promise<boolean> | null = null
 
@@ -73,7 +73,7 @@ export const useUserStore = defineStore('user', {
             userName: current.name || '',
             avatar: current.avatar || '',
             level: this.level,
-            permissions: current.permissions || {},
+            permissions: sessionPermissions(current.permissions),
           })
           this.$persist?.()
           return true

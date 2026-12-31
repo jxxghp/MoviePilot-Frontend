@@ -5,6 +5,7 @@ import {
   unbindMediaServerAccount,
 } from '@/api/mediaServer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { invalidateSharedData } from '@/utils/sharedDataCache'
 
 const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -32,6 +33,26 @@ describe('media server API adapters', () => {
 
     await expect(listMediaServerClients()).resolves.toEqual([{ name: 'Home', type: 'emby' }])
     expect(mocks.apiGet).toHaveBeenCalledWith('mediaserver/clients')
+  })
+
+  it('仅复用进行中的服务器列表，每个调用者独立持有结果，后续调用重新校验权限', async () => {
+    mocks.apiGet.mockResolvedValueOnce([{ name: 'Home', type: 'emby' }]).mockResolvedValueOnce([])
+    const [a, b] = await Promise.all([listMediaServerClients(), listMediaServerClients()])
+    expect(mocks.apiGet).toHaveBeenCalledTimes(1)
+    a[0].name = 'changed'
+    expect(b[0].name).toBe('Home')
+    expect(await listMediaServerClients()).toEqual([])
+    expect(mocks.apiGet).toHaveBeenCalledTimes(2)
+  })
+
+  it('切换会话后旧请求不能回填，新账号可立即查询', async () => {
+    mocks.apiGet.mockResolvedValueOnce([{ name: 'A', type: 'local' }]).mockResolvedValueOnce([])
+    const old = listMediaServerClients()
+    invalidateSharedData()
+    const current = listMediaServerClients()
+    await expect(old).rejects.toMatchObject({ code: 'ERR_CANCELED' })
+    expect(await current).toEqual([])
+    expect(mocks.apiGet).toHaveBeenCalledTimes(2)
   })
 
   it('drops malformed clients without leaking arbitrary fields', async () => {
