@@ -2,9 +2,10 @@ import type { User } from '@/api/types'
 import { clearSharedDialogs } from '@/composables/useSharedDialog'
 import { defineStore } from 'pinia'
 import type { userState } from '@/stores/types'
+import { createSessionRequest } from '@/utils/sharedDataCache'
 import { DEFAULT_PERMISSIONS, sessionPermissions } from '@/utils/permission'
 
-let pendingUserHydration: Promise<boolean> | null = null
+const userHydration = createSessionRequest<boolean>()
 
 export const useUserStore = defineStore('user', {
   state: (): userState => ({
@@ -57,16 +58,17 @@ export const useUserStore = defineStore('user', {
     /** 令牌仍在但本地用户快照缺失时，从服务端补回当前账号身份与权限并落盘。 */
     async ensureCurrentUserLoaded(): Promise<boolean> {
       if (this.userID >= 0) return true
-      if (pendingUserHydration) return pendingUserHydration
-      pendingUserHydration = (async () => {
+      return userHydration.run(this, async (signal, isCurrent) => {
         try {
           // 按需动态引入 api，避免 stores/index -> auth -> user -> api -> stores 的顶层循环依赖。
           const { default: api } = await import('@/api')
+          if (!isCurrent() || this.userID >= 0) return false
           const current = await api.get<User>('user/current', {
+            signal,
             feedback: 'silent',
             skipNavigationCancellation: true,
           })
-          if (!current || typeof current.id !== 'number') return false
+          if (!isCurrent() || this.userID >= 0 || !current || typeof current.id !== 'number') return false
           this.loginUser({
             superUser: Boolean(current.is_superuser),
             userID: current.id,
@@ -79,14 +81,11 @@ export const useUserStore = defineStore('user', {
           return true
         } catch {
           return false
-        } finally {
-          pendingUserHydration = null
         }
-      })()
-      return pendingUserHydration
+      })
     },
     reset() {
-      pendingUserHydration = null
+      userHydration.reset(this)
       this.setSuperUser(false)
       this.setUserID(-1)
       this.setUserName('')

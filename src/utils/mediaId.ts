@@ -24,6 +24,12 @@ export function setMediaSourceCatalog(sources: MediaSourceInfo[]) {
   mediaSourceCatalogLoaded.value = true
 }
 
+/** 会话切换时丢弃前一账号的来源和就绪标志，不能将旧目录用作新账号的离线回退。 */
+export function resetMediaSourceCatalog() {
+  mediaSourceCatalog.value = []
+  mediaSourceCatalogLoaded.value = false
+}
+
 /** 标记来源目录请求暂不可用，保留上一次成功快照供导航继续使用。 */
 export function markMediaSourceCatalogUnavailable() {
   mediaSourceCatalogLoaded.value = false

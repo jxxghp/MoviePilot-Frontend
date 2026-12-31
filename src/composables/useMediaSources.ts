@@ -1,5 +1,6 @@
 import { computed } from 'vue'
 import { getActivePinia } from 'pinia'
+import { getSessionSignal } from '@/utils/sharedDataCache'
 import { useUserStore } from '@/stores/user'
 import { canLoadMediaSources } from '@/utils/permission'
 import api from '@/api'
@@ -15,9 +16,15 @@ export type MediaSourceOptionKind = 'media' | 'music'
 
 let mediaSourceLoadPromise: Promise<void> | null = null
 let catalogOwner: number | undefined
+let catalogSession: AbortSignal | undefined
 
 /** 共享媒体来源目录请求；单次等待有上限，失败后允许启动恢复流程重新查询。 */
 export function loadMediaSources(force = false): Promise<void> {
+  const signal = getSessionSignal()
+  if (signal !== catalogSession) {
+    mediaSourceLoadPromise = null
+    catalogSession = signal
+  }
   const pinia = getActivePinia()
   const user = pinia ? useUserStore(pinia) : undefined
   if (user && user.userID >= 0 && !canLoadMediaSources(user.superUser, user.permissions)) {
@@ -32,14 +39,14 @@ export function loadMediaSources(force = false): Promise<void> {
   if (mediaSourceLoadPromise) return mediaSourceLoadPromise
   let loaded = false
   const request = api
-    .get<MediaSourceInfo[]>('media/source', { timeout: 8000, feedback: 'silent' })
+    .get<MediaSourceInfo[]>('media/source', { signal, timeout: 8000, feedback: 'silent' })
     .then(sources => {
-      if (mediaSourceLoadPromise !== request) return
+      if (signal.aborted || mediaSourceLoadPromise !== request) return
       setMediaSourceCatalog(Array.isArray(sources) ? sources : [])
       loaded = true
     })
     .catch(error => {
-      if (mediaSourceLoadPromise !== request) return
+      if (signal.aborted || mediaSourceLoadPromise !== request) return
       console.warn('加载媒体数据源失败：', error)
       markMediaSourceCatalogUnavailable()
     })

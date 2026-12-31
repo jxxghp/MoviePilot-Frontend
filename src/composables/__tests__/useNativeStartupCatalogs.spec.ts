@@ -76,6 +76,34 @@ describe('原生启动目录恢复', () => {
     }
   })
 
+  it('同一成员的会话被替换后重新读取来源，丢弃旧请求', async () => {
+    const { loadMediaSources } = await import('../useMediaSources')
+    const { getMediaSourceCatalog } = await import('@/utils/mediaId')
+    const { invalidateSharedData } = await import('@/utils/sharedDataCache')
+    let release!: (value: unknown[]) => void
+    const allowed = [{ media_source: 'themoviedb', name: 'Current', media_types: ['电影'] }]
+    get
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          release = resolve
+        }),
+      )
+      .mockResolvedValueOnce(allowed)
+    const old = loadMediaSources()
+    const signal = get.mock.calls[0][1].signal
+    invalidateSharedData()
+    expect(signal.aborted).toBe(true)
+    await loadMediaSources()
+    release([{ ...allowed[0], name: 'Previous' }])
+    await old
+    expect(getMediaSourceCatalog().value).toEqual(allowed)
+    await loadMediaSources()
+    expect(get).toHaveBeenCalledTimes(2)
+    invalidateSharedData()
+    await loadMediaSources()
+    expect(get).toHaveBeenCalledTimes(3)
+  })
+
   it('两个目录成功后放行导航，不在后台继续轮询', async () => {
     const h = await harness()
     expect(h.ready.value).toBe(true)

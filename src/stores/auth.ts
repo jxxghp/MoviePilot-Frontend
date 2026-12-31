@@ -4,6 +4,7 @@ import type { authState } from '@/stores/types'
 import { usePluginSidebarNavStore } from '@/stores/pluginSidebarNav'
 import { useUserStore } from '@/stores/user'
 import { clearCachedMediaSubscribeStatuses } from '@/utils/mediaStatusCache'
+import { resetMediaSourceCatalog } from '@/utils/mediaId'
 import { invalidateSharedData } from '@/utils/sharedDataCache'
 import { revokeNativeNotificationBinding } from '@/native/notifications'
 import { endNativeWidgetSession } from '@/native/widgets'
@@ -26,12 +27,13 @@ export const useAuthStore = defineStore('auth', {
   actions: {
     /** 登录或刷新时替换当前认证令牌，持久化由原 store 插件统一管理。 */
     setToken(token: string | null) {
-      if (this.token !== token) {
-        clearSharedDialogs()
-        invalidateSharedData()
-        clearCachedMediaSubscribeStatuses()
-      }
+      if (this.token === token) return
+      clearSharedDialogs()
+      invalidateSharedData()
+      clearCachedMediaSubscribeStatuses()
       this.token = token
+      // 先提交认证状态，避免原生导航在退出时因目录失效再次请求旧账号数据。
+      resetMediaSourceCatalog()
     },
     /** 清除本地认证，调用方负责先撤销需要旧身份的系统绑定。 */
     clearToken() {
