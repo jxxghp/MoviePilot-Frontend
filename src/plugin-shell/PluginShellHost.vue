@@ -13,6 +13,7 @@ import {
 import { useDisplay, useTheme } from 'vuetify'
 import { getFederationRemote, setFederationRemote, unwrapFederationDefault } from '@/utils/federationRuntime'
 import { usePluginStyleLease } from '@/composables/usePluginStyleLease'
+import { createPluginShellAgentPetBridge } from './agentPetBridge'
 import { pluginHostBridge } from './bridgeClient'
 import {
   providePluginShellSDK,
@@ -102,6 +103,12 @@ if (typeof window !== 'undefined') {
   ;(window as unknown as { MoviePilotAPI?: unknown }).MoviePilotAPI = scopedApi
 }
 
+const agentPetBridge = createPluginShellAgentPetBridge({
+  bridge: pluginHostBridge,
+  api: scopedApi,
+  getPluginId: () => runtimeState.value.pluginId,
+})
+
 const {
   sdk: hostSdk,
   nativeHost,
@@ -117,6 +124,8 @@ const {
   api: scopedApi,
   state: runtimeState,
   dialogs: inlineDialogs,
+  agent: agentPetBridge.agentHost,
+  pet: agentPetBridge.petContext,
   getMountMeta: () => ({
     mountId: currentMount.value?.mountId || '',
     pluginId: currentMount.value?.pluginId || runtimeState.value.pluginId,
@@ -213,7 +222,11 @@ function navKeyToPascalSegment(navKey: string): string {
     .join('')
 }
 
-function candidateExposesFor(surface: PluginShellSurface, navKey?: string): string[] {
+function candidateExposesFor(surface: PluginShellSurface, navKey?: string, exposeComponent?: string): string[] {
+  if (surface === 'agentPet') {
+    const normalized = (exposeComponent || 'AgentPet').trim().replace(/^\.\//, '')
+    return [normalized ? `./${normalized}` : './AgentPet']
+  }
   if (surface === 'config') return ['./Config']
   if (surface === 'dashboard') return ['./Dashboard']
   if (surface === 'dataPage') return ['./Page']
@@ -355,6 +368,11 @@ async function mountSurface(
     theme: payload.visualTokens?.mode || runtimeState.value.theme,
     user: payload.user || runtimeState.value.user,
   }
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.mpShellSurface = surface
+    document.documentElement.dataset.mpAgentPetMode = surface === 'agentPet' ? payload.agentPet?.mode || 'renderer' : ''
+  }
+  agentPetBridge.configureForMount(payload)
 
   writeSanitizedUserSnapshot(payload)
   if (payload.visualTokens) {
@@ -395,7 +413,7 @@ async function mountSurface(
     return
   }
 
-  const candidates = candidateExposesFor(surface, payload.navKey)
+  const candidates = candidateExposesFor(surface, payload.navKey, payload.exposeComponent)
   let loadedModule: unknown = null
   let lastError: unknown = null
 
@@ -436,8 +454,10 @@ async function mountSurface(
     pluginHostBridge.attachGlobalReceiver()
     suppressAndResetWebMediaSession()
     syncViewportDisplay()
-    cleanOpaquePluginRoots(mountStageRef.value)
-    extractFallbackDomHeader()
+    if (surface !== 'agentPet') {
+      cleanOpaquePluginRoots(mountStageRef.value)
+      extractFallbackDomHeader()
+    }
     const elapsed = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
     pluginHostBridge.send('plugin.mounted', {
       mountId: payload.mountId,
@@ -455,6 +475,11 @@ async function mountSurface(
 function handleUnmount(mountId?: string): void {
   if (mountId && currentMount.value && currentMount.value.mountId !== mountId) return
   mountGeneration += 1
+  agentPetBridge.clearForUnmount()
+  if (typeof document !== 'undefined') {
+    delete document.documentElement.dataset.mpShellSurface
+    delete document.documentElement.dataset.mpAgentPetMode
+  }
   suppressAndResetWebMediaSession(mountStageRef.value)
   pluginHostBridge.abortAllPending('Plugin unmounted')
   pluginHostBridge.clearDeviceEventListeners()
@@ -595,6 +620,7 @@ const surfaceProps = computed(() => {
   const base: Record<string, unknown> = {
     ...extra,
     api: scopedApi,
+    agent: agentPetBridge.agentHost,
     hostSdk,
     nativeHost,
     nativeSubscribe,
@@ -602,7 +628,17 @@ const surfaceProps = computed(() => {
     pluginId: mount?.pluginId || '',
     sourcePluginId: mount?.sourcePluginId,
   }
-  if (activeSurface.value === 'config') {
+  if (activeSurface.value === 'agentPet') {
+    delete base.initialConfig
+    base.pet = agentPetBridge.petContext
+    if (mount?.agentPet?.mode !== 'stage') {
+      const rp = agentPetBridge.rendererProps.value
+      base.action = rp.action
+      base.intent = rp.intent
+      base.thinking = rp.thinking
+      base.motionActive = rp.motionActive
+    }
+  } else if (activeSurface.value === 'config') {
     base.initialConfig = initialConfigModel.value
   } else {
     delete base.initialConfig
@@ -630,10 +666,12 @@ const unsubscribeHost = pluginHostBridge.onHostMessage((envelope: HostToWebEnvel
       const tokens = (payload.visualTokens || payload) as unknown as NativeVisualTokens
       if (tokens && typeof tokens === 'object' && 'mode' in tokens) {
         applyNativeVisualTokens(theme, tokens)
+        const nextTheme = tokens.mode === 'light' ? 'light' : 'dark'
         runtimeState.value = {
           ...runtimeState.value,
-          theme: tokens.mode === 'light' ? 'light' : 'dark',
+          theme: nextTheme,
         }
+        agentPetBridge.updateTheme(nextTheme)
         notifyEnvironmentChanged()
       }
       break
@@ -649,6 +687,13 @@ const unsubscribeHost = pluginHostBridge.onHostMessage((envelope: HostToWebEnvel
       break
     case 'safeArea.update':
       applySafeAreaInsets(payload as unknown as SafeAreaInsets)
+      agentPetBridge.updateViewportFromWindow(payload as unknown as SafeAreaInsets)
+      break
+    case 'agent.state':
+      agentPetBridge.applyStatePatch(payload)
+      break
+    case 'agent.event':
+      agentPetBridge.dispatchHostEvent(payload)
       break
     case 'nav.back':
       void handleNavBack(typeof payload.mountId === 'string' ? payload.mountId : undefined)
@@ -713,6 +758,7 @@ onBeforeUnmount(() => {
   }
   viewportResizeObserver?.disconnect()
   viewportResizeObserver = null
+  agentPetBridge.clearForUnmount()
   unsubscribeHost()
   pluginHostBridge.abortAllPending('Shell disposed')
 })
@@ -722,7 +768,17 @@ onBeforeUnmount(() => {
   <VApp class="mp-shell-app">
     <VMain class="mp-shell-main">
       <div ref="mountStageRef" class="mp-shell-root">
-        <div v-if="activeComponent" class="mp-shell-mount-stage">
+        <div
+          v-if="activeComponent"
+          class="mp-shell-mount-stage"
+          :style="
+            activeSurface === 'agentPet'
+              ? agentPetBridge.petStageHidden.value
+                ? { visibility: 'hidden', opacity: '0', pointerEvents: 'none' }
+                : { visibility: 'visible', opacity: '1' }
+              : undefined
+          "
+        >
           <component
             :is="activeComponent"
             ref="activePluginInstanceRef"

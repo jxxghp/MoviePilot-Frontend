@@ -3,12 +3,14 @@
  * 与 MoviePilot-App/shared/contracts/plugin-host-bridge-v2.json 保持一一对应。
  */
 
+import type { AgentPetBubbles, AgentPetMode } from '@/types/agentHost'
+
 export const PLUGIN_HOST_PROTOCOL = 'moviepilot.pluginHost'
 export const PLUGIN_HOST_PROTOCOL_MAJOR = 2
 
 export type PluginShellPlatform = 'ios' | 'android' | 'harmony'
 export type PluginShellThemeMode = 'dark' | 'light'
-export type PluginShellSurface = 'config' | 'dataPage' | 'dashboard' | 'appPage'
+export type PluginShellSurface = 'config' | 'dataPage' | 'dashboard' | 'appPage' | 'agentPet'
 export type PluginToastLevel = 'success' | 'info' | 'warning' | 'error'
 export type PluginHapticStyle = 'light' | 'medium' | 'heavy' | 'selection' | 'success' | 'warning' | 'error'
 
@@ -70,6 +72,14 @@ export interface PluginUserSnapshot {
   }
 }
 
+/** 原生宿主挂载 `agentPet` 表面时附带的形象元数据。 */
+export interface PluginAgentPetMountInfo {
+  key: string
+  mode?: AgentPetMode
+  bubbles?: AgentPetBubbles
+  name?: string
+}
+
 export interface PluginMountPayload {
   mountId: string
   pluginId: string
@@ -78,6 +88,9 @@ export interface PluginMountPayload {
   pluginVersion?: string
   surface: PluginShellSurface
   navKey?: string
+  exposeComponent?: string
+  agentPet?: PluginAgentPetMountInfo
+  agentHostState?: Record<string, unknown>
   remoteEntryUrl: string
   showSwitch?: boolean
   props?: Record<string, unknown>
@@ -138,6 +151,8 @@ export interface HostToWebEnvelope {
     | 'nav.back'
     | 'host.action'
     | 'capsule.action'
+    | 'agent.state'
+    | 'agent.event'
     | 'bridge.response'
     | 'device.event'
   payload?: Record<string, unknown>
@@ -197,6 +212,12 @@ export type WebToHostMessageType =
   | 'widget.update'
   | 'widget.remove'
   | 'widget.list'
+  | 'agent.open'
+  | 'agent.close'
+  | 'agent.emit'
+  | 'agent.pet.anchor'
+  | 'agent.pet.interacting'
+  | 'agent.pet.say'
 
 export interface WebToHostEnvelope {
   protocol: typeof PLUGIN_HOST_PROTOCOL

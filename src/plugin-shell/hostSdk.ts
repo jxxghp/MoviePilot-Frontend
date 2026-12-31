@@ -54,6 +54,7 @@ import {
   type PluginWidgetPayload,
   type PluginWidgetSummary,
 } from '@/sdk/plugin'
+import type { AgentPetContext, MoviePilotAgentHost } from '@/types/agentHost'
 import type { PluginHostBridgeClient } from './bridgeClient'
 import type {
   PluginHeaderActionDescriptor,
@@ -93,6 +94,8 @@ function mapSurfaceToSdk(surface: PluginShellSurface): PluginHostSurface {
       return 'dashboard'
     case 'appPage':
       return 'app'
+    case 'agentPet':
+      return 'agent-pet'
     case 'dataPage':
     default:
       return 'page'
@@ -122,11 +125,13 @@ export function providePluginShellSDK(options: {
   api: PluginAPI
   state: Ref<PluginShellRuntimeState>
   dialogs: Ref<InlineSharedDialogEntry[]>
+  agent?: MoviePilotAgentHost
+  pet?: AgentPetContext
   getMountMeta?: () => { mountId: string; pluginId: string; pluginName: string }
   onRequestClose?: () => void
   onHeaderCommandsChanged: (entries: ShellHeaderCommandEntry[]) => void
 }) {
-  const { bridge, api, state, dialogs, getMountMeta, onRequestClose, onHeaderCommandsChanged } = options
+  const { bridge, api, state, dialogs, agent, pet, getMountMeta, onRequestClose, onHeaderCommandsChanged } = options
   let dialogSeq = 0
   let commandSeq = 0
   let backHandlerSeq = 0
@@ -445,6 +450,8 @@ export function providePluginShellSDK(options: {
     api: () => api,
     ui: { toast, dialog, confirm },
     native: nativeHost,
+    agent,
+    pet,
     subscriptions: {
       create: nativeSubscribe,
       createMusic: nativeSubscribe,
@@ -579,6 +586,9 @@ export function providePluginShellSDK(options: {
   provide(PLUGIN_HOST_KEYS.confirm, confirm)
   provide(PLUGIN_HOST_KEYS.nativeSubscribe, nativeSubscribe)
   provide(PLUGIN_HOST_KEYS.subscriptionManager, subscriptionManager)
+  if (agent) {
+    provide(PLUGIN_HOST_KEYS.agent, agent)
+  }
   provide(PLUGIN_HOST_KEYS.native, nativeHost)
 
   const clearRegisteredCommands = () => {

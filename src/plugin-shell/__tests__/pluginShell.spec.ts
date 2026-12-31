@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { cwd } from 'node:process'
-import { createApp, defineComponent, h, nextTick, reactive, resolveComponent } from 'vue'
+import { createApp, defineComponent, h, inject, nextTick, reactive, resolveComponent } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VIcon } from 'vuetify/components'
 import vuetify from '@/plugins/vuetify'
+import type { AgentPetContext, MoviePilotAgentHost } from '@/types/agentHost'
 import { PluginHostBridgeClient } from '../bridgeClient'
 import PluginShellHost from '../PluginShellHost.vue'
 import { createBridgeScopedApi, normalizeScopedApiPath } from '../scopedApi'
@@ -1204,5 +1205,235 @@ describe('plugin-shell local runtime', () => {
       linked_cleanup_enabled: false,
       cloud_delete_enabled: true,
     })
+  })
+
+  it('mounts agentPet stage surface via exposeComponent with agent/pet contract and cleans up on unmount', async () => {
+    const requestedExposes: string[] = []
+    let capturedAgent: MoviePilotAgentHost | undefined
+    let capturedInjectedAgent: MoviePilotAgentHost | undefined
+    let capturedPet: AgentPetContext | undefined
+    const receivedEvents: string[] = []
+
+    const StagePetComponent = defineComponent({
+      name: 'AgentPetStageFixture',
+      props: {
+        agent: { type: Object, required: true },
+        pet: { type: Object, required: true },
+      },
+      setup(props) {
+        capturedAgent = props.agent as unknown as MoviePilotAgentHost
+        capturedInjectedAgent = inject<MoviePilotAgentHost>('moviepilot:agent')
+        capturedPet = props.pet as unknown as AgentPetContext
+        capturedAgent.on('agent.panel.open', ev => receivedEvents.push(ev.name))
+        capturedAgent.on('agent.panel.close', ev => receivedEvents.push(ev.name))
+        capturedAgent.on('pet.custom', ev => receivedEvents.push(`${ev.name}:${ev.source}`))
+        return () => h('div', { class: 'agent-pet-stage-fixture' }, [h('header', [h('h2', '不应提取为顶栏')])])
+      },
+    })
+
+    remoteMocks.getFederationRemote.mockImplementation((_remoteId: string, expose: string) => {
+      requestedExposes.push(expose)
+      if (expose === './AgentPetXiaoying') {
+        return Promise.resolve({ default: StagePetComponent })
+      }
+      return Promise.reject(new Error(`Unexpected expose: ${expose}`))
+    })
+
+    const wrapper = mount(PluginShellHost, {
+      global: { plugins: [vuetify] },
+      attachTo: document.body,
+    })
+
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'plugin.mount',
+      payload: {
+        mountId: 'pet-stage-1',
+        pluginId: 'AgentPets',
+        pluginName: '助手形象',
+        surface: 'agentPet',
+        exposeComponent: 'AgentPetXiaoying',
+        agentPet: { key: 'xiaoying', mode: 'stage', bubbles: 'host', name: '小映' },
+        agentHostState: {
+          available: true,
+          panelOpen: false,
+          pageVisible: true,
+          thinking: false,
+          viewport: { width: 390, height: 844, keyboardInset: 0, safeArea: { top: 59, right: 0, bottom: 34, left: 0 } },
+        },
+        remoteEntryUrl: '/plugin-remote/AgentPets/1.0.0/assets/remoteEntry.js',
+        visualTokens: getDefaultVisualTokens(),
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.agent-pet-stage-fixture').exists()).toBe(true)
+    })
+
+    expect(requestedExposes).toEqual(['./AgentPetXiaoying'])
+    expect(document.documentElement.dataset.mpShellSurface).toBe('agentPet')
+    expect(document.documentElement.dataset.mpAgentPetMode).toBe('stage')
+    expect(capturedAgent).toBeDefined()
+    expect(capturedInjectedAgent).toBe(capturedAgent)
+    expect(capturedPet?.mode).toBe('stage')
+    expect(capturedPet?.key).toBe('xiaoying')
+    expect(sentMessages.some(m => m.type === 'ui.header')).toBe(false)
+    expect(sentMessages.some(m => m.type === 'api.request')).toBe(false)
+
+    capturedPet?.setBubbleAnchor({ x: 100, y: 500, width: 80, height: 100 })
+    expect(sentMessages.some(m => m.type === 'agent.pet.anchor' && m.payload.mountId === 'pet-stage-1')).toBe(true)
+
+    expect(capturedPet?.say('')).toEqual({ shown: false, reason: 'empty' })
+    expect(capturedPet?.say('你好呀', { duration: 2200 })).toEqual({ shown: true })
+    expect(capturedPet?.say('太快了')).toEqual({ shown: false, reason: 'rate_limited' })
+    expect(
+      sentMessages.some(m => m.type === 'agent.pet.say' && m.payload.text === '你好呀' && m.payload.duration === 2200),
+    ).toBe(true)
+
+    // 保留 agent.* 前缀保护，自定义事件正常转发并带来源
+    capturedAgent?.emit('agent.fake', { bad: true })
+    expect(sentMessages.some(m => m.type === 'agent.emit')).toBe(false)
+    capturedAgent?.emit('pet.custom', { ok: true })
+    expect(receivedEvents).toContain('pet.custom:AgentPets')
+    expect(sentMessages.some(m => m.type === 'agent.emit' && m.payload.name === 'pet.custom')).toBe(true)
+
+    // panelOpen 切换应隐藏 stage 并派发 open/close 事件，同时拦截 pet.say
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'agent.state',
+      payload: { panelOpen: true },
+    })
+    await nextTick()
+    expect(receivedEvents).toContain('agent.panel.open')
+    expect((wrapper.find('.mp-shell-mount-stage').element as HTMLElement).style.visibility).toBe('hidden')
+
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'agent.state',
+      payload: { panelOpen: false },
+    })
+    await nextTick()
+    expect(receivedEvents).toContain('agent.panel.close')
+    expect((wrapper.find('.mp-shell-mount-stage').element as HTMLElement).style.visibility).toBe('visible')
+
+    // storage 超过 16KB 限制应拒绝写入
+    await expect(capturedPet?.storage.set({ blob: 'x'.repeat(17_000) })).rejects.toThrow('16KB')
+
+    // unmount 清理 dataset 并重置锚点
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'plugin.unmount',
+      payload: { mountId: 'pet-stage-1' },
+    })
+    await nextTick()
+    expect(document.documentElement.dataset.mpShellSurface).toBeUndefined()
+    expect(document.documentElement.dataset.mpAgentPetMode).toBeUndefined()
+    expect(
+      sentMessages.some(
+        m => m.type === 'agent.pet.anchor' && m.payload.mountId === 'pet-stage-1' && m.payload.rect === null,
+      ),
+    ).toBe(true)
+  })
+
+  it('mounts agentPet renderer mode with dynamic props and rejects missing exposeComponent without falling back to ./Page', async () => {
+    const requestedExposes: string[] = []
+
+    const RendererPetComponent = defineComponent({
+      name: 'AgentPetRendererFixture',
+      props: {
+        action: { type: String, default: null },
+        intent: { type: String, default: 'idle' },
+        thinking: { type: Boolean, default: false },
+        motionActive: { type: Boolean, default: true },
+      },
+      setup(props) {
+        return () =>
+          h(
+            'div',
+            { class: 'agent-pet-renderer-fixture' },
+            `${props.action ?? 'none'}|${props.intent}|${props.thinking}|${props.motionActive}`,
+          )
+      },
+    })
+
+    remoteMocks.getFederationRemote.mockImplementation((_remoteId: string, expose: string) => {
+      requestedExposes.push(expose)
+      if (expose === './AgentPetCat') {
+        return Promise.resolve({ default: RendererPetComponent })
+      }
+      return Promise.reject(new Error(`Missing expose: ${expose}`))
+    })
+
+    const wrapper = mount(PluginShellHost, {
+      global: { plugins: [vuetify] },
+      attachTo: document.body,
+    })
+
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'plugin.mount',
+      payload: {
+        mountId: 'pet-renderer-1',
+        pluginId: 'AgentPets',
+        surface: 'agentPet',
+        exposeComponent: './AgentPetCat',
+        agentPet: { key: 'cat', mode: 'renderer', bubbles: 'host' },
+        remoteEntryUrl: '/plugin-remote/AgentPets/1.0.0/assets/remoteEntry.js',
+        visualTokens: getDefaultVisualTokens(),
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.agent-pet-renderer-fixture').exists()).toBe(true)
+    })
+
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'agent.state',
+      payload: { action: 'wave', intent: 'greeting', thinking: true, motionActive: false },
+    })
+    await nextTick()
+    expect(wrapper.find('.agent-pet-renderer-fixture').text()).toBe('wave|greeting|true|false')
+
+    // 缺少目标组件时必须报 plugin.error，绝不回退到 ./Page
+    requestedExposes.length = 0
+    window.__mpPluginHostReceive?.({
+      protocol: PLUGIN_HOST_PROTOCOL,
+      major: PLUGIN_HOST_PROTOCOL_MAJOR,
+      type: 'plugin.mount',
+      payload: {
+        mountId: 'pet-missing-1',
+        pluginId: 'AgentPets',
+        surface: 'agentPet',
+        exposeComponent: 'MissingPet',
+        agentPet: { key: 'missing', mode: 'stage' },
+        remoteEntryUrl: '/plugin-remote/AgentPets/1.0.0/assets/remoteEntry.js',
+        visualTokens: getDefaultVisualTokens(),
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(sentMessages.some(m => m.type === 'plugin.error' && m.payload.mountId === 'pet-missing-1')).toBe(true)
+    })
+    expect(requestedExposes).toEqual(['./MissingPet'])
+  })
+
+  it('does not hijack AgentPets settings response in scopedApi', async () => {
+    const bridge = new PluginHostBridgeClient()
+    const rawSettings = { roam: 'free', movement: 'autonomous' }
+    vi.spyOn(bridge, 'requestApi').mockResolvedValue({
+      status: 200,
+      body: rawSettings,
+      bodyEncoding: 'json',
+    })
+    const api = createBridgeScopedApi(bridge, () => ({ pluginId: 'AgentPets' }))
+    const result = await api.get('plugin/AgentPets/settings', { feedback: 'silent' })
+    expect(result).toEqual(rawSettings)
   })
 })

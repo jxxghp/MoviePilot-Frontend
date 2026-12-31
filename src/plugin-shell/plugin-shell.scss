@@ -451,3 +451,52 @@ body,
     padding-inline: 6px;
   }
 }
+
+/* agentPet 悬浮舞台与渲染器表面：全屏无滚动条、禁用选区/拖拽并保留精灵图原始比例 */
+html[data-mp-shell-surface='agentPet'],
+html[data-mp-shell-surface='agentPet'] body,
+html[data-mp-shell-surface='agentPet'] #app,
+html[data-mp-shell-surface='agentPet'] .v-application,
+html[data-mp-shell-surface='agentPet'] .v-application__wrap,
+html[data-mp-shell-surface='agentPet'] .v-main {
+  overflow: hidden !important;
+  block-size: 100vh !important;
+  inline-size: 100vw !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+html[data-mp-shell-surface='agentPet'] .mp-shell-root,
+html[data-mp-shell-surface='agentPet'] .mp-shell-mount-stage {
+  overflow: hidden !important;
+  block-size: 100vh !important;
+  inline-size: 100vw !important;
+  min-block-size: 100vh !important;
+  padding: 0 !important;
+}
+
+html[data-mp-shell-surface='agentPet'] * {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-mp-shell-surface='agentPet'][data-mp-agent-pet-mode='renderer'] .mp-shell-mount-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-mp-shell-surface='agentPet'] .mp-shell-root img {
+  block-size: revert;
+  max-inline-size: none;
+}
+
+html[data-mp-shell-surface='agentPet'] .v-overlay-container {
+  pointer-events: auto;
+}
