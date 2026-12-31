@@ -9,17 +9,18 @@ interface EpisodePage<T> {
   total_count?: number
 }
 
-/** 详情与播放器使用同一分库、同一分季的完整队列，切换页面后停止请求后续页。 */
+/** 详情与播放器使用同一服务器、分库和分季的完整队列，切换页面后停止请求后续页。 */
 export async function localSeasonEpisodes<T extends { item_id: string; item_type: string }>(
   seasonId: string,
   libraryId: string | undefined,
   isCurrent: () => boolean,
+  server = LOCAL_SERVER,
 ): Promise<T[]> {
   const episodes = new Map<string, T>()
   let offset = 0
   while (isCurrent()) {
     const page = await api.get<EpisodePage<T>>('mediaserver/browse', {
-      params: { server: LOCAL_SERVER, library_id: libraryId, parent_id: seasonId, start_index: offset, limit: 100 },
+      params: { server, library_id: libraryId, parent_id: seasonId, start_index: offset, limit: 100 },
       feedback: 'silent',
     })
     if (!isCurrent()) return []

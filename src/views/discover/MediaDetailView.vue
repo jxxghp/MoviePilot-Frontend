@@ -978,7 +978,7 @@ function requestNativePlayback(itemId: string, title: string, season?: number, e
   return true
 }
 
-/** 按入库来源解析电影或单集。本地链接只接受已授权的规范编号，使用站内播放器。 */
+/** 按入库来源解析电影或单集，Web 播放始终携带来源进入 MP 播放器。 */
 async function playMediaServerItem(itemId: string, title: string, season?: number, episode?: number, server?: string) {
   if (requestNativePlayback(itemId, title, season, episode, server)) return
   try {
@@ -990,12 +990,13 @@ async function playMediaServerItem(itemId: string, title: string, season?: numbe
       await router.push({ path: '/media-library/play', query: { item: result.item_id } })
       return
     }
-    // 使用深度链接工具，优先跳转到APP，失败后跳转到网页
+    // 远端服务器 ID 不等同于 MP 配置名，沿用入库查询已确定的来源。
     await openMediaServerItem({
       link: result.url,
       item_id: result.item_id,
       server_id: result.server_id,
       server_type: result.server_type,
+      server,
     })
   } catch (error) {
     console.error(error)

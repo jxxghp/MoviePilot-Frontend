@@ -102,7 +102,7 @@ function imageErrorHandler() {
  */
 async function goPlay() {
   if (props.media) {
-    await openMediaServerItem(props.media)
+    await openMediaServerItem(props.media, props.server)
   }
 }
 

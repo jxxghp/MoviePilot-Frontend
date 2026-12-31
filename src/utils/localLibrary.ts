@@ -117,17 +117,22 @@ export function updateDashboardMediaServer(userId: number, server: string): void
   librarySelection(userId, 'dashboard', server)
 }
 
-/** 只允许代理到当前实例的媒体资源，保留反代子路径并丢弃服务端返回的主机。 */
-export function localResource(raw?: string | null) {
+/** 将指定媒体服务器的代理资源映射到当前实例，保留反代子路径并丢弃后端主机。 */
+export function mediaServerResource(raw: string | null | undefined, server: string | undefined): string {
   if (!raw) return ''
   try {
     const url = new URL(raw, location.href)
     const match = url.pathname.match(/\/api\/v1\/mediaserver\/(stream|chapter-image|stream-subtitle)$/)
-    if (!match || url.searchParams.get('server') !== LOCAL_SERVER) return ''
+    if (!match || !server || url.searchParams.get('server') !== server) return ''
     return new URL(import.meta.env.VITE_API_BASE_URL + 'mediaserver/' + match[1] + url.search, location.href).href
   } catch {
     return ''
   }
+}
+
+/** 本地库图片与音视频只接受绑定内置服务器的同源代理地址。 */
+export function localResource(raw?: string | null) {
+  return mediaServerResource(raw, LOCAL_SERVER)
 }
 
 /** 服务端会用 null 表示没有季集信息，特别篇的季号 0 则要保留。 */

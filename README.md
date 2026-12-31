@@ -46,6 +46,14 @@ GitHub Actions 发布时自动生成原始 changelog 列表，保留提交标题
 同版本重打包原位更新 Release 和 `dist.zip`。用户功能说明由后端 Release 维护。
 生成器为 `scripts/release_notes.py`，离线契约用例为 `scripts/test_release_notes.py`。
 
+### Web 媒体播放
+
+仪表板最近入库、继续观看和媒体详情页的在线播放共用 MP Web 播放器，
+复用 App 的媒体服务器详情、取流、字幕和播放进度接口，不按服务器品牌限制入口。
+播放及选集始终携带 MoviePilot 中的服务器配置名；媒体库目录卡片用于浏览目录。
+浏览器通过 MP 的媒体代理获取内容，适用于 HTTPS、反向代理和子路径部署。
+能否起播取决于对应服务器适配器的取流能力与浏览器支持的音视频格式。
+
 ### 单元测试
 
 ```sh

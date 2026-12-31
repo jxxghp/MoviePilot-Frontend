@@ -9,7 +9,7 @@
  * - 豆瓣: 官方搜索格式
  */
 
-import { isMobileDevice, isIOSDevice, isAndroidDevice } from '@/@core/utils'
+import { isMobileDevice, isIOSDevice } from '@/@core/utils'
 
 // APP类型
 export type AppType = 'plex' | 'jellyfin' | 'emby' | 'zspace' | 'trimemedia' | 'douban'
@@ -71,6 +71,10 @@ interface MediaServerLinkTarget {
   itemId?: string | number
   server_id?: string
   serverId?: string
+  /** MoviePilot 配置名用于精确选择来源，不能用远端服务器 ID 代替。 */
+  server?: string
+  /** 仪表板聚合数据按实际查询来源补齐的配置名。 */
+  dashboardServer?: string
   link?: string
   server_type?: string
   name?: string
@@ -199,11 +203,36 @@ function getMediaServerPlayUrl(target: MediaServerLinkTarget): string | null {
 }
 
 /**
- * 打开媒体服务器卡片对应的播放页面。
+ * 在 MP Web 播放器打开实际媒体条目，目录卡片继续作为浏览入口。
  * @param target 媒体服务器跳转目标
+ * @param server 调用方已确定的 MoviePilot 服务器配置名
  */
-export async function openMediaServerItem(target: MediaServerLinkTarget): Promise<void> {
-  if (target.server_type === 'local') {
+export async function openMediaServerItem(target: MediaServerLinkTarget, server?: string): Promise<void> {
+  if (target.server_type?.toLowerCase() === 'local' || target.name) {
+    await openMediaServerPage(target)
+    return
+  }
+  const itemId = getTargetItemId(target) ?? getValidLinkValue(target.id)
+  if (!itemId) return
+  // 在异步加载路由前预留窗口，保留浏览器本次点击的用户手势。
+  const opened = typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null
+  const { default: router } = await import('@/router')
+  const query = {
+    item: itemId,
+    // 空值表示由旧后端解析实际来源；未提供此键的既有本地链接仍默认本地库。
+    server: getValidLinkValue(server ?? target.dashboardServer ?? target.server) ?? '',
+  }
+  if (opened) {
+    opened.opener = null
+    opened.location.replace(router.resolve({ path: '/media-library/play', query }).href)
+    return
+  }
+  await router.push({ path: '/media-library/play', query })
+}
+
+/** 显式打开原媒体服务器，供目录浏览和原生端“在服务器中打开”菜单使用。 */
+export async function openMediaServerPage(target: MediaServerLinkTarget): Promise<void> {
+  if (target.server_type?.toLowerCase() === 'local') {
     const id = target.item_id ?? target.id
     if (!id) return
     const { default: router } = await import('@/router')
@@ -270,9 +299,10 @@ function getWebUrl(appType: AppType, params: string | DoubanAppParams, fallbackU
   const config = DEEP_LINK_CONFIGS[appType]
 
   switch (appType) {
-    case 'douban':
+    case 'douban': {
       const doubanParams = params as DoubanAppParams
       return `${config.webUrl}/subject/${doubanParams.doubanId}`
+    }
     default:
       return typeof params === 'string' ? params : config.webUrl
   }
@@ -324,7 +354,7 @@ function buildDeepLinkUrl(appType: AppType, params: string | DoubanAppParams): s
  */
 function buildPlexDeepLink(playUrl: string): string {
   try {
-    const url = new URL(playUrl)
+    new URL(playUrl)
 
     // 提取媒体ID、机器标识符、库ID等
     let mediaId: string | null = null
@@ -342,7 +372,7 @@ function buildPlexDeepLink(playUrl: string): string {
 
     // 格式1: 后台API返回的媒体库格式
     // web/index.html#!/media/{machineIdentifier}/com.plexapp.plugins.library?source={library.key}&X-Plex-Token={token}
-    const mediaLibraryMatch = playUrl.match(/\/media\/([^\/]+)\/com\.plexapp\.plugins\.library\?source=([^&]+)/)
+    const mediaLibraryMatch = playUrl.match(/\/media\/([^/]+)\/com\.plexapp\.plugins\.library\?source=([^&]+)/)
     if (mediaLibraryMatch) {
       machineIdentifier = mediaLibraryMatch[1]
       libraryKey = mediaLibraryMatch[2]
@@ -359,7 +389,7 @@ function buildPlexDeepLink(playUrl: string): string {
 
     // 格式2: 后台API返回的媒体项格式
     // web/index.html#!/server/{machineIdentifier}/details?key={item_id}&X-Plex-Token={token}
-    const serverDetailsMatch = playUrl.match(/\/server\/([^\/]+)\/details\?key=([^&]+)/)
+    const serverDetailsMatch = playUrl.match(/\/server\/([^/]+)\/details\?key=([^&]+)/)
     if (serverDetailsMatch) {
       machineIdentifier = serverDetailsMatch[1]
       const keyValue = serverDetailsMatch[2]
@@ -503,7 +533,7 @@ function buildJellyfinDeepLink(playUrl: string): string {
 
     // 兼容原有格式：/items/xxx
     if (!mediaId) {
-      const itemsMatch = playUrl.match(/\/items\/([^\/\?]+)/)
+      const itemsMatch = playUrl.match(/\/items\/([^/?]+)/)
       if (itemsMatch) {
         mediaId = itemsMatch[1]
       }
@@ -603,7 +633,7 @@ function buildEmbyDeepLink(playUrl: string): string {
 
     // 格式5: /items/xxx
     if (!mediaId) {
-      const itemsMatch = playUrl.match(/\/items\/([^\/\?]+)/)
+      const itemsMatch = playUrl.match(/\/items\/([^/?]+)/)
       if (itemsMatch) {
         mediaId = itemsMatch[1]
       }
@@ -611,7 +641,7 @@ function buildEmbyDeepLink(playUrl: string): string {
 
     // 格式6: /item/xxx (路径格式)
     if (!mediaId) {
-      const itemPathMatch = playUrl.match(/\/item\/([^\/\?]+)/)
+      const itemPathMatch = playUrl.match(/\/item\/([^/?]+)/)
       if (itemPathMatch) {
         mediaId = itemPathMatch[1]
       }
@@ -676,7 +706,7 @@ function buildTrimemediaDeepLink(playUrl: string): string {
     let mediaId: string | null = null
 
     // 尝试从URL路径中提取媒体ID
-    const pathMatch = playUrl.match(/\/item\/([^\/\?]+)/)
+    const pathMatch = playUrl.match(/\/item\/([^/?]+)/)
     if (pathMatch) {
       mediaId = pathMatch[1]
     }
@@ -883,5 +913,6 @@ export function checkAppInstalled(appType: AppType): boolean {
   // 由于浏览器安全限制，无法直接检测APP是否安装
   // 这里可以根据用户代理或其他信息进行推测
   // 目前返回false，让系统总是尝试跳转
+  void appType
   return false
 }

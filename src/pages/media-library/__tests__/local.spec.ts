@@ -11,6 +11,7 @@ import {
   hasLocalLibrary,
   LOCAL_SERVER,
   localResource,
+  mediaServerResource,
   localSourceChoices,
   refreshLocalLibraryVisibility,
 } from '@/utils/localLibrary'
@@ -31,6 +32,130 @@ describe('本地媒体库', () => {
     calls.get.mockReset()
     calls.post.mockReset()
     hasLocalLibrary.value = false
+  })
+
+  it('远端代理重写为当前实例且精确绑定来源，本地资源检查仍拒绝远端来源', () => {
+    const query = new URLSearchParams({ server: '影院 & Plex', itemid: '42', play_session_id: 'session' })
+    const raw = 'http://backend.invalid/api/v1/mediaserver/stream?' + query
+    const resolved = new URL(mediaServerResource(raw, '影院 & Plex'))
+    expect(resolved.origin).toBe(location.origin)
+    expect(resolved.searchParams.get('play_session_id')).toBe('session')
+    expect(mediaServerResource(raw, '其他影院')).toBe('')
+    expect(mediaServerResource('https://outside.invalid/video.mp4', '影院 & Plex')).toBe('')
+    expect(localResource(raw)).toBe('')
+  })
+
+  it('远端播放的字幕、版本、同季队列和下一集沿用同一服务器，切服务器前结算原会话', async () => {
+    calls.post.mockResolvedValue({ reported: true })
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, string> } = {}) => {
+      if (url === 'mediaserver/detail')
+        return {
+          server: params?.server,
+          item_id: params?.itemid,
+          item_type: 'Episode',
+          title: '远端剧集',
+          season_id: 'season-1',
+          media_sources: [
+            { id: 'orig', container: 'mp4' },
+            { id: 'alternate', container: 'mp4', name: '剪辑版' },
+          ],
+        }
+      if (url === 'mediaserver/browse')
+        return { items: [1, 2].map(n => ({ item_id: 'e' + n, title: '第' + n + '集', item_type: 'Episode' })) }
+      if (url.startsWith('mediaserver/stream-subtitle'))
+        return { text: async () => '1\n00:00:00,000 --> 00:00:02,000\n远端字幕\n' }
+      if (url === 'mediaserver/stream-info') {
+        const query = new URLSearchParams({ server: params!.server, itemid: params!.itemid })
+        return {
+          server: params?.server,
+          content_url: 'http://backend.invalid/api/v1/mediaserver/stream?' + query,
+          media_source_id: params?.media_source_id,
+          play_session_id: params?.server + '-' + params?.itemid,
+          subtitles: [
+            { title: '远端中文字幕', url: '/api/v1/mediaserver/stream-subtitle?' + query + '&subtitle_id=12' },
+          ],
+        }
+      }
+      throw new Error('Unexpected request: ' + url)
+    })
+    const { container, router } = await renderWithProviders(PlayerPage, {
+      initialRoute: { path: '/media-library/play', query: { item: 'e1', server: 'Emby 客厅', source: 'alternate' } },
+    })
+    const video = container.querySelector('video')!
+    await waitFor(() => expect(new URL(video.src).searchParams.get('server')).toBe('Emby 客厅'))
+    expect(new URL(video.src).origin).toBe(location.origin)
+    expect(calls.get).toHaveBeenCalledWith(
+      'mediaserver/stream-info',
+      expect.objectContaining({
+        params: { playback_control: 1, server: 'Emby 客厅', itemid: 'e1', media_source_id: 'alternate' },
+      }),
+    )
+    await fireEvent.click(screen.getByRole('button', { name: '字幕' }))
+    expect(await screen.findByRole('button', { name: '远端中文字幕' })).toBeTruthy()
+    await fireEvent.playing(video)
+    video.currentTime = 21
+    await fireEvent.click(screen.getAllByRole('button', { name: '下一集' })[0])
+    await waitFor(() => expect(router.currentRoute.value.query).toEqual({ item: 'e2', server: 'Emby 客厅' }))
+    await waitFor(() => expect(new URL(video.src).searchParams.get('itemid')).toBe('e2'))
+    await fireEvent.playing(video)
+    video.currentTime = 35
+    await router.push({ path: '/media-library/play', query: { item: 'e2', server: 'Plex 卧室' } })
+    await waitFor(() => expect(new URL(video.src).searchParams.get('server')).toBe('Plex 卧室'))
+    expect(calls.post).toHaveBeenCalledWith(
+      'mediaserver/progress',
+      expect.objectContaining({
+        server: 'Emby 客厅',
+        item_id: 'e2',
+        play_session_id: 'Emby 客厅-e2',
+        state: 'stopped',
+        position_ms: 35000,
+      }),
+      expect.anything(),
+    )
+    const queues = calls.get.mock.calls.filter(([url]) => url === 'mediaserver/browse')
+    expect(queues.map(([, config]) => config.params.server)).toEqual(['Emby 客厅', 'Emby 客厅', 'Plex 卧室'])
+  })
+
+  it('旧链接由详情解析实际来源，整剧卡片选择真实的未看完单集后进入播放器', async () => {
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, string> } = {}) => {
+      if (url === 'mediaserver/detail')
+        return {
+          server: '绿联影院',
+          item_id: params?.itemid,
+          item_type: params?.itemid === 'show' ? 'Series' : 'Episode',
+          title: '绿联剧集',
+        }
+      if (url === 'mediaserver/seasons') return [{ item_id: 'season', unplayed_count: 1 }]
+      if (url === 'mediaserver/browse')
+        return {
+          items: [
+            { item_id: 'e1', item_type: 'Episode', played: true },
+            { item_id: 'e2', item_type: 'Episode', played_percentage: 30 },
+          ],
+        }
+      if (url === 'mediaserver/stream-info')
+        return {
+          server: '绿联影院',
+          content_url: '/api/v1/mediaserver/stream?server=绿联影院&itemid=e2',
+          media_source_id: 'orig',
+          play_session_id: 'ugreen-session',
+        }
+      throw new Error('Unexpected request: ' + url)
+    })
+    const { container, router } = await renderWithProviders(PlayerPage, {
+      initialRoute: '/media-library/play?item=show&server=',
+    })
+    await waitFor(() => expect(router.currentRoute.value.query).toEqual({ item: 'e2', server: '绿联影院' }))
+    await waitFor(() => expect(container.querySelector('video')!.src).toContain('/mediaserver/stream?'))
+    expect(calls.get).toHaveBeenCalledWith(
+      'mediaserver/detail',
+      expect.objectContaining({ params: { server: undefined, itemid: 'show' } }),
+    )
+    expect(calls.get).toHaveBeenCalledWith(
+      'mediaserver/seasons',
+      expect.objectContaining({ params: { server: '绿联影院', itemid: 'show' } }),
+    )
+    expect(calls.get.mock.calls.filter(([url]) => url === 'mediaserver/stream-info')).toHaveLength(1)
   })
 
   it('缺失季集不显示编号，保留特别篇季号与只有集号的内容', () => {

@@ -41,7 +41,7 @@ function imageErrorHandler() {
 /** 在卡片操作层打开对应媒体服务器条目。 */
 async function goPlay() {
   if (props.media) {
-    await openMediaServerItem(props.media)
+    await openMediaServerItem(props.media, props.server)
   }
 }
 

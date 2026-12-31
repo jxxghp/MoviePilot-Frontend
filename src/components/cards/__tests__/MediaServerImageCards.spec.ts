@@ -4,7 +4,8 @@ import PlayingBackdropCard from '@/components/cards/PlayingBackdropCard.vue'
 import PosterCard from '@/components/cards/PosterCard.vue'
 import { nativeCardMenus } from '@/native/card'
 import { readNativeCardMenu } from '@tests/support/nativeCardMenu'
-import { openMediaServerItem } from '@/utils/appDeepLink'
+import { openMediaServerItem, openMediaServerPage } from '@/utils/appDeepLink'
+import { fireEvent } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
 import { defineComponent, h } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({ canPlay: vi.fn(() => true), play: vi.fn() }))
 
 vi.mock('@/utils/appDeepLink', () => ({
   openMediaServerItem: vi.fn(),
+  openMediaServerPage: vi.fn(),
 }))
 vi.mock('@/utils/mediaPlayback', () => ({
   canUseNativeMediaPlayback: mocks.canPlay,
@@ -198,7 +200,27 @@ describe.each([
 
     const openMenu = readNativeCardMenu(card!)!
     expect(await nativeCardMenus.menus.select(openMenu.presentationId, 'action-open-server', async () => {})).toBe(true)
-    expect(openMediaServerItem).toHaveBeenCalledWith(item)
+    expect(openMediaServerPage).toHaveBeenCalledWith(item)
+  })
+
+  it('Web 播放携带仪表板已确定的来源，防止同 ID 在不同服务器间串流', async () => {
+    const item = { ...media, server: undefined }
+    const { container } = await renderWithProviders(component, {
+      global: {
+        stubs: {
+          VImg: VImgStub,
+          VHover: defineComponent({
+            setup:
+              (_, { slots }) =>
+              () =>
+                slots.default?.({ isHovering: true, props: {} }),
+          }),
+        },
+      },
+      props: { media: item, server: 'Emby-客厅' },
+    })
+    await fireEvent.click(container.querySelector('.poster-card-detail') ?? container.querySelector('.v-card')!)
+    expect(openMediaServerItem).toHaveBeenCalledWith(item, 'Emby-客厅')
   })
 
   it('hides local playback when the media cannot be resolved from its server', async () => {

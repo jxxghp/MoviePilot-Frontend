@@ -682,7 +682,7 @@ describe('MediaDetailView detail and actions', () => {
     expect(props).toEqual(expect.objectContaining({ selected: [], sites: [site] }))
   })
 
-  it('opens the media server only for a successful play response', async () => {
+  it('opens MP playback with the matched server configuration after a successful play response', async () => {
     const user = userEvent.setup()
     server.use(
       mediaPlayHandler('library-8601', {
@@ -695,7 +695,9 @@ describe('MediaDetailView detail and actions', () => {
         success: true,
       }),
     )
-    await renderDetail({ existsResponse: { data: { item: { id: 'library-8601' } }, success: true } })
+    await renderDetail({
+      existsResponse: { data: { item: { id: 'library-8601', server: 'Emby-客厅' } }, success: true },
+    })
 
     await user.click(await screen.findByRole('button', { name: /在线播放/ }))
 
@@ -705,6 +707,7 @@ describe('MediaDetailView detail and actions', () => {
         link: 'https://media.example.com/play/8601',
         server_id: 'server-1',
         server_type: 'emby',
+        server: 'Emby-客厅',
       }),
     )
     expect(mocks.toastError).not.toHaveBeenCalled()

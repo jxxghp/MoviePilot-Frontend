@@ -1,6 +1,6 @@
 import type { MediaServerPlayItem } from '@/api/types'
 import { nativeCardAction, type NativeCardMenuBinding } from '@/native/card'
-import { openMediaServerItem } from '@/utils/appDeepLink'
+import { openMediaServerPage } from '@/utils/appDeepLink'
 import { canUseNativeMediaPlayback, playMediaServerLibraryItem } from '@/utils/mediaPlayback'
 
 /** 继续观看条目由仪表板按实际请求的服务器补齐来源名称。 */
@@ -58,7 +58,7 @@ export function createNativeDashboardMediaCardMenu(
           title: labels.openInServer(serverLabel),
           icon: 'mdi-open-in-new',
           visible: Boolean(current?.link),
-          invoke: () => (current ? openMediaServerItem(current) : undefined),
+          invoke: () => (current ? openMediaServerPage(current) : undefined),
         }),
       ]
     },

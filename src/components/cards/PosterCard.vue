@@ -72,7 +72,7 @@ const getImgUrl = computed(() => {
 /** 用户在海报操作层点击时打开对应媒体服务器条目。 */
 async function goPlay(isHovering: boolean | null = false) {
   if (props.media && isHovering) {
-    await openMediaServerItem(props.media)
+    await openMediaServerItem(props.media, props.server)
   }
 }
 

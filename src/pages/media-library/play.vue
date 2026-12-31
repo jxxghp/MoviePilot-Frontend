@@ -10,7 +10,7 @@ import {
   formatEpisodeCode,
   formatVideoResolution,
   LOCAL_SERVER,
-  localResource,
+  mediaServerResource,
   localSourceChoices,
 } from '@/utils/localLibrary'
 import type Hls from 'hls.js'
@@ -51,6 +51,8 @@ interface MediaSource {
 /** 已授权条目的展示信息、剧集关系和版本列表。 */
 interface PlayDetail {
   item_id: string
+  /** 服务端解析出的 MoviePilot 配置名，兼容未指定来源的旧链接。 */
+  server?: string
   title: string
   original_title?: string
   item_type: string
@@ -68,6 +70,7 @@ interface PlayDetail {
   duration_ms?: number
   played?: boolean
   played_percentage?: number
+  unplayed_count?: number
   media_sources?: MediaSource[]
 }
 
@@ -105,6 +108,7 @@ interface ManifestChapter {
 /** 一次播放所绑定的来源、断点和进度会话。 */
 interface StreamManifest extends ControlledManifest {
   content_url: string
+  server?: string
   media_source_id: string
   resume_position_ms?: number
   duration_ms?: number
@@ -160,6 +164,13 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 let closeControl: (() => void) | undefined
+// 切换路由时先用上一会话的来源结算进度，再替换为新来源。
+const activeServer = ref<string | undefined>(LOCAL_SERVER)
+
+/** 仅使用当前服务器的 MP 代理，兼容反代域名、HTTPS 与子路径部署。 */
+function playbackResource(raw?: string | null): string {
+  return mediaServerResource(raw, activeServer.value)
+}
 
 const stageRef = ref<HTMLElement | null>(null)
 const videoRef = ref<HTMLVideoElement | null>(null)
@@ -444,7 +455,7 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
     .post<{ reported: boolean }>(
       'mediaserver/progress',
       {
-        server: LOCAL_SERVER,
+        server: info.server || activeServer.value,
         item_id: itemId,
         media_source_id: info.media_source_id,
         play_session_id: info.play_session_id,
@@ -546,13 +557,13 @@ function retryPlayback() {
   return loadStreamForSource(detail.value.item_id, selectedSourceId.value, ++loadSeq, currentTime.value || null)
 }
 
-/** 并行解析本次版本的同源字幕，丢弃上一会话的迟到响应。 */
+/** 通过同源代理解析本次版本的字幕，兼容远端轨道编号并丢弃上一会话的迟到响应。 */
 async function fetchExternalSubtitles(subtitles: ManifestSubtitle[], seq: number) {
   loadedSubtitles.value = []
   activeSubtitleId.value = 'off'
   const tasks = subtitles.map(async (track, idx) => {
-    const path = localResource(track.url)
-    if (!path || !/\.(srt|vtt)(?:&|$)/i.test(path)) return null
+    const path = playbackResource(track.url)
+    if (!path) return null
     try {
       const response = await api.get<Blob>('mediaserver/stream-subtitle' + new URL(path).search, {
         ...playbackRequest,
@@ -601,14 +612,19 @@ async function loadStreamForSource(
     const opened = playbackClock()
     const data = await api.get<StreamManifest>('mediaserver/stream-info', {
       ...playbackRequest,
-      params: { playback_control: 1, server: LOCAL_SERVER, itemid: itemId, media_source_id: sourceId || undefined },
+      params: {
+        playback_control: 1,
+        server: activeServer.value,
+        itemid: itemId,
+        media_source_id: sourceId || undefined,
+      },
     })
     if (seq !== loadSeq) return
     manifest.value = data
     if (data.duration_ms && data.duration_ms > 0) {
       duration.value = data.duration_ms / 1000
     }
-    const streamUrl = localResource(data.content_url)
+    const streamUrl = playbackResource(data.content_url)
     if (!streamUrl) throw new Error('Invalid media route')
 
     if ((data.subtitles?.length ?? 0) > 0) {
@@ -678,12 +694,40 @@ async function loadStreamForSource(
   }
 }
 
+/** 仪表板可能返回整剧或季，按服务端真实条目标识选择未看完的一集。 */
+async function openSeriesEpisode(item: PlayDetail, seq: number, isCurrent: () => boolean) {
+  const server = activeServer.value
+  if (!server) throw new Error('Missing media server')
+  const seasons =
+    item.item_type === 'Season'
+      ? [item]
+      : await api.get<PlayDetail[]>('mediaserver/seasons', {
+          ...playbackRequest,
+          params: { server, itemid: item.item_id },
+        })
+  if (seq !== loadSeq) return
+  const ordered = [...seasons].sort((a, b) => Number(b.unplayed_count !== 0) - Number(a.unplayed_count !== 0))
+  for (const season of ordered) {
+    const rows = await localSeasonEpisodes<QueueEpisode>(season.item_id, undefined, isCurrent, server)
+    if (!isCurrent() || seq !== loadSeq) return
+    const episode =
+      rows.find(ep => !ep.played && (ep.played_percentage ?? ep.percent ?? 0) > 0) ??
+      rows.find(ep => !ep.played) ??
+      rows[0]
+    if (!episode) continue
+    await router.replace({ path: '/media-library/play', query: { item: episode.item_id, server } })
+    return
+  }
+  throw new Error('No playable episode')
+}
+
 /** 在新条目替换详情前结算上一集，随后获取本集和同季队列。 */
 async function loadPlaybackPage() {
   const seq = ++loadSeq
   const queueRequest = ++queueSeq
   // 必须在替换详情之前用上一集的条目与播放会话一起结算断点。
   teardownVideo()
+  activeServer.value = route.query.server === undefined ? LOCAL_SERVER : String(route.query.server || '') || undefined
   detail.value = undefined
   queueEpisodes.value = []
   currentTime.value = 0
@@ -703,9 +747,14 @@ async function loadPlaybackPage() {
   try {
     const item = await api.get<PlayDetail>('mediaserver/detail', {
       ...playbackRequest,
-      params: { server: LOCAL_SERVER, itemid: itemId },
+      params: { server: activeServer.value, itemid: itemId },
     })
     if (seq !== loadSeq) return
+    activeServer.value = item.server || activeServer.value
+    if (item.item_type === 'Series' || item.item_type === 'Season') {
+      await openSeriesEpisode(item, seq, () => queueRequest === queueSeq)
+      return
+    }
     detail.value = item
     const requestedSource = String(route.query.source || '')
     const matched = item.media_sources?.find(s => s.id === requestedSource)
@@ -724,6 +773,7 @@ async function loadPlaybackPage() {
         seasonId,
         route.query.library ? String(route.query.library) : undefined,
         current,
+        activeServer.value,
       )
         .then(rows => {
           if (current()) queueEpisodes.value = rows
@@ -1063,12 +1113,13 @@ function cycleSubtitleTrack() {
   bumpHud()
 }
 
-/** 保留分库选择并由路由触发下一次独立播放。 */
+/** 保留来源和分库选择，由路由触发下一次独立播放。 */
 function switchEpisode(ep: QueueEpisode) {
   clearUpNextCountdown()
   upNextVisible.value = false
   activeDrawer.value = 'none'
   const query: Record<string, string> = { item: ep.item_id }
+  if (activeServer.value && activeServer.value !== LOCAL_SERVER) query.server = activeServer.value
   if (route.query.library) query.library = String(route.query.library)
   void router.replace({ path: '/media-library/play', query })
 }
@@ -1374,11 +1425,16 @@ function handleWebkitPresentationModeChange() {
   }
 }
 
-/** 退出前保存进度并返回本地条目。 */
+/** 退出前保存进度，远端播放返回进入前的页面或仪表板。 */
 function closePlayerWindow() {
   teardownVideo()
   if (typeof window !== 'undefined' && window.opener) {
     window.close()
+    return
+  }
+  if (activeServer.value !== LOCAL_SERVER) {
+    if (window.history.state?.back) router.back()
+    else void router.push('/')
     return
   }
   if (detail.value) {
@@ -1511,7 +1567,7 @@ function handlePageHide(event: PageTransitionEvent) {
 }
 
 watch(
-  () => [route.query.item, route.query.source],
+  () => [route.query.item, route.query.source, route.query.server],
   () => {
     if (route.path !== '/media-library/play') return
     void loadPlaybackPage()
@@ -1676,8 +1732,8 @@ onBeforeUnmount(() => {
       <div v-if="upNextVisible && nextEpisode && activePopover === 'none'" class="cinema-upnext">
         <div class="cinema-upnext__thumb">
           <img
-            v-if="localResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster)"
-            :src="localResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster)"
+            v-if="playbackResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster)"
+            :src="playbackResource(nextEpisode.thumb || nextEpisode.backdrop || detail?.backdrop || detail?.poster)"
             :alt="nextEpisode.title"
           />
           <MediaArtworkPlaceholder v-else kind="episode" orientation="landscape" compact />
@@ -2184,8 +2240,8 @@ onBeforeUnmount(() => {
           >
             <div class="cinema-queue-row__thumb">
               <img
-                v-if="localResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster)"
-                :src="localResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster)"
+                v-if="playbackResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster)"
+                :src="playbackResource(ep.thumb || ep.backdrop || detail?.backdrop || detail?.poster)"
                 :alt="ep.title"
               />
               <MediaArtworkPlaceholder v-else kind="episode" orientation="landscape" compact />
