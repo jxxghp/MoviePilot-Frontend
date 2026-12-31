@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import api from '@/api'
 import { getApiErrorMessage } from '@/api/client'
+import { listMediaServerClients } from '@/api/mediaServer'
 import AppFilterBar from '@/components/filter/AppFilterBar.vue'
 import LocalAudioMiniPlayer, { type MiniAudioTrack } from '@/components/LocalAudioMiniPlayer.vue'
 import LocalLibraryCard, { type LocalLibraryCardItem } from '@/components/cards/LocalLibraryCard.vue'
@@ -14,18 +15,20 @@ import { nativeChromeActive } from '@/native/layout'
 import { useNativePageHeader } from '@/native/page'
 import { getLocalLibraryTabs } from '@/router/i18n-menu'
 import { useUserStore } from '@/stores'
+import { getProxyImageUrl } from '@/utils/imageUtils'
 import {
   defaultLocalSource,
   formatEpisodeCode,
+  formatMediaServerName,
   formatVideoResolution,
   formatVideoResolutionTier,
   localScanTitle,
   localSourceChoices,
-  hasLocalLibrary,
   setLocalLibraryVisible,
   LOCAL_SERVER,
   librarySelection,
   localResource,
+  mediaServerResource,
   type LibrarySettings,
 } from '@/utils/localLibrary'
 
@@ -74,6 +77,7 @@ interface MediaPerson {
 /** 媒体库列表、收藏、季集与详情的完整条目结构。 */
 interface Item extends LocalLibraryCardItem {
   original_title?: string
+  server_type?: string
   media_type?: string
   tagline?: string
   official_rating?: string
@@ -132,7 +136,33 @@ const userID = userStore.userID
 const isGlassTheme = computed(() => theme.name.value === 'glass')
 const isDetailView = computed(() => Boolean(route.query.item))
 const showDesktopBackButton = computed(() => !appMode.value && !nativeChromeActive.value)
+/** 当前浏览的媒体服务器；缺省为内置本地媒体库。 */
+const activeServer = computed(() => String(route.query.server || LOCAL_SERVER))
+/** 仅内置本地媒体库具备扫描与索引状态。 */
+const isLocalScope = computed(() => activeServer.value === LOCAL_SERVER)
+/** 当前浏览来源的显示名：本地库显示本地，其他显示媒体服务器名称。 */
+const sourceLabel = computed(() => formatMediaServerName(activeServer.value, t('localLibrary.sourceLocal')))
 const { gap: posterGap, minItemWidth: posterMinWidth } = usePosterCardLayout()
+
+/** 生成保留当前媒体服务器作用域的站内路由查询。 */
+function scopeQuery(extra: Record<string, string | undefined> = {}): Record<string, string> {
+  const query: Record<string, string> = {}
+  if (!isLocalScope.value) query.server = activeServer.value
+  for (const [key, value] of Object.entries(extra)) {
+    if (value) query[key] = value
+  }
+  return query
+}
+
+/** 按所在服务器解析条目图片：本地库走内置代理流，其他媒体服务器走统一图片代理。 */
+function itemImage(raw?: string | null, useCookies?: boolean | null): string {
+  if (!raw) return ''
+  if (isLocalScope.value) return localResource(raw)
+  return (
+    mediaServerResource(raw, activeServer.value) ||
+    getProxyImageUrl(raw, { maxWidth: 480, useCookies: Boolean(useCookies) })
+  )
+}
 
 /** 非 App 模式下返回上一级页面；直接访问时兜底回到当前媒体库根目录。 */
 function handleDetailBack() {
@@ -140,7 +170,7 @@ function handleDetailBack() {
     router.back()
     return
   }
-  void router.push({ path: base, query: selected.value ? { library: selected.value } : {} })
+  void router.push({ path: base, query: scopeQuery(selected.value ? { library: selected.value } : {}) })
 }
 
 /** 只接收本人获准访问的分库状态，目录路径与后台任务详情仅管理员可见。 */
@@ -153,6 +183,37 @@ interface LibraryFolder {
 
 const folders = ref<LibraryFolder[]>([])
 const selected = ref('')
+
+/** 顶栏来源下拉的选项：首项固定为内置本地媒体库。 */
+interface ServerChoice {
+  title: string
+  value: string
+}
+
+const serverChoices = ref<ServerChoice[]>([])
+
+/** 顶栏下拉标签显示的当前来源名称。 */
+const serverTitle = computed(() => (isLocalScope.value ? t('localLibrary.sourceLocalFull') : activeServer.value))
+
+/** 读取已启用的媒体服务器，供顶栏下拉切换来源。 */
+async function loadServerChoices() {
+  try {
+    const clients = await listMediaServerClients()
+    serverChoices.value = [
+      { title: t('localLibrary.sourceLocalFull'), value: LOCAL_SERVER },
+      ...clients.filter(client => client.type !== 'local').map(client => ({ title: client.name, value: client.name })),
+    ]
+  } catch {
+    // 服务器列表读取失败时保留空菜单，不影响当前浏览。
+  }
+}
+
+/** 切换顶栏来源：只保留服务器参数，具体媒体库由页内分库筛选再选。 */
+function selectServer(server: string | number | null) {
+  const value = String(server ?? '')
+  void router.replace({ path: base, query: value && value !== LOCAL_SERVER ? { server: value } : {} })
+}
+
 const visibleFolders = computed(() => folders.value.filter(row => !selected.value || row.id === selected.value))
 const indexing = computed(() => visibleFolders.value.some(row => row.index_state === 'indexing'))
 const offline = computed(() => visibleFolders.value.filter(row => row.index_state === 'offline').map(row => row.name))
@@ -230,6 +291,7 @@ let loadedFullPath = ''
 let loadedBrowseLibrary: string | null = null
 let loadedBrowseTab = ''
 let loadedItemId = ''
+let loadedServer = ''
 
 let sequence = 0
 let browseSeq = 0
@@ -240,7 +302,19 @@ let next = 0
 let searchDebounceTimer: ReturnType<typeof setTimeout> | undefined
 
 // ==================== 与订阅/探索一致的全局动态页头多 Tab 结构（进入详情页时自动隐藏） ====================
-const localLibraryTabs = computed(() => (isDetailView.value ? [] : getLocalLibraryTabs(t)))
+const localLibraryTabs = computed(() => {
+  if (isDetailView.value) return []
+  // 首个标签改为来源下拉：默认本地媒体库，可选其他已启用的媒体服务器。
+  return getLocalLibraryTabs(t).map(item =>
+    item.tab === 'browse'
+      ? {
+          ...item,
+          title: serverTitle.value,
+          menu: { value: activeServer.value, items: serverChoices.value, onSelect: selectServer },
+        }
+      : item,
+  )
+})
 const { registerHeaderTab } = useDynamicHeaderTab()
 
 /** 打开时聚焦搜索框，关闭时恢复未筛选的媒体列表。 */
@@ -260,6 +334,7 @@ const scanTriggering = ref(false)
 const scanBannerDismissed = ref(false)
 const scanScanning = computed(() => scanStatus.value?.state === 'running' || scanStatus.value?.state === 'queued')
 const scanBannerVisible = computed(() => {
+  if (!isLocalScope.value) return false
   if (!userStore.superUser || !scanStatus.value || scanStatus.value.state === 'idle') return false
   if (scanScanning.value) return true
   return !scanBannerDismissed.value
@@ -270,7 +345,7 @@ let hasBeenDeactivated = false
 
 /** 查询后台本地媒体库索引状态，仅在页面激活且排队或扫描时轮询。 */
 async function fetchScanStatus(reloadOnFinish = false) {
-  if (!userStore.superUser || !isPageActive.value) return
+  if (!userStore.superUser || !isPageActive.value || !isLocalScope.value) return
   const reqId = ++scanRequestSeq
   clearTimeout(scanPollTimer)
   const wasScanning = scanScanning.value
@@ -323,6 +398,10 @@ async function stopHeaderScan() {
 
 /** 顶栏刷新/索引状态按钮动作：扫描中展开进度条，空闲时管理员触发索引刷新，普通成员刷新视图。 */
 async function handleHeaderRefreshAction() {
+  if (!isLocalScope.value) {
+    void load()
+    return
+  }
   if (!userStore.superUser) {
     void load()
     return
@@ -377,7 +456,7 @@ registerHeaderTab({
       color: computed(() => (keyword.value || searchOpen.value ? 'primary' : 'gray')),
       class: 'settings-icon-button',
       action: toggleSearchBar,
-      show: computed(() => hasLocalLibrary.value && !route.query.item && shelf.value === 'browse'),
+      show: computed(() => !route.query.item && shelf.value === 'browse'),
     },
     {
       get title() {
@@ -395,7 +474,7 @@ registerHeaderTab({
       action: () => {
         void handleHeaderRefreshAction()
       },
-      show: computed(() => hasLocalLibrary.value && !route.query.item),
+      show: computed(() => !route.query.item),
     },
   ],
 })
@@ -474,19 +553,20 @@ const detailMetaAttributes = computed(() => {
 
 const heroBackdrop = computed(() => {
   const target = currentItem.value
-  return localResource(target?.backdrop || target?.thumb || target?.poster || target?.image)
+  return itemImage(target?.backdrop || target?.thumb || target?.poster || target?.image, target?.use_cookies)
 })
 
 const heroPosterSrc = computed(() => {
   if (detail.value) {
-    return localResource(
+    return itemImage(
       detail.value.item_type === 'Episode'
         ? detail.value.thumb || detail.value.backdrop || detail.value.poster
         : detail.value.poster || detail.value.thumb,
+      detail.value.use_cookies,
     )
   }
   if (parent.value) {
-    return localResource(parent.value.poster || parent.value.image)
+    return itemImage(parent.value.poster || parent.value.image, parent.value.use_cookies)
   }
   return ''
 })
@@ -951,9 +1031,7 @@ function formatHeroPlayLabel(ep?: Item): string {
 
 /** 进入下一层级（电影/剧集/季/单集/专辑/单曲）。 */
 function openItem(item: LocalLibraryCardItem, episode = false, posterWidth: 512 | 768 = 768) {
-  const query: Record<string, string> = {}
-  if (selected.value) query.library = selected.value
-  query.item = item.item_id
+  const query = scopeQuery({ library: selected.value, item: item.item_id })
   void router.push({ path: base, query, state: { localPosterWidth: episode ? 1280 : posterWidth } })
 }
 
@@ -1000,6 +1078,7 @@ function launchPlayerWindow(itemId: string, sourceId?: string) {
   const query: Record<string, string> = { item: itemId }
   if (sourceId) query.source = sourceId
   if (selected.value) query.library = selected.value
+  if (!isLocalScope.value) query.server = activeServer.value
   const resolved = router.resolve({ path: '/media-library/play', query })
   if (typeof window !== 'undefined') {
     // 使用 noopener 打开时即使成功也可能返回 null，导致两个窗口同时抢占续播会话。
@@ -1032,8 +1111,8 @@ function selectFolder(folderId: string | undefined) {
   genre.value = ''
   yearFilter.value = ''
   activeIndexLetter.value = ''
-  librarySelection(userID, LOCAL_SERVER, normalized)
-  void router.replace({ path: base, query: normalized ? { library: normalized } : {} })
+  if (isLocalScope.value) librarySelection(userID, LOCAL_SERVER, normalized)
+  void router.replace({ path: base, query: scopeQuery(normalized ? { library: normalized } : {}) })
 }
 
 /** 重置所有筛选条件与搜索词。 */
@@ -1054,7 +1133,7 @@ async function loadFilterOptions(libraryId: string) {
   const id = browseSeq
   try {
     const options = await api.get<FilterOptions>('mediaserver/filters', {
-      params: { server: LOCAL_SERVER, library_id: libraryId || undefined },
+      params: { server: activeServer.value, library_id: libraryId || undefined },
       feedback: 'silent',
     })
     if (id === browseSeq) filterOptions.value = options ?? {}
@@ -1073,7 +1152,7 @@ async function loadBrowseIndex() {
   try {
     const data = await api.get<{ entries?: BrowseIndexEntry[] }>('mediaserver/browse/index', {
       params: {
-        server: LOCAL_SERVER,
+        server: activeServer.value,
         library_id: selected.value || undefined,
         item_type: itemType.value || undefined,
         genre: genre.value || undefined,
@@ -1127,7 +1206,7 @@ async function loadSeasonEpisodes(season: Item, page = 1, edge: 'start' | 'end' 
     const startIndex = (episodesPage.value - 1) * DETAIL_LIST_PAGE_SIZE
     const res = await api.get<Page>('mediaserver/browse', {
       params: {
-        server: LOCAL_SERVER,
+        server: activeServer.value,
         parent_id: season.item_id,
         library_id: selected.value || undefined,
         start_index: startIndex,
@@ -1181,7 +1260,7 @@ async function loadDetailChildrenPage(page = 1) {
     const startIndex = (detailChildPage.value - 1) * DETAIL_LIST_PAGE_SIZE
     const res = await api.get<Page>('mediaserver/browse', {
       params: {
-        server: LOCAL_SERVER,
+        server: activeServer.value,
         parent_id: target.item_id,
         library_id: selected.value || undefined,
         start_index: startIndex,
@@ -1227,7 +1306,7 @@ async function loadSiblingEpisodes(seasonId: string, page = 1, target?: Item, ed
       startIndex = (siblingPage.value - 1) * DETAIL_LIST_PAGE_SIZE
       res = await api.get<Page>('mediaserver/browse', {
         params: {
-          server: LOCAL_SERVER,
+          server: activeServer.value,
           parent_id: seasonId,
           library_id: selected.value || undefined,
           start_index: startIndex,
@@ -1313,7 +1392,7 @@ async function moveWindow(forward: boolean) {
 
 /** 拉取根视图单页数据，返回是否推进到新位置。 */
 async function fetchRootPage(id: number): Promise<boolean> {
-  const server = LOCAL_SERVER
+  const server = activeServer.value
   if (!parent.value && shelf.value !== 'browse') {
     const rows = await api.get<Item[]>('mediaserver/' + shelf.value, {
       params: { server, count: shelf.value === 'playing' ? 100 : pageSize, page: next + 1 },
@@ -1429,19 +1508,20 @@ async function load(append = false, startOffset = 0, move = false) {
   }
 
   try {
-    const server = LOCAL_SERVER
+    const server = activeServer.value
     const itemid = String(route.query.item || '')
 
     if (!append && !move) {
       loadedFullPath = route.fullPath
       loadedItemId = itemid
+      loadedServer = server
       clearTimeout(indexRetry)
       const rows = await api.get<LibraryFolder[]>('mediaserver/library', {
         params: { server },
       })
       if (sequence !== id) return
       folders.value = rows ?? []
-      setLocalLibraryVisible(folders.value.length > 0)
+      if (isLocalScope.value) setLocalLibraryVisible(folders.value.length > 0)
       if (!folders.value.length) {
         scanRequestSeq++
         clearTimeout(scanPollTimer)
@@ -1450,7 +1530,13 @@ async function load(append = false, startOffset = 0, move = false) {
         return
       }
       const explicit = typeof route.query.library === 'string'
-      const folder = explicit ? String(route.query.library) : itemid ? '' : librarySelection(userID, LOCAL_SERVER)
+      const folder = explicit
+        ? String(route.query.library)
+        : itemid
+          ? ''
+          : isLocalScope.value
+            ? librarySelection(userID, LOCAL_SERVER)
+            : ''
       const nextFolder = folder && folders.value.some(row => row.id === folder) ? folder : ''
       if (nextFolder !== selected.value) filterOptions.value = {}
       selected.value = nextFolder
@@ -1458,7 +1544,8 @@ async function load(append = false, startOffset = 0, move = false) {
         loadedBrowseLibrary = nextFolder
         loadedBrowseTab = shelf.value
       }
-      if (explicit && (!folder || selected.value)) librarySelection(userID, LOCAL_SERVER, selected.value)
+      if (isLocalScope.value && explicit && (!folder || selected.value))
+        librarySelection(userID, LOCAL_SERVER, selected.value)
       // 普通成员无法读取管理任务。仅在第一次建库尚无快照时重查本人可见的目录。
       if (indexing.value && !scanScanning.value && isPageActive.value) {
         indexRetry = setTimeout(() => {
@@ -1563,7 +1650,7 @@ async function toggle(field: 'played' | 'favorite') {
   writing.value = true
   const value = !row[field]
   try {
-    const target = { server: LOCAL_SERVER, item_id: row.item_id }
+    const target = { server: activeServer.value, item_id: row.item_id }
     if (field === 'played') {
       await api.post('mediaserver/played', { ...target, played: value })
     } else {
@@ -1571,7 +1658,7 @@ async function toggle(field: 'played' | 'favorite') {
         ...target,
         favorite: value,
         item_type: row.item_type,
-        server_type: 'local',
+        server_type: row.server_type || (isLocalScope.value ? 'local' : undefined),
         title: row.title,
       })
     }
@@ -1667,7 +1754,7 @@ watch(shelf, (nextTab, prevTab) => {
   searchOpen.value = false
   activeIndexLetter.value = ''
   if (route.query.item) {
-    void router.push({ path: base, query: selected.value ? { library: selected.value } : {} })
+    void router.push({ path: base, query: scopeQuery(selected.value ? { library: selected.value } : {}) })
   } else {
     void load()
   }
@@ -1693,6 +1780,7 @@ function shouldReloadForCurrentRoute(fullPath: string): boolean {
   }
   const hasExplicitLibrary = typeof route.query.library === 'string'
   const requestedLibrary = hasExplicitLibrary ? String(route.query.library) : selected.value
+  if (activeServer.value !== loadedServer) return true
   if (requestedLibrary !== loadedBrowseLibrary) return true
   const requestedTab =
     typeof route.query.tab === 'string' && ['browse', 'playing', 'favorites'].includes(route.query.tab)
@@ -1728,6 +1816,7 @@ onMounted(() => {
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', syncAllStripEdges)
   }
+  if (route.path === base) void loadServerChoices()
   if (userStore.superUser && route.path === base && !route.query.item) {
     scanBannerDismissed.value = true
     void fetchScanStatus(false)
@@ -1744,6 +1833,7 @@ onActivated(() => {
   })
   // KeepAlive 首次挂载会紧随 onMounted 触发 activated，初始加载已由 setup/onMounted 完成。
   if (!hasBeenDeactivated) return
+  if (route.path === base && !serverChoices.value.length) void loadServerChoices()
   if (userStore.superUser && route.path === base && !route.query.item) {
     void fetchScanStatus(true)
   }
@@ -2024,7 +2114,7 @@ onBeforeUnmount(() => {
             <div v-if="shelf === tab" class="ll-summary-bar mb-3">
               <div class="ll-summary-bar__left">
                 <span v-if="totalCount !== null" class="ll-summary-text num">
-                  {{ t('localLibrary.itemCount', { count: totalCount }) }} · {{ t('localLibrary.sourceLocal') }}
+                  {{ t('localLibrary.itemCount', { count: totalCount }) }} · {{ sourceLabel }}
                 </span>
                 <VProgressCircular v-if="busy && items.length > 0" indeterminate size="14" width="2" color="primary" />
                 <VBtn
@@ -2132,6 +2222,7 @@ onBeforeUnmount(() => {
                       :item="row"
                       :column-width="columnWidth"
                       variant="poster"
+                      :server="activeServer"
                       :active="row.item_id === audioCurrentId"
                       @open="(entry, width) => openItem(entry, false, width)"
                       @play="
@@ -2568,6 +2659,7 @@ onBeforeUnmount(() => {
                     :key="ep.item_id"
                     :item="ep"
                     variant="episode"
+                    :server="activeServer"
                     :fallback-artwork="detail.backdrop || detail.poster"
                     :active="ep.item_id === detail.item_id"
                     class="ll-episode-strip__item"
@@ -2611,6 +2703,7 @@ onBeforeUnmount(() => {
                     :key="season.item_id"
                     :item="season"
                     variant="poster"
+                    :server="activeServer"
                     :fallback-artwork="parent.poster"
                     :active="season.item_id === selectedSeasonId"
                     class="ll-season-strip__item"
@@ -2678,6 +2771,7 @@ onBeforeUnmount(() => {
                       :key="ep.item_id"
                       :item="ep"
                       variant="episode"
+                      :server="activeServer"
                       :fallback-artwork="activeSeasonObj?.backdrop || parent.backdrop || parent.poster"
                       class="ll-episode-strip__item"
                       @open="openItem(ep, true)"
@@ -2833,6 +2927,7 @@ onBeforeUnmount(() => {
                     :key="ep.item_id"
                     :item="ep"
                     variant="episode"
+                    :server="activeServer"
                     :fallback-artwork="parent.backdrop || parent.poster"
                     class="ll-episode-strip__item"
                     @open="openItem(ep, true)"
@@ -2868,7 +2963,7 @@ onBeforeUnmount(() => {
                 class="ll-cast-card"
               >
                 <VAvatar size="64" class="ll-cast-avatar">
-                  <VImg v-if="localResource(person.image)" :src="localResource(person.image)" cover />
+                  <VImg v-if="itemImage(person.image)" :src="itemImage(person.image)" cover />
                   <VIcon v-else icon="mdi-account-outline" size="28" />
                 </VAvatar>
                 <div class="ll-cast-name">{{ person.name }}</div>

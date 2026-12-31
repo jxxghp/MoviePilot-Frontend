@@ -7,7 +7,14 @@ const props = defineProps({
     default: '',
   },
   items: {
-    type: Array as PropType<{ title: string; icon?: string; tab: string }[]>,
+    type: Array as PropType<
+      {
+        title: string
+        icon?: string
+        tab: string
+        menu?: { value: string; items: { title: string; value: string }[]; onSelect: (value: string) => void }
+      }[]
+    >,
     default: () => [],
   },
   // 新增：是否启用PWA状态恢复
@@ -165,16 +172,40 @@ onUnmounted(() => {
     </VBtn>
 
     <div ref="tabsContainerRef" class="header-tabs" :class="{ 'show-indicator': showTabsScrollIndicator }">
-      <div
-        v-for="(item, index) in items"
-        :key="index"
-        class="header-tab"
-        :class="{ 'active': currentValue === item.tab }"
-        @click="currentValue = item.tab"
-      >
-        <VIcon v-if="item.icon" :icon="item.icon" size="small" class="header-tab-icon" />
-        <span>{{ item.title }}</span>
-      </div>
+      <template v-for="(item, index) in items" :key="index">
+        <VMenu v-if="item.menu" location="bottom start">
+          <template #activator="{ props: activatorProps }">
+            <div
+              class="header-tab header-tab--menu"
+              :class="{ 'active': currentValue === item.tab }"
+              v-bind="activatorProps"
+              @click="currentValue = item.tab"
+            >
+              <VIcon v-if="item.icon" :icon="item.icon" size="small" class="header-tab-icon" />
+              <span>{{ item.title }}</span>
+              <VIcon icon="tabler-chevron-down" size="small" class="header-tab-menu-caret" />
+            </div>
+          </template>
+          <VList density="compact">
+            <VListItem
+              v-for="option in item.menu?.items ?? []"
+              :key="option.value"
+              :title="option.title"
+              :active="option.value === item.menu?.value"
+              @click="item.menu?.onSelect(option.value)"
+            />
+          </VList>
+        </VMenu>
+        <div
+          v-else
+          class="header-tab"
+          :class="{ 'active': currentValue === item.tab }"
+          @click="currentValue = item.tab"
+        >
+          <VIcon v-if="item.icon" :icon="item.icon" size="small" class="header-tab-icon" />
+          <span>{{ item.title }}</span>
+        </div>
+      </template>
     </div>
 
     <VBtn v-if="showRightButton" class="scroll-button right-button" @click="scrollTabs('right')" variant="text" icon>
@@ -249,6 +280,11 @@ onUnmounted(() => {
   transition:
     color 160ms var(--mp-motion-ease-standard),
     opacity 160ms var(--mp-motion-ease-standard);
+}
+
+.header-tab-menu-caret {
+  margin-inline-start: 0.25rem;
+  opacity: 0.7;
 }
 
 .header-tab {

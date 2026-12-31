@@ -36,6 +36,12 @@ interface DynamicHeaderTabButton {
   dataAttr?: string // 用于VMenu定位的data属性
 }
 
+/** 下拉标签的可选项。 */
+interface DynamicHeaderTabMenuOption {
+  title: string
+  value: string
+}
+
 /** 页内分类声明；网页与原生均使用相同权限条件。 */
 interface DynamicHeaderTabItem {
   title: string
@@ -43,6 +49,12 @@ interface DynamicHeaderTabItem {
   tab: string
   permission?: UserPermissionKey
   feature?: UserPermissionFeatureKey
+  /** 提供后该标签渲染为下拉入口，标题由页面按当前状态给出。 */
+  menu?: {
+    value: string
+    items: DynamicHeaderTabMenuOption[]
+    onSelect: (value: string) => void
+  }
 }
 
 /** 由页面实例持有的当前标签注册，兼容旧模块省略 owner。 */

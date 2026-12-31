@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
-import { formatEpisodeCode, localResource } from '@/utils/localLibrary'
+import { getProxyImageUrl } from '@/utils/imageUtils'
+import { formatEpisodeCode, LOCAL_SERVER, localResource, mediaServerResource } from '@/utils/localLibrary'
 
 /** 本地媒体库海报卡、专辑方卡与单集横版剧照卡共用的轻量条目结构。 */
 export interface LocalLibraryCardItem {
@@ -29,6 +30,7 @@ export interface LocalLibraryCardItem {
   played?: boolean
   played_percentage?: number
   percent?: number
+  use_cookies?: boolean | null
 }
 
 /** 单张卡片的显示样式、替补图片与选中状态。 */
@@ -39,12 +41,15 @@ interface Props {
   columnWidth?: number
   fallbackArtwork?: string
   active?: boolean
+  /** 条目所属媒体服务器；缺省为内置本地媒体库。 */
+  server?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
   variant: 'poster',
   fallbackArtwork: '',
   active: false,
+  server: '',
 })
 
 const emit = defineEmits<{
@@ -79,13 +84,24 @@ const durationText = computed(() => {
   return t('localLibrary.durationMinutes', { minutes: Math.max(1, Math.round(ms / 60000)) })
 })
 
+/** 按条目所在服务器解析图片：本地库走内置代理流，其他媒体服务器走统一图片代理。 */
+function resolveImage(raw?: string, posterWidth?: 512 | 768 | 1280): string {
+  if (!raw) return ''
+  if (!props.server || props.server === LOCAL_SERVER) return localResource(raw, posterWidth)
+  return (
+    mediaServerResource(raw, props.server) ||
+    getProxyImageUrl(raw, { maxWidth: 480, useCookies: Boolean(props.item.use_cookies) })
+  )
+}
+
 const rawPosterSrc = computed(() =>
-  localResource(props.item.poster || props.item.image || props.item.thumb || props.fallbackArtwork, 768),
+  resolveImage(props.item.poster || props.item.image || props.item.thumb || props.fallbackArtwork, 768),
 )
 
 // 只为网格竖版海报提供候选。浏览器会随列宽、缩放和显示器密度重新选图。
 const smallPoster = computed(() => {
   if (!props.columnWidth || isMusicItem.value || !props.item.poster || props.variant !== 'poster') return ''
+  if (props.server && props.server !== LOCAL_SERVER) return ''
   const url = localResource(props.item.poster, 512)
   return url !== rawPosterSrc.value ? url : ''
 })
@@ -99,7 +115,7 @@ const posterSizes = computed(() =>
 const loadedSmallPoster = ref(false)
 
 const rawEpisodeSrc = computed(() =>
-  localResource(
+  resolveImage(
     props.item.thumb || props.item.backdrop || props.fallbackArtwork || props.item.poster || props.item.image,
     1280,
   ),
