@@ -8,6 +8,7 @@ import LocalLibraryCard, { type LocalLibraryCardItem } from '@/components/cards/
 import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useTheme } from 'vuetify'
+import { isMobilePlatform } from '@/@core/utils'
 import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
 import { useLocalWatchRefresh } from '@/composables/useLocalWatchRefresh'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
@@ -1074,14 +1075,15 @@ function closeMiniAudio() {
   audioPlaying.value = false
 }
 
-/** 在新窗口打开独立全屏影院播放器（影视），被浏览器拦截时平滑回退到当前窗口。 */
+/** 在新窗口打开独立全屏影院播放器（影视）；移动端在当前标签页打开，被浏览器拦截时也回退当前窗口。 */
 function launchPlayerWindow(itemId: string, sourceId?: string) {
   const query: Record<string, string> = { item: itemId }
   if (sourceId) query.source = sourceId
   if (selected.value) query.library = selected.value
   if (!isLocalScope.value) query.server = activeServer.value
   const resolved = router.resolve({ path: '/media-library/play', query })
-  if (typeof window !== 'undefined') {
+  // 手机上另开标签页会让返回手势落到独立标签页，浏览记录也无法回到来源页，改为站内跳转。
+  if (typeof window !== 'undefined' && !isMobilePlatform()) {
     // 使用 noopener 打开时即使成功也可能返回 null，导致两个窗口同时抢占续播会话。
     const opened = window.open('about:blank', '_blank')
     if (opened) {

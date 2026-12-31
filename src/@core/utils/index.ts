@@ -67,4 +67,4 @@ export function getQueryValue(key: string, url = window.location.href): string {
 }
 
 // 导出 navigator 相关函数
-export { isMobileDevice, isIOSDevice, isAndroidDevice } from './navigator'
+export { isMobileDevice, isMobilePlatform, isIOSDevice, isAndroidDevice } from './navigator'

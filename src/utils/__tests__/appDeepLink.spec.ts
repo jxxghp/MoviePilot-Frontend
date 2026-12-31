@@ -3,7 +3,11 @@ import { openMediaServerItem, openMediaServerPage } from '@/utils/appDeepLink'
 
 const router = vi.hoisted(() => ({ push: vi.fn(), resolve: vi.fn() }))
 vi.mock('@/router', () => ({ default: router }))
-vi.mock('@/@core/utils', () => ({ isMobileDevice: () => false, isIOSDevice: () => false }))
+vi.mock('@/@core/utils', () => ({
+  isMobileDevice: () => false,
+  isMobilePlatform: () => false,
+  isIOSDevice: () => false,
+}))
 
 describe('媒体服务器 Web 播放入口', () => {
   beforeEach(() => {

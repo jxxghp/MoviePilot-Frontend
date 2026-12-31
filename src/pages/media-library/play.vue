@@ -1533,20 +1533,23 @@ function handleWebkitPresentationModeChange() {
   }
 }
 
-/** 退出前保存进度，远端播放返回进入前的页面或仪表板。 */
+/** 退出前保存进度，返回进入前的页面；没有可返回的站内历史时替换当前记录，避免手势后退又回到播放页。 */
 function closePlayerWindow() {
   teardownVideo()
   if (typeof window !== 'undefined' && window.opener) {
     window.close()
     return
   }
+  if (typeof window !== 'undefined' && window.history.state?.back) {
+    router.back()
+    return
+  }
   if (activeServer.value !== LOCAL_SERVER) {
-    if (window.history.state?.back) router.back()
-    else void router.push('/')
+    void router.replace('/')
     return
   }
   if (detail.value) {
-    void router.push({
+    void router.replace({
       path: '/media-library/local',
       query: {
         ...(route.query.library ? { library: String(route.query.library) } : {}),
@@ -1554,7 +1557,7 @@ function closePlayerWindow() {
       },
     })
   } else {
-    void router.push('/media-library/local')
+    void router.replace('/media-library/local')
   }
 }
 
