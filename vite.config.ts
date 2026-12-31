@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { responsiveInputCoreComponentNames } from './src/plugins/vuetify/responsiveInputNames'
 import { nativePasskeyPage } from './scripts/native-passkey'
 import { createPwaPrecachePolicy } from './scripts/pwa-precache'
+import { localeStaticMessages } from './scripts/locale-static-messages'
 import {
   createDevServiceWorkerCleanupPlugin,
   isPwaDevelopmentEnabled,
@@ -69,6 +70,7 @@ export default defineConfig(({ command, mode, isPreview }) => ({
     VueI18n({
       include: [resolve(__dirname, 'src/locales/*.ts')],
     }),
+    localeStaticMessages(),
     !isTestMode(mode) &&
       federation({
         name: 'MoviePilot',
