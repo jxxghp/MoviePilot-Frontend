@@ -27,8 +27,7 @@ import PageContentTitle from './@core/components/PageContentTitle.vue'
 // 6. 样式文件 - 合并为单一导入
 import '@/styles/main.scss'
 import { installPluginStyleGuard } from '@/utils/pluginStyleGuard'
-
-installPluginStyleGuard()
+import { waitForLaunchStyles } from '@/utils/launchStyles'
 
 // 7. 状态恢复插件
 import stateRestorePlugin from '@/plugins/stateRestore'
@@ -85,59 +84,67 @@ const AsyncPathField = defineAsyncComponent(async () => {
   return (await import('./components/field/PathField.vue')).default
 })
 
-// 创建Vue实例
-const app = createApp(App)
+/** 在主样式就绪后按原顺序安装插件并挂载，避免把等待传递给其他联邦模块。 */
+function startApplication() {
+  installPluginStyleGuard()
+  const app = createApp(App)
 
-// 1. 注册pinia
-app.use(pinia)
+  // 1. 注册pinia
+  app.use(pinia)
 
-// 2. 注册 UI 框架
-app.use(vuetify)
+  // 2. 注册 UI 框架
+  app.use(vuetify)
 
-// 3. 注册路由
-app.use(router)
+  // 3. 注册路由
+  app.use(router)
 
-// 4. 注册状态恢复插件
-app.use(stateRestorePlugin)
+  // 4. 注册状态恢复插件
+  app.use(stateRestorePlugin)
 
-// 5. 注册全局组件
-app
-  .component('VAceEditor', AsyncAceEditor)
-  .component('VApexChart', AsyncApexChart)
-  .component('VCronVuetify', AsyncCronVuetify)
-  .component('VDialogCloseBtn', DialogCloseBtn)
-  .component('VScrollToTopBtn', ScrollToTopBtn)
-  .component('VCronField', AsyncCronField)
-  .component('VPathField', AsyncPathField)
-  .component('VPageContentTitle', PageContentTitle)
+  // 5. 注册全局组件
+  app
+    .component('VAceEditor', AsyncAceEditor)
+    .component('VApexChart', AsyncApexChart)
+    .component('VCronVuetify', AsyncCronVuetify)
+    .component('VDialogCloseBtn', DialogCloseBtn)
+    .component('VScrollToTopBtn', ScrollToTopBtn)
+    .component('VCronField', AsyncCronField)
+    .component('VPathField', AsyncPathField)
+    .component('VPageContentTitle', PageContentTitle)
 
-// 6. 注册其他插件
-app
-  .use(PerfectScrollbarPlugin)
-  .use(Toast, {
-    position: 'bottom-right',
-    hideProgressBar: true,
-  })
-  .use(ConfirmDialog)
-  .use(i18n)
+  // 6. 注册其他插件
+  app
+    .use(PerfectScrollbarPlugin)
+    .use(Toast, {
+      position: 'bottom-right',
+      hideProgressBar: true,
+    })
+    .use(ConfirmDialog)
+    .use(i18n)
 
-// UI 通知依赖安装完成后立即绑定更新监听并启动唯一的 Service Worker 注册。
-void initializeServiceWorker()
+  // UI 通知依赖安装完成后立即绑定更新监听并启动唯一的 Service Worker 注册。
+  void initializeServiceWorker()
 
-app.mount('#app')
+  app.mount('#app')
 
-// 图标全集很大，延后到首屏挂载后的空闲时间加载，避免阻塞登录页首次渲染。
-runWhenBrowserIdle(loadIconBundle)
+  // 图标全集很大，延后到首屏挂载后的空闲时间加载，避免阻塞登录页首次渲染。
+  runWhenBrowserIdle(loadIconBundle)
 
-// 插件远程入口只在登录后有用，延后初始化可以减少未登录首屏请求和解析成本。
-router.isReady().then(() => {
-  const loadIfAuthenticated = () => {
-    if (!remoteComponentsInitialized && pinia.state.value.auth?.token) {
-      remoteComponentsInitialized = true
-      runWhenBrowserIdle(loadRemoteComponentsAfterLogin)
+  // 插件远程入口只在登录后有用，延后初始化可以减少未登录首屏请求和解析成本。
+  router.isReady().then(() => {
+    /** 首次认证成功后仅调度一次远程组件加载。 */
+    const loadIfAuthenticated = () => {
+      if (!remoteComponentsInitialized && pinia.state.value.auth?.token) {
+        remoteComponentsInitialized = true
+        runWhenBrowserIdle(loadRemoteComponentsAfterLogin)
+      }
     }
-  }
 
-  loadIfAuthenticated()
-  router.afterEach(loadIfAuthenticated)
-})
+    loadIfAuthenticated()
+    router.afterEach(loadIfAuthenticated)
+  })
+}
+
+const launchStyles = waitForLaunchStyles()
+if (launchStyles) void launchStyles.then(startApplication)
+else startApplication()
