@@ -9,7 +9,7 @@
  * - 豆瓣: 官方搜索格式
  */
 
-import { isMobileDevice, isIOSDevice } from '@/@core/utils'
+import { isMobileDevice, isMobilePlatform, isIOSDevice } from '@/@core/utils'
 
 // APP类型
 export type AppType = 'plex' | 'jellyfin' | 'emby' | 'zspace' | 'trimemedia' | 'douban'
@@ -214,8 +214,9 @@ export async function openMediaServerItem(target: MediaServerLinkTarget, server?
   }
   const itemId = getTargetItemId(target) ?? getValidLinkValue(target.id)
   if (!itemId) return
-  // 在异步加载路由前预留窗口，保留浏览器本次点击的用户手势。
-  const opened = typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null
+  // 在异步加载路由前预留窗口，保留浏览器本次点击的用户手势；
+  // 移动端另开标签页会破坏返回手势，改为站内跳转。
+  const opened = typeof window !== 'undefined' && !isMobilePlatform() ? window.open('about:blank', '_blank') : null
   const { default: router } = await import('@/router')
   const query = {
     item: itemId,
