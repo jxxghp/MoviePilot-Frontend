@@ -71,6 +71,7 @@ interface MediaServerLinkTarget {
   itemId?: string | number
   server_id?: string
   serverId?: string
+  server?: string
   link?: string
   server_type?: string
   name?: string
@@ -211,6 +212,27 @@ export async function openMediaServerItem(target: MediaServerLinkTarget): Promis
       path: '/media-library/local',
       query: target.name ? { library: String(id) } : { item: String(id) },
     })
+    return
+  }
+  // 绿联（媒体库服务/Emby 兼容模式）复用同源播放器播放，走 mp_proxy 后台中转；
+  // 其余服务器类型维持原「跳 App / 网页」约定。
+  if (target.server_type === 'ugreen') {
+    const id = target.item_id ?? target.id
+    if (!id) return
+    const { default: router } = await import('@/router')
+    const query: Record<string, string> = { item: String(id) }
+    if (target.server) query.server = target.server
+    const resolved = router.resolve({ path: '/media-library/play', query })
+    // 与本地媒体库一致，在新窗口打开独立影院播放器；被拦截时回退到当前窗口。
+    if (typeof window !== 'undefined') {
+      const opened = window.open('about:blank', '_blank')
+      if (opened) {
+        opened.opener = null
+        opened.location.replace(resolved.href)
+        return
+      }
+    }
+    await router.push({ path: '/media-library/play', query })
     return
   }
   const playUrl = getMediaServerPlayUrl(target)

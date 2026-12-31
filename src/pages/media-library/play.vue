@@ -161,6 +161,11 @@ const router = useRouter()
 const { t } = useI18n()
 let closeControl: (() => void) | undefined
 
+/** 当前播放来源服务器：路由显式传入的服务器名优先，缺省回退到本地媒体库。 */
+const activeServer = computed(() => String(route.query.server || LOCAL_SERVER))
+/** 非本地媒体库（如绿联等远程媒体服务器）时，流地址为绝对 URL，无需本地路由重写。 */
+const isLocalPlayback = computed(() => activeServer.value === LOCAL_SERVER)
+
 const stageRef = ref<HTMLElement | null>(null)
 const videoRef = ref<HTMLVideoElement | null>(null)
 const timelineRef = ref<HTMLElement | null>(null)
@@ -444,7 +449,7 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
     .post<{ reported: boolean }>(
       'mediaserver/progress',
       {
-        server: LOCAL_SERVER,
+        server: activeServer.value,
         item_id: itemId,
         media_source_id: info.media_source_id,
         play_session_id: info.play_session_id,
@@ -551,7 +556,7 @@ async function fetchExternalSubtitles(subtitles: ManifestSubtitle[], seq: number
   loadedSubtitles.value = []
   activeSubtitleId.value = 'off'
   const tasks = subtitles.map(async (track, idx) => {
-    const path = localResource(track.url)
+    const path = isLocalPlayback.value ? localResource(track.url) : track.url
     if (!path || !/\.(srt|vtt)(?:&|$)/i.test(path)) return null
     try {
       const response = await api.get<Blob>('mediaserver/stream-subtitle' + new URL(path).search, {
@@ -601,14 +606,14 @@ async function loadStreamForSource(
     const opened = playbackClock()
     const data = await api.get<StreamManifest>('mediaserver/stream-info', {
       ...playbackRequest,
-      params: { playback_control: 1, server: LOCAL_SERVER, itemid: itemId, media_source_id: sourceId || undefined },
+      params: { playback_control: 1, server: activeServer.value, itemid: itemId, media_source_id: sourceId || undefined },
     })
     if (seq !== loadSeq) return
     manifest.value = data
     if (data.duration_ms && data.duration_ms > 0) {
       duration.value = data.duration_ms / 1000
     }
-    const streamUrl = localResource(data.content_url)
+    const streamUrl = isLocalPlayback.value ? localResource(data.content_url) : data.content_url
     if (!streamUrl) throw new Error('Invalid media route')
 
     if ((data.subtitles?.length ?? 0) > 0) {
@@ -703,7 +708,7 @@ async function loadPlaybackPage() {
   try {
     const item = await api.get<PlayDetail>('mediaserver/detail', {
       ...playbackRequest,
-      params: { server: LOCAL_SERVER, itemid: itemId },
+      params: { server: activeServer.value, itemid: itemId },
     })
     if (seq !== loadSeq) return
     detail.value = item
