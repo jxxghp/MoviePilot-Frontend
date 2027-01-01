@@ -2471,6 +2471,8 @@ export interface MediaServerClient {
   name: string
   // 类型 emby/zspace/jellyfin/plex/trimemedia/ugreen/navidrome/mediavault
   type: string
+  // 连接模式；仅绿联区分 internal（账号模式）与 media_service（媒体库服务）
+  mode?: string
 }
 
 // 文件整理目录配置
