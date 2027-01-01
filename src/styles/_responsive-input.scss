@@ -151,7 +151,7 @@
     .v-field__input {
     overflow: visible;
     flex-wrap: wrap;
-    row-gap: 0.25rem;
+    gap: 0.25rem;
   }
 
   .app-responsive-input__native:is(.v-select--multiple, .v-autocomplete--multiple, .v-combobox--multiple)
@@ -166,6 +166,42 @@
     overflow: visible;
     text-overflow: clip;
     white-space: normal;
+  }
+
+  // Vuetify 默认给多选项附加右侧外边距，且给 autocomplete/combobox 选项固定 1.5rem 高度，
+  // 小屏多行换行时会偏移中心轴并挤压芯片行距；统一由 flex gap 控制间距并允许高度自适应。
+  .app-responsive-input__native:is(.v-select--multiple, .v-autocomplete--multiple, .v-combobox--multiple)
+    .v-field--dirty
+    :is(.v-select__selection, .v-autocomplete__selection, .v-combobox__selection) {
+    block-size: auto;
+    max-inline-size: 100%;
+    margin-inline: 0;
+  }
+
+  // VAutocomplete / VCombobox 内部搜索框默认 flex: 1 1 参与换行，未聚焦时会占满末行剩余宽度，
+  // 把末行已选项挤到左侧与其他行失齐；已有选中值且未聚焦时将其移出文档流。
+  .app-responsive-input__native:is(.v-autocomplete--multiple, .v-combobox--multiple)
+    .v-field--dirty:not(.v-field--focused)
+    .v-field__input
+    > input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    flex: 0 0 0;
+    min-inline-size: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  // 聚焦输入时让搜索框独占末行，避免挤偏上一行已选项并保留完整输入宽度。
+  .app-responsive-input__native:is(.v-autocomplete--multiple, .v-combobox--multiple)
+    .v-field--dirty.v-field--focused
+    .v-field__input
+    > input {
+    flex: 1 0 100%;
+    inline-size: 100%;
+    min-inline-size: 0;
   }
 
   .app-responsive-input__native:is(.v-select--multiple, .v-autocomplete--multiple, .v-combobox--multiple) .v-chip {
