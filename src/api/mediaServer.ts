@@ -83,7 +83,8 @@ async function loadMediaServerClients(): Promise<MediaServerClient[]> {
     const record = item as Record<string, unknown>
     const name = typeof record.name === 'string' ? record.name.trim() : ''
     const type = typeof record.type === 'string' ? record.type.trim() : ''
-    return name && type ? [{ name, type }] : []
+    const mode = typeof record.mode === 'string' && record.mode.trim() ? record.mode.trim() : undefined
+    return name && type ? [{ name, type, ...(mode ? { mode } : {}) }] : []
   })
 }
 

@@ -203,9 +203,14 @@ const selected = ref('')
 interface ServerChoice {
   title: string
   value: string
+  /** 绿联账号模式：不支持 Web 播放，切换前提示用户。 */
+  ugreenInternal?: boolean
 }
 
 const serverChoices = ref<ServerChoice[]>([])
+
+/** 绿联账号模式提示弹窗：仅在用户主动切换到该服务器时出现。 */
+const ugreenWarning = ref<{ open: boolean; server: string }>({ open: false, server: '' })
 
 /** 顶栏下拉标签显示的当前来源名称。 */
 const serverTitle = computed(() => (isLocalScope.value ? t('localLibrary.sourceLocalFull') : activeServer.value))
@@ -216,17 +221,47 @@ async function loadServerChoices() {
     const clients = await listMediaServerClients()
     serverChoices.value = [
       { title: t('localLibrary.sourceLocalFull'), value: LOCAL_SERVER },
-      ...clients.filter(client => client.type !== 'local').map(client => ({ title: client.name, value: client.name })),
+      ...clients
+        .filter(client => client.type !== 'local')
+        .map(client => ({
+          title: client.name,
+          value: client.name,
+          ugreenInternal: client.type === 'ugreen' && client.mode !== 'media_service',
+        })),
     ]
   } catch {
     // 服务器列表读取失败时保留空菜单，不影响当前浏览。
   }
 }
 
-/** 切换顶栏来源：只保留服务器参数，具体媒体库由页内分库筛选再选。 */
+/** 应用顶栏选择的服务器：只保留服务器参数，具体媒体库由页内分库筛选再选。 */
+function applyServerSelection(value: string) {
+  void router.replace({ path: base, query: value && value !== LOCAL_SERVER ? { server: value } : {} })
+}
+
+/** 切换顶栏来源：绿联账号模式先提示该方式不支持播放。 */
 function selectServer(server: string | number | null) {
   const value = String(server ?? '')
-  void router.replace({ path: base, query: value && value !== LOCAL_SERVER ? { server: value } : {} })
+  const choice = serverChoices.value.find(item => item.value === value)
+  if (choice?.ugreenInternal && !librarySelection(userID, 'ugreen-internal-warning')) {
+    ugreenWarning.value = { open: true, server: value }
+    return
+  }
+  applyServerSelection(value)
+}
+
+/** 继续访问绿联账号模式；选择不再提醒时记录该账号的偏好。 */
+function continueUgreenWarning(remember: boolean) {
+  const value = ugreenWarning.value.server
+  if (remember) librarySelection(userID, 'ugreen-internal-warning', '1')
+  ugreenWarning.value = { open: false, server: '' }
+  applyServerSelection(value)
+}
+
+/** 从提示弹窗前往系统设置添加可播放的媒体库。 */
+function openMediaServerSettings() {
+  ugreenWarning.value = { open: false, server: '' }
+  void router.push({ path: '/setting', query: { tab: 'system' } })
 }
 
 const visibleFolders = computed(() => folders.value.filter(row => !selected.value || row.id === selected.value))
@@ -3055,6 +3090,26 @@ onBeforeUnmount(() => {
     <Teleport v-if="isPageActive && route.path === base" to="body">
       <VScrollToTopBtn />
     </Teleport>
+
+    <!-- 绿联账号模式提示：该挂载方式不支持 Web 播放 -->
+    <VDialog v-model="ugreenWarning.open" max-width="460">
+      <VCard>
+        <VCardTitle class="text-h6">{{ t('localLibrary.ugreenInternal.title') }}</VCardTitle>
+        <VCardText class="text-body-2">{{ t('localLibrary.ugreenInternal.body') }}</VCardText>
+        <VCardActions>
+          <VBtn variant="text" @click="continueUgreenWarning(true)">
+            {{ t('localLibrary.ugreenInternal.dontRemind') }}
+          </VBtn>
+          <VSpacer />
+          <VBtn variant="tonal" @click="openMediaServerSettings">
+            {{ t('localLibrary.ugreenInternal.addLibrary') }}
+          </VBtn>
+          <VBtn variant="flat" color="primary" @click="continueUgreenWarning(false)">
+            {{ t('localLibrary.ugreenInternal.continue') }}
+          </VBtn>
+        </VCardActions>
+      </VCard>
+    </VDialog>
   </div>
 </template>
 
