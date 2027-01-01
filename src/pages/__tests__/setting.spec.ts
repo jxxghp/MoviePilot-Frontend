@@ -1,7 +1,7 @@
 import SettingPage from '@/pages/setting.vue'
 import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
-import type { Ref } from 'vue'
+import { nextTick, type Ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -132,5 +132,50 @@ describe('setting page', () => {
 
     await waitFor(() => expect(registeredActiveTab().value).toBe('network'))
     expect(mocks.routerReplace).not.toHaveBeenCalled()
+  })
+
+  it('等待区块渲染后滚动并短暂高亮目标', async () => {
+    await renderSettingPage()
+    vi.useFakeTimers()
+
+    await fireEvent.click(screen.getByRole('button', { name: '存储' }))
+    const target = document.createElement('section')
+    target.dataset.settingAnchor = 'storage'
+    target.scrollIntoView = vi.fn()
+    document.body.append(target)
+
+    try {
+      await vi.advanceTimersByTimeAsync(40)
+      expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+      expect(target).toHaveClass('mp-setting-highlight')
+
+      await vi.advanceTimersByTimeAsync(1900)
+      expect(target).not.toHaveClass('mp-setting-highlight')
+    } finally {
+      target.remove()
+    }
+  })
+
+  it.each(['渲染微任务', '重试定时器'] as const)('卸载后停止%s中的定位任务', async phase => {
+    const { unmount } = await renderSettingPage()
+    vi.useFakeTimers()
+
+    screen.getByRole('button', { name: '存储' }).click()
+    if (phase === '重试定时器') await nextTick()
+    unmount()
+
+    // 模拟离开设置页后，新页面恰好出现同名区块，旧任务不能再滚动或高亮它。
+    const target = document.createElement('section')
+    target.dataset.settingAnchor = 'storage'
+    target.scrollIntoView = vi.fn()
+    document.body.append(target)
+
+    try {
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(target.scrollIntoView).not.toHaveBeenCalled()
+      expect(target).not.toHaveClass('mp-setting-highlight')
+    } finally {
+      target.remove()
+    }
   })
 })
