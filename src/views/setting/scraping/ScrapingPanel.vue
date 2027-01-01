@@ -59,15 +59,18 @@ const sources = computed(() => [
 ])
 
 const supported = computed(() => props.artworkStatus === 'ready')
-// 季规则始终保留保存位置列，服务能力仅决定是否允许编辑。
 const season = computed(() => media.value === 'season')
 const locationItems = computed(() => [
   { value: 'season' as const, title: t('setting.scraping.seasonLocation') },
   { value: 'root' as const, title: t('setting.scraping.rootLocation') },
 ])
-const columns = computed(() =>
-  season.value ? ['source', 'policy', 'location', 'naming'] : ['source', 'policy', 'naming'],
-)
+// 四个页签共用列顺序；固定目录只作说明，不写入新的位置配置。
+const columns = ['source', 'policy', 'location', 'naming'] as const
+const fixedLocation = computed(() => {
+  if (media.value === 'tv') return t('setting.scraping.rootLocation')
+  if (season.value) return t('setting.scraping.seasonLocation')
+  return t(media.value === 'movie' ? 'setting.scraping.movieLocation' : 'setting.scraping.videoLocation')
+})
 
 const rows = computed(() =>
   rulesFor(media.value).map(rule => {
@@ -138,7 +141,7 @@ function changeMedia() {
 <template>
   <div class="scraping-panel">
     <section>
-      <div ref="panel" class="rules-panel" :class="{ 'season-rules': season }">
+      <div ref="panel" class="rules-panel">
         <div class="toolbar d-flex align-center justify-space-between">
           <VTabs v-model="media" :show-arrows="false" @update:model-value="changeMedia">
             <VTab
@@ -196,7 +199,7 @@ function changeMedia() {
                 {{ row.title }}
               </div>
               <div
-                class="origin"
+                class="origin rule-field"
                 :class="{
                   custom: artwork.sources[row.key] && (env.FANART_ENABLE || artwork.sources[row.key] !== 'fanart'),
                 }"
@@ -209,7 +212,8 @@ function changeMedia() {
                   :model-value="artwork.sources[row.key] ?? ''"
                   :items="sources"
                   :menu-props="{
-                    minWidth: 210,
+                    minWidth: 230,
+                    location: 'bottom end',
                     activatorProps: { 'aria-labelledby': row.key + '-title ' + row.key + '-source' },
                   }"
                   density="compact"
@@ -229,41 +233,27 @@ function changeMedia() {
                   {{ row.mode === 'metadata' ? '—' : t('setting.scraping.followScraper') }}
                 </div>
               </div>
-              <div v-if="season" class="write">
+              <div class="write rule-field">
                 <span class="mobile-label" :id="row.key + '-policy'">{{ t('setting.scraping.policy') }}</span>
-                <VSelect
+                <ScrapingPolicy
+                  :label="row.title"
+                  :options="policies"
                   :model-value="row.policy"
-                  :placeholder="t('setting.scraping.mixedPolicy')"
-                  persistent-placeholder
-                  :items="policies.map(value => ({ value, title: t('setting.scraping.' + value) }))"
-                  :menu-props="{ activatorProps: { 'aria-labelledby': row.key + '-title ' + row.key + '-policy' } }"
-                  :aria-labelledby="row.key + '-title ' + row.key + '-policy'"
-                  :aria-label="row.title + ' ' + t('setting.scraping.policy')"
-                  density="compact"
-                  hide-details
                   :disabled="row.off"
                   @update:model-value="emit('policy', row, $event)"
                 />
               </div>
-              <ScrapingPolicy
-                v-else
-                :label="row.title"
-                :options="policies"
-                :model-value="row.policy"
-                :disabled="row.off"
-                @update:model-value="emit('policy', row, $event)"
-              />
-              <div v-if="season" class="position">
+              <div class="position rule-field">
                 <span class="mobile-label" :id="row.key + '-location'">{{ t('setting.scraping.location') }}</span>
                 <VSelect
-                  v-if="row.kind !== 'nfo'"
+                  v-if="season && row.kind !== 'nfo'"
                   multiple
                   :model-value="row.locations"
                   :items="locationItems"
                   :aria-labelledby="row.key + '-title ' + row.key + '-location'"
                   :aria-label="row.title + ' ' + t('setting.scraping.location')"
                   :menu-props="{
-                    minWidth: 180,
+                    minWidth: 230,
                     location: 'bottom end',
                     activatorProps: { 'aria-labelledby': row.key + '-title ' + row.key + '-location' },
                   }"
@@ -279,9 +269,9 @@ function changeMedia() {
                     />
                   </template>
                 </VSelect>
-                <div v-else class="fixed-value">{{ t('setting.scraping.seasonLocation') }}</div>
+                <div v-else class="fixed-value">{{ fixedLocation }}</div>
               </div>
-              <div class="naming">
+              <div class="naming rule-field">
                 <span class="mobile-label" :id="row.key + '-naming'">{{ t('setting.scraping.naming') }}</span>
                 <VSelect
                   v-if="row.items.length && !row.rootPoster"

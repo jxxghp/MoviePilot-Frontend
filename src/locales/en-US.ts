@@ -4500,7 +4500,9 @@ export default {
         'Skip disables this item. Fill gaps keeps existing files of the same type. Replace overwrites them when scraping.',
       location: 'Save location',
       locationHint:
-        'Save season artwork in the season folder, series folder or both. Series-folder files use the season number prefix. Season posters always use poster.',
+        'Movie artwork uses the movie folder or sits beside the video. Series artwork uses the series folder; episode artwork sits beside the video. Season artwork can use the season folder, series folder or both. Series-folder files use a season prefix; season posters use poster. Season NFO files stay in the season folder.',
+      movieLocation: 'Movie folder / beside video',
+      videoLocation: 'Beside video',
       seasonLocation: 'Season folder',
       rootLocation: 'Series folder',
       keepLocation: 'Keep at least one save location. Select “Skip” to disable this item.',
