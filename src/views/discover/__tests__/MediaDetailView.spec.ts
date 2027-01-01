@@ -203,6 +203,7 @@ async function renderDetail(options: RenderDetailOptions = {}) {
       },
       user: {
         permissions: options.permissions ?? {
+          library: true,
           discovery: true,
           manage: false,
           search: true,
@@ -231,7 +232,7 @@ async function renderDetail(options: RenderDetailOptions = {}) {
   const recognized = Boolean(media.media_source && media.media_id)
   if (recognized && (options.detailStatus ?? 200) < 400) {
     await waitFor(() => {
-      expect(existsRequest).toHaveBeenCalledOnce()
+      expect(existsRequest).toHaveBeenCalledTimes(options.permissions && !options.permissions.library ? 0 : 1)
       expect(subscribeRequest).toHaveBeenCalledTimes(type === '电视剧' ? 2 : 1)
     })
     if (type === '电视剧') await flushPromises()
@@ -520,51 +521,29 @@ describe('MediaDetailView detail and actions', () => {
     expect(container.querySelector('.media-actions')).toBeNull()
   })
 
-  it('places subscription first above three auxiliary actions', async () => {
-    const { container } = await renderDetail({
-      existsResponse: { data: { item: { id: 'library-actions' } }, success: true },
-    })
-    const actions = container.querySelector('.media-actions')
-    const secondary = actions?.querySelector('.media-action-secondary')
-
-    expect(actions?.firstElementChild).toHaveClass('media-action-button--primary')
-    expect(actions?.querySelector('.media-action-button--primary')).not.toHaveClass('v-btn--size-large')
-    expect(screen.getByRole('button', { name: /^订阅$/ })).toBeVisible()
-    expect(secondary?.children).toHaveLength(3)
-    expect(secondary).toHaveClass('media-action-secondary--3')
-    expect(secondary?.querySelector('.media-action-button')).not.toHaveClass('v-btn--size-large')
-    expect(secondary?.textContent).toContain('搜索资源')
-    expect(secondary?.textContent).toContain('搜索字幕')
-    expect(secondary?.textContent).toContain('在线播放')
-  })
-
-  it('keeps two available auxiliary actions in a compact group without a subscribe permission', async () => {
-    const { container } = await renderDetail({
-      permissions: { discovery: true, manage: false, search: true, subscribe: false },
-    })
-    const actions = container.querySelector('.media-actions')
-    const secondary = actions?.querySelector('.media-action-secondary')
-
-    expect(actions?.querySelector('.media-action-button--primary')).toBeNull()
-    expect(secondary?.children).toHaveLength(2)
-    expect(secondary).toHaveClass('media-action-secondary--2')
-    expect(secondary?.textContent).toContain('搜索资源')
-    expect(secondary?.textContent).toContain('搜索字幕')
-  })
-
-  it('renders one auxiliary action when search and subscription are unavailable', async () => {
-    const { container } = await renderDetail({
-      existsResponse: { data: { item: { id: 'library-playback' } }, success: true },
-      permissions: { discovery: true, manage: false, search: false, subscribe: false },
-    })
-    const actions = container.querySelector('.media-actions')
-    const secondary = actions?.querySelector('.media-action-secondary')
-
-    expect(actions?.querySelector('.media-action-button--primary')).toBeNull()
-    expect(secondary?.children).toHaveLength(1)
-    expect(secondary).toHaveClass('media-action-secondary--1')
-    expect(screen.getByRole('button', { name: /在线播放/ })).toBeVisible()
-  })
+  it.each([
+    [true, true, true, ['在线播放', '订阅', '搜索资源', '搜索字幕']],
+    [false, true, true, ['订阅', '搜索资源', '搜索字幕']],
+    [true, false, true, ['在线播放', '搜索资源', '搜索字幕']],
+    [true, true, false, ['在线播放', '订阅']],
+    [false, false, true, ['搜索资源', '搜索字幕']],
+    [true, false, false, ['在线播放']],
+    [false, true, false, ['订阅']],
+  ] as const)(
+    'arranges library=%s subscription=%s search=%s actions without gaps',
+    async (library, subscribe, search, labels) => {
+      const { container } = await renderDetail({
+        existsResponse: { data: { item: { id: 'library-actions' } }, success: true },
+        permissions: { discovery: true, library, search, subscribe },
+      })
+      const actions = container.querySelector('.media-actions')!
+      expect(Array.from(actions.querySelectorAll('.media-action-button'), item => item.textContent?.trim())).toEqual(
+        labels,
+      )
+      expect(actions.firstElementChild).toHaveClass('media-action-button--primary')
+      expect(actions.classList.contains('media-actions--wide-first')).toBe(labels.length % 2 === 1)
+    },
+  )
 
   it('routes subtitle searches directly when no sites are enabled', async () => {
     const media = createMediaInfo({ season: 2, title: '字幕剧', tmdb_id: 8501, type: '电视剧' })

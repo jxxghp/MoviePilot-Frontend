@@ -241,7 +241,7 @@ const mediaSearchActions = computed(() => {
       title: t('dialog.searchBar.filmTV'),
       description: t('resource.title'),
     },
-    ...(canUseNativeMediaPlayback()
+    ...(hasPermission(userPermissions.value, 'library') && canUseNativeMediaPlayback()
       ? [
           {
             type: 'library' as const,

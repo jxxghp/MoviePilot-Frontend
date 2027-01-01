@@ -4458,6 +4458,8 @@ export default {
         subscribeDesc: '管理電影和電視劇訂閱',
         manage: '管理',
         manageDesc: '存取下載管理和站點管理等功能',
+        library: '媒體庫',
+        libraryDesc: '瀏覽媒體庫、收藏和播放媒體',
         categoryTitle: '權限分類',
         categoryHint: '先啟用權限分類，再選擇該分類下允許存取的具體功能',
         summary: '已啟用 {categories} 類 / {features} 項功能',

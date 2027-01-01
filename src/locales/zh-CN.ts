@@ -4457,6 +4457,8 @@ export default {
         subscribeDesc: '管理电影和电视剧订阅',
         manage: '管理',
         manageDesc: '访问下载管理和站点管理等功能',
+        library: '媒体库',
+        libraryDesc: '浏览媒体库、收藏和播放媒体',
         categoryTitle: '权限分类',
         categoryHint: '先启用权限分类，再选择该分类下允许访问的具体功能',
         summary: '已启用 {categories} 类 / {features} 项功能',

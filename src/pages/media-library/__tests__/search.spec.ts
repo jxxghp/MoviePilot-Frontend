@@ -64,7 +64,10 @@ describe('媒体库全局搜索结果', () => {
     window.addEventListener('moviepilot:playback-open', event => playbackEvents.push(event as CustomEvent))
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
-      initialState: { globalSettings: { data: { GLOBAL_IMAGE_CACHE: false }, initialized: true } },
+      initialState: {
+        user: { permissions: { library: true } },
+        globalSettings: { data: { GLOBAL_IMAGE_CACHE: false }, initialized: true },
+      },
     })
 
     expect(screen.queryByText('媒体库', { exact: true })).not.toBeInTheDocument()
@@ -119,7 +122,10 @@ describe('媒体库全局搜索结果', () => {
     const play = vi.fn()
     window.addEventListener('moviepilot:playback-open', play, { once: true })
     mocks.get.mockResolvedValue([{ title: '流浪地球', server: 'Emby-客厅', item_id: 'movie-1', type: '电影' }])
-    await renderWithProviders(SearchPage, { initialRoute: '/media-library/search?query=地球' })
+    await renderWithProviders(SearchPage, {
+      initialState: { user: { permissions: { library: true } } },
+      initialRoute: '/media-library/search?query=地球',
+    })
     await user.click(await screen.findByRole('button', { name: '电影' }))
     await waitFor(() =>
       expect(mocks.get).toHaveBeenLastCalledWith(
@@ -143,6 +149,7 @@ describe('媒体库全局搜索结果', () => {
     })
     const user = userEvent.setup()
     await renderWithProviders(SearchPage, {
+      initialState: { user: { permissions: { library: true } } },
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
     })
     await user.click(await screen.findByRole('button', { name: '星际穿越, 电视剧' }))
@@ -156,7 +163,10 @@ describe('媒体库全局搜索结果', () => {
   it('关闭音乐后不显示音乐筛选项且只查询影视', async () => {
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
-      initialState: { globalSettings: { data: { MUSIC_ENABLE: false }, initialized: true } },
+      initialState: {
+        user: { permissions: { library: true } },
+        globalSettings: { data: { MUSIC_ENABLE: false }, initialized: true },
+      },
     })
 
     await screen.findByRole('button', { name: '星际穿越, 电视剧' })

@@ -185,6 +185,21 @@ describe('user store', () => {
     expect([first.userID, second.userID]).toEqual([1, 2])
   })
 
+  it('升级前恢复的账号会读取服务端迁移结果，显式撤销同样生效', async () => {
+    const store = useUserStore()
+    store.setUserID(7)
+    store.setPermissions({ library: false })
+    mocks.apiGet.mockResolvedValue({ id: 7, name: 'reader', permissions: { library: true } })
+    await store.ensureCurrentUserLoaded()
+    expect(store.permissions.library).toBe(true)
+    const fresh = useUserStore(createPinia())
+    fresh.setUserID(7)
+    fresh.setPermissions({ library: true })
+    mocks.apiGet.mockResolvedValue({ id: 7, name: 'reader', permissions: { library: false } })
+    await fresh.ensureCurrentUserLoaded()
+    expect(fresh.permissions.library).toBe(false)
+  })
+
   it('hydrates missing local user snapshot from user/current once and skips when already loaded', async () => {
     const store = useUserStore()
     mocks.apiGet.mockResolvedValue({

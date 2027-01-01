@@ -120,7 +120,13 @@ describe('UserAddEditDialog', () => {
         email: 'new@example.com',
         name: 'new-user',
         password: 'secret',
-        permissions: expect.objectContaining({ discovery: true, manage: false, search: true, subscribe: true }),
+        permissions: expect.objectContaining({
+          discovery: true,
+          library: false,
+          manage: false,
+          search: true,
+          subscribe: true,
+        }),
       }),
     )
     expect(mocks.toastSuccess).toHaveBeenCalledWith('用户【new-user】创建成功')
@@ -179,6 +185,17 @@ describe('UserAddEditDialog', () => {
       search: false,
       features: { 'search.resource': false },
     })
+  })
+
+  it('媒体库是独立权限分类，启用后随创建请求提交', async () => {
+    mocks.apiPost.mockResolvedValue({ success: true })
+    await renderDialog('add')
+    await fillAddForm('library-user')
+    const category = screen.getByRole('button', { name: /^媒体库 / })
+    await fireEvent.click(category.querySelector('.permission-category-option__toggle')!)
+    await fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledOnce())
+    expect(mocks.apiPost.mock.calls[0][1].permissions).toMatchObject({ library: true })
   })
 
   it('toggles password visibility through the form controls', async () => {

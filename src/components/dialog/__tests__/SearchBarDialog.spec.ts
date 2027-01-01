@@ -65,6 +65,7 @@ async function renderSearchBar(
       user: {
         permissions: {
           ...DEFAULT_PERMISSIONS,
+          library: true,
           admin: false,
           discovery: true,
           manage: overrides.managePermission ?? false,

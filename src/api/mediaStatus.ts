@@ -1,5 +1,7 @@
 import { CanceledError } from 'axios'
 import api from '@/api'
+import { getActivePinia } from 'pinia'
+import { useUserStore } from '@/stores/user'
 import type { MediaInfo, Subscribe } from '@/api/types'
 import { getMediaSubscribeIdentity, getSubscribeMode, type SeasonSubscribeModes } from '@/composables/useMediaSubscribe'
 import { getSharedData } from '@/utils/sharedDataCache'
@@ -107,8 +109,9 @@ function getLegacySubscriptions() {
 /** 保留旧后端的状态含义，查询订阅和入库时分别保留错误。 */
 async function loadLegacyStatus(query: MediaStatusQuery, timeout: number): Promise<MediaStatusResult> {
   const { mtype, ...identity } = query
+  const user = getActivePinia() ? useUserStore() : undefined
   const [exists, subscribe] = await Promise.allSettled([
-    mtype === '音乐'
+    mtype === '音乐' || (user && !user.superUser && user.permissions?.library !== true)
       ? undefined
       : api.get<{ item?: { id?: string; server?: string } }>('mediaserver/exists', {
           params: { ...identity, mtype },

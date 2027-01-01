@@ -119,11 +119,11 @@ describe('authentication route guard', () => {
     expect(routerMocks.next).toHaveBeenCalledWith('/login')
   })
 
-  it('registers library search behind authentication, discovery permission and native playback', () => {
+  it('registers library search behind authentication, library permission and native playback', () => {
     const library = routerMocks.routes
       .flatMap(route => route.children || [])
       .find(route => route.path === '/media-library/search')
-    expect(library?.meta).toEqual({ requiresAuth: true, permission: 'discovery' })
+    expect(library?.meta).toEqual({ requiresAuth: true, permission: 'library' })
     expect(library?.beforeEnter?.()).toBe('/apps')
     window.MoviePilotNative = { transportVersion: 1, playbackVersion: 1, postMessage: () => undefined }
     try {

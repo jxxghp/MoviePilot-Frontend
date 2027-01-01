@@ -486,8 +486,9 @@ async function initializeAuthenticatedState() {
 
   try {
     globalLoadingStateManager.setLoadingState('global-settings', true)
-    // 本地会话仅保留了 token 而缺失 user 持久化快照时，先从服务端恢复账号与权限，避免管理员被长期困在 /apps。
-    const recoveredUser = userStore.userID < 0 ? await userStore.ensureCurrentUserLoaded() : false
+    // 恢复持久化会话时同步最新授权，只有缺少用户快照时才恢复管理员落点。
+    const missingUser = userStore.userID < 0
+    const recoveredUser = (await userStore.ensureCurrentUserLoaded()) && missingUser
     if (session.aborted) return
     await globalSettingsStore.initialize()
     if (session.aborted) return

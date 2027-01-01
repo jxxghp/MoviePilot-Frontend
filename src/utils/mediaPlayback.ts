@@ -1,3 +1,5 @@
+import { getActivePinia } from 'pinia'
+import { useUserStore } from '@/stores/user'
 import api from '@/api'
 import type { FileItem, MediaInfo } from '@/api/types'
 import { nativeChromeActive } from '@/native/layout'
@@ -68,9 +70,16 @@ const localAudioExtensions = new Set([
 /** 决定原生播放器呈现视频控制层或音乐歌词界面。 */
 export type PlaybackMediaType = 'video' | 'audio'
 
-/** 判断当前 App 是否已完成原生播放器能力协商。 */
+/** 文件管理器、音乐与媒体卡片均需同时满足会话授权和原生播放能力。 */
 export function canUseNativeMediaPlayback(): boolean {
-  return typeof window !== 'undefined' && nativeChromeActive.value && window.MoviePilotNative?.playbackVersion === 1
+  if (!getActivePinia()) return false
+  const user = useUserStore()
+  return (
+    (user.superUser || user.permissions?.library === true) &&
+    typeof window !== 'undefined' &&
+    nativeChromeActive.value &&
+    window.MoviePilotNative?.playbackVersion === 1
+  )
 }
 
 /** 为原生播放器生成当前实例图片代理地址，不直接向外站暴露原始封面地址。 */

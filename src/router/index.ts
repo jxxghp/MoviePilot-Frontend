@@ -52,7 +52,7 @@ const router = createRouter({
         {
           path: '/media-library/search',
           component: () => import('../pages/media-library/search.vue'),
-          meta: { requiresAuth: true, permission: 'discovery' },
+          meta: { requiresAuth: true, permission: 'library' },
           // 库内播放仅交给已协商原生播放能力的 App，网页仍沿用现有媒体服务器入口。
           beforeEnter: () => window.MoviePilotNative?.playbackVersion === 1 || '/apps',
         },
@@ -484,6 +484,9 @@ router.beforeEach(async (to, from, next) => {
     }
 
     const userStore = useUserStore()
+    if (routePermission.permission === 'library') {
+      await userStore.ensureCurrentUserLoaded()
+    }
     const allowed = hasItemPermission(
       routePermission,
       buildUserPermissionContext(userStore.superUser, userStore.permissions),

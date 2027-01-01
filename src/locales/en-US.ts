@@ -4586,6 +4586,8 @@ export default {
         subscribeDesc: 'Manage movie and TV show subscriptions',
         manage: 'Manage',
         manageDesc: 'Access download management and site management etc.',
+        library: 'Media library',
+        libraryDesc: 'Browse, favorite and play library items',
         categoryTitle: 'Permission Categories',
         categoryHint: 'Enable a category first, then choose the concrete features available in it',
         summary: '{categories} categories / {features} features enabled',

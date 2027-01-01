@@ -36,6 +36,7 @@ const userStore = useUserStore()
 const pluginRuntimeStore = usePluginRuntimeStore()
 const userPermissionContext = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
 const canAdmin = computed(() => hasPermission(userPermissionContext.value, 'admin'))
+const canBrowseLibrary = computed(() => hasPermission(userPermissionContext.value, 'library'))
 const canDiscovery = computed(() => hasPermission(userPermissionContext.value, 'discovery'))
 
 // 2026 年度报告仪表盘顶部轻横幅：仅超管在活动窗口内且未手动关闭时展示。
@@ -355,9 +356,18 @@ const pluginDashboardRefreshStatus = ref<{ [key: string]: boolean }>({})
 let latestPluginDashboardMetaRequestId = 0
 let acceptedPluginDashboardMetaGeneration = 0
 
+// 保存的自定义布局可以跨权限变化保留，渲染和编辑只使用此刻可见的组件。
+const visibleDashboardConfigs = computed(() =>
+  dashboardConfigs.value.filter(
+    item =>
+      (!['library', 'playing', 'latest'].includes(item.id) || canBrowseLibrary.value) &&
+      (item.id !== 'quickActions' || canAdmin.value),
+  ),
+)
+
 // 当前启用且可渲染的仪表板 Grid 项。
 const dashboardGridItems = computed<DashboardGridItem[]>(() =>
-  dashboardConfigs.value
+  visibleDashboardConfigs.value
     .filter(
       item =>
         enableConfig.value[buildPluginDashboardId(item.id, item.key)] &&
@@ -1033,7 +1043,7 @@ function openDashboardSettings() {
     {
       enabled: enableConfig.value,
       hint: t('dashboard.chooseContent'),
-      items: dashboardConfigs.value,
+      items: visibleDashboardConfigs.value,
       labelGetter: (item: DashboardItem) => item.attrs?.title ?? item.name,
       title: t('dashboard.settings'),
       valueGetter: (item: DashboardItem) => buildPluginDashboardId(item.id, item.key),
@@ -1055,7 +1065,7 @@ function openDashboardSettings() {
 function updateDashboardSettingsDialog() {
   settingsDialogController?.updateProps({
     enabled: enableConfig.value,
-    items: dashboardConfigs.value,
+    items: visibleDashboardConfigs.value,
   })
 }
 
