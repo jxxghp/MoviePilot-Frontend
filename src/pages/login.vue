@@ -128,8 +128,24 @@ function base64UrlToArrayBuffer(value: string): ArrayBuffer {
   return Uint8Array.from(base64UrlToUint8Array(value)).buffer
 }
 
+/** 从异常实例、字符串或普通错误对象提取非空消息，避免插件错误对象被转为 [object Object]。 */
 function getErrorMessage(error: unknown): string | undefined {
-  return error instanceof Error ? error.message : undefined
+  if (typeof error === 'string') {
+    const message = error.trim()
+    return message || undefined
+  }
+  if (!error || typeof error !== 'object') return undefined
+
+  const record = error as { message?: unknown; detail?: unknown }
+  if (typeof record.message === 'string') {
+    const message = record.message.trim()
+    if (message) return message
+  }
+  if (typeof record.detail === 'string') {
+    const detail = record.detail.trim()
+    if (detail) return detail
+  }
+  return undefined
 }
 
 // Axios 请求失败由响应状态和结构化响应体共同决定登录错误语义。
@@ -139,6 +155,7 @@ function asApiError(error: unknown): AxiosError<ApiErrorPayload> {
 
 /** 兼容标准 envelope 与登录端点的原始错误体，并只读取后端已本地化的顶层 message。 */
 function getApiErrorPayload(error: unknown): ApiErrorPayload | undefined {
+  if (!error || typeof error !== 'object') return undefined
   const responseData = asApiError(error).response?.data
   if (!responseData || typeof responseData !== 'object') return undefined
   if (responseData.data && typeof responseData.data === 'object') {
@@ -339,9 +356,7 @@ async function exchangePluginAuthTicket(ticket: string) {
     if (!isCurrentLoginAttempt(loginGeneration)) return
     console.error('插件认证票据兑换失败:', error)
     const payload = getApiErrorPayload(error)
-    const message = payload?.message || payload?.detail
-    pluginAuthError.value =
-      (typeof message === 'string' ? message : undefined) || getErrorMessage(error) || t('login.authFailure')
+    pluginAuthError.value = getErrorMessage(payload) || getErrorMessage(error) || t('login.authFailure')
   } finally {
     if (isCurrentLoginAttempt(loginGeneration)) pluginAuthLoading.value = false
   }
@@ -357,9 +372,9 @@ async function handlePluginAuthenticated(payload: PluginAuthPayload) {
   await exchangePluginAuthTicket(payload.ticket)
 }
 
-// 处理插件认证失败事件。
+// 处理插件认证失败事件，兼容插件通过普通对象、字符串、Error 或接口异常上报的原因。
 function handlePluginAuthError(error: unknown) {
-  pluginAuthError.value = getErrorMessage(error) || String(error || '') || t('login.authFailure')
+  pluginAuthError.value = getErrorMessage(getApiErrorPayload(error)) || getErrorMessage(error) || t('login.authFailure')
 }
 
 // PassKey 认证核心函数 - 处理 WebAuthn 认证流程
@@ -794,6 +809,11 @@ onMounted(async () => {
 
 // 初始化 Conditional UI 的 PassKey 自动填充
 async function initConditionalPasskey() {
+  // 系统未启用通行密钥时不发起 Conditional UI 探测，避免无凭证实例弹出系统认证对话框。
+  if (!showPasskeyLogin.value) {
+    return
+  }
+
   // 检查浏览器是否支持 WebAuthn 和 Conditional UI
   if (!window.PublicKeyCredential || !PublicKeyCredential.isConditionalMediationAvailable) {
     return
@@ -802,7 +822,7 @@ async function initConditionalPasskey() {
   try {
     const startupGeneration = loginAttemptGeneration
     const available = await PublicKeyCredential.isConditionalMediationAvailable()
-    if (!available || !isPageActive || !isCurrentLoginAttempt(startupGeneration)) {
+    if (!available || !showPasskeyLogin.value || !isPageActive || !isCurrentLoginAttempt(startupGeneration)) {
       return
     }
 
