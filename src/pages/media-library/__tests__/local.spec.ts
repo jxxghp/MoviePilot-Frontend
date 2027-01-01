@@ -15,6 +15,8 @@ import {
   mediaServerResource,
   localSourceChoices,
   refreshLocalLibraryVisibility,
+  resolveOptimalLocalSource,
+  videoCodecParameter,
 } from '@/utils/localLibrary'
 import { getNavMenus } from '@/router/i18n-menu'
 import Library from '@/pages/media-library/local.vue'
@@ -2168,5 +2170,135 @@ describe('本地媒体库', () => {
     expect(screen.queryByRole('button', { name: '标为未看' })).toBeNull()
     expect(screen.queryByText('观看状态')).toBeNull()
     expect(container.querySelector('.ll-media-action-secondary--single')).not.toBeNull()
+  })
+
+  it('通过 MediaCapabilities 协商 GPU 硬件解码选定 fMP4 原画直通，展示硬解与帧率诊断并支持逐级降级', async () => {
+    expect(videoCodecParameter({ type: 'video', codec: 'hevc', bit_depth: 8 })).toBe('hvc1.1.6.L120.90')
+    expect(videoCodecParameter({ type: 'video', codec: 'hevc', profile: 'Main 10', video_range: 'PQ' })).toBe(
+      'hvc1.2.4.L153.B0',
+    )
+    expect(videoCodecParameter({ type: 'video', codec: 'av1', bit_depth: 10 })).toBe('av01.0.13M.10')
+    expect(videoCodecParameter({ type: 'video', codec: 'vp9', bit_depth: 10 })).toBe('vp09.02.10.10')
+    expect(videoCodecParameter({ type: 'video', codec: 'h264', profile: 'High 10' })).toBe('avc1.6e0028')
+    expect(videoCodecParameter({ type: 'video', codec: 'h264', width: 3840, height: 2160 })).toBe('avc1.640033')
+
+    const uhdSources = [
+      {
+        id: 'uhd',
+        name: '4K HDR 原盘',
+        container: 'mkv',
+        size: 16 * 1024 * 1024 * 1024,
+        bitrate: 42_000_000,
+        direct_stream_source_id: 'uhd_fmp4',
+        compatible_source_id: 'uhd_auto',
+        streams: [
+          {
+            type: 'video',
+            codec: 'hevc',
+            profile: 'Main 10',
+            bit_depth: 10,
+            frame_rate: 23.976,
+            width: 3840,
+            height: 2160,
+            video_range: 'PQ',
+          },
+          { type: 'audio', codec: 'eac3', channels: 6, channel_layout: '5.1', is_default: true },
+        ],
+      },
+      { id: 'uhd_fmp4', name: '原画直通 (fMP4) · AAC 音频', container: 'hls' },
+      { id: 'uhd_auto', name: '自适应 · 480p / 720p', container: 'hls' },
+    ]
+
+    const origMediaCapabilities = Object.getOwnPropertyDescriptor(navigator, 'mediaCapabilities')
+    const origGetQuality = Object.getOwnPropertyDescriptor(HTMLVideoElement.prototype, 'getVideoPlaybackQuality')
+    let powerEfficient = true
+    const decodingInfo = vi.fn(async ({ video }: { video?: { contentType?: string } }) => ({
+      supported: true,
+      smooth: true,
+      powerEfficient: video?.contentType?.includes('hvc1.2.4.L153.B0') ? powerEfficient : true,
+    }))
+    Object.defineProperty(navigator, 'mediaCapabilities', {
+      configurable: true,
+      value: { decodingInfo },
+    })
+    Object.defineProperty(HTMLVideoElement.prototype, 'getVideoPlaybackQuality', {
+      configurable: true,
+      value: () => ({ totalVideoFrames: 480, droppedVideoFrames: 1 }),
+    })
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(type =>
+      type.includes('mpegurl') ? 'maybe' : '',
+    )
+    vi.stubGlobal('MediaError', { MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4, MEDIA_ERR_NETWORK: 2 })
+
+    try {
+      // GPU 支持硬解时优选 fMP4 直通；仅支持软解时自动降级到服务端自适应转码，避免 4K HDR 软解卡顿。
+      expect(await resolveOptimalLocalSource(uhdSources)).toBe('uhd_fmp4')
+      powerEfficient = false
+      expect(await resolveOptimalLocalSource(uhdSources)).toBe('uhd_auto')
+      powerEfficient = true
+
+      calls.post.mockResolvedValue({ reported: true })
+      let sessions = 0
+      calls.get.mockImplementation((url: string, { params }: { params?: Record<string, string> } = {}) => {
+        if (url.endsWith('/detail')) {
+          return {
+            item_id: 'uhd-film',
+            item_type: 'Movie',
+            title: '奥本海默',
+            year: 2023,
+            media_sources: uhdSources,
+          }
+        }
+        const sourceId = params?.media_source_id ?? 'uhd'
+        return {
+          content_url: `/api/v1/mediaserver/stream?server=MoviePilot+Local&itemid=uhd-film&media_source_id=${sourceId}`,
+          media_source_id: sourceId,
+          play_session_id: `uhd-ps-${++sessions}`,
+          duration_ms: 180_000,
+        }
+      })
+
+      const { container } = await renderWithProviders(PlayerPage, {
+        initialRoute: '/media-library/play?item=uhd-film',
+      })
+      const video = container.querySelector('video')!
+      await waitFor(() => expect(new URL(video.src).searchParams.get('media_source_id')).toBe('uhd_fmp4'))
+
+      await fireEvent.loadedMetadata(video)
+      await fireEvent.playing(video)
+      expect(calls.post).toHaveBeenCalledWith(
+        'mediaserver/progress',
+        expect.objectContaining({
+          state: 'started',
+          media_source_id: 'uhd_fmp4',
+          play_method: 'DirectStream',
+        }),
+        expect.anything(),
+      )
+
+      await fireEvent.click(screen.getByRole('button', { name: '播放信息' }))
+      expect(await screen.findByText('原画直通 (fMP4)')).toBeTruthy()
+      expect(await screen.findByText('GPU 硬件解码')).toBeTruthy()
+      expect(screen.getByText('3840 × 2160')).toBeTruthy()
+      expect(screen.getByText(/HEVC · PQ/u)).toBeTruthy()
+      expect(screen.getByText('已渲染 480 帧 · 掉帧 1')).toBeTruthy()
+
+      // 若运行期硬件解码器异常报错，自动平滑降级到自适应 H.264 转码流并保留播放位置。
+      video.currentTime = 42
+      Object.defineProperty(video, 'error', { configurable: true, value: { code: 3 } })
+      await fireEvent.error(video)
+      await waitFor(() => expect(new URL(video.src).searchParams.get('media_source_id')).toBe('uhd_auto'))
+      await fireEvent.loadedMetadata(video)
+      expect(video.currentTime).toBe(42)
+    } finally {
+      vi.unstubAllGlobals()
+      if (origMediaCapabilities) Object.defineProperty(navigator, 'mediaCapabilities', origMediaCapabilities)
+      else delete (navigator as { mediaCapabilities?: unknown }).mediaCapabilities
+      if (origGetQuality) {
+        Object.defineProperty(HTMLVideoElement.prototype, 'getVideoPlaybackQuality', origGetQuality)
+      } else {
+        delete (HTMLVideoElement.prototype as { getVideoPlaybackQuality?: unknown }).getVideoPlaybackQuality
+      }
+    }
   })
 })

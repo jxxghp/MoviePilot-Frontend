@@ -29,8 +29,11 @@ import {
   formatMediaServerName,
   formatVideoResolution,
   formatVideoResolutionTier,
+  isDirectStreamSource,
   localScanTitle,
   localSourceChoices,
+  resolveBaseMediaSource,
+  resolveOptimalLocalSource,
   setLocalLibraryVisible,
   LOCAL_SERVER,
   librarySelection,
@@ -44,6 +47,9 @@ interface MediaStream {
   index?: number
   type: 'video' | 'audio' | 'subtitle' | 'unknown'
   codec?: string
+  profile?: string
+  bit_depth?: number
+  frame_rate?: number
   language?: string
   title?: string
   display_title?: string
@@ -64,6 +70,8 @@ interface MediaSource {
   id: string
   /** 同一原画对应的自适应版本，由服务端按存储权限提供。 */
   compatible_source_id?: string
+  /** 同一原画对应的 fMP4 原画直通版本，保留原视频码流供客户端硬件解码。 */
+  direct_stream_source_id?: string
   name?: string
   container?: string
   size?: number
@@ -697,9 +705,14 @@ const nextPlayableItem = computed(() => {
   return unwatched ?? pool[0]
 })
 
-const videoStream = computed(() => (activeSource.value?.streams ?? []).find(s => s.type === 'video'))
-const audioStreams = computed(() => (activeSource.value?.streams ?? []).filter(s => s.type === 'audio'))
-const subtitleStreams = computed(() => (activeSource.value?.streams ?? []).filter(s => s.type === 'subtitle'))
+const specSource = computed(() =>
+  isDirectStreamSource(activeSource.value, sources.value)
+    ? (resolveBaseMediaSource(sources.value, activeSource.value) ?? activeSource.value)
+    : activeSource.value,
+)
+const videoStream = computed(() => (specSource.value?.streams ?? []).find(s => s.type === 'video'))
+const audioStreams = computed(() => (specSource.value?.streams ?? []).filter(s => s.type === 'audio'))
+const subtitleStreams = computed(() => (specSource.value?.streams ?? []).filter(s => s.type === 'subtitle'))
 const activeFolderName = computed(() => folders.value.find(row => row.id === selected.value)?.name || '')
 
 /** 格式化码率为易读单位；若未探测到流码率则结合体积与时长估算平均码率。 */
@@ -1584,8 +1597,16 @@ async function load(append = false, startOffset = 0, move = false) {
         const item = await api.get<Item>('mediaserver/detail', { params: { server, itemid } })
         if (sequence !== id) return
         if (['Movie', 'Episode', 'Audio'].includes(item.item_type)) {
-          source.value = defaultLocalSource(item.media_sources)
+          const initialSource = defaultLocalSource(item.media_sources)
+          source.value = initialSource
           detail.value = item
+          if (item.item_type !== 'Audio' && (item.media_sources?.length ?? 0) > 1) {
+            void resolveOptimalLocalSource(item.media_sources).then(optimal => {
+              if (sequence === id && source.value === initialSource && optimal) {
+                source.value = optimal
+              }
+            })
+          }
           if (item.item_type === 'Episode' && item.season_id) {
             const initialPage =
               typeof item.episode_number === 'number' && item.episode_number > 0

@@ -9,13 +9,19 @@ import { getApiErrorMessage, resolveConnectionFailureReason } from '@/api/client
 import { isAxiosError } from 'axios'
 import MediaArtworkPlaceholder from '@/components/MediaArtworkPlaceholder.vue'
 import {
+  canDirectStreamVideo,
   defaultLocalSource,
   formatEpisodeCode,
   formatVideoResolution,
+  isDirectStreamSource,
   LOCAL_SERVER,
   mediaServerResource,
   localSourceChoices,
   prefersCompatibleSource,
+  probeVideoDecodeCapability,
+  resolveBaseMediaSource,
+  resolveOptimalLocalSource,
+  type VideoDecodeCapability,
 } from '@/utils/localLibrary'
 import type Hls from 'hls.js'
 
@@ -24,6 +30,9 @@ interface MediaStream {
   index?: number
   type: 'video' | 'audio' | 'subtitle' | 'unknown'
   codec?: string
+  profile?: string
+  bit_depth?: number
+  frame_rate?: number
   language?: string
   title?: string
   display_title?: string
@@ -44,6 +53,8 @@ interface MediaSource {
   id: string
   /** 同一原画对应的自适应版本，由服务端按存储权限提供。 */
   compatible_source_id?: string
+  /** 同一原画对应的 fMP4 原画直通版本，保留原视频码流供客户端硬件解码。 */
+  direct_stream_source_id?: string
   name?: string
   container?: string
   size?: number
@@ -222,6 +233,10 @@ const subtitleOffset = ref(0)
 // 音轨状态
 const htmlAudioTracks = ref<{ id: string; label: string; enabled: boolean }[]>([])
 
+// 客户端视频硬件解码探测与实时渲染帧统计
+const videoDecodeCapability = ref<VideoDecodeCapability | null>(null)
+const playbackQuality = ref<{ totalVideoFrames: number; droppedVideoFrames: number } | null>(null)
+
 // HUD / 浮层状态
 const hudVisible = ref(true)
 const hudHovering = ref(false)
@@ -276,16 +291,47 @@ const sourceChoices = computed(() => {
 })
 const activeSource = computed(() => sources.value.find(s => s.id === selectedSourceId.value) ?? sources.value[0])
 const isHlsSource = computed(() => webTranscoding.value || activeSource.value?.container === 'hls')
-const compatibleHlsSource = computed(() =>
-  sources.value.find(s => s.container === 'hls' && s.id === activeSource.value?.compatible_source_id),
+const isDirectStream = computed(() => !webTranscoding.value && isDirectStreamSource(activeSource.value, sources.value))
+const baseSource = computed(() => resolveBaseMediaSource(sources.value, activeSource.value))
+const directStreamHlsSource = computed(() => {
+  const targetId = baseSource.value?.direct_stream_source_id
+  return targetId ? sources.value.find(s => s.container === 'hls' && s.id === targetId) : undefined
+})
+const compatibleHlsSource = computed(() => {
+  const targetId = baseSource.value?.compatible_source_id
+  return targetId ? sources.value.find(s => s.container === 'hls' && s.id === targetId) : undefined
+})
+// 自动转码或直通失败时给用户返回同一原画的入口，不能自动在两个地址之间反复重试。
+const originalSourceId = computed(() => {
+  if (webTranscoding.value) return selectedSourceId.value
+  if (!isHlsSource.value) return undefined
+  const base = baseSource.value
+  return base && base.id !== selectedSourceId.value ? base.id : undefined
+})
+const nextFallbackHlsSource = computed(() => {
+  if (!isHlsSource.value) {
+    const direct = directStreamHlsSource.value
+    const canTryDirect =
+      direct &&
+      (videoDecodeCapability.value
+        ? videoDecodeCapability.value.supported && videoDecodeCapability.value.powerEfficient
+        : canDirectStreamVideo(activeSource.value))
+    if (canTryDirect) return direct
+    return compatibleHlsSource.value
+  }
+  if (isDirectStream.value && compatibleHlsSource.value && compatibleHlsSource.value.id !== selectedSourceId.value) {
+    return compatibleHlsSource.value
+  }
+  return undefined
+})
+const canSwitchCompatible = computed(
+  () => Boolean(nextFallbackHlsSource.value) || (!isHlsSource.value && webCompatible.value),
 )
-// 自动转码失败时给用户返回同一原画的入口，不能自动在两个地址之间反复重试。
-const originalSourceId = computed(() =>
-  webTranscoding.value
-    ? selectedSourceId.value
-    : sources.value.find(s => s.compatible_source_id === selectedSourceId.value)?.id,
-)
-const canSwitchCompatible = computed(() => !isHlsSource.value && (webCompatible.value || !!compatibleHlsSource.value))
+const playMethodCode = computed<'DirectPlay' | 'DirectStream' | 'Transcode'>(() => {
+  if (!isHlsSource.value) return 'DirectPlay'
+  if (isDirectStream.value) return 'DirectStream'
+  return 'Transcode'
+})
 const chapters = computed(() => (manifest.value?.chapters ?? []).filter(c => !c.preview_only))
 
 const episodeCode = computed(() => formatEpisodeCode(detail.value))
@@ -345,8 +391,20 @@ const activeSubtitleLines = computed(() => {
   return track.cues.filter(cue => time >= cue.start && time <= cue.end).map(cue => cue.text)
 })
 
-const videoStream = computed(() => (activeSource.value?.streams ?? []).find(s => s.type === 'video'))
-const audioStreams = computed(() => (activeSource.value?.streams ?? []).filter(s => s.type === 'audio'))
+const displayMediaSource = computed(() =>
+  !isHlsSource.value || isDirectStream.value ? (baseSource.value ?? activeSource.value) : activeSource.value,
+)
+const videoStream = computed(() => (displayMediaSource.value?.streams ?? []).find(s => s.type === 'video'))
+const audioStreams = computed(() => {
+  if (isDirectStream.value) {
+    const rawAudios = (baseSource.value?.streams ?? []).filter(s => s.type === 'audio')
+    const primary = rawAudios.find(s => s.is_default) ?? rawAudios[0]
+    if (!primary) return []
+    if (primary.codec?.toLowerCase() === 'aac') return [primary]
+    return [{ type: 'audio' as const, codec: 'aac', channels: 2, channel_layout: 'stereo' }]
+  }
+  return (activeSource.value?.streams ?? []).filter(s => s.type === 'audio')
+})
 
 const specBadges = computed(() => {
   const badges: { label: string; accent?: boolean }[] = []
@@ -503,7 +561,7 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
         position_ms: position,
         duration_ms: durationMs,
         is_paused: el.paused,
-        play_method: isHlsSource.value ? 'Transcode' : 'DirectPlay',
+        play_method: playMethodCode.value,
       },
       // 关闭或暂存页面时，断点仍需在路由跳转或页面冻结后完成发送。
       firstCreditsReport || state === 'stopped' || (state === 'paused' && document.hidden)
@@ -556,6 +614,43 @@ function teardownVideo() {
   isPipActive.value = false
   hudHovering.value = false
   htmlAudioTracks.value = []
+  videoDecodeCapability.value = null
+  playbackQuality.value = null
+}
+
+/** 采样浏览器视频元素当前累计渲染帧与掉帧数，用于播放信息面板实时诊断。 */
+function refreshPlaybackQuality() {
+  const el = videoRef.value as
+    | (HTMLVideoElement & {
+        getVideoPlaybackQuality?: () => { totalVideoFrames: number; droppedVideoFrames: number }
+      })
+    | null
+  if (!el || typeof el.getVideoPlaybackQuality !== 'function') return
+  const quality = el.getVideoPlaybackQuality()
+  if (quality && typeof quality.totalVideoFrames === 'number') {
+    playbackQuality.value = {
+      totalVideoFrames: quality.totalVideoFrames,
+      droppedVideoFrames: quality.droppedVideoFrames ?? 0,
+    }
+  }
+}
+
+/** 按当前实际播放的码流规格（原画/直通取源轨，转码取 720p H.264）探测客户端硬件解码状态。 */
+async function refreshDecodeCapability(seq: number) {
+  const probeTarget: MediaSource | undefined =
+    !isHlsSource.value || isDirectStream.value
+      ? (baseSource.value ?? activeSource.value)
+      : activeSource.value
+        ? {
+            id: activeSource.value.id,
+            container: 'mp4',
+            streams: [{ type: 'video', codec: 'h264', width: 1280, height: 720 }],
+          }
+        : undefined
+  const capability = await probeVideoDecodeCapability(probeTarget, isHlsSource.value ? 'media-source' : 'file')
+  if (seq === loadSeq) {
+    videoDecodeCapability.value = capability
+  }
 }
 
 /** 就绪、暂停或切走版本后，上一段等待不能再触发超时。 */
@@ -699,6 +794,7 @@ async function loadStreamForSource(
     )
     if (seq !== loadSeq) return
     updateMediaCapabilities()
+    void refreshDecodeCapability(seq)
 
     const resumeSec = preserveSeconds !== null ? preserveSeconds : (data.resume_position_ms ?? 0) / 1000
     const useHls = isHlsSource.value
@@ -734,6 +830,9 @@ async function loadStreamForSource(
         if (event.type === HlsEngine.ErrorTypes.MEDIA_ERROR && hlsRecoveryCount < 2) {
           hlsRecoveryCount += 1
           hlsPlayer?.recoverMediaError()
+          return
+        }
+        if (event.type !== HlsEngine.ErrorTypes.NETWORK_ERROR && tryCompatible()) {
           return
         }
         failStream(
@@ -823,7 +922,14 @@ async function loadPlaybackPage() {
     detail.value = item
     const requestedSource = String(route.query.source || '')
     const matched = item.media_sources?.find(s => s.id === requestedSource)
-    selectedSourceId.value = matched?.id ?? defaultLocalSource(item.media_sources)
+    if (matched) {
+      selectedSourceId.value = matched.id
+    } else {
+      selectedSourceId.value = defaultLocalSource(item.media_sources)
+      const optimal = await resolveOptimalLocalSource(item.media_sources)
+      if (seq !== loadSeq) return
+      if (optimal) selectedSourceId.value = optimal
+    }
 
     if (typeof document !== 'undefined') {
       document.title = `${displayTitle.value} - MoviePilot`
@@ -920,6 +1026,7 @@ function handlePlaying() {
   loading.value = false
   finishWaiting()
   isPlaying.value = true
+  refreshPlaybackQuality()
   if (!sessionStarted) {
     sessionStarted = true
     reportProgress('started')
@@ -947,6 +1054,7 @@ function handleTimeUpdate() {
     duration.value = el.duration
   }
   updateBufferedRange(el)
+  if (infoOpen.value) refreshPlaybackQuality()
   reportProgress('playing')
 
   updateUpNext()
@@ -1002,17 +1110,22 @@ function handleEnded() {
   }
 }
 
-/** 自动模式只在原画解码失败时切换一次，保留用户的手动原画选择和服务端停播决定。 */
+/** 自动模式在原画或直通解码失败时逐级降级（原画 -> fMP4 直通 -> 自适应转码），保留用户的手动原画选择和服务端停播决定。 */
 function tryCompatible(): boolean {
   if (playbackMode !== 'auto' || !canSwitchCompatible.value) return false
-  switchCompatible()
+  switchCompatible(true)
   return true
 }
 
-/** 本地库重新申请对应版本的租约，外部服务器沿用当前原画编号。 */
-function switchCompatible() {
-  if (compatibleHlsSource.value) selectSourceVersion(compatibleHlsSource.value.id)
-  else if (webCompatible.value) selectSourceVersion(selectedSourceId.value, true)
+/** 本地库重新申请下一级兼容版本的租约，外部服务器沿用当前原画编号。 */
+function switchCompatible(fromAutoCascade = false) {
+  const next = nextFallbackHlsSource.value
+  if (next) {
+    const keepAutoCascade = fromAutoCascade && isDirectStreamSource(next, sources.value)
+    selectSourceVersion(next.id, false, keepAutoCascade ? 'auto' : 'original')
+  } else if (webCompatible.value) {
+    selectSourceVersion(selectedSourceId.value, true, 'compatible')
+  }
 }
 
 /** 网络错误交给用户重试，播放器明确报告格式或解码错误时才尝试兼容流。 */
@@ -1124,7 +1237,11 @@ function onVolumeInput(event: Event) {
 }
 
 /** 切换版本前记录原会话并保留播放位置。 */
-function selectSourceVersion(sourceId: string, transcode = false) {
+function selectSourceVersion(
+  sourceId: string,
+  transcode = false,
+  nextMode: 'auto' | 'original' | 'compatible' = transcode ? 'compatible' : 'original',
+) {
   if (!detail.value || (sourceId === selectedSourceId.value && transcode === webTranscoding.value)) {
     activePopover.value = 'none'
     return
@@ -1132,7 +1249,7 @@ function selectSourceVersion(sourceId: string, transcode = false) {
   const resumeAt = pendingSeekSeconds ?? (videoRef.value?.currentTime || currentTime.value || null)
   const seq = ++loadSeq
   teardownVideo()
-  playbackMode = transcode ? 'compatible' : 'original'
+  playbackMode = nextMode
   webCompatible.value = false
   webTranscoding.value = false
   selectedSourceId.value = sourceId
@@ -1177,6 +1294,7 @@ function toggleInfoPanel() {
   activePopover.value = 'none'
   activeDrawer.value = 'none'
   infoOpen.value = !infoOpen.value
+  if (infoOpen.value) refreshPlaybackQuality()
   bumpHud()
 }
 
@@ -1827,7 +1945,7 @@ onBeforeUnmount(() => {
             color="primary"
             rounded="pill"
             prepend-icon="mdi-swap-horizontal"
-            @click="switchCompatible"
+            @click="switchCompatible()"
           >
             {{ t('localLibrary.player.switchCompatible') }}
           </VBtn>
@@ -2130,7 +2248,7 @@ onBeforeUnmount(() => {
                 type="button"
                 class="cinema-popover__item"
                 :class="{ 'is-selected': webTranscoding }"
-                @click="switchCompatible"
+                @click="switchCompatible()"
               >
                 <span class="cinema-source-label">{{ t('localLibrary.player.hlsTranscode') }}</span>
                 <VIcon v-if="webTranscoding" icon="mdi-check" size="16" />
@@ -2413,7 +2531,23 @@ onBeforeUnmount(() => {
             <div class="cinema-info-row">
               <span class="cinema-info-row__key">{{ t('localLibrary.player.playMethod') }}</span>
               <span class="cinema-info-row__val">
-                {{ isHlsSource ? t('localLibrary.player.hlsTranscode') : t('localLibrary.player.directPlay') }}
+                {{
+                  !isHlsSource
+                    ? t('localLibrary.player.directPlay')
+                    : isDirectStream
+                      ? t('localLibrary.player.directStream')
+                      : t('localLibrary.player.hlsTranscode')
+                }}
+              </span>
+            </div>
+            <div v-if="videoDecodeCapability?.supported" class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.videoDecoder') }}</span>
+              <span class="cinema-info-row__val">
+                {{
+                  videoDecodeCapability.powerEfficient
+                    ? t('localLibrary.player.hardwareDecode')
+                    : t('localLibrary.player.softwareDecode')
+                }}
               </span>
             </div>
             <div v-if="videoStream?.width && videoStream?.height" class="cinema-info-row">
@@ -2440,13 +2574,26 @@ onBeforeUnmount(() => {
               <span class="cinema-info-row__key">{{ t('localLibrary.player.container') }}</span>
               <span class="cinema-info-row__val">{{ activeSource.container.toUpperCase() }}</span>
             </div>
-            <div v-if="activeSource?.size || manifest?.file_size" class="cinema-info-row">
+            <div v-if="displayMediaSource?.size || manifest?.file_size" class="cinema-info-row">
               <span class="cinema-info-row__key">{{ t('localLibrary.player.fileSize') }}</span>
-              <span class="cinema-info-row__val">{{ formatFileSize(activeSource?.size || manifest?.file_size) }}</span>
+              <span class="cinema-info-row__val">
+                {{ formatFileSize(displayMediaSource?.size || manifest?.file_size) }}
+              </span>
             </div>
-            <div v-if="activeSource?.bitrate" class="cinema-info-row">
+            <div v-if="displayMediaSource?.bitrate" class="cinema-info-row">
               <span class="cinema-info-row__key">{{ t('localLibrary.player.bitrate') }}</span>
-              <span class="cinema-info-row__val">{{ formatBitrate(activeSource.bitrate) }}</span>
+              <span class="cinema-info-row__val">{{ formatBitrate(displayMediaSource.bitrate) }}</span>
+            </div>
+            <div v-if="playbackQuality && playbackQuality.totalVideoFrames > 0" class="cinema-info-row">
+              <span class="cinema-info-row__key">{{ t('localLibrary.player.renderedFrames') }}</span>
+              <span class="cinema-info-row__val">
+                {{
+                  t('localLibrary.player.frameStats', {
+                    total: playbackQuality.totalVideoFrames,
+                    dropped: playbackQuality.droppedVideoFrames,
+                  })
+                }}
+              </span>
             </div>
             <div class="cinema-info-row">
               <span class="cinema-info-row__key">{{ t('localLibrary.player.buffered') }}</span>

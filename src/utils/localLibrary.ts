@@ -155,12 +155,142 @@ export function formatEpisodeCode(row?: { season_number?: number | null; episode
   return season + 'E' + String(row.episode_number).padStart(2, '0')
 }
 
+/** 用于解码能力协商的轨道元数据。 */
+export interface PlaybackStream {
+  type: string
+  codec?: string
+  profile?: string
+  bit_depth?: number
+  frame_rate?: number
+  width?: number
+  height?: number
+  bitrate?: number
+  video_range?: string
+  is_default?: boolean
+}
+
 /** 仅使用媒体服务器给出的封装和默认轨道做预判，未知格式交由浏览器尝试。 */
-interface PlaybackSource {
+export interface PlaybackSource {
   id: string
+  name?: string
   container?: string
+  size?: number
+  bitrate?: number
+  duration_ms?: number
   compatible_source_id?: string
-  streams?: { type: string; codec?: string; is_default?: boolean }[]
+  direct_stream_source_id?: string
+  streams?: PlaybackStream[]
+}
+
+/** 客户端视频解码能力探测结果。 */
+export interface VideoDecodeCapability {
+  supported: boolean
+  smooth: boolean
+  powerEfficient: boolean
+  contentType: string
+}
+
+/** 判断视频流是否为 10-bit 或 HDR 高动态范围轨。 */
+function isHighBitDepthVideo(stream?: PlaybackStream): boolean {
+  if (!stream) return false
+  if ((stream.bit_depth ?? 0) >= 10) return true
+  const range = (stream.video_range ?? '').toUpperCase()
+  if (range && range !== 'SDR') return true
+  return /\b(main\s*10|high\s*10|profile\s*2|10[- ]?bit)\b/i.test(stream.profile ?? '')
+}
+
+/** 将探测到的视频轨道映射为符合 RFC 6381 的 ISO-BMFF 编解码参数串，修复裸 hvc1 在 Chromium 下恒为否定的问题。 */
+export function videoCodecParameter(stream?: PlaybackStream): string | null {
+  const codec = stream?.codec?.toLowerCase()
+  if (!codec) return null
+  const highDepth = isHighBitDepthVideo(stream)
+  const is4k = Math.max(stream?.width ?? 0, stream?.height ?? 0) >= 3000
+  switch (codec) {
+    case 'h264':
+    case 'avc':
+    case 'avc1':
+      if (highDepth) return 'avc1.6e0028'
+      return is4k ? 'avc1.640033' : 'avc1.640028'
+    case 'hevc':
+    case 'h265':
+    case 'hvc1':
+    case 'hev1':
+      return highDepth ? 'hvc1.2.4.L153.B0' : 'hvc1.1.6.L120.90'
+    case 'av1':
+    case 'av01':
+      return highDepth ? 'av01.0.13M.10' : 'av01.0.08M.08'
+    case 'vp9':
+    case 'vp09':
+      return highDepth ? 'vp09.02.10.10' : 'vp09.00.10.08'
+    case 'mpeg2video':
+      return 'mp4v.61'
+    case 'mpeg4':
+      return 'mp4v.20.9'
+    default:
+      return null
+  }
+}
+
+/** 将常见非 AAC 音频编码映射为 MP4 容器 MIME 探测标识。 */
+function audioCodecParameter(codec?: string): string | null {
+  if (!codec) return null
+  const map: Record<string, string> = {
+    ac3: 'ac-3',
+    eac3: 'ec-3',
+    dts: 'dtsc',
+    dca: 'dtsc',
+    truehd: 'mlpa',
+    flac: 'flac',
+    opus: 'opus',
+    pcm_s16le: 'lpcm',
+    pcm_s24le: 'lpcm',
+    pcm_f32le: 'lpcm',
+  }
+  return Object.hasOwn(map, codec) ? map[codec] : null
+}
+
+/** 判断当前选中的 HLS 媒体源是否为保留原视频码流的直通档（fMP4 / remux / aac）。 */
+export function isDirectStreamSource(
+  source?: { id: string; container?: string },
+  sources: PlaybackSource[] = [],
+): boolean {
+  if (!source || source.container?.toLowerCase() !== 'hls') return false
+  if (/(_fmp4|_remux|_aac)$/.test(source.id)) return true
+  return sources.some(item => item.direct_stream_source_id === source.id)
+}
+
+/** 为 HLS 直通或兼容档位反查对应的原画媒体源，以保留真实分辨率、HDR 与文件规格展示。 */
+export function resolveBaseMediaSource<T extends PlaybackSource>(sources: T[], active?: T): T | undefined {
+  if (!active) return undefined
+  if (active.container?.toLowerCase() !== 'hls') return active
+  return sources.find(
+    item =>
+      item.container?.toLowerCase() !== 'hls' &&
+      (item.direct_stream_source_id === active.id ||
+        item.compatible_source_id === active.id ||
+        active.id.startsWith(`${item.id}_`)),
+  )
+}
+
+/** 检查浏览器 MSE 或原生视频管线能否直接解码给定 MP4 视频编解码参数。 */
+function supportsMp4VideoCodec(video: HTMLVideoElement, codecParam: string): boolean {
+  const mime = `video/mp4; codecs="${codecParam}"`
+  if (typeof MediaSource !== 'undefined' && typeof MediaSource.isTypeSupported === 'function') {
+    if (MediaSource.isTypeSupported(mime)) return true
+  }
+  return Boolean(video.canPlayType(mime))
+}
+
+/** 判断原画的视频轨在剥离 MKV/DTS 等不兼容封装与音轨后，能否通过 fMP4 直通交由客户端解码。 */
+export function canDirectStreamVideo(source?: PlaybackSource): boolean {
+  if (!source || source.container?.toLowerCase() === 'hls') return false
+  const videoTrack = (source.streams ?? []).find(track => track.type === 'video')
+  const codec = videoTrack?.codec?.toLowerCase()
+  if (!codec) return false
+  const param = videoCodecParameter(videoTrack)
+  if (!param) return false
+  const video = document.createElement('video')
+  return supportsMp4VideoCodec(video, param)
 }
 
 /** 浏览器对封装和默认音视频轨分别判定，避免能显示画面却没有声音。 */
@@ -182,35 +312,119 @@ export function prefersCompatibleSource(source?: PlaybackSource): boolean {
   if (container && Object.hasOwn(formats, container) && !video.canPlayType(formats[container])) return true
 
   const tracks = source.streams ?? []
-  const videoCodec = tracks.find(track => track.type === 'video')?.codec?.toLowerCase()
+  const videoTrack = tracks.find(track => track.type === 'video')
+  const videoCodec = videoTrack?.codec?.toLowerCase()
   const audio = tracks.filter(track => track.type === 'audio')
   const audioCodec = (audio.find(track => track.is_default) ?? audio[0])?.codec?.toLowerCase()
-  const codecs: Record<string, string> = {
-    hevc: 'hvc1',
-    h265: 'hvc1',
-    av1: 'av01.0.08M.08',
-    vp9: 'vp09.00.10.08',
-    mpeg2video: 'mp4v.61',
-    mpeg4: 'mp4v.20.9',
-    ac3: 'ac-3',
-    eac3: 'ec-3',
-    dts: 'dtsc',
-    dca: 'dtsc',
-    truehd: 'mlpa',
-    flac: 'flac',
-    opus: 'opus',
-  }
   if (container === 'webm') return false
-  return [videoCodec, audioCodec].some(
-    codec => codec && Object.hasOwn(codecs, codec) && !video.canPlayType('video/mp4; codecs="' + codecs[codec] + '"'),
-  )
+
+  // 8-bit H.264 为 HTML5 MP4 基线能力；仅高位深 Hi10P 及 HEVC/AV1/VP9 等需向浏览器确认解码支持。
+  const checkVideoParam =
+    videoCodec && (videoCodec !== 'h264' || isHighBitDepthVideo(videoTrack)) ? videoCodecParameter(videoTrack) : null
+  if (checkVideoParam && !video.canPlayType(`video/mp4; codecs="${checkVideoParam}"`)) return true
+
+  const checkAudioParam = audioCodecParameter(audioCodec)
+  if (checkAudioParam && !video.canPlayType(`video/mp4; codecs="${checkAudioParam}"`)) return true
+  return false
 }
 
-/** 合并版本只能使用服务端为当前原画明确提供的兼容流。 */
-export function defaultLocalSource(sources: PlaybackSource[] = []) {
+/** 通过 Web MediaCapabilities API 探测客户端对目标视频轨的 GPU 硬件加速（powerEfficient）与流畅解码能力。 */
+export async function probeVideoDecodeCapability(
+  source?: PlaybackSource,
+  delivery: 'media-source' | 'file' = 'media-source',
+): Promise<VideoDecodeCapability | null> {
+  if (typeof navigator === 'undefined' || typeof navigator.mediaCapabilities?.decodingInfo !== 'function') {
+    return null
+  }
+  const videoTrack = (source?.streams ?? []).find(track => track.type === 'video')
+  const param = videoCodecParameter(videoTrack)
+  if (!videoTrack || !param) return null
+  const contentType = `video/mp4; codecs="${param}"`
+  const canUseMse =
+    delivery === 'media-source' &&
+    typeof MediaSource !== 'undefined' &&
+    typeof MediaSource.isTypeSupported === 'function'
+  const types: ('media-source' | 'file')[] = canUseMse ? ['media-source', 'file'] : ['file', 'media-source']
+  const videoConfig = {
+    contentType,
+    width: videoTrack.width && videoTrack.width > 0 ? videoTrack.width : 1920,
+    height: videoTrack.height && videoTrack.height > 0 ? videoTrack.height : 1080,
+    bitrate:
+      videoTrack.bitrate && videoTrack.bitrate > 0
+        ? videoTrack.bitrate
+        : source?.bitrate && source.bitrate > 0
+          ? source.bitrate
+          : 12_000_000,
+    framerate: videoTrack.frame_rate && videoTrack.frame_rate > 0 ? videoTrack.frame_rate : 24,
+  }
+  for (const type of types) {
+    try {
+      const info = await navigator.mediaCapabilities.decodingInfo({ type, video: videoConfig })
+      if (info) {
+        return {
+          supported: Boolean(info.supported),
+          smooth: Boolean(info.smooth),
+          powerEfficient: Boolean(info.powerEfficient),
+          contentType,
+        }
+      }
+    } catch {
+      // 部分内核对特定传输类型参数更严格，继续尝试回退类型。
+    }
+  }
+  return null
+}
+
+/** 合并版本只能使用服务端为当前原画明确提供的直通或兼容流。 */
+export function defaultLocalSource(sources: PlaybackSource[] = []): string {
   const first = sources[0]
-  if (!first?.compatible_source_id || !prefersCompatibleSource(first)) return first?.id ?? ''
+  if (!first || !prefersCompatibleSource(first)) return first?.id ?? ''
+  if (first.direct_stream_source_id && canDirectStreamVideo(first)) {
+    const direct = sources.find(row => row.container === 'hls' && row.id === first.direct_stream_source_id)
+    if (direct) return direct.id
+  }
+  if (!first.compatible_source_id) return first.id
   return sources.find(row => row.container === 'hls' && row.id === first.compatible_source_id)?.id ?? first.id
+}
+
+/**
+ * 结合 MediaCapabilities 硬件解码探测选择最优播放源：
+ * 1. 容器、音轨与视频均可原生流畅播放时保持原画直放（DirectPlay）；
+ * 2. 封装或音轨不兼容（如 MKV / EAC3 / DTS），但客户端 GPU 可硬解原视频轨时，优先选 fMP4 原画直通（DirectStream）；
+ * 3. 客户端无法硬解该视频编码或位深时，自动回退服务端自适应转码流（Transcode）。
+ */
+export async function resolveOptimalLocalSource(sources: PlaybackSource[] = []): Promise<string> {
+  const first = sources[0]
+  if (!first) return ''
+  const fallbackSync = defaultLocalSource(sources)
+  if (typeof navigator === 'undefined' || typeof navigator.mediaCapabilities?.decodingInfo !== 'function') {
+    return fallbackSync
+  }
+  const direct = first.direct_stream_source_id
+    ? sources.find(row => row.container === 'hls' && row.id === first.direct_stream_source_id)
+    : undefined
+  const compatible = first.compatible_source_id
+    ? sources.find(row => row.container === 'hls' && row.id === first.compatible_source_id)
+    : undefined
+  if (!direct && !compatible) return fallbackSync
+
+  const needsContainerOrAudioRemux = prefersCompatibleSource(first)
+  const capability = await probeVideoDecodeCapability(first, needsContainerOrAudioRemux ? 'media-source' : 'file')
+  if (!capability) return fallbackSync
+
+  const videoTrack = (first.streams ?? []).find(track => track.type === 'video')
+  const isBaselineH264 = videoTrack?.codec?.toLowerCase() === 'h264' && !isHighBitDepthVideo(videoTrack)
+  const canHardwareOrSmoothDecode =
+    capability.supported && (capability.powerEfficient || (isBaselineH264 && capability.smooth))
+
+  if (!needsContainerOrAudioRemux) {
+    if (capability.supported && (capability.powerEfficient || capability.smooth)) return first.id
+    return compatible?.id ?? first.id
+  }
+  if (direct && canHardwareOrSmoothDecode) {
+    return direct.id
+  }
+  return compatible?.id ?? first.id
 }
 
 /** 结合视频宽高（兼容裁切黑边的宽银幕与竖屏片源）推断常见分辨率档位。 */
