@@ -78,6 +78,16 @@ function failingAuthPage(error: unknown) {
   })
 }
 
+function passkeyProvider(enabled = true) {
+  return {
+    id: 'system:passkey',
+    type: 'system',
+    method: 'passkey',
+    name: '通行密钥',
+    enabled,
+  }
+}
+
 function loginResponse(overrides: Record<string, unknown> = {}) {
   return {
     access_token: 'synthetic-token',
@@ -255,7 +265,7 @@ describe('login page orchestration', () => {
     const { container } = await renderLogin()
 
     await submitPassword(container)
-    providers.resolve([])
+    providers.resolve([passkeyProvider()])
     await providers.promise
     await nextTick()
 
@@ -664,7 +674,46 @@ describe('login page orchestration', () => {
     expect(useAuthStore().token).toBeNull()
   })
 
-  it('shows an error emitted by the current plugin AuthPage', async () => {
+  it.each([
+    {
+      name: 'Error instance',
+      payload: new Error('remote authorization failed'),
+      expected: 'remote authorization failed',
+    },
+    {
+      name: 'plain object with message',
+      payload: { message: '浏览器阻止了认证弹窗' },
+      expected: '浏览器阻止了认证弹窗',
+    },
+    {
+      name: 'plain object with detail',
+      payload: { detail: '认证窗口已关闭' },
+      expected: '认证窗口已关闭',
+    },
+    {
+      name: 'plain string',
+      payload: '认证已取消',
+      expected: '认证已取消',
+    },
+    {
+      name: 'API response payload',
+      payload: {
+        message: 'Request failed with status code 400',
+        response: { data: { message: 'OIDC 配置无效' }, status: 400 },
+      },
+      expected: 'OIDC 配置无效',
+    },
+    {
+      name: 'object without message falls back cleanly',
+      payload: { code: 'POPUP_BLOCKED' },
+      expected: '登录失败，请检查用户名、密码或验证码',
+    },
+    {
+      name: 'blank message object falls back cleanly',
+      payload: { message: '   ' },
+      expected: '登录失败，请检查用户名、密码或验证码',
+    },
+  ])('shows a readable error emitted by the current plugin AuthPage ($name)', async ({ payload, expected }) => {
     mocks.api.get.mockResolvedValue([
       {
         id: 'plugin:error',
@@ -674,13 +723,14 @@ describe('login page orchestration', () => {
         remote: { id: 'error', url: '/error/remoteEntry.js' },
       },
     ])
-    mocks.loadRemoteComponentFromModule.mockResolvedValue(failingAuthPage(new Error('remote authorization failed')))
+    mocks.loadRemoteComponentFromModule.mockResolvedValue(failingAuthPage(payload))
     await renderLogin()
 
     await fireEvent.click(await screen.findByRole('button', { name: 'Error Login' }))
     await fireEvent.click(await screen.findByRole('button', { name: 'Fail Plugin Login' }))
 
-    expect(await screen.findByText('remote authorization failed')).toBeInTheDocument()
+    expect(await screen.findByText(expected)).toBeInTheDocument()
+    expect(screen.queryByText('[object Object]')).not.toBeInTheDocument()
     expect(mocks.pluginApi.post).not.toHaveBeenCalled()
   })
 
@@ -948,6 +998,48 @@ describe('login page orchestration', () => {
     expect(mocks.api.post).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { name: 'empty provider list', providers: [] },
+    {
+      name: 'plugin-only providers without passkey',
+      providers: [
+        {
+          id: 'plugin:oidc',
+          type: 'plugin',
+          name: 'OIDC Login',
+          enabled: true,
+          remote: { id: 'oidc', url: '/oidc/remoteEntry.js' },
+        },
+      ],
+    },
+    { name: 'disabled system passkey provider', providers: [passkeyProvider(false)] },
+  ])('skips Conditional UI Passkey startup when passkey is unavailable ($name)', async ({ providers }) => {
+    const conditionalAvailability = vi.fn().mockResolvedValue(true)
+    const credentialGet = vi.fn()
+    vi.stubGlobal(
+      'PublicKeyCredential',
+      class PublicKeyCredentialStub {
+        static isConditionalMediationAvailable = conditionalAvailability
+      },
+    )
+    vi.stubGlobal('navigator', { credentials: { get: credentialGet } })
+    mocks.api.get.mockResolvedValue(providers)
+    const { container } = await renderLogin()
+
+    await waitFor(() => expect(mocks.api.get).toHaveBeenCalledWith('auth/providers'))
+    await nextTick()
+    await Promise.resolve()
+
+    expect(conditionalAvailability).not.toHaveBeenCalled()
+    expect(mocks.api.post).not.toHaveBeenCalledWith(
+      '/mfa/passkey/authenticate/start',
+      expect.anything(),
+      expect.anything(),
+    )
+    expect(credentialGet).not.toHaveBeenCalled()
+    expect(container.querySelector('.passkey-btn')).toBeNull()
+  })
+
   it('aborts an unfinished Conditional UI request when the page unmounts', async () => {
     let capturedSignal: AbortSignal | undefined
     const credentialGet = vi.fn((options: CredentialRequestOptions) => {
@@ -961,6 +1053,7 @@ describe('login page orchestration', () => {
       },
     )
     vi.stubGlobal('navigator', { credentials: { get: credentialGet } })
+    mocks.api.get.mockResolvedValue([passkeyProvider()])
     mocks.api.post.mockResolvedValue({
       options: JSON.stringify({ challenge: 'AQI' }),
       transaction_token: 'conditional-transaction',
@@ -982,6 +1075,7 @@ describe('login page orchestration', () => {
       },
     )
     vi.stubGlobal('navigator', { credentials: { get: vi.fn() } })
+    mocks.api.get.mockResolvedValue([passkeyProvider()])
     const { unmount } = await renderLogin()
     await waitFor(() => expect(PublicKeyCredential.isConditionalMediationAvailable).toHaveBeenCalledOnce())
 
@@ -1006,6 +1100,7 @@ describe('login page orchestration', () => {
       },
     )
     vi.stubGlobal('navigator', { credentials: { get: credentialGet } })
+    mocks.api.get.mockResolvedValue([passkeyProvider()])
     mocks.api.post.mockImplementation((url: string) => {
       if (url === '/mfa/passkey/authenticate/start') {
         return Promise.resolve({
