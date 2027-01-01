@@ -1293,7 +1293,7 @@ onBeforeUnmount(() => {
 
 .ll-mini-audio-compact__title {
   color: var(--mp-fg);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1302,7 +1302,7 @@ onBeforeUnmount(() => {
 
 .ll-mini-audio-compact__artist {
   color: var(--mp-muted-fg);
-  font-size: 0.7rem;
+  font-size: var(--mp-text-micro);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

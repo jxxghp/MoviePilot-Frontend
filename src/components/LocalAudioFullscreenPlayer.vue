@@ -815,7 +815,7 @@ onBeforeUnmount(() => {
 
 .ll-fs-audio__context-eyebrow {
   color: rgba(255, 255, 255, 0.76);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   font-weight: 600;
   letter-spacing: 0.04em;
   overflow: hidden;
@@ -830,7 +830,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.9);
-  font-size: 0.6875rem;
+  font-size: var(--mp-text-micro);
   font-weight: 700;
   letter-spacing: 0.06em;
   backdrop-filter: blur(12px);
@@ -857,7 +857,7 @@ onBeforeUnmount(() => {
   block-size: 38px;
   padding-inline: 12px 15px;
   border-radius: 999px;
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
 }
 
@@ -1006,7 +1006,7 @@ onBeforeUnmount(() => {
 .ll-fs-audio__title {
   margin: 0;
   color: #fff;
-  font-size: clamp(1.3rem, 2vw, 1.75rem);
+  font-size: clamp(var(--mp-text-page-title), 2vw, var(--mp-text-display));
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.015em;
@@ -1019,7 +1019,7 @@ onBeforeUnmount(() => {
 .ll-fs-audio__subtitle {
   margin: 0;
   color: rgba(255, 255, 255, 0.72);
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1042,7 +1042,7 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.9);
-  font-size: 0.8125rem;
+  font-size: var(--mp-text-subbody);
   cursor: pointer;
   backdrop-filter: blur(12px);
 }
@@ -1128,7 +1128,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   color: rgba(255, 255, 255, 0.6);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 500;
 }
 
@@ -1353,20 +1353,20 @@ onBeforeUnmount(() => {
 }
 
 .ll-fs-audio__lyric-primary {
-  font-size: clamp(1.25rem, 1.9vw, 1.68rem);
+  font-size: clamp(var(--mp-text-page-title), 1.9vw, var(--mp-text-display));
   font-weight: 700;
   line-height: 1.42;
   letter-spacing: -0.01em;
 }
 
 .ll-fs-audio__lyric-line.is-active .ll-fs-audio__lyric-primary {
-  font-size: clamp(1.45rem, 2.35vw, 2.05rem);
+  font-size: clamp(var(--mp-text-display), 2.35vw, var(--mp-text-hero));
   font-weight: 800;
   text-shadow: 0 4px 26px rgba(255, 255, 255, 0.28);
 }
 
 .ll-fs-audio__lyric-trans {
-  font-size: 0.95rem;
+  font-size: var(--mp-text-title);
   font-weight: 500;
   line-height: 1.45;
   opacity: 0.76;
@@ -1378,7 +1378,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.68);
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
   margin-block-end: 8px;
 }
@@ -1386,7 +1386,7 @@ onBeforeUnmount(() => {
 .ll-fs-audio__plain-line {
   margin: 0;
   color: rgba(255, 255, 255, 0.86);
-  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  font-size: clamp(var(--mp-text-title), 1.4vw, var(--mp-text-page-title));
   line-height: 1.75;
 }
 
@@ -1415,13 +1415,13 @@ onBeforeUnmount(() => {
 
 .ll-fs-audio__lyrics-empty-title {
   color: rgba(255, 255, 255, 0.84);
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 600;
 }
 
 .ll-fs-audio__lyrics-empty-sub {
   color: rgba(255, 255, 255, 0.5);
-  font-size: 0.875rem;
+  font-size: var(--mp-text-body);
 }
 
 /* 队列侧栏与移动端队列弹层 */
@@ -1453,13 +1453,13 @@ onBeforeUnmount(() => {
 
 .ll-fs-audio__queue-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--mp-text-title);
   font-weight: 700;
   color: #fff;
 }
 
 .ll-fs-audio__queue-count {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   color: rgba(255, 255, 255, 0.6);
 }
 
@@ -1521,7 +1521,7 @@ onBeforeUnmount(() => {
 }
 
 .ll-fs-audio__queue-name {
-  font-size: 0.9rem;
+  font-size: var(--mp-text-body);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1529,7 +1529,7 @@ onBeforeUnmount(() => {
 }
 
 .ll-fs-audio__queue-artist {
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   color: rgba(255, 255, 255, 0.6);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1537,7 +1537,7 @@ onBeforeUnmount(() => {
 }
 
 .ll-fs-audio__queue-dur {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   color: rgba(255, 255, 255, 0.56);
   flex-shrink: 0;
 }
@@ -1625,7 +1625,7 @@ onBeforeUnmount(() => {
 }
 
 .ll-fs-audio__mobile-mini-title {
-  font-size: 0.9375rem;
+  font-size: var(--mp-text-title);
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1633,7 +1633,7 @@ onBeforeUnmount(() => {
 }
 
 .ll-fs-audio__mobile-mini-sub {
-  font-size: 0.78rem;
+  font-size: var(--mp-text-caption);
   color: rgba(255, 255, 255, 0.68);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1645,7 +1645,7 @@ onBeforeUnmount(() => {
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
-  font-size: 0.72rem;
+  font-size: var(--mp-text-caption);
   font-weight: 600;
 }
 
@@ -1664,7 +1664,7 @@ onBeforeUnmount(() => {
 }
 
 .ll-fs-audio__mobile-lyrics-time {
-  font-size: 0.75rem;
+  font-size: var(--mp-text-caption);
   color: rgba(255, 255, 255, 0.62);
   min-inline-size: 40px;
 }
