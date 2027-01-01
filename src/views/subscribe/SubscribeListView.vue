@@ -1242,7 +1242,8 @@ defineExpose({
     @load="handleInfiniteLoad"
   >
     <template #loading>
-      <div class="d-flex align-center justify-center ga-2 py-4 text-medium-emphasis">
+      <!-- 该槽在 intersect 模式下始终渲染（兼作触底哨兵），仅在真正续载下一页时显示进度。 -->
+      <div v-if="loadingMore" class="d-flex align-center justify-center ga-2 py-4 text-medium-emphasis">
         <VProgressCircular indeterminate size="20" width="2.5" color="primary" />
         <span class="text-body-2">{{ t('common.loading') }}</span>
       </div>
