@@ -66,7 +66,7 @@ function selectSearchEntry(entry: SettingSearchEntry) {
 </script>
 
 <template>
-  <!-- 桌面端：左侧粘性分组导航与即时设置搜索 -->
+  <!-- 桌面端：粘性分组导航与即时设置搜索（纵向模式居右，水平模式居左） -->
   <aside v-if="isDesktop" class="mp-settings-sidebar" :aria-label="t('navItems.settings')">
     <VCard class="mp-settings-sidebar__card">
       <div class="mp-settings-sidebar__search">
@@ -248,11 +248,23 @@ function selectSearchEntry(entry: SettingSearchEntry) {
   flex: 0 0 15.25rem;
   inline-size: 15.25rem;
   position: sticky;
-  inset-block-start: 4.75rem;
+  inset-block-start: var(--mp-settings-sticky-top, 4.5rem);
   align-self: flex-start;
-  max-block-size: calc(100dvh - 5.75rem);
+  max-block-size: calc(100dvh - var(--mp-settings-sticky-top, 4.5rem) - 1rem);
   display: flex;
   flex-direction: column;
+  transition:
+    inset-block-start var(--shell-floating-navbar-motion-duration, 150ms)
+      var(--shell-floating-navbar-motion-easing, cubic-bezier(0.2, 0, 0, 1)),
+    max-block-size var(--shell-floating-navbar-motion-duration, 150ms)
+      var(--shell-floating-navbar-motion-easing, cubic-bezier(0.2, 0, 0, 1));
+}
+
+@media (960px <= width < 1200px) {
+  .mp-settings-sidebar {
+    flex-basis: 13.75rem;
+    inline-size: 13.75rem;
+  }
 }
 
 .mp-settings-sidebar__card {
@@ -270,7 +282,9 @@ function selectSearchEntry(entry: SettingSearchEntry) {
 
 .mp-settings-sidebar__scroll {
   flex: 1 1 auto;
+  min-block-size: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.625rem 0.5rem 0.875rem;
   scrollbar-width: thin;
 }

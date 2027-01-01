@@ -107,17 +107,27 @@ describe('setting page', () => {
     await waitFor(() => expect(registeredActiveTab().value).toBe('general'))
   })
 
-  it('切换设置分类时不调用 router.replace，避免触发路由守卫中断配置请求', async () => {
+  it('切换设置分类时不调用 router.replace，并在页面已滚动时回到顶部', async () => {
     mocks.route.query.tab = 'general'
-    await renderSettingPage()
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 420 })
+    try {
+      await renderSettingPage()
 
-    await fireEvent.click(screen.getByRole('button', { name: '媒体与刮削' }))
-    await waitFor(() => expect(registeredActiveTab().value).toBe('media'))
+      await fireEvent.click(screen.getByRole('button', { name: '媒体与刮削' }))
+      await waitFor(() => expect(registeredActiveTab().value).toBe('media'))
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
 
-    await fireEvent.click(screen.getByRole('button', { name: '存储与目录' }))
-    await waitFor(() => expect(registeredActiveTab().value).toBe('directory'))
+      scrollToSpy.mockClear()
+      await fireEvent.click(screen.getByRole('button', { name: '存储与目录' }))
+      await waitFor(() => expect(registeredActiveTab().value).toBe('directory'))
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'instant' })
 
-    expect(mocks.routerReplace).not.toHaveBeenCalled()
+      expect(mocks.routerReplace).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
+      scrollToSpy.mockRestore()
+    }
   })
 
   it('支持通过侧栏搜索环境变量名并跳转到目标分类', async () => {
@@ -146,7 +156,7 @@ describe('setting page', () => {
 
     try {
       await vi.advanceTimersByTimeAsync(40)
-      expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+      expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
       expect(target).toHaveClass('mp-setting-highlight')
 
       await vi.advanceTimersByTimeAsync(1900)

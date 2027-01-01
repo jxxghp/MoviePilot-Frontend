@@ -65,13 +65,13 @@ function markTabVisited(tab: SettingTabId) {
   visitedTabs.value = next
 }
 
-/** 保持注册给水平导航与原生容器的页签同步，网页纵向布局由左侧设置导航承担。 */
+/** 保持注册给水平导航与原生容器的页签同步，网页端由右侧设置导航与移动端切换条承担。 */
 const { registerHeaderTab } = useDynamicHeaderTab()
 const headerTabModel = computed<string>({
   get: () => activeTab.value,
   set: value => {
     const resolved = resolveSettingTab(value)
-    if (resolved) activeTab.value = resolved
+    if (resolved) handleSelectTab(resolved)
   },
 })
 
@@ -107,7 +107,7 @@ async function scrollAndHighlight(target: { sectionId?: string; settingKey?: str
   }
 
   if (!el || seq !== jumpSequence) return
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.scrollIntoView({ behavior: 'smooth', block: target.settingKey ? 'center' : 'start' })
   el.classList.remove('mp-setting-highlight')
   // 强制重排以支持连续定位同一区块时重播高亮动画。
   void el.offsetWidth
@@ -120,13 +120,18 @@ async function scrollAndHighlight(target: { sectionId?: string; settingKey?: str
 
 function handleJump(target: SettingJumpTarget) {
   if (target.tab !== activeTab.value) {
-    handleSelectTab(target.tab)
+    activeTab.value = target.tab
   }
   void scrollAndHighlight(target)
 }
 
 function handleSelectTab(tab: SettingTabId) {
+  if (tab === activeTab.value) return
   activeTab.value = tab
+  // 纵向或水平布局滚动到中下部后切换分类时回到顶部，避免新分类直接停留在中部或底部。
+  if (typeof window !== 'undefined' && window.scrollY > 0) {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
 }
 
 provide(SETTING_WORKBENCH_NAV_KEY, {
@@ -211,11 +216,39 @@ watch(
   </div>
 </template>
 
+<style lang="scss">
+.page-content-container > .main-content-wrapper:has(.mp-settings-workbench) {
+  inline-size: 100% !important;
+  min-inline-size: 0;
+}
+
+@media (width >= 960px) {
+  // 水平模式下应用主导航在顶部，设置导航回到左侧，右侧设置内容依然占满剩余宽度。
+  .layout-wrapper.layout-horizontal-nav-active .mp-settings-workbench {
+    flex-direction: row;
+  }
+}
+
+// 玻璃主题水平导航离顶后下移悬浮，粘性设置导航与锚点滚动需同步避让。
+html[data-theme='glass']
+  .layout-wrapper.layout-horizontal-nav-active.layout-navbar-floating-eligible.layout-navbar-away-from-top
+  .mp-settings-workbench {
+  --mp-settings-sticky-top: calc(
+    var(--layout-navbar-safe-area-top, env(safe-area-inset-top, 0px)) + 4rem +
+      var(--shell-floating-navbar-inset, 1rem) + 0.75rem
+  );
+}
+</style>
+
 <style scoped lang="scss">
 .mp-settings-workbench {
+  --mp-settings-sticky-top: calc(var(--layout-navbar-safe-area-top, env(safe-area-inset-top, 0px)) + 4.5rem);
+
   display: flex;
+  flex-direction: row-reverse;
   align-items: flex-start;
   gap: 1.5rem;
+  inline-size: 100%;
   min-block-size: 0;
   padding-block-end: var(--mp-bottom-clearance, 1.5rem);
 }
@@ -223,7 +256,6 @@ watch(
 .mp-settings-workspace {
   flex: 1 1 auto;
   min-inline-size: 0;
-  max-inline-size: 68rem;
 }
 
 .mp-settings-header {
@@ -301,10 +333,6 @@ watch(
     flex-direction: column;
     align-items: stretch;
     gap: 0;
-  }
-
-  .mp-settings-workspace {
-    max-inline-size: none;
   }
 
   .mp-settings-header {

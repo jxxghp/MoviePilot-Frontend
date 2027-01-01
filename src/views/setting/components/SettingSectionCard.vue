@@ -81,7 +81,7 @@ const { t } = useI18n()
 
 <style scoped lang="scss">
 .mp-setting-section-card {
-  scroll-margin-top: 6rem;
+  scroll-margin-top: max(6rem, calc(var(--mp-settings-sticky-top, 4.5rem) + 0.75rem));
   transition: box-shadow 220ms ease;
 }
 
