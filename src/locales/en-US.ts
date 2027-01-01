@@ -1235,29 +1235,45 @@ export default {
     },
   },
   settingTabs: {
+    general: {
+      title: 'General',
+      description: 'App domain, wallpapers, API token, GitHub auth, updates, and privacy sharing',
+    },
+    services: {
+      title: 'Downloaders & Media',
+      description: 'Manage downloaders, media servers, and the built-in local media library',
+    },
+    agent: {
+      title: 'AI Assistant',
+      description: 'LLM providers, multimodal voice, MCP servers, and AI automation',
+    },
     system: {
-      title: 'System',
-      description: 'Basic settings, agents, downloaders, media servers, and advanced settings',
+      title: 'General',
+      description: 'App domain, wallpapers, API token, GitHub auth, updates, and privacy sharing',
     },
     directory: {
-      title: 'Storage & Organization',
-      description: 'Storage, download and library directories, automatic classification, organization, and scraping',
+      title: 'Storage & Directories',
+      description: 'Storages, library directories, auto-classification, rename templates, and transfer engine',
+    },
+    media: {
+      title: 'Media & Scraping',
+      description: 'Media modules, recognition & cache, TMDB/Bangumi/Fanart sources, artwork rules, and music',
     },
     site: {
       title: 'Sites',
-      description: 'Site synchronization, site data refresh, site reset',
+      description: 'CookieCloud sync, site options, emulation & OCR, and site reset',
     },
     rule: {
       title: 'Resource Rules',
-      description: 'Custom rules, priority rule groups, download rules',
+      description: 'Custom rules, priority rule groups & diagnostics, download priority rules',
     },
     search: {
       title: 'Search & Download',
-      description: 'Search data sources (TheMovieDb, Douban, Bangumi), download task tags, search sites',
+      description: 'Search data sources, filter groups, download tags, and search sites',
     },
     subscribe: {
       title: 'Subscription',
-      description: 'Subscription sites, subscription mode, subscription rules, version upgrade rules',
+      description: 'Subscription mode, refresh intervals, subscribe/upgrade rules, and RSS sites',
     },
     scheduler: {
       title: 'Services',
@@ -1268,8 +1284,16 @@ export default {
       description: 'Torrent cache, media recognition data cache, image file cache management',
     },
     messaging: {
-      title: 'Messaging & Interactions',
-      description: 'Manage channel connections, outgoing notifications, and bot interactions',
+      title: 'Messaging & Alerts',
+      description: 'Channel connections, transfer notification aggregation, templates, scopes, and quiet hours',
+    },
+    network: {
+      title: 'Network & Security',
+      description: 'System proxy, GitHub/PIP mirrors, DNS over HTTPS, and image proxy allowlists',
+    },
+    maintenance: {
+      title: 'Data & Advanced',
+      description: 'Database backups, automatic data cleanup, logging, performance tuning, and developer flags',
     },
     about: {
       title: 'About',
@@ -3035,6 +3059,104 @@ export default {
     },
   },
   setting: {
+    workbench: {
+      searchPlaceholder: 'Search settings or env keys...',
+      searchResultsCount: '{count} matching settings',
+      searchEmpty: 'No matching settings found',
+      switchCategory: 'Switch category',
+      sectionJumpAria: 'Jump to section',
+      unsavedChanges: 'Unsaved',
+      resetChanges: 'Discard',
+      regenerateToken: 'Regenerate',
+      goToSecurityImageDomains: 'Manage safe image domains',
+      goToMediaScraping: 'Open Media & Scraping',
+      tags: {
+        dev: 'Advanced',
+      },
+      groups: {
+        core: 'Core & Services',
+        media: 'Media & Organization',
+        acquisition: 'Acquisition & Rules',
+        operations: 'Messaging & Operations',
+      },
+      anchors: {
+        appearance: 'Instance & Look',
+        security: 'API & Auth',
+        updates: 'Updates',
+        privacy: 'Community & Stats',
+        agentOverview: 'Overview',
+        agentModel: 'Model & Connection',
+        agentMultimodal: 'Multimodal & Voice',
+        agentAutomation: 'Tools & Automation',
+        rename: 'Rename Templates',
+        transferEngine: 'Transfer Engine',
+        mediaSources: 'Data Sources',
+        messagingAggregation: 'Aggregation',
+        networkProxy: 'Proxies & Mirrors',
+        networkSecurity: 'Image Allowlist',
+        maintenanceCleanup: 'Data Cleanup',
+        maintenanceLab: 'Performance & Dev',
+      },
+      sections: {
+        appearanceTitle: 'Instance & Appearance',
+        appearanceDesc: 'Configure your MoviePilot access domain and background wallpaper sources.',
+        securityTitle: 'API & Authorization',
+        securityDesc: 'Manage external API token, auxiliary user authentication, and GitHub rate-limit authorization.',
+        updatesTitle: 'Updates & Resources',
+        updatesDesc: 'Control application update checks, dev channel tracking, and automatic site resource updates.',
+        privacyTitle: 'Community & Telemetry',
+        privacyDesc: 'Toggle community medals and anonymous usage or sharing statistics.',
+        localLibraryBody:
+          'Manage built-in local or mounted media libraries, member access ratings, and indexing without deploying an external server.',
+        agentModelTitle: 'LLM Provider & Connection',
+        agentModelDesc: 'Select your LLM provider, credentials or OAuth sign-in, model, and runtime parameters.',
+        agentModelTuning: 'Reasoning & Request Tuning',
+        agentMultimodalTitle: 'Multimodal & Voice',
+        agentMultimodalDesc: 'Enable image inputs, speech-to-text transcription, and text-to-speech voice replies.',
+        agentAutomationTitle: 'External Tools & Automation',
+        agentAutomationDesc:
+          'Configure external MCP tool servers, failed-transfer AI takeover, and smart recommendations.',
+        renameTitle: 'Rename Templates',
+        renameDesc: 'Customize Jinja2 folder and file naming templates for movies, TV shows, and music.',
+        transferEngineTitle: 'Transfer Engine & File Safety',
+        transferEngineDesc:
+          'Tune transfer concurrency, retries, Reflink copies, fast mount monitoring, and isolated subprocess file operations.',
+        mediaRecognitionDesc:
+          'Configure default scraping source, TMDB locale, recognition order, metadata TTL, and global image cache.',
+        mediaSourcesTitle: 'Metadata & Image Sources',
+        mediaSourcesDesc:
+          'Configure domains, API keys, image proxies, and language priorities for TMDB, Bangumi, and Fanart.',
+        mediaMusicDesc:
+          'Configure AcoustID, track matching, release region/script priority, cover proxy, and music scraping.',
+        mediaLyricsDesc:
+          'Configure LRCLIB & AMLL lyric endpoints, batch timeout, retry cooldown, and simplified conversion.',
+        messagingAggregationTitle: 'Transfer Notification Aggregation',
+        messagingAggregationDesc:
+          'Batch movie, TV, and music transfer success or failure alerts to reduce notification noise.',
+        networkProxyTitle: 'Proxies & Package Mirrors',
+        networkProxyDesc: 'Configure global proxy and GitHub / PIP mirrors for faster plugin installs and syncing.',
+        networkSecurityTitle: 'Image Proxy Allowlists',
+        networkSecurityDesc:
+          'Restrict allowed remote image hosts and private CIDR ranges for the backend image cache proxy.',
+        backupDesc:
+          'Schedule automated database backups, set retention policies, and verify or delete existing snapshots.',
+        cleanupTitle: 'Automatic Cleanup & History Maintenance',
+        cleanupDesc: 'Set per-table retention days (0 keeps forever) or clear legacy transfer history records.',
+        logTitle: 'Logging',
+        logDesc: 'Adjust log verbosity, rotation size limits, backup counts, and output format.',
+        labTitle: 'Performance & Developer Options',
+        labDesc:
+          'Tune runtime acceleration, SQLite concurrency, and developer flags for plugin authoring and API docs.',
+        performanceGroup: 'Runtime & Performance',
+        developerGroup: 'Plugins & API Development',
+      },
+      cleanupGroups: {
+        messaging: 'Messages & Outbox',
+        transfer: 'Downloads & Transfers',
+        subscribe: 'Subscriptions & Sites',
+        agent: 'AI Assistant History',
+      },
+    },
     classification: {
       title: 'Media Auto Classification',
       description: 'Sort media into categories using matching rules.',

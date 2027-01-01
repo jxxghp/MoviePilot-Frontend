@@ -6,6 +6,7 @@ import { isMusicEnabled } from '@/utils/musicFeature'
 import { getMediaSourceCatalog, isMediaSourceCatalogLoaded, supportsMediaSourceType } from '@/utils/mediaId'
 import { getModuleCatalog, isModuleCatalogLoaded } from '@/composables/useModuleCatalog'
 import { hasAvailableRecommendSources } from '@/utils/recommendSources'
+import { SETTING_TABS } from '@/views/setting/settingCatalog'
 
 /** 构建当前语言与全局模式对应的主导航菜单。 */
 export function getNavMenus(t: Composer['t']): NavMenu[] {
@@ -238,52 +239,14 @@ export function getRecommendTabs(t: Composer['t']): NavMenuTabItem[] {
   ]
 }
 
-/** 返回系统设置页的配置标签。 */
+/** 返回系统设置页的配置标签（4 大业务分组共 12 个分类）。 */
 export function getSettingTabs(t: Composer['t']): NavMenuTabItem[] {
-  return [
-    {
-      title: t('settingTabs.system.title'),
-      icon: 'mdi-server-network',
-      tab: 'system',
-      description: t('settingTabs.system.description'),
-    },
-    {
-      title: t('settingTabs.directory.title'),
-      icon: 'mdi-folder',
-      tab: 'directory',
-      description: t('settingTabs.directory.description'),
-    },
-    {
-      title: t('settingTabs.site.title'),
-      icon: 'mdi-web',
-      tab: 'site',
-      description: t('settingTabs.site.description'),
-    },
-    {
-      title: t('settingTabs.rule.title'),
-      icon: 'mdi-filter',
-      tab: 'rule',
-      description: t('settingTabs.rule.description'),
-    },
-    {
-      title: t('settingTabs.search.title'),
-      icon: 'mdi-magnify',
-      tab: 'search',
-      description: t('settingTabs.search.description'),
-    },
-    {
-      title: t('settingTabs.subscribe.title'),
-      icon: 'mdi-rss',
-      tab: 'subscribe',
-      description: t('settingTabs.subscribe.description'),
-    },
-    {
-      title: t('settingTabs.messaging.title'),
-      icon: 'mdi-message-processing-outline',
-      tab: 'messaging',
-      description: t('settingTabs.messaging.description'),
-    },
-  ]
+  return SETTING_TABS.map(item => ({
+    title: t(item.titleKey),
+    icon: item.icon,
+    tab: item.tab,
+    description: t(item.descriptionKey),
+  }))
 }
 
 /** 返回媒体库页的业务标签。 */

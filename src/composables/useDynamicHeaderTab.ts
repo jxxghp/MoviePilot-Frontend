@@ -64,6 +64,8 @@ interface DynamicHeaderTabConfig {
   modelValue: string
   appendButtons?: DynamicHeaderTabButton[]
   routePath?: string
+  /** 网页端纵向布局使用页面自有侧栏导航时隐藏顶部页签条，仍保留水平导航与原生壳同步。 */
+  hideWebTabBar?: boolean
   onUpdateModelValue?: (value: string) => void
 }
 
@@ -92,18 +94,15 @@ export function useDynamicHeaderTab() {
     modelValue: Ref<string>
     appendButtons?: DynamicHeaderTabButton[]
     enableStateRestore?: boolean
+    hideWebTabBar?: boolean
   }) => {
     // 集成PWA状态恢复功能
     const enablePWARestore = config.enableStateRestore !== false // 默认启用
     const pwaTabState = enablePWARestore ? useTabStateRestore(config.modelValue.value) : null
 
-    // 标记是否已经初始化过，避免重复恢复状态
-    let isInitialized = false
-
     // 如果启用了PWA状态恢复，先尝试恢复状态（仅在首次初始化时）
-    if (pwaTabState && pwaTabState.activeTab.value && !isInitialized) {
+    if (pwaTabState && pwaTabState.activeTab.value) {
       config.modelValue.value = pwaTabState.activeTab.value
-      isInitialized = true
     }
 
     const tabConfig: DynamicHeaderTabConfig = {
@@ -112,6 +111,7 @@ export function useDynamicHeaderTab() {
       modelValue: config.modelValue.value,
       appendButtons: config.appendButtons,
       routePath: route.path,
+      hideWebTabBar: config.hideWebTabBar,
       onUpdateModelValue: (value: string) => {
         config.modelValue.value = value
         // 同步到PWA状态

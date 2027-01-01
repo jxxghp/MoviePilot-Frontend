@@ -1,11 +1,12 @@
 import SettingPage from '@/pages/setting.vue'
-import { waitFor } from '@testing-library/vue'
+import { fireEvent, screen, waitFor } from '@testing-library/vue'
 import { renderWithProviders } from '@tests/support/render'
 import type { Ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   registerHeaderTab: vi.fn(),
+  routerReplace: vi.fn().mockResolvedValue(undefined),
   route: null as unknown as { query: { tab: string | string[] | undefined } },
 }))
 
@@ -13,18 +14,15 @@ vi.mock('vue-router', async importOriginal => {
   const actual = await importOriginal<typeof import('vue-router')>()
   const { reactive } = await import('vue')
   mocks.route = reactive({ query: { tab: 'directory' as string | string[] | undefined } })
-  return { ...actual, useRoute: () => mocks.route }
+  return {
+    ...actual,
+    useRoute: () => mocks.route,
+    useRouter: () => ({ replace: mocks.routerReplace }),
+  }
 })
 
 vi.mock('@/composables/useDynamicHeaderTab', () => ({
   useDynamicHeaderTab: () => ({ registerHeaderTab: mocks.registerHeaderTab }),
-}))
-
-vi.mock('@/router/i18n-menu', () => ({
-  getSettingTabs: () => [
-    { title: '系统', icon: 'mdi-server-network', tab: 'system' },
-    { title: '目录', icon: 'mdi-folder', tab: 'directory' },
-  ],
 }))
 
 /** 返回设置页注册到页头的活动标签响应式引用。 */
@@ -36,12 +34,13 @@ function registeredActiveTab(): Ref<string> {
 
 /** 读取页头注册项中的设置标签列表。 */
 function registeredSettingTabs(): Array<{ tab: string }> {
-  const registration = mocks.registerHeaderTab.mock.calls[0]?.[0] as { items?: Ref<Array<{ tab: string }>> } | undefined
+  const registration = mocks.registerHeaderTab.mock.calls[0]?.[0] as
+    { items?: Ref<Array<{ tab: string }>>; hideWebTabBar?: boolean } | undefined
   expect(registration?.items).toBeDefined()
   return registration!.items!.value
 }
 
-/** 渲染设置页框架但不实例化各异步设置面板。 */
+/** 渲染设置工作台框架但不实例化各异步设置面板。 */
 async function renderSettingPage() {
   return renderWithProviders(SettingPage, {
     global: {
@@ -55,33 +54,69 @@ async function renderSettingPage() {
 describe('setting page', () => {
   beforeEach(() => {
     mocks.registerHeaderTab.mockReset()
+    mocks.routerReplace.mockReset().mockResolvedValue(undefined)
     mocks.route.query.tab = 'directory'
   })
 
-  it('响应有效的 route.query.tab 变化并忽略未知标签', async () => {
+  it('注册 12 个设置分类并隐藏网页纵向顶栏重复页签条', async () => {
+    await renderSettingPage()
+
+    const registration = mocks.registerHeaderTab.mock.calls[0]?.[0] as { hideWebTabBar?: boolean } | undefined
+    expect(registration?.hideWebTabBar).toBe(true)
+    expect(registeredSettingTabs().map(item => item.tab)).toEqual([
+      'general',
+      'services',
+      'agent',
+      'directory',
+      'media',
+      'site',
+      'rule',
+      'search',
+      'subscribe',
+      'messaging',
+      'network',
+      'maintenance',
+    ])
+  })
+
+  it('响应有效的 route.query.tab、兼容历史别名并忽略未知标签', async () => {
     await renderSettingPage()
     const activeTab = registeredActiveTab()
     expect(activeTab.value).toBe('directory')
 
+    mocks.route.query.tab = 'system'
+    await waitFor(() => expect(activeTab.value).toBe('general'))
+
+    mocks.route.query.tab = 'notification'
+    await waitFor(() => expect(activeTab.value).toBe('messaging'))
+
+    mocks.route.query.tab = 'advanced'
+    await waitFor(() => expect(activeTab.value).toBe('maintenance'))
+
     mocks.route.query.tab = 'classification'
-    await waitFor(() => expect(activeTab.value).toBe('directory'))
+    await waitFor(() => expect(activeTab.value).toBe('maintenance'))
 
     mocks.route.query.tab = 'missing'
-    await waitFor(() => expect(activeTab.value).toBe('directory'))
+    await waitFor(() => expect(activeTab.value).toBe('maintenance'))
   })
 
-  it('无效初始标签回退到第一个设置页', async () => {
+  it('无效初始标签回退到第一个设置分类 general', async () => {
     mocks.route.query.tab = 'missing'
     await renderSettingPage()
 
-    await waitFor(() => expect(registeredActiveTab().value).toBe('system'))
+    await waitFor(() => expect(registeredActiveTab().value).toBe('general'))
   })
 
-  it('不再把自动分类注册为设置页一级标签', async () => {
+  it('支持通过侧栏搜索环境变量名并跳转到目标分类', async () => {
+    mocks.route.query.tab = 'general'
     await renderSettingPage()
 
-    expect(registeredSettingTabs()).not.toEqual(
-      expect.arrayContaining([expect.objectContaining({ tab: 'classification' })]),
-    )
+    const searchInput = screen.getByPlaceholderText('搜索设置项或变量名...')
+    await fireEvent.update(searchInput, 'PROXY_HOST')
+
+    const resultButton = await screen.findByRole('button', { name: /代理服务器/ })
+    await fireEvent.click(resultButton)
+
+    await waitFor(() => expect(registeredActiveTab().value).toBe('network'))
   })
 })

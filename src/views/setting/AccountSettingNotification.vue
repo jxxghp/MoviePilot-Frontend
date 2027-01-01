@@ -23,6 +23,7 @@ import { useI18n } from 'vue-i18n'
 import { notificationSwitchDict } from '@/api/constants'
 import { useTheme } from 'vuetify'
 import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
+import SettingSectionCard from '@/views/setting/components/SettingSectionCard.vue'
 import { openSharedDialog } from '@/composables/useSharedDialog'
 import { useConfirm } from '@/composables/useConfirm'
 
@@ -520,314 +521,314 @@ useSilentSettingRefresh(loadPageData, {
 </script>
 
 <template>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.notification.templateConfigTitle') }}</VCardTitle>
-          <VCardSubtitle class="text-wrap">{{ t('setting.notification.templateConfigDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <div class="notification-template-grid">
-            <button
-              v-for="item in templateTypes"
-              :key="item.type"
-              type="button"
-              class="notification-template-card app-card-shell app-card-colorful mp-setting-card--interactive"
-              :style="getTemplateAccentStyle(item)"
-              @click="openEditor(item.type)"
-            >
-              <span class="template-card-icon">
-                <VIcon :icon="item.icon" size="24" />
-              </span>
-              <span class="template-card-copy">
-                <span class="template-card-title">{{ item.label }}</span>
-                <span class="template-card-subtitle">Jinja2</span>
-              </span>
-              <VIcon class="template-card-arrow" icon="mdi-chevron-right" size="22" />
-            </button>
+  <div class="mp-setting-stack">
+    <SettingSectionCard
+      anchor-id="messaging-templates"
+      icon="mdi-file-code-outline"
+      icon-color="primary"
+      :title="t('setting.notification.templateConfigTitle')"
+      :subtitle="t('setting.notification.templateConfigDesc')"
+      :body-padding="false"
+    >
+      <div class="pa-5" data-setting-key="NOTIFICATION_TEMPLATES">
+        <div class="notification-template-grid">
+          <button
+            v-for="item in templateTypes"
+            :key="item.type"
+            type="button"
+            class="notification-template-card app-card-shell app-card-colorful mp-setting-card--interactive"
+            :style="getTemplateAccentStyle(item)"
+            @click="openEditor(item.type)"
+          >
+            <span class="template-card-icon">
+              <VIcon :icon="item.icon" size="24" />
+            </span>
+            <span class="template-card-copy">
+              <span class="template-card-title">{{ item.label }}</span>
+              <span class="template-card-subtitle">Jinja2</span>
+            </span>
+            <VIcon class="template-card-arrow" icon="mdi-chevron-right" size="22" />
+          </button>
+        </div>
+      </div>
+      <div class="plugin-overrides-section">
+        <div class="plugin-overrides-header">
+          <div class="plugin-overrides-heading">
+            <div class="plugin-overrides-title">{{ t('setting.notification.pluginOverridesTitle') }}</div>
+            <div class="plugin-overrides-desc">{{ t('setting.notification.pluginOverridesDesc') }}</div>
           </div>
-        </VCardText>
-        <div class="plugin-overrides-section">
-          <div class="plugin-overrides-header">
-            <div class="plugin-overrides-heading">
-              <div class="plugin-overrides-title">{{ t('setting.notification.pluginOverridesTitle') }}</div>
-              <div class="plugin-overrides-desc">{{ t('setting.notification.pluginOverridesDesc') }}</div>
+        </div>
+        <div class="plugin-overrides-list">
+          <div class="plugin-override-row plugin-override-row--common">
+            <div class="plugin-override-main">
+              <div class="plugin-override-icon plugin-override-icon--common">
+                <VIcon icon="mdi-puzzle-outline" size="20" />
+              </div>
+              <div class="plugin-override-info">
+                <div class="plugin-override-title-row">
+                  <span class="plugin-override-name">{{ t('setting.notification.pluginCommonTitle') }}</span>
+                  <VChip size="x-small" variant="tonal" :color="pluginCommonConfigured ? 'primary' : undefined">
+                    {{
+                      t(
+                        pluginCommonConfigured
+                          ? 'setting.notification.pluginCommonCustomized'
+                          : 'setting.notification.pluginCommonDefault',
+                      )
+                    }}
+                  </VChip>
+                </div>
+                <div class="plugin-override-meta">
+                  {{ t('setting.notification.pluginCommonDesc') }}
+                </div>
+              </div>
+            </div>
+            <div class="plugin-override-actions">
+              <VBtn
+                size="small"
+                variant="tonal"
+                :disabled="Boolean(removingOverrideKey)"
+                @click="openCommonPluginEditor"
+              >
+                {{ t('setting.notification.editCommonTemplate') }}
+              </VBtn>
             </div>
           </div>
-          <div class="plugin-overrides-list">
-            <div class="plugin-override-row plugin-override-row--common">
+          <VAlert
+            v-if="pluginTypesError"
+            type="warning"
+            variant="tonal"
+            density="compact"
+            class="mx-5 my-3"
+            role="status"
+          >
+            <div class="d-flex align-center justify-space-between flex-wrap gap-2">
+              <span>{{ t('setting.notification.pluginOverridesLoadFailed') }}</span>
+              <VBtn size="small" variant="text" :loading="pluginTypesLoading" @click="loadPluginNotificationTypes">
+                {{ t('common.retry') }}
+              </VBtn>
+            </div>
+          </VAlert>
+          <div
+            v-else-if="pluginTypesLoading && !pluginTypes.plugins.length && !pluginTypes.orphans.length"
+            class="plugin-overrides-empty"
+          >
+            <VProgressCircular indeterminate size="18" width="2" color="primary" />
+          </div>
+          <template v-else>
+            <div v-if="!pluginTypes.plugins.length" class="plugin-overrides-empty">
+              <VIcon icon="mdi-puzzle-outline" size="18" class="plugin-overrides-empty-icon" />
+              <span>{{ t('setting.notification.pluginOverridesEmpty') }}</span>
+            </div>
+            <div v-for="plugin in pluginTypes.plugins" :key="plugin.plugin_id" class="plugin-override-row">
               <div class="plugin-override-main">
-                <div class="plugin-override-icon plugin-override-icon--common">
-                  <VIcon icon="mdi-puzzle-outline" size="20" />
+                <div class="plugin-override-icon">
+                  <img
+                    v-if="resolvePluginIcon(plugin)"
+                    :src="resolvePluginIcon(plugin)!"
+                    :alt="plugin.plugin_name"
+                    class="plugin-override-icon-img"
+                    @error="markPluginIconError(plugin)"
+                  />
+                  <VIcon v-else icon="mdi-puzzle-outline" size="20" />
                 </div>
                 <div class="plugin-override-info">
                   <div class="plugin-override-title-row">
-                    <span class="plugin-override-name">{{ t('setting.notification.pluginCommonTitle') }}</span>
-                    <VChip size="x-small" variant="tonal" :color="pluginCommonConfigured ? 'primary' : undefined">
+                    <span class="plugin-override-name">{{ plugin.plugin_name }}</span>
+                    <VChip size="x-small" variant="tonal" :color="plugin.configured ? 'primary' : undefined">
                       {{
                         t(
-                          pluginCommonConfigured
-                            ? 'setting.notification.pluginCommonCustomized'
-                            : 'setting.notification.pluginCommonDefault',
+                          plugin.configured
+                            ? 'setting.notification.pluginOverrideConfigured'
+                            : 'setting.notification.pluginOverrideInherited',
                         )
                       }}
                     </VChip>
                   </div>
                   <div class="plugin-override-meta">
-                    {{ t('setting.notification.pluginCommonDesc') }}
+                    <span class="plugin-override-id">{{ plugin.plugin_id }}</span>
+                    <span v-if="plugin.types.length" class="plugin-override-types">
+                      · {{ plugin.types.map(item => item.name).join(' / ') }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div class="plugin-override-actions">
+                <VBtn
+                  v-if="plugin.configured"
+                  size="small"
+                  variant="text"
+                  color="error"
+                  :disabled="Boolean(removingOverrideKey)"
+                  :loading="removingOverrideKey === buildPluginTemplateKey(plugin.plugin_id)"
+                  @click="clearPluginOverride(plugin)"
+                >
+                  {{ t('setting.notification.clearPluginOverride') }}
+                </VBtn>
+                <VBtn
+                  size="small"
+                  variant="tonal"
+                  :disabled="Boolean(removingOverrideKey)"
+                  @click="openPluginOverrideEditor(plugin)"
+                >
+                  {{ t('setting.notification.editPluginOverride') }}
+                </VBtn>
+              </div>
+            </div>
+            <div
+              v-for="orphanId in pluginTypes.orphans"
+              :key="orphanId"
+              class="plugin-override-row plugin-override-row--orphan"
+            >
+              <div class="plugin-override-main">
+                <div class="plugin-override-icon plugin-override-icon--orphan">
+                  <VIcon icon="mdi-puzzle-remove-outline" size="20" />
+                </div>
+                <div class="plugin-override-info">
+                  <div class="plugin-override-title-row">
+                    <span class="plugin-override-name">{{ orphanId }}</span>
+                    <VChip size="x-small" variant="tonal" color="warning">
+                      {{ t('setting.notification.pluginOverrideNotLoaded') }}
+                    </VChip>
+                  </div>
+                  <div class="plugin-override-meta">
+                    {{ t('setting.notification.pluginOverrideOrphanDesc') }}
                   </div>
                 </div>
               </div>
               <div class="plugin-override-actions">
                 <VBtn
                   size="small"
-                  variant="tonal"
+                  variant="text"
+                  color="error"
                   :disabled="Boolean(removingOverrideKey)"
-                  @click="openCommonPluginEditor"
+                  :loading="removingOverrideKey === buildPluginTemplateKey(orphanId)"
+                  @click="deleteOrphanOverride(orphanId)"
                 >
-                  {{ t('setting.notification.editCommonTemplate') }}
+                  {{ t('common.delete') }}
                 </VBtn>
               </div>
             </div>
-            <VAlert
-              v-if="pluginTypesError"
-              type="warning"
-              variant="tonal"
+          </template>
+        </div>
+      </div>
+    </SettingSectionCard>
+
+    <SettingSectionCard
+      anchor-id="messaging-scope"
+      icon="mdi-account-check-outline"
+      icon-color="info"
+      :title="t('setting.notification.scope')"
+      :subtitle="t('setting.notification.scopeDesc')"
+      :body-padding="false"
+    >
+      <div class="notification-scope-list" data-setting-key="NOTIFICATION_SCOPE">
+        <div class="notification-scope-header" aria-hidden="true">
+          <span>{{ t('setting.notification.messageType') }}</span>
+          <span>{{ t('setting.notification.scopeRange') }}</span>
+          <span>{{ t('setting.notification.missingUser') }}</span>
+        </div>
+        <div v-for="(item, index) in notificationSwitchs" :key="item.type || index" class="notification-scope-row">
+          <div class="notification-scope-type">
+            {{ getNotificationSwitchText(item.type) }}
+          </div>
+          <div class="notification-scope-range">
+            <span class="notification-scope-mobile-label">{{ t('setting.notification.scopeRange') }}</span>
+            <VRadioGroup
+              v-model="item.action"
+              :mobile-layout="false"
+              :aria-label="`${t('setting.notification.scopeRange')} · ${getNotificationSwitchText(item.type)}`"
+              inline
               density="compact"
-              class="mx-5 my-3"
-              role="status"
+              hide-details
+              class="notification-scope-radios"
             >
-              <div class="d-flex align-center justify-space-between flex-wrap gap-2">
-                <span>{{ t('setting.notification.pluginOverridesLoadFailed') }}</span>
-                <VBtn size="small" variant="text" :loading="pluginTypesLoading" @click="loadPluginNotificationTypes">
-                  {{ t('common.retry') }}
-                </VBtn>
-              </div>
-            </VAlert>
-            <div
-              v-else-if="pluginTypesLoading && !pluginTypes.plugins.length && !pluginTypes.orphans.length"
-              class="plugin-overrides-empty"
-            >
-              <VProgressCircular indeterminate size="18" width="2" color="primary" />
-            </div>
-            <template v-else>
-              <div v-if="!pluginTypes.plugins.length" class="plugin-overrides-empty">
-                <VIcon icon="mdi-puzzle-outline" size="18" class="plugin-overrides-empty-icon" />
-                <span>{{ t('setting.notification.pluginOverridesEmpty') }}</span>
-              </div>
-              <div v-for="plugin in pluginTypes.plugins" :key="plugin.plugin_id" class="plugin-override-row">
-                <div class="plugin-override-main">
-                  <div class="plugin-override-icon">
-                    <img
-                      v-if="resolvePluginIcon(plugin)"
-                      :src="resolvePluginIcon(plugin)!"
-                      :alt="plugin.plugin_name"
-                      class="plugin-override-icon-img"
-                      @error="markPluginIconError(plugin)"
-                    />
-                    <VIcon v-else icon="mdi-puzzle-outline" size="20" />
-                  </div>
-                  <div class="plugin-override-info">
-                    <div class="plugin-override-title-row">
-                      <span class="plugin-override-name">{{ plugin.plugin_name }}</span>
-                      <VChip size="x-small" variant="tonal" :color="plugin.configured ? 'primary' : undefined">
-                        {{
-                          t(
-                            plugin.configured
-                              ? 'setting.notification.pluginOverrideConfigured'
-                              : 'setting.notification.pluginOverrideInherited',
-                          )
-                        }}
-                      </VChip>
-                    </div>
-                    <div class="plugin-override-meta">
-                      <span class="plugin-override-id">{{ plugin.plugin_id }}</span>
-                      <span v-if="plugin.types.length" class="plugin-override-types">
-                        · {{ plugin.types.map(item => item.name).join(' / ') }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div class="plugin-override-actions">
-                  <VBtn
-                    v-if="plugin.configured"
-                    size="small"
-                    variant="text"
-                    color="error"
-                    :disabled="Boolean(removingOverrideKey)"
-                    :loading="removingOverrideKey === buildPluginTemplateKey(plugin.plugin_id)"
-                    @click="clearPluginOverride(plugin)"
-                  >
-                    {{ t('setting.notification.clearPluginOverride') }}
-                  </VBtn>
-                  <VBtn
-                    size="small"
-                    variant="tonal"
-                    :disabled="Boolean(removingOverrideKey)"
-                    @click="openPluginOverrideEditor(plugin)"
-                  >
-                    {{ t('setting.notification.editPluginOverride') }}
-                  </VBtn>
-                </div>
-              </div>
-              <div
-                v-for="orphanId in pluginTypes.orphans"
-                :key="orphanId"
-                class="plugin-override-row plugin-override-row--orphan"
+              <VRadio value="user" :label="t('setting.notification.operationUserOnly')" />
+              <VRadio value="admin" :label="t('setting.notification.adminOnly')" />
+              <VRadio value="user,admin" :label="t('setting.notification.userAndAdmin')" />
+              <VRadio value="all" :label="t('setting.notification.allUsers')" />
+            </VRadioGroup>
+          </div>
+          <div
+            class="notification-scope-policy"
+            :class="{ 'notification-scope-policy--disabled': !hasPersonalScope(item.action) }"
+          >
+            <span class="notification-scope-mobile-label">{{ t('setting.notification.missingUser') }}</span>
+            <VSelect
+              v-model="item.missing_user"
+              :items="missingUserItems"
+              :disabled="!hasPersonalScope(item.action)"
+              :aria-label="t('setting.notification.missingUser') + ' · ' + getNotificationSwitchText(item.type)"
+              :mobile-layout="false"
+              density="compact"
+              hide-details
+              class="notification-policy-select"
+            />
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveNotificationSwitchs"
               >
-                <div class="plugin-override-main">
-                  <div class="plugin-override-icon plugin-override-icon--orphan">
-                    <VIcon icon="mdi-puzzle-remove-outline" size="20" />
-                  </div>
-                  <div class="plugin-override-info">
-                    <div class="plugin-override-title-row">
-                      <span class="plugin-override-name">{{ orphanId }}</span>
-                      <VChip size="x-small" variant="tonal" color="warning">
-                        {{ t('setting.notification.pluginOverrideNotLoaded') }}
-                      </VChip>
-                    </div>
-                    <div class="plugin-override-meta">
-                      {{ t('setting.notification.pluginOverrideOrphanDesc') }}
-                    </div>
-                  </div>
-                </div>
-                <div class="plugin-override-actions">
-                  <VBtn
-                    size="small"
-                    variant="text"
-                    color="error"
-                    :disabled="Boolean(removingOverrideKey)"
-                    :loading="removingOverrideKey === buildPluginTemplateKey(orphanId)"
-                    @click="deleteOrphanOverride(orphanId)"
-                  >
-                    {{ t('common.delete') }}
-                  </VBtn>
-                </div>
-              </div>
-            </template>
-          </div>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.notification.scope') }}</VCardTitle>
-          <VCardSubtitle class="text-wrap">{{ t('setting.notification.scopeDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <div class="notification-scope-list">
-          <div class="notification-scope-header" aria-hidden="true">
-            <span>{{ t('setting.notification.messageType') }}</span>
-            <span>{{ t('setting.notification.scopeRange') }}</span>
-            <span>{{ t('setting.notification.missingUser') }}</span>
-          </div>
-          <div v-for="(item, index) in notificationSwitchs" :key="item.type || index" class="notification-scope-row">
-            <div class="notification-scope-type">
-              {{ getNotificationSwitchText(item.type) }}
+                {{ t('common.save') }}
+              </VBtn>
             </div>
-            <div class="notification-scope-range">
-              <span class="notification-scope-mobile-label">{{ t('setting.notification.scopeRange') }}</span>
-              <VRadioGroup
-                v-model="item.action"
-                :mobile-layout="false"
-                :aria-label="`${t('setting.notification.scopeRange')} · ${getNotificationSwitchText(item.type)}`"
-                inline
-                density="compact"
-                hide-details
-                class="notification-scope-radios"
+          </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <SettingSectionCard
+      anchor-id="messaging-schedule"
+      icon="mdi-clock-outline"
+      icon-color="success"
+      :title="t('setting.notification.sendTime')"
+      :subtitle="t('setting.notification.sendTimeDesc')"
+    >
+      <VRow>
+        <VCol cols="12" sm="6">
+          <VTextField
+            v-model="notificationTime.start"
+            :label="t('setting.notification.startTime')"
+            type="time"
+            prepend-inner-icon="mdi-clock-start"
+          />
+        </VCol>
+        <VCol cols="12" sm="6">
+          <VTextField
+            v-model="notificationTime.end"
+            :label="t('setting.notification.endTime')"
+            type="time"
+            prepend-inner-icon="mdi-clock-end"
+          />
+        </VCol>
+      </VRow>
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveNotificationTime"
               >
-                <VRadio value="user" :label="t('setting.notification.operationUserOnly')" />
-                <VRadio value="admin" :label="t('setting.notification.adminOnly')" />
-                <VRadio value="user,admin" :label="t('setting.notification.userAndAdmin')" />
-                <VRadio value="all" :label="t('setting.notification.allUsers')" />
-              </VRadioGroup>
-            </div>
-            <div
-              class="notification-scope-policy"
-              :class="{ 'notification-scope-policy--disabled': !hasPersonalScope(item.action) }"
-            >
-              <span class="notification-scope-mobile-label">{{ t('setting.notification.missingUser') }}</span>
-              <VSelect
-                v-model="item.missing_user"
-                :items="missingUserItems"
-                :disabled="!hasPersonalScope(item.action)"
-                :aria-label="t('setting.notification.missingUser') + ' · ' + getNotificationSwitchText(item.type)"
-                :mobile-layout="false"
-                density="compact"
-                hide-details
-                class="notification-policy-select"
-              />
+                {{ t('common.save') }}
+              </VBtn>
             </div>
           </div>
-        </div>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveNotificationSwitchs"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.notification.sendTime') }}</VCardTitle>
-          <VCardSubtitle class="text-wrap">{{ t('setting.notification.sendTimeDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <VRow>
-            <VCol cols="12" sm="6">
-              <VTextField
-                v-model="notificationTime.start"
-                :label="t('setting.notification.startTime')"
-                type="time"
-                prepend-inner-icon="mdi-clock-start"
-              />
-            </VCol>
-            <VCol cols="12" sm="6">
-              <VTextField
-                v-model="notificationTime.end"
-                :label="t('setting.notification.endTime')"
-                type="time"
-                prepend-inner-icon="mdi-clock-end"
-              />
-            </VCol>
-          </VRow>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveNotificationTime"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+  </div>
 </template>
 <style scoped>
 /* 通知发送范围：宽屏保持表格式三列对齐，窄屏切换为分块堆叠，避免单选与下拉挤压溢出。 */

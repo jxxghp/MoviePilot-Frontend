@@ -31,6 +31,7 @@ import ChannelInteractionExtension from '@/components/channel-platforms/ChannelI
 import { useDisplay } from 'vuetify'
 import { useToast } from 'vue-toastification'
 import NotificationChannelCard from '@/components/cards/NotificationChannelCard.vue'
+import SettingSectionCard from '@/views/setting/components/SettingSectionCard.vue'
 import { useModuleCatalog } from '@/composables/useModuleCatalog'
 import { openSharedDialog, type SharedDialogController } from '@/composables/useSharedDialog'
 import type { NativeStandaloneMenuBinding } from '@/native/standalone'
@@ -722,147 +723,144 @@ const nativeAddMenu = computed<NativeStandaloneMenuBinding>(() => ({
 </script>
 
 <template>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t(`channelSettings.${feature}Title`) }}</VCardTitle>
-          <VCardSubtitle class="text-wrap">{{ t(`channelSettings.${feature}Description`) }}</VCardSubtitle>
-          <template v-if="state === 'ready'" #append>
-            <span class="mp-setting-count">{{ cards.length }}</span>
-          </template>
-        </VCardItem>
-        <VProgressLinear v-if="state === 'loading'" indeterminate />
-        <VCardText v-else>
-          <VBtn v-if="state === 'error'" variant="text" :disabled="saving" @click="reload">
-            {{ t('channelSettings.reload') }}
-          </VBtn>
-          <template v-if="state === 'ready'">
-            <Draggable
-              v-if="cards.length"
-              :model-value="cards"
-              item-key="id"
-              handle=".channel-card-drag"
-              :disabled="saving || !settings?.orders || cards.length < 2"
-              :component-data="{ class: 'grid gap-3 grid-app-card' }"
-              @update:model-value="stageCardOrder"
-            >
-              <template #item="{ element: card }">
-                <div class="channel-card-wrap position-relative">
-                  <NotificationChannelCard
-                    class="h-100 w-100"
-                    :notification="card"
-                    :notifications="cards"
-                    :disabled="saving"
-                    :sortable="!!settings?.orders"
-                    :has-outer-action="feature === 'connection'"
-                    :outer-action-count="outerCardActionCount(card.id)"
-                    managed
-                    @edit="editFeature(card.id)"
-                  />
-                  <div v-if="outerCardActionCount(card.id)" class="channel-card-actions mp-setting-card__actions">
-                    <IconBtn
-                      v-if="canShowCardMenu(card.id)"
-                      class="mp-setting-card__action"
-                      :aria-label="t('channelSettings.moreActions', { name: card.name })"
-                      :title="t('channelSettings.moreActions', { name: card.name })"
-                      :disabled="saving"
-                      @click.stop
-                    >
-                      <VIcon icon="mdi-dots-vertical" />
-                      <VMenu activator="parent">
-                        <VList>
-                          <VListItem
-                            v-for="item in cardManagementOptions(card.id)"
-                            :key="item.value"
-                            :title="item.title"
-                            :prepend-icon="item.icon"
-                            @click="editFeature(card.id, item.value)"
-                          />
-                        </VList>
-                      </VMenu>
-                    </IconBtn>
-                    <IconBtn
-                      v-if="settings?.orders"
-                      class="mp-setting-card__action"
-                      :aria-label="t('channelSettings.dragCard')"
-                      :title="t('channelSettings.dragCard')"
-                      :disabled="saving || cards.length < 2"
-                      @click.stop
-                    >
-                      <VIcon class="channel-card-drag cursor-move" icon="mdi-drag" />
-                    </IconBtn>
-                    <DialogCloseBtn
-                      v-if="canRemoveCard(card.id)"
-                      inner-class="mp-setting-card__action mp-setting-card__action--danger"
-                      :aria-label="t('channelSettings.removeConnectionCard', { name: card.name })"
-                      :title="t('channelSettings.removeConnectionCard', { name: card.name })"
-                      :disabled="saving"
-                      @click="requestConnectionRemoval(card.id)"
-                    />
-                  </div>
-                </div>
-              </template>
-            </Draggable>
-            <div v-else class="mp-setting-empty">
-              <VIcon icon="mdi-message-off-outline" size="18" />
-              <span>{{ t('channelSettings.noConnections') }}</span>
-            </div>
-          </template>
-        </VCardText>
-        <div v-if="state === 'ready'" class="mp-setting-card-footer">
-          <VForm @submit.prevent="saveCards">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  v-if="feature === 'connection' || settings?.orders"
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  :loading="saving"
-                  :disabled="saving || (!newConnections.length && !orderChanged)"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-                <VBtn
-                  v-if="feature === 'connection'"
-                  color="success"
-                  variant="tonal"
-                  :aria-label="t('channelSettings.create')"
+  <SettingSectionCard
+    icon="mdi-connection"
+    icon-color="primary"
+    :title="t(`channelSettings.${feature}Title`)"
+    :subtitle="t(`channelSettings.${feature}Description`)"
+    :badge="state === 'ready' ? cards.length : undefined"
+    :body-padding="false"
+  >
+    <VProgressLinear v-if="state === 'loading'" indeterminate />
+    <div v-else class="pa-5">
+      <VBtn v-if="state === 'error'" variant="text" :disabled="saving" @click="reload">
+        {{ t('channelSettings.reload') }}
+      </VBtn>
+      <template v-if="state === 'ready'">
+        <Draggable
+          v-if="cards.length"
+          :model-value="cards"
+          item-key="id"
+          handle=".channel-card-drag"
+          :disabled="saving || !settings?.orders || cards.length < 2"
+          :component-data="{ class: 'grid gap-3 grid-app-card' }"
+          @update:model-value="stageCardOrder"
+        >
+          <template #item="{ element: card }">
+            <div class="channel-card-wrap position-relative">
+              <NotificationChannelCard
+                class="h-100 w-100"
+                :notification="card"
+                :notifications="cards"
+                :disabled="saving"
+                :sortable="!!settings?.orders"
+                :has-outer-action="feature === 'connection'"
+                :outer-action-count="outerCardActionCount(card.id)"
+                managed
+                @edit="editFeature(card.id)"
+              />
+              <div v-if="outerCardActionCount(card.id)" class="channel-card-actions mp-setting-card__actions">
+                <IconBtn
+                  v-if="canShowCardMenu(card.id)"
+                  class="mp-setting-card__action"
+                  :aria-label="t('channelSettings.moreActions', { name: card.name })"
+                  :title="t('channelSettings.moreActions', { name: card.name })"
                   :disabled="saving"
+                  @click.stop
                 >
-                  <VIcon icon="mdi-plus" />
-                  <VMenu activator="parent" close-on-content-click :native-menu="nativeAddMenu">
+                  <VIcon icon="mdi-dots-vertical" />
+                  <VMenu activator="parent">
                     <VList>
                       <VListItem
-                        v-for="choice in choices"
-                        :key="choice.value"
-                        :title="choice.title"
-                        @click="addConnection(choice.value, choice.title)"
+                        v-for="item in cardManagementOptions(card.id)"
+                        :key="item.value"
+                        :title="item.title"
+                        :prepend-icon="item.icon"
+                        @click="editFeature(card.id, item.value)"
                       />
                     </VList>
                   </VMenu>
-                </VBtn>
-              </div>
-              <div
-                v-if="feature === 'connection'"
-                class="mp-setting-toolbar__secondary mp-setting-toolbar__secondary--stack"
-              >
-                <VBtn
-                  color="info"
-                  variant="tonal"
-                  prepend-icon="mdi-shield-account-outline"
-                  @click="openSharedDialog(AuthorizationDialog)"
+                </IconBtn>
+                <IconBtn
+                  v-if="settings?.orders"
+                  class="mp-setting-card__action"
+                  :aria-label="t('channelSettings.dragCard')"
+                  :title="t('channelSettings.dragCard')"
+                  :disabled="saving || cards.length < 2"
+                  @click.stop
                 >
-                  {{ t('channelAuthorization.title') }}
-                </VBtn>
+                  <VIcon class="channel-card-drag cursor-move" icon="mdi-drag" />
+                </IconBtn>
+                <DialogCloseBtn
+                  v-if="canRemoveCard(card.id)"
+                  inner-class="mp-setting-card__action mp-setting-card__action--danger"
+                  :aria-label="t('channelSettings.removeConnectionCard', { name: card.name })"
+                  :title="t('channelSettings.removeConnectionCard', { name: card.name })"
+                  :disabled="saving"
+                  @click="requestConnectionRemoval(card.id)"
+                />
               </div>
             </div>
-          </VForm>
+          </template>
+        </Draggable>
+        <div v-else class="mp-setting-empty">
+          <VIcon icon="mdi-message-off-outline" size="18" />
+          <span>{{ t('channelSettings.noConnections') }}</span>
         </div>
-      </VCard>
-    </VCol>
-  </VRow>
+      </template>
+    </div>
+    <template v-if="state === 'ready'" #footer>
+      <VForm @submit.prevent="saveCards">
+        <div class="mp-setting-toolbar">
+          <div class="mp-setting-toolbar__group">
+            <VBtn
+              v-if="feature === 'connection' || settings?.orders"
+              type="submit"
+              color="primary"
+              class="mp-setting-toolbar__primary"
+              prepend-icon="mdi-content-save"
+              :loading="saving"
+              :disabled="saving || (!newConnections.length && !orderChanged)"
+            >
+              {{ t('common.save') }}
+            </VBtn>
+            <VBtn
+              v-if="feature === 'connection'"
+              color="success"
+              variant="tonal"
+              :aria-label="t('channelSettings.create')"
+              :disabled="saving"
+            >
+              <VIcon icon="mdi-plus" />
+              <VMenu activator="parent" close-on-content-click :native-menu="nativeAddMenu">
+                <VList>
+                  <VListItem
+                    v-for="choice in choices"
+                    :key="choice.value"
+                    :title="choice.title"
+                    @click="addConnection(choice.value, choice.title)"
+                  />
+                </VList>
+              </VMenu>
+            </VBtn>
+          </div>
+          <div
+            v-if="feature === 'connection'"
+            class="mp-setting-toolbar__secondary mp-setting-toolbar__secondary--stack"
+          >
+            <VBtn
+              color="info"
+              variant="tonal"
+              prepend-icon="mdi-shield-account-outline"
+              @click="openSharedDialog(AuthorizationDialog)"
+            >
+              {{ t('channelAuthorization.title') }}
+            </VBtn>
+          </div>
+        </div>
+      </VForm>
+    </template>
+  </SettingSectionCard>
 
   <VDialog
     v-model="editorOpen"
