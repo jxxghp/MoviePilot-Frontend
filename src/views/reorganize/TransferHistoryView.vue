@@ -2663,7 +2663,8 @@ const nativeGroupingMenu = computed<NativeStandaloneMenuBinding>(() => ({
       @load="loadMobileHistory"
     >
       <template #loading>
-        <div class="transfer-history-mobile-state transfer-history-mobile-state--loading">
+        <!-- 该槽在 intersect 模式下始终渲染（兼作触底哨兵），仅在真正续载下一页时显示进度。 -->
+        <div v-if="mobileLoading" class="transfer-history-mobile-state transfer-history-mobile-state--loading">
           <VProgressCircular indeterminate color="primary" size="26" width="3" />
         </div>
       </template>
