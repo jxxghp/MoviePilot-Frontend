@@ -107,6 +107,19 @@ describe('setting page', () => {
     await waitFor(() => expect(registeredActiveTab().value).toBe('general'))
   })
 
+  it('切换设置分类时不调用 router.replace，避免触发路由守卫中断配置请求', async () => {
+    mocks.route.query.tab = 'general'
+    await renderSettingPage()
+
+    await fireEvent.click(screen.getByRole('button', { name: '媒体与刮削' }))
+    await waitFor(() => expect(registeredActiveTab().value).toBe('media'))
+
+    await fireEvent.click(screen.getByRole('button', { name: '存储与目录' }))
+    await waitFor(() => expect(registeredActiveTab().value).toBe('directory'))
+
+    expect(mocks.routerReplace).not.toHaveBeenCalled()
+  })
+
   it('支持通过侧栏搜索环境变量名并跳转到目标分类', async () => {
     mocks.route.query.tab = 'general'
     await renderSettingPage()
@@ -118,5 +131,6 @@ describe('setting page', () => {
     await fireEvent.click(resultButton)
 
     await waitFor(() => expect(registeredActiveTab().value).toBe('network'))
+    expect(mocks.routerReplace).not.toHaveBeenCalled()
   })
 })

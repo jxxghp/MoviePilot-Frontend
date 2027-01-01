@@ -1,3 +1,4 @@
+import { CanceledError } from 'axios'
 import { invalidateSharedData } from '@/utils/sharedDataCache'
 import AccountSettingAgent from '@/views/setting/AccountSettingAgent.vue'
 import AccountSettingGeneral from '@/views/setting/AccountSettingGeneral.vue'
@@ -308,6 +309,41 @@ describe('split settings domain views', () => {
     await user.click(screen.getByRole('checkbox', { name: '音乐功能' }))
     expect(screen.queryByRole('heading', { name: '音乐设置' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '歌词服务' })).not.toBeInTheDocument()
+  })
+
+  it('AccountSettingMedia 在配置或刮削请求被取消时不误报读取失败提示', async () => {
+    mocks.apiGet.mockImplementation((url: string) => {
+      if (
+        url === 'system/env' ||
+        url === 'system/module-settings' ||
+        url === 'system/settings/describe/ScrapingSwitchs' ||
+        url === 'system/settings/describe/ScrapingArtwork'
+      ) {
+        return Promise.reject(new CanceledError('Navigation aborted'))
+      }
+      if (url === 'system/modules') return Promise.resolve([])
+      if (url === 'media/sources') return Promise.resolve([])
+      return Promise.resolve({})
+    })
+
+    await renderWithProviders(AccountSettingMedia, {
+      global: {
+        components: globalTestComponents,
+        stubs: {
+          ...globalTestStubs,
+          ScrapingPanel: { template: '<div data-testid="scraping-panel-stub" />' },
+        },
+      },
+    })
+
+    await waitFor(() => {
+      expect(mocks.apiGet).toHaveBeenCalledWith('system/env', undefined)
+      expect(mocks.apiGet).toHaveBeenCalledWith('system/module-settings', undefined)
+      expect(mocks.apiGet).toHaveBeenCalledWith('system/settings/describe/ScrapingSwitchs', expect.anything())
+    })
+    expect(screen.queryByText('无法读取系统设置，请重试。')).not.toBeInTheDocument()
+    expect(screen.queryByText('无法读取刮削设置，请重试。')).not.toBeInTheDocument()
+    expect(screen.queryByText('模块列表加载失败，请刷新后重试。')).not.toBeInTheDocument()
   })
 
   it('AccountSettingNetwork 支持直接添加安全图片域名并差量保存', async () => {

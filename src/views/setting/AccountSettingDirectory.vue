@@ -19,7 +19,6 @@ import { createStorageId, findStorage, storageReference } from '@/utils/storage'
 import SettingRow from '@/views/setting/components/SettingRow.vue'
 import SettingSectionCard from '@/views/setting/components/SettingSectionCard.vue'
 import { useEnvSection } from '@/views/setting/composables/useEnvSection'
-import { SETTING_WORKBENCH_NAV_KEY } from '@/views/setting/settingCatalog'
 import { useI18n } from 'vue-i18n'
 import { useToast } from 'vue-toastification'
 import { useTheme } from 'vuetify'
@@ -28,7 +27,6 @@ const musicEnabled = computed(isMusicEnabled)
 const { t } = useI18n()
 const { global: globalTheme } = useTheme()
 const { catalog: storageCatalog, loadStorageCatalog } = useStorageOptions()
-const workbenchNav = inject(SETTING_WORKBENCH_NAV_KEY, null)
 
 const props = defineProps({
   active: {
@@ -126,14 +124,6 @@ const renameEditorOptions = {
 function openClassificationSettings(): void {
   classificationDialogMounted.value = true
   classificationDialogOpen.value = true
-}
-
-function jumpToMediaScraping() {
-  workbenchNav?.navigateTo({
-    tab: 'media',
-    sectionId: 'media-recognition',
-    settingKey: 'SCRAP_SOURCE',
-  })
 }
 
 const movieRenameFormat = computed({
@@ -633,19 +623,6 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
       :title="t('setting.workbench.sections.renameTitle')"
       :subtitle="t('setting.workbench.sections.renameDesc')"
     >
-      <template v-if="workbenchNav" #header-extra>
-        <VBtn
-          size="small"
-          variant="tonal"
-          color="primary"
-          prepend-icon="mdi-movie-open-cog-outline"
-          append-icon="mdi-arrow-right"
-          @click="jumpToMediaScraping"
-        >
-          {{ t('setting.workbench.goToMediaScraping') }}
-        </VBtn>
-      </template>
-
       <VRow data-setting-key="RENAME_FORMAT">
         <VCol cols="12">
           <div class="rename-format-editor">

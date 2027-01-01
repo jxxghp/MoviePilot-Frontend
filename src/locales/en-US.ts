@@ -3061,7 +3061,6 @@ export default {
       resetChanges: 'Discard',
       regenerateToken: 'Regenerate',
       goToSecurityImageDomains: 'Manage safe image domains',
-      goToMediaScraping: 'Open Media & Scraping',
       tags: {
         dev: 'Advanced',
       },

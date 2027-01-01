@@ -221,8 +221,13 @@ const { t } = useI18n()
 
 @media (width <= 600px) {
   .mp-setting-section-card__header {
+    flex-wrap: wrap;
     padding-block: 0.9375rem 0.8125rem;
     padding-inline: 1rem;
+  }
+
+  .mp-setting-section-card__heading {
+    flex: 1 1 12rem;
   }
 
   .mp-setting-section-card__icon {

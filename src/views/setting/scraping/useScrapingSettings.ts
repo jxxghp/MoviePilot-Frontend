@@ -1,5 +1,5 @@
 import { computed, reactive, ref } from 'vue'
-import { ApiRequestError } from '@/api/client'
+import { ApiRequestError, isApiRequestCancellation } from '@/api/client'
 import { cloneDeep, isEqual } from 'lodash-es'
 import {
   musicPolicy,
@@ -77,7 +77,7 @@ export function useScrapingSettings() {
     const [strategies, preferences] = await Promise.allSettled([readSwitches(), readArtwork()])
     loading.value = false
     if (strategies.status === 'rejected') {
-      loadFailed.value = true
+      if (!isApiRequestCancellation(strategies.reason)) loadFailed.value = true
       return
     }
     loadFailed.value = false
@@ -86,7 +86,7 @@ export function useScrapingSettings() {
     switchesRevision = strategies.value.revision
 
     if (preferences.status === 'rejected') {
-      artworkStatus.value = 'error'
+      if (!isApiRequestCancellation(preferences.reason)) artworkStatus.value = 'error'
       return
     }
     const latest = preferences.value

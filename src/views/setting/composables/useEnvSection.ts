@@ -1,6 +1,6 @@
 import { cloneDeep, isEqual } from 'lodash-es'
 import api from '@/api'
-import { isApiBusinessFailure, isApiResponse } from '@/api/client'
+import { isApiBusinessFailure, isApiRequestCancellation, isApiResponse } from '@/api/client'
 import { getSharedConfiguration } from '@/api/configuration'
 import { invalidateSharedDataKey } from '@/utils/sharedDataCache'
 
@@ -62,6 +62,7 @@ export function useEnvSection<T extends Record<string, unknown>>(defaults: T, op
       loadError.value = false
       return result
     } catch (error) {
+      if (isApiRequestCancellation(error)) return null
       loadError.value = true
       console.log(error)
       return null

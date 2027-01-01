@@ -3007,7 +3007,6 @@ export default {
       resetChanges: '放弃修改',
       regenerateToken: '重新生成',
       goToSecurityImageDomains: '前往管理安全图片域名',
-      goToMediaScraping: '前往媒体与刮削',
       tags: {
         dev: '进阶',
       },

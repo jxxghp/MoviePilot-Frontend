@@ -1,6 +1,7 @@
 <!-- eslint-disable sonarjs/no-duplicate-string -->
 <script setup lang="ts">
 import api from '@/api'
+import { isApiRequestCancellation } from '@/api/client'
 import { getSystemSetting } from '@/api/systemSettings'
 import { useMediaSources, loadMediaSources } from '@/composables/useMediaSources'
 import { useModuleCatalog } from '@/composables/useModuleCatalog'
@@ -45,6 +46,7 @@ const musicModules = ['MusicBrainzModule', 'ListenBrainzModule', 'TheAudioDbModu
 
 const moduleSettings = ref<ModuleSettingInfo[]>([])
 const moduleSettingsLoaded = ref(false)
+const moduleSettingsLoadFailed = ref(false)
 const pendingModules = ref(new Map<string, boolean>())
 let moduleToggleRequest: Promise<void> = Promise.resolve()
 
@@ -143,8 +145,11 @@ async function loadModuleSettings() {
     const result = await api.get<{ modules?: ModuleSettingInfo[] }>('system/module-settings')
     moduleSettings.value = (result.modules ?? []).filter(item => !coreModules.includes(item.id))
     moduleSettingsLoaded.value = true
+    moduleSettingsLoadFailed.value = false
   } catch (error) {
+    if (isApiRequestCancellation(error)) return
     moduleSettingsLoaded.value = false
+    moduleSettingsLoadFailed.value = true
     console.log(error)
   }
 }
@@ -380,7 +385,7 @@ useSilentSettingRefresh(
         </SettingRow>
       </div>
 
-      <VAlert v-if="!moduleSettingsLoaded" type="warning" variant="tonal">
+      <VAlert v-if="moduleSettingsLoadFailed" type="warning" variant="tonal">
         <div class="d-flex align-center justify-space-between flex-wrap gap-2">
           <span>{{ t('setting.system.modulesLoadFailed') }}</span>
           <VBtn size="small" variant="text" @click="loadModuleSettings">{{ t('common.retry') }}</VBtn>
@@ -388,7 +393,7 @@ useSilentSettingRefresh(
       </VAlert>
 
       <VSelect
-        v-else-if="mediaModules.length"
+        v-else-if="moduleSettingsLoaded && mediaModules.length"
         class="media-modules"
         multiple
         :mobile-layout="false"

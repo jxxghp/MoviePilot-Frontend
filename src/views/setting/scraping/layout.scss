@@ -16,7 +16,7 @@
     text-align: start;
   }
 
-  .rule-row .v-select {
+  .v-select {
     --app-field-radius: 10px;
     --v-input-control-height: 36px;
     --field-inset: 8px;
@@ -39,6 +39,18 @@
       font-size: var(--mp-icon-sm);
       margin-inline-start: 0;
     }
+  }
+
+  .scraping-pref-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .scraping-pref-field__label {
+    color: var(--mp-muted-fg);
+    font-size: var(--mp-text-caption);
+    line-height: 1.35;
   }
 
   .font-mono {
@@ -307,14 +319,6 @@
   }
 
   @container (width < 390px) {
-    .rule-row .origin .v-select {
-      --field-gap: 3px;
-      --field-inset: 4px;
-
-      .v-field {
-        font-size: var(--mp-text-caption);
-      }
-    }
     .toolbar:lang(en) {
       .v-tab {
         font-size: var(--mp-text-caption);
@@ -334,6 +338,14 @@
   }
 
   @container (width < 340px) {
+    .v-select {
+      --field-gap: 3px;
+      --field-inset: 6px;
+
+      .v-field {
+        font-size: var(--mp-text-caption);
+      }
+    }
     .kind {
       font-size: var(--mp-text-subbody);
       max-inline-size: calc(46cqi - 40px);
@@ -370,45 +382,26 @@
   }
   @container (width <= 760px) {
     .season-rules .entry {
-      grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.12fr) minmax(0, 1.23fr);
-      gap: 7px 8px;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 10px 12px;
     }
     .season-rules .kind {
-      gap: 6px;
-      grid-column: 1 / 3;
-    }
-    .season-rules .origin {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      .fixed-value {
-        justify-content: flex-end;
-      }
-      .mobile-label {
-        display: none;
-      }
-      .v-select {
-        inline-size: 100%;
-      }
+      gap: 8px;
+      grid-column: 1 / -1;
     }
     .season-rules .nfo {
-      .kind {
-        grid-column: 1 / -1;
-      }
       .origin {
         display: none;
       }
       .naming {
-        display: block;
-        grid-column: auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        grid-column: 1 / -1;
       }
     }
-    .season-rules :is(.position, .naming, .write) {
+    .season-rules :is(.origin, .position, .naming, .write) {
       align-self: start;
-    }
-    .season-rules .rule-row .v-select {
-      --field-inset: 5px;
-      --field-gap: 3px;
     }
   }
   @container (width < 340px) {
@@ -416,9 +409,9 @@
       --gutter: 6px;
     }
     .season-rules .entry {
-      gap: 6px;
+      gap: 8px;
     }
-    .season-rules .rule-row :is(.v-field, .fixed-value) {
+    .season-rules .rule-row .fixed-value {
       font-size: var(--mp-text-caption);
     }
   }

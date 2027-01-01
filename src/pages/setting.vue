@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
 import { nativeChromeActive } from '@/native/layout'
 import { getSettingTabs } from '@/router/i18n-menu'
@@ -16,7 +16,6 @@ import {
 
 const { t } = useI18n()
 const route = useRoute()
-const router = useRouter()
 
 // 设置页各业务类目按需拆包，切换类目时只下载目标面板代码。
 const AccountSettingGeneral = defineAsyncComponent(() => import('@/views/setting/AccountSettingGeneral.vue'))
@@ -126,9 +125,6 @@ function handleJump(target: SettingJumpTarget) {
 
 function handleSelectTab(tab: SettingTabId) {
   activeTab.value = tab
-  if (route.query.tab !== tab) {
-    void router.replace({ query: { ...route.query, tab } }).catch(() => {})
-  }
 }
 
 provide(SETTING_WORKBENCH_NAV_KEY, {
