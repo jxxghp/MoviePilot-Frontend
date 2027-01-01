@@ -286,6 +286,10 @@ describe('本地媒体库', () => {
     expect(await screen.findByText('曲目列表')).toBeTruthy()
     expect(await screen.findByText('测试艺人')).toBeTruthy()
     expect(screen.queryByText(/Snull|Enull/u)).toBeNull()
+    expect(screen.queryByRole('button', { name: '标为已看' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '标为未看' })).toBeNull()
+    expect(screen.getByRole('button', { name: '收藏' })).toBeTruthy()
+    expect(container.querySelector('.ll-media-action-secondary--single')).not.toBeNull()
     await fireEvent.click(await screen.findByRole('button', { name: '继续播放' }))
     await waitFor(() =>
       expect(calls.get).toHaveBeenCalledWith('mediaserver/stream-info', {
@@ -2123,5 +2127,46 @@ describe('本地媒体库', () => {
     await router.push('/media-library/local')
     await waitFor(() => expect(libraryCalls).toBe(2))
     await waitFor(() => expect(screen.queryByText('正在建立媒体库索引，完成后会自动显示内容。')).toBeNull())
+  })
+
+  it('音乐单曲详情隐藏标为已看按钮与观看状态规格项，保留播放与收藏按钮', async () => {
+    calls.get.mockImplementation((url: string) => {
+      if (url.endsWith('/library')) return [{ id: 'music', name: '音乐' }]
+      if (url.endsWith('/detail')) {
+        return {
+          item_id: 'track-1',
+          item_type: 'Audio',
+          title: '床边故事',
+          artist: '周杰伦',
+          album: '周杰伦的床边故事',
+          year: 2016,
+          duration_ms: 225000,
+          played: false,
+          media_sources: [
+            {
+              id: 'src-flac',
+              name: '01 床边故事.flac',
+              container: 'flac',
+              size: 28 * 1024 * 1024,
+              streams: [{ index: 0, type: 'audio', codec: 'flac', channels: 2, channel_layout: 'stereo' }],
+            },
+          ],
+        }
+      }
+      return { items: [], total_count: 0, has_more: false }
+    })
+
+    const { container } = await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=music&item=track-1',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+
+    expect(await screen.findByRole('heading', { name: '床边故事' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '立即播放' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '收藏' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '标为已看' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '标为未看' })).toBeNull()
+    expect(screen.queryByText('观看状态')).toBeNull()
+    expect(container.querySelector('.ll-media-action-secondary--single')).not.toBeNull()
   })
 })

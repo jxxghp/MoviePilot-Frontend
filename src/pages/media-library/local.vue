@@ -495,6 +495,10 @@ const isSeriesView = computed(() => parent.value?.item_type === 'Series')
 const isSeasonView = computed(() => parent.value?.item_type === 'Season')
 const isAlbumView = computed(() => parent.value?.item_type === 'MusicAlbum')
 const isAudioDetail = computed(() => detail.value?.item_type === 'Audio')
+/** 音乐专辑与单曲详情无观看语义，隐藏标记已看/未看按钮及观看状态规格项。 */
+const isMusicDetail = computed(
+  () => isAlbumView.value || isAudioDetail.value || currentItem.value?.item_type === 'MusicArtist',
+)
 const isEpisodeLandscapeHero = computed(
   () => detail.value?.item_type === 'Episode' && Boolean(detail.value.thumb || detail.value.backdrop),
 )
@@ -835,18 +839,20 @@ const mediaSpecGridItems = computed(() => {
       mono: true,
     })
   }
-  const progressPercent = item.played_percentage ? Math.min(100, Math.round(item.played_percentage)) : 0
-  const watchStatusText = item.played
-    ? t('localLibrary.played')
-    : progressPercent >= 1
-      ? `${progressPercent}%`
-      : t('localLibrary.unplayed')
-  rows.push({
-    icon: item.played ? 'mdi-check-circle-outline' : 'mdi-eye-outline',
-    label: t('localLibrary.watchStatus'),
-    value: watchStatusText,
-    mono: true,
-  })
+  if (!isAudioDetail.value) {
+    const progressPercent = item.played_percentage ? Math.min(100, Math.round(item.played_percentage)) : 0
+    const watchStatusText = item.played
+      ? t('localLibrary.played')
+      : progressPercent >= 1
+        ? `${progressPercent}%`
+        : t('localLibrary.unplayed')
+    rows.push({
+      icon: item.played ? 'mdi-check-circle-outline' : 'mdi-eye-outline',
+      label: t('localLibrary.watchStatus'),
+      value: watchStatusText,
+      mono: true,
+    })
+  }
   if (activeFolderName.value) {
     rows.push({
       icon: 'mdi-folder-play-outline',
@@ -2503,7 +2509,7 @@ onBeforeUnmount(() => {
                 {{ formatHeroPlayLabel(nextPlayableItem) }}
               </VBtn>
 
-              <div class="ll-media-action-secondary">
+              <div class="ll-media-action-secondary" :class="{ 'll-media-action-secondary--single': isMusicDetail }">
                 <VBtn
                   class="ll-media-action-btn"
                   :disabled="writing"
@@ -2518,6 +2524,7 @@ onBeforeUnmount(() => {
                   {{ currentItem.favorite ? t('localLibrary.unfavorite') : t('localLibrary.favorite') }}
                 </VBtn>
                 <VBtn
+                  v-if="!isMusicDetail"
                   class="ll-media-action-btn"
                   :disabled="writing"
                   :color="currentItem.played ? 'success' : 'info'"
@@ -3867,6 +3874,10 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--media-action-gap);
+}
+
+.ll-media-action-secondary--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* 标语与简介：对齐 MediaDetailView.vue 的无框排布与玻璃主题自动衬底 */
