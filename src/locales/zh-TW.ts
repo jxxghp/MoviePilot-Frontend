@@ -6,14 +6,6 @@ export default {
     'preparing': '正在建立媒體庫索引，完成後會自動顯示內容。',
     'sourceLocal': '本地',
     'sourceLocalFull': '本地媒體庫',
-    'ugreenInternal': {
-      'title': '該掛載方式不支援播放',
-      'body':
-        '此綠聯媒體庫使用「綠聯 NAS 帳號」方式掛載，此方式不支援在 MoviePilot 播放。如需播放，請在「設定 → 系統 → 媒體伺服器」中以「媒體庫服務（Emby 相容）」方式重新新增綠聯媒體庫。',
-      'continue': '仍然存取',
-      'addLibrary': '新增媒體庫',
-      'dontRemind': '不再提醒',
-    },
     'source': '媒體伺服器',
     'allServers': '全部伺服器',
     'folder': '媒體庫',

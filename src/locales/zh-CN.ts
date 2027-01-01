@@ -6,14 +6,6 @@ export default {
     'preparing': '正在建立媒体库索引，完成后会自动显示内容。',
     'sourceLocal': '本地',
     'sourceLocalFull': '本地媒体库',
-    'ugreenInternal': {
-      'title': '该挂载方式不支持播放',
-      'body':
-        '该绿联媒体库使用「绿联 NAS 账号」方式挂载，此方式不支持在 MoviePilot 中播放。如需播放，请在「设置 → 系统 → 媒体服务器」中以「媒体库服务（Emby 兼容）」方式重新添加绿联媒体库。',
-      'continue': '仍然访问',
-      'addLibrary': '添加媒体库',
-      'dontRemind': '不再提醒',
-    },
     'source': '媒体服务器',
     'allServers': '全部服务器',
     'folder': '媒体库',

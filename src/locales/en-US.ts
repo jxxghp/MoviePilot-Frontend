@@ -7,14 +7,6 @@ export default {
     'preparing': 'Building the library index. Items will appear automatically.',
     'sourceLocal': 'Local',
     'sourceLocalFull': 'Local library',
-    'ugreenInternal': {
-      'title': 'Playback is not supported for this mount method',
-      'body':
-        'This UGREEN library is mounted with the UGREEN NAS account method, which cannot play in MoviePilot. To enable playback, add the UGREEN library again with the Media Library Service (Emby compatible) method in Settings → System → Media Servers.',
-      'continue': 'Continue anyway',
-      'addLibrary': 'Add library',
-      'dontRemind': "Don't remind again",
-    },
     'source': 'Media server',
     'allServers': 'All servers',
     'folder': 'Media library',
