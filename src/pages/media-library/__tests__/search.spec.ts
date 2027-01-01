@@ -80,7 +80,10 @@ describe('媒体库全局搜索结果', () => {
     window.addEventListener('moviepilot:playback-open', event => playbackEvents.push(event as CustomEvent))
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
-      initialState: { globalSettings: { data: { GLOBAL_IMAGE_CACHE: false }, initialized: true } },
+      initialState: {
+        user: { permissions: { library: true } },
+        globalSettings: { data: { GLOBAL_IMAGE_CACHE: false }, initialized: true },
+      },
       global: { stubs: searchGlobalStubs },
     })
 
@@ -139,6 +142,7 @@ describe('媒体库全局搜索结果', () => {
     })
     const user = userEvent.setup()
     await renderWithProviders(SearchPage, {
+      initialState: { user: { permissions: { library: true } } },
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
       global: { stubs: searchGlobalStubs },
     })
@@ -182,6 +186,7 @@ describe('媒体库全局搜索结果', () => {
       ...libraryItems,
     ])
     const { router } = await renderWithProviders(SearchPage, {
+      initialState: { user: { permissions: { library: true } } },
       initialRoute: '/media-library/search?query=山',
       global: { stubs: searchGlobalStubs },
     })
@@ -225,6 +230,7 @@ describe('媒体库全局搜索结果', () => {
     })
 
     const { router } = await renderWithProviders(SearchPage, {
+      initialState: { user: { permissions: { library: true } } },
       initialRoute: '/media-library/search?query=希望',
       global: { stubs: searchGlobalStubs },
     })
@@ -239,7 +245,10 @@ describe('媒体库全局搜索结果', () => {
   it('关闭音乐后不显示音乐筛选项且只查询影视', async () => {
     await renderWithProviders(SearchPage, {
       initialRoute: { path: '/media-library/search', query: { query: '星际穿越' } },
-      initialState: { globalSettings: { data: { MUSIC_ENABLE: false }, initialized: true } },
+      initialState: {
+        user: { permissions: { library: true } },
+        globalSettings: { data: { MUSIC_ENABLE: false }, initialized: true },
+      },
       global: { stubs: searchGlobalStubs },
     })
 

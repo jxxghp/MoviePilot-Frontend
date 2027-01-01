@@ -5121,6 +5121,8 @@ export default {
         manage: 'Manage',
         manageDesc: 'Access download management and site management etc.',
         agent: 'AI assistant',
+        library: 'Media library',
+        libraryDesc: 'Browse, favorite and play library items',
         agentDesc: 'Assistant chat entry and usage permission',
         categoryTitle: 'Permission Categories',
         categoryHint: 'Enable a category first, then choose the concrete features available in it',

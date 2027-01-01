@@ -6,6 +6,9 @@ import { createSessionRequest } from '@/utils/sharedDataCache'
 import { DEFAULT_PERMISSIONS, sessionPermissions } from '@/utils/permission'
 
 const userHydration = createSessionRequest<boolean>()
+// Pinia 恢复旧快照时会合并缺省值，无法靠字段存在性区分旧快照和明确撤销。
+// 每个浏览器会话首次访问时重新确认一次，登录响应已经包含最新权限。
+const verifiedUsers = new WeakSet<object>()
 
 export const useUserStore = defineStore('user', {
   state: (): userState => ({
@@ -54,21 +57,23 @@ export const useUserStore = defineStore('user', {
       this.setAvatar(payload.avatar)
       this.setLevel(payload.level)
       this.setPermissions(payload.permissions)
+      verifiedUsers.add(this)
     },
     /** 令牌仍在但本地用户快照缺失时，从服务端补回当前账号身份与权限并落盘。 */
     async ensureCurrentUserLoaded(): Promise<boolean> {
-      if (this.userID >= 0) return true
+      const ready = () => this.userID >= 0 && verifiedUsers.has(this)
+      if (ready()) return true
       return userHydration.run(this, async (signal, isCurrent) => {
         try {
           // 按需动态引入 api，避免 stores/index -> auth -> user -> api -> stores 的顶层循环依赖。
           const { default: api } = await import('@/api')
-          if (!isCurrent() || this.userID >= 0) return false
+          if (!isCurrent() || ready()) return false
           const current = await api.get<User>('user/current', {
             signal,
             feedback: 'silent',
             skipNavigationCancellation: true,
           })
-          if (!isCurrent() || this.userID >= 0 || !current || typeof current.id !== 'number') return false
+          if (!isCurrent() || ready() || !current || typeof current.id !== 'number') return false
           this.loginUser({
             superUser: Boolean(current.is_superuser),
             userID: current.id,
@@ -85,6 +90,7 @@ export const useUserStore = defineStore('user', {
       })
     },
     reset() {
+      verifiedUsers.delete(this)
       userHydration.reset(this)
       this.setSuperUser(false)
       this.setUserID(-1)

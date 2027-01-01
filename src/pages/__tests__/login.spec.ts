@@ -293,7 +293,7 @@ describe('login page orchestration', () => {
 
   it('仅分库成员用新凭证核验可见性后进入媒体库，不继承搜索或订阅默认值', async () => {
     mocks.navMenus = [{ title: '搜索', to: '/resource', permission: 'search' }]
-    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: {} }))
+    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: { library: true } }))
     const { container } = await renderLogin()
     const checking = deferred<unknown[]>()
     mocks.api.get.mockImplementation((url: string) =>
@@ -315,7 +315,7 @@ describe('login page orchestration', () => {
 
   it('上个账号的入口、同名远端服务均不能作为当前用户的分库授权', async () => {
     mocks.navMenus = [{ title: '媒体库', to: '/media-library/local' }]
-    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: {} }))
+    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: { library: true } }))
     const { container } = await renderLogin()
     mocks.api.get.mockResolvedValue([{ name: 'MoviePilot Local', type: 'emby' }])
     await submitPassword(container)
@@ -326,7 +326,7 @@ describe('login page orchestration', () => {
 
   it('页面销毁后迟到的分库核验不能恢复会话', async () => {
     mocks.navMenus = []
-    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: {} }))
+    mocks.pluginApi.post.mockResolvedValue(loginResponse({ permissions: { library: true } }))
     const { container, unmount } = await renderLogin()
     const checking = deferred<unknown[]>()
     mocks.api.get.mockImplementation((url: string) =>

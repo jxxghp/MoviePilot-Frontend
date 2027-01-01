@@ -672,7 +672,8 @@ async function handleLoginSuccess(response: PassKeyFinishResponse) {
   let defaultPath = firstMenu?.to
   if (!firstMenu) {
     const generation = loginAttemptGeneration
-    const allowed = await canEnterLocalLibrary(response.access_token)
+    const allowed =
+      (userPermissions.is_superuser || userPermissions.library) && (await canEnterLocalLibrary(response.access_token))
     if (!isPageActive || !isCurrentLoginAttempt(generation) || authStore.token) return
     if (!allowed) {
       errorMessage.value = t('login.noPermission')

@@ -40,7 +40,10 @@ describe('音乐曲目列表原生播放', () => {
       duration: 270,
     } as MediaInfo
 
-    await renderWithProviders(MusicTrackList, { props: { tracks: [track] } })
+    await renderWithProviders(MusicTrackList, {
+      initialState: { user: { permissions: { library: true } } },
+      props: { tracks: [track] },
+    })
     await fireEvent.click(screen.getByRole('button', { name: '播放《晴天》' }))
 
     await waitFor(() => expect(events).toHaveLength(1))

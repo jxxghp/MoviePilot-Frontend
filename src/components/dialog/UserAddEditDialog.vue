@@ -91,6 +91,7 @@ const userForm = ref<ExtendedUser>({
     search: true,
     subscribe: true,
     manage: false,
+    library: false,
     agent: false,
     features: buildDefaultFeaturePermissions(),
   },
@@ -131,6 +132,12 @@ const permissionOptions = [
     title: t('dialog.userAddEdit.permissions.manage'),
     description: t('dialog.userAddEdit.permissions.manageDesc'),
     icon: 'mdi-cog-outline',
+  },
+  {
+    key: 'library',
+    title: t('dialog.userAddEdit.permissions.library'),
+    description: t('dialog.userAddEdit.permissions.libraryDesc'),
+    icon: 'mdi-play-box-multiple-outline',
   },
   {
     key: 'agent',

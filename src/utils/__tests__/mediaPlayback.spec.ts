@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useUserStore } from '@/stores/user'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type { FileItem, MediaInfo } from '@/api/types'
 import { NativeLayoutAdapter } from '@/native/layout'
 
@@ -15,6 +17,11 @@ import {
 } from '../mediaPlayback'
 
 const nativeLayout = new NativeLayoutAdapter(document, window)
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useUserStore().setPermissions({ library: true })
+})
 
 afterEach(() => {
   nativeLayout.setActive(false)

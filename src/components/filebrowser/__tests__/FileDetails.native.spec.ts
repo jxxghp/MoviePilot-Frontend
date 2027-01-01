@@ -39,7 +39,10 @@ describe('文件详情原生标题交接', () => {
     }
     nativeLayout.setActive(true)
     const item = { storage: 'local', type: 'file', name: '单集.mkv', path: '/media/单集.mkv' } as FileItem
-    const { container, emitted } = await renderWithProviders(FileDetails, { props: { item } })
+    const { container, emitted } = await renderWithProviders(FileDetails, {
+      initialState: { user: { permissions: { library: true } } },
+      props: { item },
+    })
     const playButton = [...container.querySelectorAll('button')].find(button => button.textContent?.includes('播放'))
 
     expect(playButton).toBeDefined()

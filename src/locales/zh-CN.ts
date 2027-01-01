@@ -4970,6 +4970,8 @@ export default {
         manage: '管理',
         manageDesc: '访问下载管理和站点管理等功能',
         agent: '智能助手',
+        library: '媒体库',
+        libraryDesc: '浏览媒体库、收藏和播放媒体',
         agentDesc: '助手对话入口与使用权限',
         categoryTitle: '权限分类',
         categoryHint: '先启用权限分类，再选择该分类下允许访问的具体功能',

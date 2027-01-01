@@ -31,7 +31,13 @@ import { isNullOrEmptyObject } from '@/@core/utils'
 import { useUserStore } from '@/stores'
 import { useTheme } from 'vuetify'
 import { useI18n } from 'vue-i18n'
-import { buildUserPermissionContext, hasMediaSubscribePermission, hasPermission } from '@/utils/permission'
+import {
+  buildUserPermissionContext,
+  hasMediaSubscribePermission,
+  hasPermission,
+  hasFeaturePermission,
+  PERMISSION_FEATURE,
+} from '@/utils/permission'
 import { useGlobalSettingsStore } from '@/stores'
 import { openMediaServerItem, openDoubanApp } from '@/utils/appDeepLink'
 import { openSharedDialog } from '@/composables/useSharedDialog'
@@ -69,7 +75,10 @@ const globalSettings = globalSettingsStore.globalSettings
 // 用户 Store
 const userStore = useUserStore()
 const userPermissions = computed(() => buildUserPermissionContext(userStore.superUser, userStore.permissions))
-const canSearch = computed(() => hasPermission(userPermissions.value, 'search'))
+const canSearch = computed(() =>
+  hasFeaturePermission(userPermissions.value, PERMISSION_FEATURE.SEARCH_RESOURCE, 'search'),
+)
+const canBrowse = computed(() => hasPermission(userPermissions.value, 'library'))
 const canSubscribe = computed(() =>
   hasMediaSubscribePermission(userPermissions.value, mediaDetail.value.type || mediaProps.type),
 )
@@ -251,7 +260,10 @@ const hasSubscribeAction = computed(
   () => canSubscribe.value && (mediaDetail.value.type === '电影' || hasMediaIdentity()),
 )
 const hasSearchActions = computed(() => hasMediaIdentity() && canSearch.value)
-const secondaryActionCount = computed(() => (hasSearchActions.value ? 2 : 0) + (existsItemId.value ? 1 : 0))
+const hasPlayAction = computed(() => canBrowse.value && Boolean(existsItemId.value))
+const actionCount = computed(
+  () => Number(hasPlayAction.value) + Number(hasSubscribeAction.value) + (hasSearchActions.value ? 2 : 0),
+)
 
 // 是否已订阅
 const isSubscribed = ref(false)
@@ -478,6 +490,7 @@ async function loadSeasonEpisodes(season: number) {
 
 // 调用API加载季集存在信息（媒体服务器）
 async function loadEpisodeExists() {
+  if (!canBrowse.value) return
   // 查询季集存在状态
   if (!isNullOrEmptyObject(existsEpisodes.value)) return
   const requestId = ++episodeExistsRequestId
@@ -495,6 +508,7 @@ async function loadEpisodeExists() {
 
 // 查询当前媒体是否已入库（数据库）
 async function checkExists() {
+  if (!canBrowse.value) return
   try {
     const result = await getMediaStatus(mediaDetail.value)
     if (result.legacyFailures?.exists) throw new Error(result.legacyFailures.exists)
@@ -507,6 +521,7 @@ async function checkExists() {
 
 // 检查所有季的缺失状态
 async function checkSeasonsNotExists() {
+  if (!canBrowse.value) return
   if (mediaDetail.value.type !== '电视剧') return
   const requestId = ++seasonNotExistsRequestId
   missingStateStatus.value = 'loading'
@@ -980,6 +995,7 @@ function requestNativePlayback(itemId: string, title: string, season?: number, e
 
 /** 按入库来源解析电影或单集，Web 播放始终携带来源进入 MP 播放器。 */
 async function playMediaServerItem(itemId: string, title: string, season?: number, episode?: number, server?: string) {
+  if (!canBrowse.value) return
   if (requestNativePlayback(itemId, title, season, episode, server)) return
   try {
     const result = await api.get<{ item_id: string; server_id: string; server_type: string; url: string }>(
@@ -1025,7 +1041,7 @@ async function openPlayEpisodePicker() {
 
 // 一次读取媒体服务器原生季集号和对应单集 ID，避免剧集组排序造成错配。
 async function loadPlayableEpisodeIds() {
-  if (!existsItemId.value) return
+  if (!hasPlayAction.value) return
   const requestId = ++playEpisodeIdsRequestId
   playEpisodeIdsLoading.value = true
   playEpisodeIdsFailed.value = false
@@ -1070,6 +1086,7 @@ async function playSelectedEpisode(item: PlayableEpisode) {
 
 // 电影直接播放；电视剧必须先明确选择已入库的单集。
 async function handlePlay() {
+  if (!canBrowse.value) return
   if (mediaDetail.value.type === '电视剧') {
     await openPlayEpisodePicker()
     return
@@ -1190,7 +1207,7 @@ useNativePageHeader({
           </VImg>
         </div>
         <div class="media-title">
-          <div v-if="existsItemId" class="media-status">
+          <div v-if="hasPlayAction" class="media-status">
             <span class="media-status-badge">
               <span>{{ t('media.status.inLibrary') }}</span>
             </span>
@@ -1216,12 +1233,24 @@ useNativePageHeader({
             <span v-if="mediaDetail.genres">{{ getGenresName(mediaDetail.genres || []) }}</span>
           </span>
         </div>
-        <div v-if="hasSubscribeAction || secondaryActionCount > 0" class="media-actions">
+        <div v-if="actionCount" class="media-actions" :class="{ 'media-actions--wide-first': actionCount % 2 === 1 }">
+          <VBtn
+            v-if="hasPlayAction"
+            class="media-action-button media-action-button--primary"
+            color="primary"
+            variant="flat"
+            prepend-icon="mdi-play"
+            rounded="pill"
+            @click="handlePlay()"
+          >
+            {{ t('media.actions.playOnline') }}
+          </VBtn>
           <VBtn
             v-if="hasSubscribeAction"
-            class="media-action-button media-action-button--primary"
+            class="media-action-button"
+            :class="{ 'media-action-button--primary': !hasPlayAction }"
             :color="getSubscribeColor"
-            variant="flat"
+            :variant="hasPlayAction ? 'tonal' : 'flat'"
             rounded="pill"
             @click="handleSubscribe()"
           >
@@ -1230,54 +1259,42 @@ useNativePageHeader({
             </template>
             {{ getSubscribeText }}
           </VBtn>
-          <div
-            v-if="secondaryActionCount > 0"
-            class="media-action-secondary"
-            :class="`media-action-secondary--${secondaryActionCount}`"
+          <VBtn
+            v-if="hasSearchActions"
+            :variant="hasSubscribeAction || hasPlayAction ? 'tonal' : 'flat'"
+            :class="{ 'media-action-button--primary': !hasSubscribeAction && !hasPlayAction }"
+            color="primary"
+            class="media-action-button"
+            rounded="pill"
           >
-            <VBtn v-if="hasSearchActions" variant="tonal" color="primary" class="media-action-button" rounded="pill">
-              <template #prepend>
-                <VIcon icon="mdi-magnify" />
-              </template>
-              {{ t('media.actions.searchResource') }}
-              <VMenu activator="parent" close-on-content-click>
-                <VList>
-                  <VListItem @click="clickSearch('title')">
-                    <VListItemTitle>{{ t('media.search.byTitle') }}</VListItemTitle>
-                  </VListItem>
-                  <VListItem @click="clickSearch('imdbid')">
-                    <VListItemTitle>{{ t('media.search.byImdb') }}</VListItemTitle>
-                  </VListItem>
-                </VList>
-              </VMenu>
-            </VBtn>
-            <VBtn
-              v-if="hasSearchActions"
-              variant="tonal"
-              color="info"
-              class="media-action-button"
-              rounded="pill"
-              @click="handleSubtitleSearch"
-            >
-              <template #prepend>
-                <VIcon icon="mdi-subtitles-outline" />
-              </template>
-              {{ t('media.actions.searchSubtitle') }}
-            </VBtn>
-            <VBtn
-              v-if="existsItemId"
-              class="media-action-button"
-              variant="tonal"
-              color="success"
-              rounded="pill"
-              @click="handlePlay()"
-            >
-              <template #prepend>
-                <VIcon icon="mdi-play" />
-              </template>
-              {{ t('media.actions.playOnline') }}
-            </VBtn>
-          </div>
+            <template #prepend>
+              <VIcon icon="mdi-magnify" />
+            </template>
+            {{ t('media.actions.searchResource') }}
+            <VMenu activator="parent" close-on-content-click>
+              <VList>
+                <VListItem @click="clickSearch('title')">
+                  <VListItemTitle>{{ t('media.search.byTitle') }}</VListItemTitle>
+                </VListItem>
+                <VListItem @click="clickSearch('imdbid')">
+                  <VListItemTitle>{{ t('media.search.byImdb') }}</VListItemTitle>
+                </VListItem>
+              </VList>
+            </VMenu>
+          </VBtn>
+          <VBtn
+            v-if="hasSearchActions"
+            variant="tonal"
+            color="info"
+            class="media-action-button"
+            rounded="pill"
+            @click="handleSubtitleSearch"
+          >
+            <template #prepend>
+              <VIcon icon="mdi-subtitles-outline" />
+            </template>
+            {{ t('media.actions.searchSubtitle') }}
+          </VBtn>
         </div>
       </div>
       <div class="media-overview">
@@ -1485,7 +1502,7 @@ useNativePageHeader({
                       </VChip>
                       <div class="absolute right-12">
                         <VChip
-                          v-if="seasonsNotExisted && (season.episode_count ?? 0) > 0"
+                          v-if="canBrowse && seasonsNotExisted && (season.episode_count ?? 0) > 0"
                           :color="getExistColor(season.season_number || 0)"
                           flat
                         >
@@ -1520,7 +1537,7 @@ useNativePageHeader({
                       >
                         <div class="episode-info flex-1">
                           <VIcon
-                            v-if="isEpisodeExists(season.season_number || 0, episode.episode_number || 0)"
+                            v-if="canBrowse && isEpisodeExists(season.season_number || 0, episode.episode_number || 0)"
                             color="success"
                             icon="mdi-check-circle"
                             class="episode-exists-badge"
@@ -2116,7 +2133,7 @@ a.crew-name {
   --media-action-gap: 0.5rem;
 
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--media-action-gap);
   inline-size: min(100%, 24rem);
   margin-block-start: 1rem;
@@ -2127,18 +2144,14 @@ a.crew-name {
   min-inline-size: 0;
 }
 
-.media-action-secondary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--media-action-gap);
+.media-actions--wide-first > .media-action-button:first-child {
+  grid-column: 1 / -1;
 }
 
-.media-action-secondary--1 {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.media-action-secondary--2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.media-action-button :deep(.v-btn__content) {
+  white-space: normal;
+  line-height: 1.15;
+  text-align: center;
 }
 
 @media (width >= 1280px) {

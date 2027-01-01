@@ -81,6 +81,7 @@ export function getNavMenus(t: Composer['t']): NavMenu[] {
             icon: 'mdi-play-box-multiple-outline',
             iconColor: 'primary',
             to: '/media-library/local',
+            permission: 'library',
             header: t('menu.discovery'),
             admin: false,
             tabs: getLocalLibraryTabs(t),

@@ -580,10 +580,10 @@ watch(
 
 // 会话退出时清空入口，旧实例的晚到响应不能向新账号展示库。
 watch(
-  () => userStore.userID,
-  (id, _old, onCleanup) => {
+  [() => userStore.userID, () => hasPermission(userPermissions.value, 'library')],
+  ([id, canBrowse], _old, onCleanup) => {
     setLocalLibraryVisible(false)
-    if (typeof id !== 'number' || id < 0) return
+    if (!canBrowse || typeof id !== 'number' || id < 0) return
     /** 从其他设备或标签页修改总开关后，回到当前标签时重新核对服务。 */
     function refreshVisibility() {
       if (!document.hidden) void refreshLocalLibraryVisibility(listMediaServerClients).catch(() => {})

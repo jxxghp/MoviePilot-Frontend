@@ -1226,7 +1226,11 @@ async function transferDone() {
 }
 
 // AI助手是否启用
-const aiAgentEnabled = computed(() => Boolean(globalSettingsStore.globalSettings.AI_AGENT_ENABLE))
+const aiAgentEnabled = computed(
+  () =>
+    globalSettingsStore.globalSettings.AI_AGENT_ENABLE === true &&
+    hasPermission(buildUserPermissionContext(userStore.superUser, userStore.permissions), 'agent'),
+)
 const hasRunningAiRedo = computed(() => aiRedoIds.value.length > 0)
 
 // AI整理中的记录
@@ -1479,7 +1483,7 @@ function getDropdownItems(item: TransferHistory) {
       },
     })
   }
-  return items
+  return aiAgentEnabled.value ? items : items.filter(item => item.value !== 0)
 }
 
 /** 成功记录只选择目标文件；失败记录只选择源文件，不播放目录或整季条目。 */

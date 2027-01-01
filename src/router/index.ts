@@ -58,12 +58,13 @@ const router = createRouter({
           meta: {
             keepAlive: (to: RouteLocationNormalized) => !to.query.item,
             requiresAuth: true,
+            permission: 'library',
           },
         },
         {
           path: '/media-library/search',
           component: () => import('../pages/media-library/search.vue'),
-          meta: { requiresAuth: true, permission: 'discovery' },
+          meta: { requiresAuth: true, permission: 'library' },
           // 直接打开书签时布局尚未装载。只确认当前账号有可见的本地库，不缓存跨账号的探测结果。
           beforeEnter: async () => {
             if (window.MoviePilotNative?.playbackVersion === 1 || hasLocalLibrary.value) return true
@@ -382,6 +383,7 @@ const router = createRouter({
           component: () => import('../pages/media-library/play.vue'),
           meta: {
             requiresAuth: true,
+            permission: 'library',
           },
         },
         {
@@ -512,6 +514,9 @@ router.beforeEach(async (to, from, next) => {
     }
 
     const userStore = useUserStore()
+    if (routePermission.permission === 'library') {
+      await userStore.ensureCurrentUserLoaded()
+    }
     const allowed = hasItemPermission(
       routePermission,
       buildUserPermissionContext(userStore.superUser, userStore.permissions),

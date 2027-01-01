@@ -4971,6 +4971,8 @@ export default {
         manage: '管理',
         manageDesc: '存取下載管理和站點管理等功能',
         agent: '智慧助手',
+        library: '媒體庫',
+        libraryDesc: '瀏覽媒體庫、收藏和播放媒體',
         agentDesc: '助手對話入口與使用權限',
         categoryTitle: '權限分類',
         categoryHint: '先啟用權限分類，再選擇該分類下允許存取的具體功能',

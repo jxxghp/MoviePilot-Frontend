@@ -72,6 +72,7 @@ function shouldUseAgentAssistantToastBubble() {
   if (!settings?.initialized) return false
 
   return (
+    (pinia.state.value.user?.superUser === true || pinia.state.value.user?.permissions?.agent === true) &&
     settings.data?.AI_AGENT_ENABLE === true &&
     settings.data?.AI_AGENT_HIDE_ENTRY !== true &&
     canUseAgentAssistantBubble()

@@ -122,6 +122,7 @@ describe('UserAddEditDialog', () => {
         password: 'secret',
         permissions: expect.objectContaining({
           agent: false,
+          library: false,
           discovery: true,
           manage: false,
           search: true,
@@ -185,6 +186,17 @@ describe('UserAddEditDialog', () => {
       search: false,
       features: { 'search.resource': false },
     })
+  })
+
+  it('媒体库可以单独授权，默认不授予智能助手', async () => {
+    mocks.apiPost.mockResolvedValue({ success: true })
+    await renderDialog('add')
+    await fillAddForm('library-user')
+    const category = screen.getByRole('button', { name: /^媒体库 / })
+    await fireEvent.click(category.querySelector('.permission-category-option__toggle')!)
+    await fireEvent.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(mocks.apiPost).toHaveBeenCalledOnce())
+    expect(mocks.apiPost.mock.calls[0][1].permissions).toMatchObject({ library: true, agent: false })
   })
 
   it('智能助手是独立权限分类，启用后随创建请求提交', async () => {
