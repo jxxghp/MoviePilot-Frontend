@@ -1,3 +1,4 @@
+import { ApiRequestError } from '@/api/client'
 import AccountSettingSystem from '@/views/setting/AccountSettingSystem.vue'
 import LocalLibrarySettings from '@/views/setting/LocalLibrarySettings.vue'
 import type { LlmModel, LlmProvider, LlmProviderAuthSession } from '@/composables/useLlmProviderDirectory'
@@ -9,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@tests/support/render'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { refreshModuleCatalog } from '@/composables/useModuleCatalog'
 import { invalidateSharedData } from '@/utils/sharedDataCache'
 import { flushPromises } from '@vue/test-utils'
 
@@ -348,6 +350,7 @@ function mockLoadedSettings() {
       return { success: true, data: { value: structuredClone(downloadersSetting) } }
     if (endpoint === 'system/setting/MediaServers')
       return { success: true, data: { value: structuredClone(mediaServersSetting) } }
+    if (endpoint.startsWith('system/settings/describe/')) return { success: false }
     if (endpoint === 'system/setting/ScrapingSwitchs')
       return { success: true, data: { value: structuredClone(scrapingSetting) } }
     throw new Error(`Unexpected GET ${endpoint}`)
@@ -411,7 +414,9 @@ function createModelFieldStub(name: string) {
 /** 保留选择值契约，排除 Vuetify 菜单动画和定位对设置业务测试的影响。 */
 const SelectFieldStub = defineComponent({
   name: 'VSelectStub',
+  inheritAttrs: false,
   props: {
+    ariaLabel: { type: String, default: '' },
     disabled: { type: Boolean, default: false },
     itemTitle: { type: String, default: 'title' },
     itemValue: { type: String, default: 'value' },
@@ -421,7 +426,7 @@ const SelectFieldStub = defineComponent({
     multiple: { type: Boolean, default: false },
   },
   emits: ['update:modelValue'],
-  setup(props, { emit }) {
+  setup(props, { attrs, emit }) {
     const itemValue = (item: unknown) => {
       if (!item || typeof item !== 'object') return item
       return (item as Record<string, unknown>)[props.itemValue]
@@ -438,7 +443,8 @@ const SelectFieldStub = defineComponent({
         h(
           'select',
           {
-            'aria-label': props.label,
+            ...attrs,
+            'aria-label': props.ariaLabel || props.label,
             disabled: props.disabled,
             multiple: props.multiple,
             onChange: (event: Event) => {
@@ -457,7 +463,15 @@ const SelectFieldStub = defineComponent({
             const selected = props.multiple
               ? (props.modelValue as unknown[] | null)?.some(modelValue => String(modelValue) === String(value))
               : String(props.modelValue ?? '') === String(value)
-            return h('option', { selected, value: String(value) }, itemTitle(item))
+            return h(
+              'option',
+              {
+                selected,
+                value: String(value),
+                disabled: (item as { props?: { disabled?: boolean } })?.props?.disabled,
+              },
+              itemTitle(item),
+            )
           }),
         ),
       ])
@@ -501,6 +515,12 @@ async function openAdvancedTab(tab: string) {
   await fireEvent.click(screen.getByRole('button', { name: /高级设置/ }))
   await fireEvent.click(await screen.findByRole('tab', { name: tab }))
   return within(screen.getByRole('dialog'))
+}
+
+/** 展开目标面板，已展开时保留草稿及其他面板的状态。 */
+async function openMediaPanel(dialog: ReturnType<typeof within>, title: string) {
+  const toggle = dialog.getByRole('button', { name: new RegExp('^' + title) })
+  if (toggle.getAttribute('aria-expanded') !== 'true') await fireEvent.click(toggle)
 }
 
 /** 兼容原生下拉替身与 Vuetify 菜单的选项操作。 */
@@ -549,6 +569,7 @@ describe('AccountSettingSystem', () => {
       APP_DOMAIN: 'https://moviepilot.example',
       API_TOKEN: '1234567890abcdef',
       DB_TYPE: 'sqlite',
+      FANART_ENABLE: false,
       RUST_ACCEL_AVAILABLE: false,
     }
     githubStatus = {
@@ -616,9 +637,11 @@ describe('AccountSettingSystem', () => {
     await fireEvent.click(await screen.findByRole('tab', { name: '媒体' }))
 
     const dialog = within(screen.getByRole('dialog'))
+    await openMediaPanel(dialog, '音乐设置')
     const input = await dialog.findByLabelText('AcoustID API Key')
     expect(input).toHaveValue('b1auxfOzAg')
     await fireEvent.update(input, 'custom-acoustid-key')
+    await openMediaPanel(dialog, '歌词服务')
     const amllInput = await dialog.findByLabelText('AMLL TTML 服务地址')
     expect(amllInput).toHaveValue('https://loaded-amll.example')
     await fireEvent.update(amllInput, 'https://custom-amll.example')
@@ -1281,7 +1304,7 @@ describe('AccountSettingSystem', () => {
     await waitFor(() => expect(saveButton).toBeEnabled())
   })
 
-  it('round-trips representative advanced tabs and normalizes scraping and empty log values', async () => {
+  it('round-trips representative advanced tabs and normalizes empty log values without changing scraping policies', async () => {
     systemEnv = {
       ...systemEnv,
       AUXILIARY_AUTH_ENABLE: true,
@@ -1299,6 +1322,7 @@ describe('AccountSettingSystem', () => {
     await fireEvent.click(dialog.getByLabelText('用户辅助认证'))
 
     await fireEvent.click(dialog.getByRole('tab', { name: '媒体' }))
+    await openMediaPanel(dialog, '影视数据源')
     expect(dialog.getByLabelText('TMDB API Key')).toHaveValue('old-tmdb-key')
     await fireEvent.update(dialog.getByLabelText('TMDB API Key'), 'new-tmdb-key')
 
@@ -1315,20 +1339,11 @@ describe('AccountSettingSystem', () => {
     expect(findPost('system/env')?.[1]).toEqual(
       expect.objectContaining({
         AUXILIARY_AUTH_ENABLE: false,
-        LOG_FILE_FORMAT: null,
         PLUGIN_LOCAL_REPO_PATHS: '/plugins/new',
-        RUST_ACCEL: true,
         TMDB_API_KEY: 'new-tmdb-key',
       }),
     )
-    expect(findPost('system/setting/ScrapingSwitchs')?.[1]).toEqual(
-      expect.objectContaining({
-        movie_backdrop: 'overwrite',
-        movie_nfo: 'missingOnly',
-        movie_poster: 'skip',
-        music_lyrics: 'upgrade',
-      }),
-    )
+    expect(findPost('system/setting/ScrapingSwitchs')).toBeUndefined()
     expect(mocks.toastSuccess).toHaveBeenCalledWith('高级设置保存成功')
   })
 
@@ -1338,7 +1353,7 @@ describe('AccountSettingSystem', () => {
     scrapingSetting = { season_poster: 'missingOnly', season_banner: 'skip' }
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
-    await fireEvent.click(dialog.getByRole('button', { name: /刮削开关设置/ }))
+    await fireEvent.click(dialog.getByRole('button', { name: /影视刮削/ }))
     const rootSwitch = await dialog.findByLabelText('季图片同时写入剧集根目录')
 
     expect(rootSwitch).toHaveProperty('checked', enabled ?? true)
@@ -1349,23 +1364,20 @@ describe('AccountSettingSystem', () => {
     expect(findPost('system/env')?.[1]).toEqual(
       expect.objectContaining({ SCRAP_SEASON_IMAGE_TO_ROOT: !(enabled ?? true) }),
     )
-    expect(findPost('system/setting/ScrapingSwitchs')?.[1]).toEqual(
-      expect.objectContaining({ season_poster: 'missingOnly', season_banner: 'skip' }),
-    )
-    expect(findPost('system/setting/ScrapingSwitchs')?.[1]).not.toHaveProperty('SCRAP_SEASON_IMAGE_TO_ROOT')
+    expect(findPost('system/setting/ScrapingSwitchs')).toBeUndefined()
   })
 
   // 图片写入设置属于部署配置，不能混入按媒体类型存储的刮削策略。
   it.each([
     ['SCRAP_IMAGE_ALIAS', '写入图片兼容别名'],
-    ['SCRAP_4K_BACKGROUND', '获取 Fanart 4K 背景图'],
+    ['SCRAP_4K_BACKGROUND', '额外保存 Fanart 4K 背景图'],
   ])('loads and saves %s independently of scraping policies', async (key, label) => {
     systemEnv.FANART_ENABLE = true
     systemEnv[key] = false
     scrapingSetting = { movie_backdrop: 'missingOnly', movie_thumb: 'skip' }
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
-    await fireEvent.click(dialog.getByRole('button', { name: /刮削开关设置/ }))
+    await fireEvent.click(dialog.getByRole('button', { name: /影视刮削/ }))
     const imageSwitch = await dialog.findByLabelText(label)
 
     expect(imageSwitch).not.toBeChecked()
@@ -1374,58 +1386,494 @@ describe('AccountSettingSystem', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ [key]: true }))
-    expect(findPost('system/setting/ScrapingSwitchs')?.[1]).toEqual(
-      expect.objectContaining({ movie_backdrop: 'missingOnly', movie_thumb: 'skip' }),
-    )
-    expect(findPost('system/setting/ScrapingSwitchs')?.[1]).not.toHaveProperty(key)
+    expect(findPost('system/setting/ScrapingSwitchs')).toBeUndefined()
   })
 
-  it('keeps compatible defaults for new image settings on older backends', async () => {
+  it.each(['unsupported', 'error'])('keeps season locations visible when artwork settings are %s', async status => {
     systemEnv.FANART_ENABLE = true
+    if (status === 'error') {
+      const originalGet = mocks.apiGet.getMockImplementation()!
+      mocks.apiGet.mockImplementation((path: string) => {
+        if (path === 'system/settings/describe/ScrapingArtwork') throw new Error('Artwork settings unavailable')
+        return originalGet(path)
+      })
+    }
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
-    await fireEvent.click(dialog.getByRole('button', { name: /刮削开关设置/ }))
+    await fireEvent.click(dialog.getByRole('button', { name: /影视刮削/ }))
 
     expect(await dialog.findByLabelText('写入图片兼容别名')).toBeChecked()
-    expect(await dialog.findByLabelText('获取 Fanart 4K 背景图')).toBeChecked()
-  })
+    expect(await dialog.findByLabelText('额外保存 Fanart 4K 背景图')).toBeChecked()
+    expect(
+      dialog.getByText(
+        status === 'error'
+          ? '无法读取图片来源、保存位置和命名，相关选项暂不可编辑，请重试。'
+          : '当前服务版本不支持自定义图片来源、保存位置和命名，相关选项暂不可编辑。',
+      ),
+    ).toBeVisible()
 
-  it('renders module switches from the backend catalog and saves their states', async () => {
-    await renderSettings()
-    const dialog = await openAdvancedTab('媒体')
+    for (const title of ['季海报', '横幅图', '缩略图']) {
+      expect(dialog.getByLabelText(title + ' 保存位置')).toHaveProperty('disabled', true)
+      expect(dialog.getByLabelText(title + ' 保存位置')).toHaveValue(['season', 'root'])
+    }
+    expect(dialog.getByLabelText('季海报 写入策略')).toHaveProperty('disabled', false)
+    const nfo = dialog.getByText('NFO 元数据', { selector: '.kind' }).closest('.entry') as HTMLElement
+    expect(within(nfo).getByText('季目录')).toBeVisible()
 
-    const moduleSwitch = dialog.getByLabelText('后端动态模块')
-    expect(moduleSwitch).toBeChecked()
-    await fireEvent.click(moduleSwitch)
-    expect(moduleSwitch).not.toBeChecked()
-
+    await fireEvent.click(dialog.getByLabelText('季图片同时写入剧集根目录'))
+    expect(dialog.getByLabelText('季海报 保存位置')).toHaveValue(['season'])
+    await fireEvent.click(dialog.getByRole('tab', { name: '电影' }))
+    expect(dialog.getByLabelText('主海报 图片来源')).toBeDisabled()
+    expect(dialog.getByLabelText('背景图 文件命名')).toBeDisabled()
+    expect(dialog.getByLabelText('主海报 图片来源')).toHaveDisplayValue('跟随模块')
+    expect(dialog.getByLabelText('背景图 文件命名')).toHaveValue(['default'])
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(findPost('system/env')?.[1]).toEqual(
-      expect.objectContaining({
-        MODULE_ENABLE: { BackendDeclaredModule: false },
+    expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ SCRAP_SEASON_IMAGE_TO_ROOT: false }))
+    expect(findPost('system/settings')).toBeUndefined()
+  })
+
+  it('preserves legacy policies, music and concurrent fields when saving an edited thumbnail rule', async () => {
+    systemEnv.FANART_ENABLE = true
+    scrapingSetting = {
+      movie_poster: false,
+      movie_backdrop: 'always',
+      movie_thumb: true,
+      movie_landscape: 'skip',
+      music_lyrics: 'upgrade',
+    }
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    await fireEvent.click(dialog.getByRole('button', { name: /影视刮削/ }))
+    await fireEvent.click(await dialog.findByRole('tab', { name: '电影' }))
+    expect(await dialog.findByRole('button', { name: '主海报 跳过' })).toHaveAttribute('aria-pressed', 'true')
+    expect(dialog.getByRole('button', { name: '背景图 覆盖' })).toHaveAttribute('aria-pressed', 'true')
+    expect(dialog.getByText('历史策略不一致')).toBeVisible()
+    expect(dialog.getByRole('button', { name: '缩略图 仅补缺' })).toHaveAttribute('aria-pressed', 'false')
+    await fireEvent.click(dialog.getByRole('button', { name: '缩略图 覆盖' }))
+    scrapingSetting.music_nfo = false
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mocks.apiPost.mock.calls).toEqual([
+      [
+        'system/setting/ScrapingSwitchs',
+        {
+          ...scrapingSetting,
+          movie_thumb: 'overwrite',
+          movie_landscape: 'overwrite',
+        },
+      ],
+    ])
+  })
+
+  it.each([
+    ['movie', '电影'],
+    ['tv', '电视剧'],
+    ['season', '季'],
+  ])('unifies conflicting %s thumbnail policies when returning to the primary saved value', async (media, tab) => {
+    systemEnv.FANART_ENABLE = true
+    const key = media + '_thumb'
+    const landscapeKey = media + '_landscape'
+    scrapingSetting = { [key]: false, [landscapeKey]: 'overwrite', music_lyrics: 'upgrade' }
+    const originalGet = mocks.apiGet.getMockImplementation()!
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path !== 'system/settings/describe/ScrapingSwitchs') return originalGet(path)
+      return { success: true, data: { setting_key: 'ScrapingSwitchs', revision: 'initial', value: scrapingSetting } }
+    })
+    mocks.apiPost.mockImplementation((_path, payload) => ({
+      success: true,
+      data: { revision: 'saved', saved_value: { ...scrapingSetting, ...payload.value } },
+    }))
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '影视刮削')
+    await fireEvent.click(await dialog.findByRole('tab', { name: tab }))
+
+    const choosePolicy = async (label: string) => {
+      if (media === 'season') await selectOption('缩略图 写入策略', label)
+      else await fireEvent.click(dialog.getByRole('button', { name: '缩略图 ' + label }))
+    }
+    if (media === 'season') {
+      expect(dialog.getByLabelText('缩略图 写入策略')).toHaveAttribute('placeholder', '历史策略不一致')
+    } else {
+      expect(dialog.getByText('历史策略不一致')).toBeVisible()
+      expect(dialog.getByRole('button', { name: '缩略图 跳过' })).toHaveAttribute('aria-pressed', 'false')
+    }
+    await choosePolicy('覆盖')
+    await choosePolicy('跳过')
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mocks.apiPost).toHaveBeenCalledExactlyOnceWith('system/settings', {
+      setting_key: 'ScrapingSwitchs',
+      operation: 'merge_dict',
+      expected_revision: 'initial',
+      value: { [landscapeKey]: 'skip' },
+    })
+  })
+
+  it('distinguishes inherited season root names from explicit names across saves and reloads', async () => {
+    systemEnv.FANART_ENABLE = true
+    let artwork: Record<string, unknown> = {
+      sources: {},
+      names: { season_backdrop: ['fanart'] },
+      season_locations: { season_thumb: ['season', 'root'], season_backdrop: ['root'] },
+    }
+    const originalGet = mocks.apiGet.getMockImplementation()!
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path !== 'system/settings/describe/ScrapingArtwork') return originalGet(path)
+      return {
+        success: true,
+        data: { setting_key: 'ScrapingArtwork', revision: 'current', value: structuredClone(artwork) },
+      }
+    })
+    mocks.apiPost.mockImplementation((_path, payload) => {
+      artwork = JSON.parse(JSON.stringify(payload.value))
+      return { success: true, data: { revision: 'current', saved_value: artwork } }
+    })
+    await renderSettings()
+    let dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '影视刮削')
+    expect(await dialog.findByLabelText('缩略图 文件命名')).toHaveValue(['default'])
+    expect(dialog.queryByLabelText('背景图 保存位置')).not.toBeInTheDocument()
+    expect(dialog.queryByLabelText('背景图 文件命名')).not.toBeInTheDocument()
+    await userEvent.deselectOptions(dialog.getByLabelText('缩略图 保存位置'), 'season')
+    await fireEvent.click(dialog.getByRole('button', { name: '文件预览' }))
+    expect(await screen.findByText('season季号-thumb.jpg')).toBeVisible()
+    expect(screen.queryByText('season季号-landscape.jpg')).not.toBeInTheDocument()
+    expect(screen.queryByText('season季号-fanart.jpg')).not.toBeInTheDocument()
+    await fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(artwork).toEqual({
+      sources: {},
+      names: { season_backdrop: ['fanart'] },
+      season_locations: { season_thumb: ['root'], season_backdrop: ['root'] },
+    })
+
+    dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '影视刮削')
+    expect(await dialog.findByLabelText('缩略图 文件命名')).toHaveValue(['default'])
+    await selectOption('缩略图 文件命名', 'thumb')
+    await selectOption('缩略图 文件命名', 'landscape')
+    expect(dialog.getByLabelText('缩略图 文件命名')).toHaveValue(['thumb', 'landscape'])
+    await fireEvent.click(dialog.getByRole('button', { name: '文件预览' }))
+    expect(await screen.findByText('season季号-thumb.jpg')).toBeVisible()
+    expect(screen.getByText('season季号-landscape.jpg')).toBeVisible()
+    await fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(artwork.names).toEqual({ season_backdrop: ['fanart'], season_thumb: ['thumb', 'landscape'] })
+
+    dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '影视刮削')
+    expect(await dialog.findByLabelText('缩略图 文件命名')).toHaveValue(['thumb', 'landscape'])
+    await selectOption('缩略图 文件命名', '沿用默认设置')
+    expect(dialog.getByLabelText('缩略图 文件命名')).toHaveValue(['default'])
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(artwork.names).toEqual({ season_backdrop: ['fanart'] })
+  })
+
+  it('saves explicit file names and filter preferences across panels', async () => {
+    const originalGet = mocks.apiGet.getMockImplementation()!
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path !== 'system/settings/describe/ScrapingArtwork') return originalGet(path)
+      return {
+        success: true,
+        data: {
+          setting_key: 'ScrapingArtwork',
+          revision: 'initial',
+          value: null,
+        },
+      }
+    })
+    mocks.apiPost.mockImplementation((_path, payload) => ({
+      success: true,
+      data: { revision: 'saved', saved_value: payload.value },
+    }))
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '影视刮削')
+    expect(await dialog.findByLabelText('季海报 保存位置')).toHaveValue(['season', 'root'])
+    await fireEvent.click(dialog.getByRole('tab', { name: '电影' }))
+    expect(dialog.queryByLabelText(/保存位置$/)).not.toBeInTheDocument()
+    const backdrop = await dialog.findByLabelText('背景图 文件命名')
+    expect(dialog.queryByLabelText('写入图片兼容别名')).not.toBeInTheDocument()
+    expect(backdrop).toHaveValue(['default'])
+    await selectOption('背景图 文件命名', '跟随来源')
+    expect(backdrop).toHaveValue(['source'])
+    await selectOption('背景图 文件命名', 'fanart')
+    expect(backdrop).toHaveValue(['fanart'])
+    await selectOption('主海报 文件命名', 'poster')
+    await selectOption('主海报 文件命名', '视频文件名-poster')
+    await selectOption('海报分辨率', '优先高清')
+    await selectOption('背景图分辨率', '优先 4K')
+    await fireEvent.click(dialog.getByLabelText('优先无文字背景图'))
+    await fireEvent.click(dialog.getByRole('tab', { name: '单集' }))
+    await selectOption('单集剧照 文件命名', '视频文件名')
+    await selectOption('单集剧照 文件命名', '视频文件名-thumb')
+    await fireEvent.click(dialog.getByRole('button', { name: /影视刮削/ }))
+    await openMediaPanel(dialog, '影视刮削')
+    expect(dialog.getByLabelText('单集剧照 文件命名')).toHaveValue(['video', 'video-thumb'])
+    await fireEvent.click(dialog.getByRole('button', { name: '文件预览' }))
+    expect(await screen.findByText('剧名 (年份)')).toBeVisible()
+    expect(screen.getByText('Season 季号')).toBeVisible()
+    expect(screen.getByText('剧名 - 季集号-thumb.jpg')).toBeVisible()
+    await fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mocks.apiPost.mock.calls).toEqual([
+      [
+        'system/settings',
+        {
+          setting_key: 'ScrapingArtwork',
+          operation: 'replace',
+          expected_revision: 'initial',
+          value: {
+            sources: {},
+            names: {
+              movie_poster: ['poster', 'video-poster'],
+              movie_backdrop: ['fanart'],
+              episode_thumb: ['video', 'video-thumb'],
+            },
+            preferences: { poster_resolution: 'high', backdrop_resolution: '4k', textless_backdrop: true },
+          },
+        },
+      ],
+    ])
+  })
+
+  it('rebases edited names, locations and filters over concurrent changes', async () => {
+    const originalGet = mocks.apiGet.getMockImplementation()!
+    let conflict = false
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path !== 'system/settings/describe/ScrapingArtwork') return originalGet(path)
+      return {
+        success: true,
+        data: {
+          setting_key: 'ScrapingArtwork',
+          revision: conflict ? 'remote' : 'original',
+          value: {
+            sources: {},
+            names: { movie_logo: ['clearlogo'], tv_poster: conflict ? ['cover'] : ['poster'] },
+            preferences: { backdrop_resolution: conflict ? '1080p' : 'default' },
+            season_locations: { season_banner: conflict ? ['root'] : ['season'] },
+          },
+        },
+      }
+    })
+    mocks.apiPost.mockImplementation((_path, payload) => {
+      if (!conflict) {
+        conflict = true
+        throw Object.assign(new ApiRequestError('conflict'), { status: 409 })
+      }
+      return { success: true, data: { revision: 'saved', saved_value: payload.value } }
+    })
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '影视刮削')
+    expect(await dialog.findByLabelText('横幅图 保存位置')).toHaveValue(['season'])
+    await userEvent.deselectOptions(dialog.getByLabelText('季海报 保存位置'), 'season')
+    expect(dialog.queryByLabelText('季海报 文件命名')).not.toBeInTheDocument()
+    await userEvent.deselectOptions(dialog.getByLabelText('季海报 保存位置'), 'root')
+    expect(mocks.toastInfo).toHaveBeenCalledWith(expect.stringContaining('至少保留一个保存位置'))
+    await fireEvent.click(dialog.getByRole('tab', { name: '电影' }))
+    expect(await dialog.findByLabelText('Logo 文件命名')).toHaveValue(['clearlogo'])
+    await selectOption('主海报 文件命名', 'poster')
+    await selectOption('主海报 文件命名', 'folder')
+    await selectOption('海报分辨率', '优先高清')
+    await fireEvent.click(dialog.getByRole('tab', { name: '季' }))
+    expect(dialog.getByLabelText('季海报 保存位置')).toHaveValue(['root'])
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    await fireEvent.click(await dialog.findByRole('button', { name: '刷新并保留更改' }))
+    expect(await dialog.findByLabelText('背景图分辨率')).toHaveValue('1080p')
+    expect(dialog.getByLabelText('横幅图 保存位置')).toHaveValue(['root'])
+    expect(dialog.getByLabelText('季海报 保存位置')).toHaveValue(['root'])
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mocks.apiPost).toHaveBeenLastCalledWith('system/settings', {
+      setting_key: 'ScrapingArtwork',
+      operation: 'replace',
+      expected_revision: 'remote',
+      value: {
+        sources: {},
+        names: { movie_logo: ['clearlogo'], movie_poster: ['poster', 'folder'], tv_poster: ['cover'] },
+        preferences: { poster_resolution: 'high', backdrop_resolution: '1080p' },
+        season_locations: { season_banner: ['root'], season_poster: ['root'] },
+      },
+    })
+  })
+
+  it('keeps media sections, saves edited groups and rebases only unsaved artwork after a conflict', async () => {
+    const originalGet = mocks.apiGet.getMockImplementation()!
+    let conflict = false
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (!path.startsWith('system/settings/describe/')) return originalGet(path)
+      const key = path.split('/').at(-1)
+      const latest = { sources: { movie_poster: 'fanart', tv_logo: 'fanart' }, names: { tv_thumb: ['landscape'] } }
+      const artwork = conflict ? latest : { sources: { movie_poster: 'fanart' }, names: {} }
+      return {
+        success: true,
+        data: {
+          setting_key: key,
+          revision: conflict ? 'r2' : 'r1',
+          value: key === 'ScrapingArtwork' ? artwork : scrapingSetting,
+        },
+      }
+    })
+    mocks.apiPost.mockImplementation((path, payload) => {
+      if (path === 'system/env') return { success: true }
+      if (payload.setting_key === 'ScrapingArtwork' && !conflict) {
+        conflict = true
+        throw Object.assign(new ApiRequestError('conflict'), { status: 409 })
+      }
+      if (payload.setting_key === 'ScrapingSwitchs') scrapingSetting = { ...scrapingSetting, ...payload.value }
+      return { success: true, data: { revision: 'r2', saved_value: payload.value } }
+    })
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    await fireEvent.click(dialog.getByRole('button', { name: /影视刮削/ }))
+    await fireEvent.click(dialog.getByLabelText('TMDB 刮削原语种图片'))
+    expect(dialog.getByLabelText('音乐功能')).toBeVisible()
+    expect(dialog.queryByLabelText('TMDB API Key')).not.toBeInTheDocument()
+    await fireEvent.click(await dialog.findByRole('tab', { name: '电影' }))
+    await fireEvent.update(await dialog.findByLabelText('主海报 图片来源'), '')
+    expect(dialog.queryByRole('button', { name: '恢复默认' })).not.toBeInTheDocument()
+    await fireEvent.update(dialog.getByLabelText('主海报 图片来源'), 'themoviedb')
+    await selectOption('背景图 文件命名', '跟随来源')
+    await selectOption('背景图 文件命名', 'backdrop')
+    await fireEvent.click(dialog.getByRole('button', { name: '背景图 覆盖' }))
+    await fireEvent.click(dialog.getByRole('button', { name: '恢复默认' }))
+    await fireEvent.click(
+      await screen.findByText('恢复默认', { selector: '[data-native-confirm-accept] .v-btn__content' }),
+    )
+    await fireEvent.click(dialog.getByRole('tab', { name: '数据' }))
+    expect(mocks.apiPost).not.toHaveBeenCalled()
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    const refresh = await dialog.findByRole('button', { name: '刷新并保留更改' })
+    expect(dialog.getByRole('button', { name: '保存' })).toBeDisabled()
+    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    expect(mocks.apiPost.mock.calls).toEqual([
+      ['system/env', { TMDB_SCRAP_ORIGINAL_IMAGE: true }],
+      [
+        'system/settings',
+        {
+          setting_key: 'ScrapingSwitchs',
+          operation: 'merge_dict',
+          value: { movie_backdrop: 'overwrite' },
+          expected_revision: 'r1',
+        },
+      ],
+      [
+        'system/settings',
+        {
+          setting_key: 'ScrapingArtwork',
+          operation: 'replace',
+          value: { sources: {}, names: { movie_backdrop: ['backdrop'] } },
+          expected_revision: 'r1',
+        },
+      ],
+    ])
+    mocks.apiPost.mockClear()
+    await fireEvent.click(refresh)
+    await waitFor(() => expect(dialog.getByRole('button', { name: '保存' })).toBeEnabled())
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mocks.apiPost.mock.calls).toEqual([
+      [
+        'system/settings',
+        {
+          setting_key: 'ScrapingArtwork',
+          operation: 'replace',
+          expected_revision: 'r2',
+          value: { sources: { tv_logo: 'fanart' }, names: { tv_thumb: ['landscape'], movie_backdrop: ['backdrop'] } },
+        },
+      ],
+    ])
+  })
+
+  it('locks core modules and saves optional selections immediately without losing hidden music modules', async () => {
+    const previous = mocks.apiGet.getMockImplementation()!
+    mocks.apiGet.mockImplementation((path: string) => {
+      if (path === 'system/module-catalog')
+        return {
+          success: true,
+          data: { modules: ['TheMovieDb', 'MusicBrainz'].map(name => ({ id: name + 'Module', name, enabled: true })) },
+        }
+      if (path === 'system/module-settings')
+        return {
+          success: true,
+          data: { modules: ['Bangumi', 'Lrclib'].map(name => ({ id: name + 'Module', name, enabled: true })) },
+        }
+      return previous(path)
+    })
+    await renderSettings()
+    await refreshModuleCatalog()
+    const dialog = await openAdvancedTab('媒体')
+    const modules = dialog.getByLabelText('媒体模块') as HTMLSelectElement
+    expect(within(modules).getByRole('option', { name: 'TheMovieDb' })).toBeDisabled()
+    expect(within(modules).getByRole('option', { name: 'MusicBrainz' })).toBeDisabled()
+    await userEvent.deselectOptions(modules, 'BangumiModule')
+    await waitFor(() =>
+      expect(findPost('system/env')?.[1]).toEqual({ MODULE_ENABLE: { BangumiModule: false, LrclibModule: true } }),
+    )
+    await fireEvent.click(dialog.getByLabelText('音乐功能'))
+    await waitFor(() => expect(within(modules).queryByRole('option', { name: 'MusicBrainz' })).not.toBeInTheDocument())
+    expect(modules).toHaveValue(['TheMovieDbModule'])
+    await userEvent.selectOptions(modules, 'BangumiModule')
+    await waitFor(() =>
+      expect(mocks.apiPost).toHaveBeenLastCalledWith('system/env', {
+        MODULE_ENABLE: { BangumiModule: true, LrclibModule: true },
       }),
+    )
+    await fireEvent.click(dialog.getByLabelText('音乐功能'))
+    await waitFor(() =>
+      expect(modules).toHaveValue(['TheMovieDbModule', 'BangumiModule', 'MusicBrainzModule', 'LrclibModule']),
     )
   })
 
-  it.each([{ modules: [] }, { modules: [{ id: 'MusicBrainzModule', name: 'MusicBrainz', enabled: true }] }])(
-    'hides the entire media module section when no visible module remains (%j)',
-    async ({ modules }) => {
-      systemEnv.MUSIC_ENABLE = false
-      const previous = mocks.apiGet.getMockImplementation()!
-      mocks.apiGet.mockImplementation((endpoint: string) =>
-        endpoint === 'system/module-settings' ? { success: true, data: { modules } } : previous(endpoint),
-      )
-      await renderSettings()
-      const dialog = await openAdvancedTab('媒体')
+  it('applies a saved music switch and retries only the failed image setting', async () => {
+    systemEnv.MUSIC_ENABLE = true
+    mocks.apiPost.mockResolvedValueOnce({
+      success: false,
+      message: 'retry',
+      data: { success_updates: { MUSIC_ENABLE: [true, ''] }, failed_updates: { SCRAP_IMAGE_ALIAS: [false, 'retry'] } },
+    })
+    const { pinia } = await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '音乐设置')
+    await fireEvent.click(dialog.getByLabelText('音乐功能'))
+    await openMediaPanel(dialog, '影视刮削')
+    await fireEvent.click(await dialog.findByLabelText('写入图片兼容别名'))
+    await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
-      expect(dialog.queryByRole('region', { name: '媒体模块' })).not.toBeInTheDocument()
-      expect(dialog.getByLabelText('音乐功能')).not.toBeChecked()
-      expect(dialog.getByRole('region', { name: '通用识别' })).toBeInTheDocument()
-      await fireEvent.click(dialog.getByLabelText('音乐功能'))
-      expect(dialog.queryByRole('region', { name: '媒体模块' }) !== null).toBe(modules.length > 0)
-    },
-  )
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledOnce())
+    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    expect(useGlobalSettingsStore(pinia).globalSettings.MUSIC_ENABLE).toBe(false)
+    const save = dialog.getByRole('button', { name: '保存' })
+    await waitFor(() => expect(save).toBeEnabled())
+    await fireEvent.click(save)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(mocks.apiPost.mock.calls).toEqual([
+      ['system/env', { MUSIC_ENABLE: false, SCRAP_IMAGE_ALIAS: false }],
+      ['system/env', { SCRAP_IMAGE_ALIAS: false }],
+    ])
+  })
+
+  it('keeps common music controls available and disables dependent panels when music is off', async () => {
+    systemEnv.MUSIC_ENABLE = false
+    await renderSettings()
+    const dialog = await openAdvancedTab('媒体')
+    expect(dialog.getByRole('button', { name: /^歌词服务/ })).toBeDisabled()
+    expect(dialog.getByRole('button', { name: /^音乐设置/ })).toBeDisabled()
+    expect(dialog.queryByLabelText('AcoustID API Key')).not.toBeInTheDocument()
+    await fireEvent.click(dialog.getByLabelText('音乐功能'))
+    expect(dialog.getByRole('button', { name: /^歌词服务/ })).toHaveProperty('disabled', false)
+    await openMediaPanel(dialog, '音乐设置')
+    expect(dialog.getByLabelText('AcoustID API Key')).toBeVisible()
+  })
 
   it.each([
     [false, false],
@@ -1445,9 +1893,7 @@ describe('AccountSettingSystem', () => {
     expect((devSwitch as HTMLInputElement).checked).toBe(updateDev)
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(findPost('system/env')?.[1]).toEqual(
-      expect.objectContaining({ MOVIEPILOT_AUTO_UPDATE: !autoUpdate, MOVIEPILOT_UPDATE_DEV: updateDev }),
-    )
+    expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ MOVIEPILOT_AUTO_UPDATE: !autoUpdate }))
   })
 
   it('round-trips all advanced system switches with independent boolean update settings', async () => {
@@ -1512,7 +1958,7 @@ describe('AccountSettingSystem', () => {
     expect(dialog.queryByLabelText('Agent 使用中心知识')).not.toBeInTheDocument()
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(findPost('system/env')?.[1]).not.toHaveProperty('AI_AGENT_KNOWLEDGE_ENABLE')
+    expect(findPost('system/env')).toBeUndefined()
   })
 
   it('loads a disabled CUE setting and allows enabling it without online music modules', async () => {
@@ -1520,6 +1966,7 @@ describe('AccountSettingSystem', () => {
     systemEnv.MODULE_ENABLE = { MusicBrainzModule: false, TheAudioDbModule: false }
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '音乐设置')
     const cueSwitch = dialog.getByLabelText('音乐 CUE 识别')
     expect(cueSwitch).not.toBeChecked()
     await fireEvent.click(cueSwitch)
@@ -1533,10 +1980,11 @@ describe('AccountSettingSystem', () => {
     systemEnv.MODULE_ENABLE = { MusicBrainzModule: false, TheAudioDbModule: false }
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '音乐设置')
     const coverSwitch = dialog.getByLabelText('音乐本地封面')
     const enabled = initial ?? true
     expect(coverSwitch).toHaveProperty('checked', enabled)
-    expect(coverSwitch.closest('section')).toHaveAccessibleName('音乐元数据')
+    expect(coverSwitch.closest('section')).toHaveAccessibleName('识别与整理')
     await fireEvent.click(coverSwitch)
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1554,9 +2002,10 @@ describe('AccountSettingSystem', () => {
       systemEnv.MODULE_ENABLE = { MusicBrainzModule: false, TheAudioDbModule: false }
       await renderSettings()
       const dialog = await openAdvancedTab('媒体')
+      await openMediaPanel(dialog, '音乐设置')
       const trackMatchSelect = dialog.getByLabelText('自动整理曲目对齐方式')
       expect(trackMatchSelect).toHaveValue(expectedInitial)
-      expect(trackMatchSelect.closest('section')).toHaveAccessibleName('音乐元数据')
+      expect(trackMatchSelect.closest('section')).toHaveAccessibleName('识别与整理')
       await selectOption('自动整理曲目对齐方式', targetLabel)
       await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1568,6 +2017,7 @@ describe('AccountSettingSystem', () => {
     systemEnv.MODULE_ENABLE = { MusicBrainzModule: true }
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '音乐设置')
     const canonicalNameSwitch = dialog.getByLabelText('艺人规范名归一')
 
     expect(canonicalNameSwitch).not.toBeChecked()
@@ -1591,49 +2041,47 @@ describe('AccountSettingSystem', () => {
   })
 
   it('round-trips advanced media metadata, recognition, and Fanart settings', async () => {
-    const user = userEvent.setup()
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '音乐设置')
     expect(dialog.getByLabelText('音乐媒体信息转简体中文')).toBeChecked()
     expect(dialog.getByLabelText('音乐 CUE 识别')).toBeChecked()
-    expect(dialog.getByLabelText('歌词正文转简体中文')).not.toBeChecked()
     expect(dialog.getByLabelText('音乐发行地区优先级')).toHaveValue(['CN', 'TW', 'HK'])
     expect(dialog.getByLabelText('音乐文字字形优先级')).toHaveValue(['Hans', 'Hant', 'Latn'])
+    await fireEvent.update(dialog.getByLabelText('AcoustID API Key'), 'acoustid-key')
+    await fireEvent.update(dialog.getByLabelText('TheAudioDB API Key'), 'audiodb-key')
+    await fireEvent.update(dialog.getByLabelText('音乐封面代理地址'), 'https://music.example')
+    await fireEvent.click(dialog.getByLabelText('音乐媒体信息转简体中文'))
+    await fireEvent.click(dialog.getByLabelText('音乐 CUE 识别'))
+    await openMediaPanel(dialog, '歌词服务')
+    expect(dialog.getByLabelText('歌词正文转简体中文')).not.toBeChecked()
     expect(dialog.getByLabelText('AMLL TTML 服务地址')).toHaveValue('https://api.amll.dev')
+    await fireEvent.update(dialog.getByLabelText('LRCLIB 服务地址'), 'https://lyrics.example')
+    await fireEvent.update(dialog.getByLabelText('AMLL TTML 服务地址'), 'https://amll.example')
+    await fireEvent.update(dialog.getByLabelText('歌词批次查询预算'), '90')
+    await fireEvent.update(dialog.getByLabelText('歌词来源最大重试等待'), '3')
+    await fireEvent.click(dialog.getByLabelText('歌词正文转简体中文'))
+    await openMediaPanel(dialog, '通用识别')
+    await fireEvent.update(dialog.getByLabelText('单条媒体元数据缓存有效期'), '48')
+    await fireEvent.click(dialog.getByLabelText('优先使用插件识别'))
+    await fireEvent.click(dialog.getByLabelText('共享使用媒体识别数据'))
+    await openMediaPanel(dialog, '影视数据源')
     await fireEvent.update(dialog.getByLabelText('TMDB API服务地址'), 'api.tmdb.org')
     await fireEvent.update(dialog.getByLabelText('TMDB API Key'), 'tmdb-key')
     await fireEvent.click(dialog.getByLabelText('Bangumi代理'))
     await fireEvent.update(dialog.getByLabelText('Bangumi 数据代理地址'), 'https://bangumi-api.example/base')
     await fireEvent.update(dialog.getByLabelText('Bangumi 图片代理地址'), 'https://bangumi-image.example/?url=')
-    await fireEvent.update(dialog.getByLabelText('AcoustID API Key'), 'acoustid-key')
-    await fireEvent.update(dialog.getByLabelText('TheAudioDB API Key'), 'audiodb-key')
-    await fireEvent.update(dialog.getByLabelText('LRCLIB 服务地址'), 'https://lyrics.example')
-    await fireEvent.update(dialog.getByLabelText('AMLL TTML 服务地址'), 'https://amll.example')
-    await fireEvent.update(dialog.getByLabelText('歌词批次查询预算'), '90')
-    await fireEvent.update(dialog.getByLabelText('歌词来源最大重试等待'), '3')
     await fireEvent.update(dialog.getByLabelText('TMDB 图片服务地址'), 'image.tmdb.org')
-    await fireEvent.update(dialog.getByLabelText('音乐封面代理地址'), 'https://music.example')
-    await selectOption('TMDB 元数据语言', '繁体中文')
-    await fireEvent.update(dialog.getByLabelText('单条媒体元数据缓存有效期'), '48')
-    for (const label of [
-      '跟随TMDB识别整理',
-      'TMDB 刮削原语种图片',
-      '音乐媒体信息转简体中文',
-      '歌词正文转简体中文',
-      '音乐 CUE 识别',
-      '优先使用插件识别',
-      '共享使用媒体识别数据',
-      'Fanart图片数据源',
-    ]) {
-      await fireEvent.click(dialog.getByLabelText(label))
-    }
+    await fireEvent.click(dialog.getByLabelText('Fanart图片数据源'))
     await fireEvent.update(dialog.getByLabelText('Fanart 图片代理地址'), 'https://fanart-image.example/?url=')
-    const fanartLanguages = dialog.getByLabelText('Fanart语言')
-    expect(fanartLanguages).toHaveValue(['zh', 'en'])
-    await selectOption('Fanart语言', '日文')
-    await waitFor(() => expect(fanartLanguages).toHaveValue(['zh', 'en', 'ja']))
-    await user.deselectOptions(fanartLanguages, 'en')
-    await waitFor(() => expect(fanartLanguages).toHaveValue(['zh', 'ja']))
+    await openMediaPanel(dialog, '影视刮削')
+    await selectOption('TMDB 元数据语言', '繁体中文')
+    await fireEvent.click(dialog.getByLabelText('跟随TMDB识别整理'))
+    await fireEvent.click(dialog.getByLabelText('TMDB 刮削原语种图片'))
+    await fireEvent.click(dialog.getByRole('button', { name: /Fanart 图片语言优先级/ }))
+    await fireEvent.click(await screen.findByRole('button', { name: '日文' }))
+    await fireEvent.click(screen.getByRole('button', { name: '移除英文' }))
+    await fireEvent.click(screen.getByRole('button', { name: '确认' }))
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1656,8 +2104,6 @@ describe('AccountSettingSystem', () => {
         MUSIC_METADATA_TO_SIMPLIFIED: false,
         MUSIC_LYRICS_TO_SIMPLIFIED: true,
         MUSIC_CUE_ENABLE: false,
-        MUSIC_RELEASE_REGION_PRIORITY: 'CN,TW,HK',
-        MUSIC_RELEASE_SCRIPT_PRIORITY: 'Hans,Hant,Latn',
         RECOGNIZE_PLUGIN_FIRST: true,
         SCRAP_FOLLOW_TMDB: false,
         TMDB_API_DOMAIN: 'api.tmdb.org',
@@ -1674,7 +2120,8 @@ describe('AccountSettingSystem', () => {
     systemEnv.TMDB_LOCALE = 'zh'
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
-    expect(dialog.getByLabelText('TMDB 元数据语言')).toHaveDisplayValue('中文')
+    await openMediaPanel(dialog, '影视刮削')
+    expect(await dialog.findByLabelText('TMDB 元数据语言')).toHaveDisplayValue('中文')
 
     await selectOption('TMDB 元数据语言', '简体中文')
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
@@ -1683,22 +2130,24 @@ describe('AccountSettingSystem', () => {
     expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ TMDB_LOCALE: 'zh-CN' }))
   })
 
-  it('shows Fanart image proxy between data source switch and language only when Fanart is enabled', async () => {
+  it('updates Fanart language availability when the source changes in another panel', async () => {
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
-
+    await openMediaPanel(dialog, '影视数据源')
     expect(dialog.queryByLabelText('Fanart 图片代理地址')).not.toBeInTheDocument()
     const fanartSwitch = dialog.getByLabelText('Fanart图片数据源')
     await fireEvent.click(fanartSwitch)
-
     const fanartImageProxy = dialog.getByLabelText('Fanart 图片代理地址')
-    const fanartLanguage = dialog.getByLabelText('Fanart语言')
     expect(fanartSwitch.compareDocumentPosition(fanartImageProxy) & 4).toBe(4)
-    expect(fanartImageProxy.compareDocumentPosition(fanartLanguage) & 4).toBe(4)
-
-    await fireEvent.click(fanartSwitch)
+    await openMediaPanel(dialog, '影视刮削')
+    await fireEvent.click(dialog.getByRole('button', { name: /Fanart 图片语言优先级/ }))
+    expect(await screen.findByRole('button', { name: '确认' })).toBeVisible()
+    await fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    await openMediaPanel(dialog, '影视数据源')
+    await fireEvent.click(dialog.getByLabelText('Fanart图片数据源'))
     expect(dialog.queryByLabelText('Fanart 图片代理地址')).not.toBeInTheDocument()
-    expect(dialog.queryByLabelText('Fanart语言')).not.toBeInTheDocument()
+    await openMediaPanel(dialog, '影视刮削')
+    expect(dialog.getByRole('button', { name: /Fanart 图片语言优先级/ })).toHaveProperty('disabled', true)
   })
 
   it.each([false, true])(
@@ -1709,14 +2158,13 @@ describe('AccountSettingSystem', () => {
       systemEnv.MODULE_ENABLE = { MusicBrainzModule: false, LrclibModule: false, AmllModule: false }
       await renderSettings()
       const dialog = await openAdvancedTab('媒体')
+      await openMediaPanel(dialog, '歌词服务')
       const lyricsSwitch = dialog.getByLabelText('歌词正文转简体中文')
       expect((lyricsSwitch as HTMLInputElement).checked).toBe(enabled)
       await fireEvent.click(lyricsSwitch)
       await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      expect(findPost('system/env')?.[1]).toEqual(
-        expect.objectContaining({ MUSIC_LYRICS_TO_SIMPLIFIED: !enabled, MUSIC_METADATA_TO_SIMPLIFIED: true }),
-      )
+      expect(findPost('system/env')?.[1]).toEqual({ MUSIC_LYRICS_TO_SIMPLIFIED: !enabled })
     },
   )
 
@@ -1783,7 +2231,6 @@ describe('AccountSettingSystem', () => {
     expect(findPost('system/env')?.[1]).toEqual(
       expect.objectContaining({
         DATA_CLEANUP_DOWNLOAD_HISTORY_DAYS: 30,
-        DATA_CLEANUP_DOWNLOAD_FAILURE_DAYS: 7,
         DATA_CLEANUP_SUBSCRIBE_HISTORY_DAYS: 365,
         DATA_CLEANUP_AGENT_CHAT_DAYS: 120,
         DATA_CLEANUP_AGENT_TASK_RUN_DAYS: 60,
@@ -1795,7 +2242,6 @@ describe('AccountSettingSystem', () => {
         DATA_CLEANUP_TRANSFER_HISTORY_DAYS: 90,
         DEBUG: true,
         LOG_BACKUP_COUNT: '7',
-        LOG_FILE_FORMAT: null,
         LOG_LEVEL: 'ERROR',
         LOG_MAX_FILE_SIZE: '20',
       }),
@@ -1848,9 +2294,7 @@ describe('AccountSettingSystem', () => {
     expect(findPost('system/env')?.[1]).toEqual(
       expect.objectContaining({
         DB_BACKUP_CRON: '30 4 * * *',
-        DB_BACKUP_ENABLE: true,
         DB_BACKUP_MAX_COUNT: 20,
-        DB_BACKUP_ON_UPGRADE: true,
         DB_BACKUP_PATH: 'relative/backup',
         DB_BACKUP_RETENTION_DAYS: 60,
       }),
@@ -1881,7 +2325,6 @@ describe('AccountSettingSystem', () => {
         DB_BACKUP_CRON: '15 2 * * 1',
         DB_BACKUP_ENABLE: false,
         DB_BACKUP_MAX_COUNT: 12,
-        DB_BACKUP_ON_UPGRADE: false,
         DB_BACKUP_PATH: '/data/backup',
         DB_BACKUP_RETENTION_DAYS: 45,
       }),
@@ -1922,8 +2365,6 @@ describe('AccountSettingSystem', () => {
       expect.objectContaining({
         DB_BACKUP_CRON: '',
         DB_BACKUP_MAX_COUNT: 0,
-        DB_BACKUP_ON_UPGRADE: true,
-        DB_BACKUP_PATH: null,
         DB_BACKUP_RETENTION_DAYS: 0,
       }),
     )
@@ -2033,8 +2474,8 @@ describe('AccountSettingSystem', () => {
     expect(rust).not.toBeChecked()
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
-    await waitFor(() => expect(findPost('system/env')).toBeDefined())
-    expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ RUST_ACCEL: false }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(findPost('system/env')).toBeUndefined()
   })
 
   it('keeps Rust acceleration enabled and read-only when required by the runtime', async () => {
@@ -2051,8 +2492,8 @@ describe('AccountSettingSystem', () => {
     expect(rust).toBeChecked()
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
-    await waitFor(() => expect(findPost('system/env')).toBeDefined())
-    expect(findPost('system/env')?.[1]).toEqual(expect.objectContaining({ RUST_ACCEL: true }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(findPost('system/env')).toBeUndefined()
   })
 
   it('suppresses silent refresh while the advanced dialog is open and resumes after save', async () => {
@@ -2100,12 +2541,12 @@ describe('AccountSettingSystem', () => {
     await renderSettings()
     await fireEvent.click(screen.getByRole('button', { name: /高级设置/ }))
     const dialog = within(screen.getByRole('dialog'))
-
+    await fireEvent.click(dialog.getByLabelText('用户辅助认证'))
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('设置保存失败：请求失败！'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/ScrapingSwitchs', expect.any(Object))
+    expect(findPost('system/setting/ScrapingSwitchs')).toBeUndefined()
     expect(mocks.toastSuccess).not.toHaveBeenCalled()
   })
 
@@ -2115,11 +2556,15 @@ describe('AccountSettingSystem', () => {
       return Promise.resolve({ success: true })
     })
     await renderSettings()
-    const dialog = await openAdvancedTab('系统')
-
+    const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '影视数据源')
+    await fireEvent.update(dialog.getByLabelText('TMDB API Key'), 'new-key')
+    await openMediaPanel(dialog, '影视刮削')
+    await fireEvent.click(await dialog.findByRole('tab', { name: '电影' }))
+    await fireEvent.click(await dialog.findByRole('button', { name: '主海报 跳过' }))
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('刮削开关设置保存失败'))
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('未能保存写入策略，更改已保留，请重试。'))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(findPost('system/env')).toBeDefined()
     expect(mocks.toastSuccess).not.toHaveBeenCalledWith('高级设置保存成功')
@@ -2132,23 +2577,28 @@ describe('AccountSettingSystem', () => {
       systemEnv.AMLL_BASE_URL = 'https://saved-lyrics.example'
       const { pinia } = await renderSettings()
       const dialog = await openAdvancedTab('媒体')
+      await openMediaPanel(dialog, '音乐设置')
       const toggle = dialog.getByLabelText('音乐功能')
       expect(toggle).toHaveProperty('checked', enabled ?? true)
-      if (enabled === false) await fireEvent.click(toggle)
+      if (enabled === false) {
+        await fireEvent.click(toggle)
+        await openMediaPanel(dialog, '音乐设置')
+      }
       expect(await dialog.findByLabelText('AcoustID API Key')).toHaveValue('b1auxfOzAg')
-      await fireEvent.click(toggle)
+      await openMediaPanel(dialog, '歌词服务')
+      expect(dialog.getByLabelText('AMLL TTML 服务地址')).toHaveValue('https://saved-lyrics.example')
+      await openMediaPanel(dialog, '音乐设置')
+      await fireEvent.click(dialog.getByLabelText('音乐功能'))
       expect(dialog.queryByLabelText('AcoustID API Key')).not.toBeInTheDocument()
-      expect(dialog.queryByLabelText('AMLL TTML 服务地址')).not.toBeInTheDocument()
+      expect(dialog.getByRole('button', { name: /^歌词服务/ })).toBeDisabled()
       await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      expect(findPost('system/env')?.[1]).toEqual(
-        expect.objectContaining({
-          MUSIC_ENABLE: false,
-          ACOUSTID_API_KEY: 'b1auxfOzAg',
-          AMLL_BASE_URL: 'https://saved-lyrics.example',
-        }),
-      )
-      expect(useGlobalSettingsStore(pinia).get('MUSIC_ENABLE')).toBe(false)
+      // 未修改的隐藏偏好不回写；开关恢复到初值时无需发请求。
+      if (enabled === false) expect(findPost('system/env')).toBeUndefined()
+      else {
+        expect(findPost('system/env')?.[1]).toEqual({ MUSIC_ENABLE: false })
+        expect(useGlobalSettingsStore(pinia).get('MUSIC_ENABLE')).toBe(false)
+      }
     },
   )
 
@@ -2157,6 +2607,7 @@ describe('AccountSettingSystem', () => {
     systemEnv.MUSIC_SITE_ACCESS_ENABLE = keepAccess
     const { pinia } = await renderSettings()
     const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '音乐设置')
     const accessToggle = dialog.getByLabelText('关闭音乐后保留站点访问')
     expect(accessToggle).toHaveProperty('checked', keepAccess)
     await fireEvent.click(accessToggle)
@@ -2169,9 +2620,7 @@ describe('AccountSettingSystem', () => {
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(findPost('system/env')?.[1]).toEqual(
-      expect.objectContaining({ MUSIC_ENABLE: false, MUSIC_SITE_ACCESS_ENABLE: !keepAccess }),
-    )
+    expect(findPost('system/env')?.[1]).toEqual({ MUSIC_SITE_ACCESS_ENABLE: !keepAccess })
     expect(useGlobalSettingsStore(pinia).get('MUSIC_ENABLE')).toBe(false)
   })
 
@@ -2179,8 +2628,9 @@ describe('AccountSettingSystem', () => {
     systemEnv.MUSIC_ENABLE = false
     await renderSettings()
     const dialog = await openAdvancedTab('媒体')
+    await openMediaPanel(dialog, '音乐设置')
     expect(dialog.queryByLabelText('关闭音乐后保留站点访问')).not.toBeInTheDocument()
-
+    await fireEvent.click(dialog.getByLabelText('音乐功能'))
     await fireEvent.click(dialog.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

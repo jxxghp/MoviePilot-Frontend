@@ -1,10 +1,24 @@
 <!-- eslint-disable sonarjs/no-duplicate-string -->
 <script lang="ts" setup>
 import { isMusicEnabled } from '@/utils/musicFeature'
+import { invalidateSharedDataKey } from '@/utils/sharedDataCache'
 import { getSharedConfiguration } from '@/api/configuration'
 import type { NativeStandaloneMenuBinding } from '@/native/standalone'
 import { useToast } from 'vue-toastification'
 import api from '@/api'
+import { isApiBusinessFailure, isApiResponse } from '@/api/client'
+import { cloneDeep, isEqual } from 'lodash-es'
+import type { VCardText } from 'vuetify/components'
+import ConfirmDialog from '@/@core/components/ConfirmDialog.vue'
+import tmdbLogo from '@images/logos/tmdb.png'
+import bangumiLogo from '@images/logos/bangumi.png'
+import fanartLogo from '@images/logos/fanart.webp'
+import ScrapingPanel from './scraping/ScrapingPanel.vue'
+import ScrapingPolicy from './scraping/ScrapingPolicy.vue'
+import { envDefaults, musicPolicy, musicRules } from './scraping/rules'
+import MediaQuickSettings from './MediaQuickSettings.vue'
+import FittingSelection from './FittingSelection.vue'
+import { useScrapingSettings } from './scraping/useScrapingSettings'
 import { manageLlmProvider } from '@/api/manage'
 import { useGlobalSettingsStore } from '@/stores'
 import { DownloaderConf, MediaServerConf } from '@/api/types'
@@ -100,8 +114,6 @@ const systemSettingsDefaults = {
   },
   // 高级系统设置
   Advanced: {
-    // 无其它配置项的内置模块开关
-    MODULE_ENABLE: {} as Record<string, boolean>,
     // 全局
     AUXILIARY_AUTH_ENABLE: false,
     GLOBAL_IMAGE_CACHE: false,
@@ -162,16 +174,10 @@ const systemSettingsDefaults = {
     MUSIC_RELEASE_SCRIPT_PRIORITY: 'Hans,Hant,Latn',
     TMDB_IMAGE_DOMAIN: null,
     MUSIC_COVER_PROXY: null,
-    TMDB_LOCALE: null,
+    ...envDefaults,
     META_CACHE_EXPIRE: 0,
     SCRAP_FOLLOW_TMDB: true,
-    SCRAP_SEASON_IMAGE_TO_ROOT: true,
-    SCRAP_IMAGE_ALIAS: true,
-    SCRAP_4K_BACKGROUND: true,
-    FANART_ENABLE: false,
     FANART_IMAGE_DOMAIN: null,
-    FANART_LANG: 'zh,en',
-    TMDB_SCRAP_ORIGINAL_IMAGE: null,
     // 网络
     PROXY_HOST: null,
     GITHUB_PROXY: null,
@@ -221,68 +227,6 @@ const audioProviderItems = computed(() => [
   { title: t('setting.system.audioProviderMinimax'), value: 'minimax' },
 ])
 
-// 刮削配置
-const scrapingConfig = [
-  {
-    section: 'movie',
-    items: [
-      { key: 'movie_nfo', label: 'setting.system.movieNfo' },
-      { key: 'movie_poster', label: 'setting.system.moviePoster' },
-      { key: 'movie_backdrop', label: 'setting.system.movieBackdrop' },
-      { key: 'movie_logo', label: 'setting.system.movieLogo' },
-      { key: 'movie_disc', label: 'setting.system.movieDisc' },
-      { key: 'movie_banner', label: 'setting.system.movieBanner' },
-      { key: 'movie_thumb', label: 'setting.system.movieThumb' },
-    ],
-  },
-  {
-    section: 'tv',
-    items: [
-      { key: 'tv_nfo', label: 'setting.system.tvNfo' },
-      { key: 'tv_poster', label: 'setting.system.tvPoster' },
-      { key: 'tv_backdrop', label: 'setting.system.tvBackdrop' },
-      { key: 'tv_banner', label: 'setting.system.tvBanner' },
-      { key: 'tv_logo', label: 'setting.system.tvLogo' },
-      { key: 'tv_thumb', label: 'setting.system.tvThumb' },
-    ],
-  },
-  {
-    section: 'season',
-    items: [
-      { key: 'season_nfo', label: 'setting.system.seasonNfo' },
-      { key: 'season_poster', label: 'setting.system.seasonPoster' },
-      { key: 'season_banner', label: 'setting.system.seasonBanner' },
-      { key: 'season_thumb', label: 'setting.system.seasonThumb' },
-    ],
-  },
-  {
-    section: 'episode',
-    items: [
-      { key: 'episode_nfo', label: 'setting.system.episodeNfo' },
-      { key: 'episode_thumb', label: 'setting.system.episodeThumb' },
-    ],
-  },
-  {
-    section: 'music',
-    items: [
-      { key: 'music_nfo', label: 'setting.system.musicNfo' },
-      { key: 'music_poster', label: 'setting.system.musicPoster' },
-      { key: 'music_lyrics', label: 'setting.system.musicLyrics' },
-    ],
-  },
-]
-
-// 刮削策略设置
-type ScrapingPolicy = 'skip' | 'missingOnly' | 'overwrite' | 'upgrade'
-
-const ScrapingPolicies = ref<Record<string, ScrapingPolicy>>(
-  Object.fromEntries(
-    scrapingConfig.flatMap(section =>
-      section.items.map(item => [item.key, item.key === 'music_lyrics' ? 'upgrade' : 'missingOnly']),
-    ),
-  ),
-)
-
 // 是否发送请求的总开关
 const isRequest = ref(true)
 
@@ -296,7 +240,7 @@ const legacyMediaServerSyncInterval = ref<number | null>(null)
 // 下载器
 const downloaders = ref<DownloaderConf[]>([])
 
-const { moduleOptions, loadModuleCatalog, refreshModuleCatalog } = useModuleCatalog()
+const { catalog, moduleOptions, loadModuleCatalog, refreshModuleCatalog } = useModuleCatalog()
 const downloaderCatalogOptions = moduleOptions('downloader')
 const mediaServerCatalogOptions = moduleOptions('mediaserver')
 
@@ -314,6 +258,7 @@ const knowledgeSettingAvailable = ref(false)
 // 前端可独立升级；旧后端未声明保留站点访问时不展示或提交该字段。
 const musicSiteAccessSettingAvailable = ref(false)
 
+/** 模块开关接口提供的可编辑项，名称和说明使用后端本地化结果。 */
 interface ModuleSettingInfo {
   id: string
   name: string
@@ -326,15 +271,27 @@ interface ModuleSettingInfo {
 
 const moduleSettings = ref<ModuleSettingInfo[]>([])
 const moduleSettingsLoaded = ref(false)
-/** 关闭音乐后移除专属模块；空列表不保留标题和说明。 */
-const visibleModuleSettings = computed(() =>
-  moduleSettings.value.filter(
-    item =>
-      SystemSettings.value.Advanced.MUSIC_ENABLE ||
-      !['MusicBrainzModule', 'ListenBrainzModule', 'TheAudioDbModule', 'AmllModule', 'LrclibModule'].includes(item.id),
-  ),
-)
-const savingModuleIds = ref(new Set<string>())
+// 核心模块由目录提供名称和说明，开关接口只负责可编辑项。
+const coreModules = ['TheMovieDbModule', 'MusicBrainzModule']
+const musicModules = ['MusicBrainzModule', 'ListenBrainzModule', 'TheAudioDbModule', 'AmllModule', 'LrclibModule']
+const pendingModules = ref(new Map<string, boolean>())
+const mediaModules = computed(() => {
+  const items = [...catalog.value.filter(item => coreModules.includes(item.id)), ...moduleSettings.value]
+  return items
+    .filter(item => SystemSettings.value.Advanced.MUSIC_ENABLE || !musicModules.includes(item.id))
+    .sort((a, b) => Number(musicModules.includes(a.id)) - Number(musicModules.includes(b.id)))
+    .map(item => ({
+      title: item.name_i18n || item.name,
+      value: item.id,
+      locked: coreModules.includes(item.id),
+      props: {
+        subtitle: item.description_i18n,
+        disabled: coreModules.includes(item.id) || pendingModules.value.has(item.id),
+      },
+    }))
+})
+const selectedModules = computed(() => mediaModules.value.filter(item => isModuleEnabled(item.value)))
+const selectedIds = computed(() => selectedModules.value.map(item => item.value))
 let moduleToggleRequest: Promise<void> = Promise.resolve()
 
 const savingBasic = ref(false)
@@ -727,28 +684,89 @@ const agentOutputLanguageItems = computed(() => [
 ])
 
 const activeTab = ref('system')
+const mediaIcons = {
+  recognition: 'mdi-text-box-search-outline',
+  movie: 'mdi-database-outline',
+  scraping: 'mdi-movie-open-outline',
+  music: 'mdi-music-note-outline',
+  lyrics: 'mdi-text-box-outline',
+}
+/** 各面板独立展开，收起后仍共用当前对话框的草稿。 */
+type MediaPanel = keyof typeof mediaIcons
+const expandedPanels = ref(new Set<MediaPanel>())
+const advancedBody = ref<InstanceType<typeof VCardText>>()
+const savedAdvanced = ref(cloneDeep(SystemSettings.value.Advanced))
+const envChanges = computed(() =>
+  Object.fromEntries(
+    Object.entries(SystemSettings.value.Advanced).filter(
+      ([key, value]) => !isEqual(value, savedAdvanced.value[key as keyof typeof savedAdvanced.value]),
+    ),
+  ),
+)
+const loadingSettings = ref(false)
+const settingsError = ref(false)
+const savingAdvanced = ref(false)
+const confirmDiscard = ref(false)
+const scraping = shallowRef<ReturnType<typeof useScrapingSettings>>()
+const advancedDirty = computed(() => Object.keys(envChanges.value).length > 0 || !!scraping.value?.dirty)
 
-// 元数据语言：zh 不区分简繁，标题图可能选到港台版本，需要简体时使用 zh-CN
-const tmdbLanguageItems = [
-  { title: t('setting.system.tmdbLanguage.zh'), value: 'zh' },
-  { title: t('setting.system.tmdbLanguage.zhCN'), value: 'zh-CN' },
-  { title: t('setting.system.tmdbLanguage.zhTW'), value: 'zh-TW' },
-  { title: t('setting.system.tmdbLanguage.en'), value: 'en' },
-]
+const mediaEntries = computed(() => {
+  const env = SystemSettings.value.Advanced
+  const msg = (key: string) => t('setting.system.mediaMenu.' + key)
+  const hours = Number(env.META_CACHE_EXPIRE)
+  const cache =
+    hours > 0
+      ? t(hours % 24 ? 'setting.system.mediaMenu.hours' : 'setting.system.mediaMenu.days', {
+          count: hours % 24 ? hours : hours / 24,
+        })
+      : msg('defaultCache')
+  const join = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' · ')
+  const summary = {
+    recognition: join(msg(env.RECOGNIZE_PLUGIN_FIRST ? 'plugin' : 'normal'), cache),
+    movie: join('TMDB', isModuleEnabled('BangumiModule') && 'Bangumi', env.FANART_ENABLE && 'Fanart'),
+    scraping: t('setting.scraping.description'),
+    music: env.MUSIC_ENABLE ? join(msg('on'), 'MusicBrainz') : msg('off'),
+    lyrics: !env.MUSIC_ENABLE
+      ? msg('needMusic')
+      : Number(env.LYRICS_BATCH_TIMEOUT) === 0
+        ? msg('local')
+        : join(isModuleEnabled('LrclibModule') && 'LRCLIB', isModuleEnabled('AmllModule') && 'AMLL') || msg('none'),
+  }
+  return (Object.keys(mediaIcons) as MediaPanel[]).map(id => ({
+    id,
+    icon: mediaIcons[id],
+    title: id === 'scraping' ? t('setting.scraping.title') : t('setting.system.mediaGroups.' + id + '.title'),
+    summary: summary[id],
+    disabled: (id === 'lyrics' || id === 'music') && !env.MUSIC_ENABLE,
+  }))
+})
 
-// Fanart语言选项
-const fanartLanguageItems = [
-  { title: t('setting.system.fanartLanguage.zh'), value: 'zh' },
-  { title: t('setting.system.fanartLanguage.en'), value: 'en' },
-  { title: t('setting.system.fanartLanguage.ja'), value: 'ja' },
-  { title: t('setting.system.fanartLanguage.ko'), value: 'ko' },
-  { title: t('setting.system.fanartLanguage.de'), value: 'de' },
-  { title: t('setting.system.fanartLanguage.fr'), value: 'fr' },
-  { title: t('setting.system.fanartLanguage.es'), value: 'es' },
-  { title: t('setting.system.fanartLanguage.it'), value: 'it' },
-  { title: t('setting.system.fanartLanguage.pt'), value: 'pt' },
-  { title: t('setting.system.fanartLanguage.ru'), value: 'ru' },
-]
+async function expandPanel(id: MediaPanel) {
+  expandedPanels.value.add(id)
+  if ((id === 'scraping' || id === 'music') && !scraping.value) {
+    scraping.value = useScrapingSettings()
+    await scraping.value.load()
+  }
+  await nextTick()
+  const body = advancedBody.value?.$el as HTMLElement | undefined
+  const panel = body?.querySelector<HTMLElement>('[data-panel="' + id + '"]')
+  if (!body || !panel || !expandedPanels.value.has(id) || activeTab.value !== 'media') return
+  const bounds = body.getBoundingClientRect()
+  const area = panel.getBoundingClientRect()
+  if (area.top < bounds.top || area.bottom > bounds.bottom) body.scrollTop += area.top - bounds.top - 6
+}
+
+watch(
+  () => SystemSettings.value.Advanced.MUSIC_ENABLE,
+  enabled => {
+    if (enabled) return
+    expandedPanels.value.delete('music')
+    expandedPanels.value.delete('lyrics')
+  },
+)
+watch(activeTab, () => {
+  if (advancedBody.value) advancedBody.value.$el.scrollTop = 0
+})
 
 // 日志等级
 const logLevelItems = [
@@ -943,6 +961,7 @@ async function saveMediaServerSetting() {
 // 加载系统设置
 /** 共享初次读取，页面刷新时重新取回配置并与并发面板合并。 */
 async function loadSystemSettings(refresh = false) {
+  loadingSettings.value = true
   invalidateLlmTestState()
   try {
     const result = await getSharedConfiguration<Record<string, unknown>>('system/env', refresh)
@@ -950,9 +969,11 @@ async function loadSystemSettings(refresh = false) {
     musicSiteAccessSettingAvailable.value = typeof result.MUSIC_SITE_ACCESS_ENABLE === 'boolean'
     const defaultSyncInterval = Number(result.MEDIASERVER_SYNC_INTERVAL ?? Number.NaN)
     legacyMediaServerSyncInterval.value = Number.isFinite(defaultSyncInterval) ? defaultSyncInterval : null
-    // 将API返回的值赋值给SystemSettings
+    // 刷新时缺少的刮削字段沿用后端默认值，避免复用前一次读取的状态。
+    Object.assign(SystemSettings.value.Advanced, envDefaults)
     for (const sectionKey of Object.keys(SystemSettings.value) as Array<keyof typeof SystemSettings.value>) {
       Object.keys(SystemSettings.value[sectionKey]).forEach((key: string) => {
+        if (key in envDefaults && result[key] == null) return
         if (Object.prototype.hasOwnProperty.call(result, key))
           (SystemSettings.value[sectionKey] as Record<string, unknown>)[key] = result[key]
       })
@@ -963,10 +984,15 @@ async function loadSystemSettings(refresh = false) {
     if (rustAccelRequired.value) SystemSettings.value.Advanced.RUST_ACCEL = true
     else if (!accelAvailable) SystemSettings.value.Advanced.RUST_ACCEL = false
     SystemSettings.value.Basic.LLM_THINKING_LEVEL = resolveThinkingLevelValue(result)
-    await loadLlmProviders()
+    savedAdvanced.value = cloneDeep(SystemSettings.value.Advanced)
+    settingsError.value = false
   } catch (error) {
+    settingsError.value = true
     console.log(error)
+  } finally {
+    loadingSettings.value = false
   }
+  if (!settingsError.value) await loadLlmProviders()
   await loadAgentMcpServers()
 }
 
@@ -1008,7 +1034,7 @@ async function disconnectGithubToken() {
 async function loadModuleSettings() {
   try {
     const result = await api.get<{ modules?: ModuleSettingInfo[] }>('system/module-settings')
-    moduleSettings.value = Array.isArray(result.modules) ? result.modules : []
+    moduleSettings.value = (result.modules ?? []).filter(item => !coreModules.includes(item.id))
     moduleSettingsLoaded.value = true
   } catch (error) {
     moduleSettingsLoaded.value = false
@@ -1018,26 +1044,27 @@ async function loadModuleSettings() {
 
 /** 判断模块设置是否开启；目录尚未返回时保持默认开启，避免设置页闪烁关闭相关项。 */
 function isModuleEnabled(moduleId: string): boolean {
-  return moduleSettings.value.find(item => item.id === moduleId)?.enabled ?? true
+  return pendingModules.value.get(moduleId) ?? moduleSettings.value.find(item => item.id === moduleId)?.enabled ?? true
 }
 
-/** 保存单个模块开关并刷新来源目录，使关闭状态立即影响运行时和页面入口。 */
-function handleModuleToggle(item: ModuleSettingInfo, enabled: boolean) {
-  moduleToggleRequest = moduleToggleRequest.then(async () => {
-    savingModuleIds.value = new Set(savingModuleIds.value).add(item.id)
-    const moduleEnable = Object.fromEntries(moduleSettings.value.map(module => [module.id, module.enabled]))
-    const saved = await saveSystemSetting({ MODULE_ENABLE: moduleEnable })
-    if (!saved) {
-      if (item.enabled === enabled) item.enabled = !enabled
-      $toast.error(t('setting.system.saveFailed', { message: t('common.apiRequestFailed') }))
-    } else {
-      SystemSettings.value.Advanced.MODULE_ENABLE = moduleEnable
-      await Promise.all([refreshModuleCatalog(), loadMediaSources(true)])
-    }
-    const nextSavingModuleIds = new Set(savingModuleIds.value)
-    nextSavingModuleIds.delete(item.id)
-    savingModuleIds.value = nextSavingModuleIds
-  })
+/** 依次用已确认的状态构造全量开关，避免快速多选时将失败的更改带入下一次请求。 */
+function updateModules(ids: string[]) {
+  for (const option of mediaModules.value) {
+    const id = option.value
+    const enabled = ids.includes(id)
+    if (option.props.disabled || enabled === isModuleEnabled(id)) continue
+    const item = moduleSettings.value.find(module => module.id === id)
+    if (!item) continue
+    pendingModules.value.set(id, enabled)
+    moduleToggleRequest = moduleToggleRequest.then(async () => {
+      const states = Object.fromEntries(moduleSettings.value.map(module => [module.id, module.enabled]))
+      const saved = await saveSystemSetting({ MODULE_ENABLE: { ...states, [id]: enabled } })
+      if (saved) item.enabled = enabled
+      pendingModules.value.delete(id)
+      if (saved) await Promise.allSettled([refreshModuleCatalog(), loadMediaSources(true)])
+      else $toast.error(t('setting.system.saveFailed', { message: t('common.apiRequestFailed') }))
+    })
+  }
 }
 
 /** 加载 Agent 的 MCP 服务配置，并维护加载状态。 */
@@ -1134,45 +1161,99 @@ async function testLlmConnection() {
   }
 }
 
-/** 保存高级设置及刮削偏好，兼容未声明新选项的旧后端。 */
-async function saveAdvancedSettings() {
-  if (!normalizeDbBackupSettings()) return
-  if (rustAccelRequired.value) SystemSettings.value.Advanced.RUST_ACCEL = true
-  else if (!rustAccelAvailable.value) SystemSettings.value.Advanced.RUST_ACCEL = false
-  cleanEmptyFields(SystemSettings.value.Advanced, ['LOG_FILE_FORMAT'])
-  if (moduleSettingsLoaded.value) {
-    SystemSettings.value.Advanced.MODULE_ENABLE = Object.fromEntries(
-      moduleSettings.value.map(item => [item.id, item.enabled]),
-    )
-  }
+function undoAdvanced() {
+  SystemSettings.value.Advanced = cloneDeep(savedAdvanced.value)
+  newSecurityDomain.value = ''
+  newImageProxyAllowedPrivateRange.value = ''
+  scraping.value?.undo()
+  $toast.info(t('setting.system.undone'))
+}
 
-  // 同时保存高级设置和刮削开关设置
-  const advancedSettings: Record<string, unknown> = { ...SystemSettings.value.Advanced }
+function closeAdvanced() {
+  advancedDialog.value = false
+  expandedPanels.value.clear()
+  scraping.value = undefined
+  newSecurityDomain.value = ''
+  newImageProxyAllowedPrivateRange.value = ''
+  SystemSettings.value.Advanced = cloneDeep(savedAdvanced.value)
+}
+
+function dismissAdvanced() {
+  if (savingAdvanced.value || !advancedDialog.value) return
+  if (advancedDirty.value) confirmDiscard.value = true
+  else closeAdvanced()
+}
+
+/** 服务可能在部分字段成功时返回业务失败，此时请求层不会自动清理读取缓存。 */
+function applyPartialEnvironment(error: unknown, changes: Record<string, unknown>) {
+  if (!isApiBusinessFailure(error) || !isApiResponse<{ success_updates?: Record<string, unknown> }>(error.payload)) {
+    return false
+  }
+  const keys = Object.keys(error.payload.data?.success_updates ?? {})
+  if (!keys.length) return false
+  invalidateSharedDataKey('configuration:system/env')
+  for (const key of keys) {
+    if (Object.hasOwn(changes, key)) Object.assign(savedAdvanced.value, { [key]: cloneDeep(changes[key]) })
+  }
+  return true
+}
+
+/** 按已修改字段提交，部分成功后更新基准，重试只发送剩余草稿。 */
+async function saveAdvancedEnvironment() {
+  const changes = envChanges.value
+  const advancedSettings: Record<string, unknown> = { ...changes }
   if (!knowledgeSettingAvailable.value) delete advancedSettings.AI_AGENT_KNOWLEDGE_ENABLE
   if (!musicSiteAccessSettingAvailable.value) delete advancedSettings.MUSIC_SITE_ACCESS_ENABLE
-  const advancedResult = await saveSystemSetting(advancedSettings)
-  const scrapingResult = await saveScrapingSwitchs()
-
-  if (advancedResult) {
-    globalSettingsStore.setData({
-      ...globalSettingsStore.getData,
-      MUSIC_ENABLE: SystemSettings.value.Advanced.MUSIC_ENABLE,
-      BANGUMI_PROXY_ENABLE: SystemSettings.value.Advanced.BANGUMI_PROXY_ENABLE,
-      BANGUMI_IMAGE_DOMAIN: SystemSettings.value.Advanced.BANGUMI_IMAGE_DOMAIN,
-      FANART_IMAGE_DOMAIN: SystemSettings.value.Advanced.FANART_IMAGE_DOMAIN,
-      // 头像菜单的社区勋章入口读这个开关，保存后立即生效，不必重新登录
-      COMMUNITY_MEDALS_ENABLED: Boolean(SystemSettings.value.Advanced.COMMUNITY_MEDALS_ENABLE),
-    })
-    await Promise.all([refreshModuleCatalog(), loadMediaSources(true)])
-  }
-
-  if (!advancedResult) {
+  if (!Object.keys(advancedSettings).length) return true
+  cleanEmptyFields(advancedSettings, ['LOG_FILE_FORMAT'])
+  let complete = false
+  try {
+    await api.post('system/env', advancedSettings, { feedback: 'silent' })
+    savedAdvanced.value = cloneDeep(SystemSettings.value.Advanced)
+    complete = true
+  } catch (error) {
     $toast.error(t('setting.system.saveFailed', { message: t('common.apiRequestFailed') }))
+    if (!applyPartialEnvironment(error, changes)) return false
   }
+  const saved = savedAdvanced.value
+  globalSettingsStore.setData({
+    ...globalSettingsStore.getData,
+    MUSIC_ENABLE: saved.MUSIC_ENABLE,
+    BANGUMI_PROXY_ENABLE: saved.BANGUMI_PROXY_ENABLE,
+    BANGUMI_IMAGE_DOMAIN: saved.BANGUMI_IMAGE_DOMAIN,
+    FANART_IMAGE_DOMAIN: saved.FANART_IMAGE_DOMAIN,
+    // 头像菜单的社区勋章入口读这个开关，保存后立即生效，不必重新登录
+    COMMUNITY_MEDALS_ENABLED: Boolean(saved.COMMUNITY_MEDALS_ENABLE),
+  })
+  await Promise.all([refreshModuleCatalog(), loadMediaSources(true)])
+  return complete
+}
 
-  if (advancedResult && scrapingResult) {
-    advancedDialog.value = false
-    $toast.success(t('setting.system.advancedSaveSuccess'))
+/** 高级设置统一保存环境、刮削策略和图片偏好，失败的分组保留草稿。 */
+async function saveAdvancedSettings() {
+  if (savingAdvanced.value || scraping.value?.blocked || loadingSettings.value || settingsError.value) return
+  const backupChanged = Object.keys(envChanges.value).some(key => key.startsWith('DB_BACKUP_'))
+  if (backupChanged && !normalizeDbBackupSettings()) return
+  if (rustAccelRequired.value) SystemSettings.value.Advanced.RUST_ACCEL = true
+  else if (!rustAccelAvailable.value) SystemSettings.value.Advanced.RUST_ACCEL = false
+  savingAdvanced.value = true
+  try {
+    await moduleToggleRequest
+    const advancedResult = await saveAdvancedEnvironment()
+    const failed = (await scraping.value?.save()) ?? []
+    if (failed.length) {
+      const groups = failed.map(key => t(key)).join(', ')
+      $toast.error(t('setting.system.advancedSaveFailed', { groups }))
+    }
+    if (scraping.value?.dirty) {
+      activeTab.value = 'media'
+      await expandPanel('scraping')
+    } else if (advancedResult) {
+      closeAdvanced()
+      $toast.success(t('setting.system.advancedSaveSuccess'))
+    }
+  } finally {
+    savingAdvanced.value = false
   }
 }
 
@@ -1351,17 +1432,6 @@ function onMediaServerChange(mediaserver: MediaServerConf, name: string) {
   if (index !== -1) mediaServers.value[index] = mediaserver
 }
 
-// Fanart语言多选处理
-const fanartLanguageSelection = computed({
-  get: () => {
-    if (!SystemSettings.value.Advanced.FANART_LANG) return []
-    return (SystemSettings.value.Advanced.FANART_LANG.split(',') as string[]).filter(Boolean).map(lang => lang.trim())
-  },
-  set: (val: string[]) => {
-    SystemSettings.value.Advanced.FANART_LANG = val.join(',')
-  },
-})
-
 const musicReleaseRegionItems = computed(() => [
   { title: t('setting.system.musicRegionChina'), value: 'CN' },
   { title: t('setting.system.musicRegionTaiwan'), value: 'TW' },
@@ -1448,36 +1518,6 @@ const musicTrackMatchSelection = computed<MusicTrackMatchMode>({
   },
 })
 
-// 加载刮削开关设置
-async function loadScrapingSwitchs() {
-  try {
-    const result = await api.get<{ value?: Record<string, boolean | ScrapingPolicy> }>('system/setting/ScrapingSwitchs')
-    if (result.value) {
-      const loadedSwitches = Object.fromEntries(
-        Object.entries(result.value).map(([key, value]) => [
-          key,
-          typeof value === 'boolean' ? (value ? 'missingOnly' : 'skip') : value,
-        ]),
-      ) as Record<string, ScrapingPolicy>
-      ScrapingPolicies.value = { ...ScrapingPolicies.value, ...loadedSwitches }
-    }
-  } catch (error) {
-    console.log(error)
-  }
-}
-
-// 保存刮削开关设置
-async function saveScrapingSwitchs() {
-  try {
-    await api.post('system/setting/ScrapingSwitchs', ScrapingPolicies.value, { feedback: 'silent' })
-    return true
-  } catch (error) {
-    console.log(error)
-    $toast.error(t('setting.system.scrapingSwitchSaveError'))
-    return false
-  }
-}
-
 // 插件提供的助手形象声明，供“默认助手形象”选择
 const agentPetDeclarations = ref<AgentPetDeclaration[]>([])
 
@@ -1535,7 +1575,6 @@ async function loadPageData(refresh = false) {
     loadMediaServerSetting(),
     loadSystemSettings(refresh),
     githubAuth.refreshStatus(),
-    loadScrapingSwitchs(),
     loadModuleSettings(),
     loadAgentPetDeclarations(),
   ])
@@ -2471,42 +2510,50 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
   <!-- 高级系统设置 -->
   <VDialog
     v-if="advancedDialog"
-    v-model="advancedDialog"
+    :model-value="advancedDialog"
+    :persistent="savingAdvanced"
+    @update:model-value="!$event && dismissAdvanced()"
     scrollable
     max-width="60rem"
+    :height="display.mdAndUp.value ? 900 : undefined"
     :fullscreen="!display.mdAndUp.value"
   >
-    <VCard>
-      <VCardItem class="py-2">
+    <VCard class="advanced-settings">
+      <VCardItem class="advanced-head">
         <template #prepend>
-          <VIcon icon="mdi-cog" class="me-2" />
+          <VAvatar color="primary" rounded variant="tonal" size="38">
+            <VIcon icon="mdi-cog-outline" size="23" />
+          </VAvatar>
         </template>
         <VCardTitle>{{ t('setting.system.advancedSettings') }}</VCardTitle>
         <VCardSubtitle>{{ t('setting.system.advancedSettingsDesc') }}</VCardSubtitle>
       </VCardItem>
-      <VDialogCloseBtn @click="advancedDialog = false" />
-      <VCardText>
-        <VTabs v-model="activeTab" show-arrows>
-          <VTab value="system">
-            <div>{{ t('setting.system.system') }}</div>
-          </VTab>
-          <VTab value="media">
-            <div>{{ t('setting.system.media') }}</div>
-          </VTab>
-          <VTab value="network">
-            <div>{{ t('setting.system.network') }}</div>
-          </VTab>
-          <VTab value="data">
-            <div>{{ t('setting.system.data') }}</div>
-          </VTab>
-          <VTab value="log">
-            <div>{{ t('setting.system.log') }}</div>
-          </VTab>
-          <VTab value="dev">
-            <div>{{ t('setting.system.lab') }}</div>
-          </VTab>
-        </VTabs>
-        <VWindow v-model="activeTab" class="mt-5 disable-tab-transition" :touch="false">
+      <VDialogCloseBtn :aria-label="t('common.close')" @click="dismissAdvanced" />
+      <VTabs v-model="activeTab" class="advanced-tabs" :show-arrows="false" :disabled="savingAdvanced">
+        <VTab value="system">
+          <div>{{ t('setting.system.system') }}</div>
+        </VTab>
+        <VTab value="media">
+          <div>{{ t('setting.system.media') }}</div>
+        </VTab>
+        <VTab value="network">
+          <div>{{ t('setting.system.network') }}</div>
+        </VTab>
+        <VTab value="data">{{ t('setting.system.data') }}</VTab>
+        <VTab value="log">
+          <div>{{ t('setting.system.log') }}</div>
+        </VTab>
+        <VTab value="dev">
+          <div>{{ t('setting.system.lab') }}</div>
+        </VTab>
+      </VTabs>
+      <VCardText ref="advancedBody" class="advanced-body" :inert="savingAdvanced || undefined">
+        <VProgressLinear v-if="loadingSettings" indeterminate />
+        <VAlert v-else-if="settingsError" type="error" variant="tonal">
+          {{ t('setting.system.loadFailed') }}
+          <VBtn variant="text" @click="loadSystemSettings(true)">{{ t('common.retry') }}</VBtn>
+        </VAlert>
+        <VWindow v-else v-model="activeTab" class="disable-tab-transition" :touch="false">
           <VWindowItem value="system">
             <div>
               <VRow>
@@ -2609,559 +2656,472 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
               </VRow>
             </div>
           </VWindowItem>
-          <VWindowItem value="media">
-            <div>
-              <VRow class="music-feature-setting">
-                <VCol cols="12">
-                  <VSwitch
-                    v-model="SystemSettings.Advanced.MUSIC_ENABLE"
-                    :label="t('setting.system.musicEnable')"
-                    :hint="t('setting.system.musicEnableHint')"
-                    persistent-hint
-                  />
-                </VCol>
-                <VCol v-if="musicSiteAccessSettingAvailable && !SystemSettings.Advanced.MUSIC_ENABLE" cols="12">
-                  <VSwitch
-                    v-model="SystemSettings.Advanced.MUSIC_SITE_ACCESS_ENABLE"
-                    :label="t('setting.system.musicSiteAccessEnable')"
-                    :hint="t('setting.system.musicSiteAccessEnableHint')"
-                    persistent-hint
-                  />
-                </VCol>
-              </VRow>
-              <section
-                v-if="!moduleSettingsLoaded || visibleModuleSettings.length"
-                class="media-settings-section"
-                aria-labelledby="media-settings-modules"
-              >
-                <div class="mb-5">
-                  <h3 id="media-settings-modules" class="text-subtitle-1 font-weight-medium d-flex align-center mb-1">
-                    <VIcon icon="mdi-puzzle-outline" size="20" class="me-2" aria-hidden="true" />
-                    {{ t('setting.system.mediaGroups.modules.title') }}
-                  </h3>
-                  <p class="text-body-2 text-medium-emphasis mb-0">
-                    {{ t('setting.system.mediaGroups.modules.description') }}
-                  </p>
-                </div>
-                <VAlert v-if="!moduleSettingsLoaded" type="warning" variant="tonal" class="mb-4">
-                  {{ t('setting.system.modulesLoadFailed') }}
-                </VAlert>
-                <VRow v-else>
-                  <VCol v-for="item in visibleModuleSettings" :key="item.id" cols="12" md="6">
-                    <VSwitch
-                      v-model="item.enabled"
-                      :label="item.name_i18n || item.name"
-                      :loading="savingModuleIds.has(item.id)"
-                      :disabled="savingModuleIds.has(item.id)"
-                      @update:model-value="handleModuleToggle(item, Boolean($event))"
+          <VWindowItem value="media" class="media-settings">
+            <VAlert v-if="!moduleSettingsLoaded" type="warning" variant="tonal">
+              {{ t('setting.system.modulesLoadFailed') }}
+              <VBtn variant="text" @click="loadModuleSettings">{{ t('common.retry') }}</VBtn>
+            </VAlert>
+            <VSelect
+              v-else-if="mediaModules.length"
+              class="media-modules"
+              multiple
+              :mobile-layout="false"
+              :label="t('setting.system.mediaGroups.modules.title')"
+              :hint="t('setting.system.mediaGroups.modules.description')"
+              persistent-hint
+              :items="mediaModules"
+              :model-value="selectedIds"
+              :loading="pendingModules.size > 0"
+              @update:model-value="updateModules"
+            >
+              <template #item="{ item, props: option }">
+                <VListItem
+                  v-bind="option"
+                  role="option"
+                  :aria-selected="isModuleEnabled(item.value)"
+                  :aria-disabled="item.props.disabled"
+                  :class="{ 'locked-module': item.raw.locked }"
+                >
+                  <template #prepend>
+                    <VCheckboxBtn
+                      :model-value="isModuleEnabled(item.value)"
+                      :disabled="item.props.disabled"
+                      tabindex="-1"
                     />
-                    <div v-if="item.description_i18n" class="text-caption text-medium-emphasis mt-n2">
-                      {{ item.description_i18n }}
-                    </div>
-                  </VCol>
-                </VRow>
-              </section>
-
-              <section class="media-settings-section" aria-labelledby="media-settings-recognition">
-                <div class="mb-5">
-                  <h3
-                    id="media-settings-recognition"
-                    class="text-subtitle-1 font-weight-medium d-flex align-center mb-1"
+                  </template>
+                  <template v-if="item.raw.locked" #append
+                    ><small>{{ t('setting.system.mediaMenu.locked') }}</small></template
                   >
-                    <VIcon icon="mdi-text-box-search-outline" size="20" class="me-2" aria-hidden="true" />
-                    {{ t('setting.system.mediaGroups.recognition.title') }}
-                  </h3>
-                  <p class="text-body-2 text-medium-emphasis mb-0">
-                    {{ t('setting.system.mediaGroups.recognition.description') }}
-                  </p>
-                </div>
-                <VRow>
-                  <VCol cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.META_CACHE_EXPIRE"
-                      :label="t('setting.system.metaCacheExpire')"
-                      :hint="t('setting.system.metaCacheExpireHint')"
-                      persistent-hint
-                      min="0"
-                      type="number"
-                      :suffix="t('setting.system.hour')"
-                      :rules="[
-                        (v: any) => v === 0 || !!v || t('setting.system.metaCacheExpireRequired'),
-                        (v: any) => v >= 0 || t('setting.system.metaCacheExpireMin'),
-                      ]"
-                      prepend-inner-icon="mdi-timer"
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.RECOGNIZE_PLUGIN_FIRST"
-                      :label="t('setting.system.recognizePluginFirst')"
-                      :hint="t('setting.system.recognizePluginFirstHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.MEDIA_RECOGNIZE_SHARE"
-                      :label="t('setting.system.mediaRecognizeShare')"
-                      :hint="t('setting.system.mediaRecognizeShareHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                </VRow>
-              </section>
-
-              <section class="media-settings-section" aria-labelledby="media-settings-movie">
-                <div class="mb-5">
-                  <h3 id="media-settings-movie" class="text-subtitle-1 font-weight-medium d-flex align-center mb-1">
-                    <VIcon icon="mdi-movie-outline" size="20" class="me-2" aria-hidden="true" />
-                    {{ t('setting.system.mediaGroups.movie.title') }}
-                  </h3>
-                  <p class="text-body-2 text-medium-emphasis mb-0">
-                    {{ t('setting.system.mediaGroups.movie.description') }}
-                  </p>
-                </div>
-                <VRow>
-                  <VCol v-if="isModuleEnabled('TheMovieDbModule')" cols="12" md="6">
-                    <VCombobox
-                      v-model="SystemSettings.Advanced.TMDB_API_DOMAIN"
-                      :label="t('setting.system.tmdbApiDomain')"
-                      :hint="t('setting.system.tmdbApiDomainHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.tmdbApiDomainPlaceholder')"
-                      :items="['api.themoviedb.org', 'api.tmdb.org']"
-                      :rules="[(v: string) => !!v || t('setting.system.tmdbApiDomainRequired')]"
-                      prepend-inner-icon="mdi-api"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('TheMovieDbModule')" cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.TMDB_API_KEY"
-                      :label="t('setting.system.tmdbApiKey')"
-                      :hint="t('setting.system.tmdbApiKeyHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.tmdbApiKeyPlaceholder')"
-                      :rules="[(v: string) => !!v || t('setting.system.tmdbApiKeyRequired')]"
-                      prepend-inner-icon="mdi-key-variant"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('TheMovieDbModule')" cols="12" md="6">
-                    <VCombobox
-                      v-model="SystemSettings.Advanced.TMDB_IMAGE_DOMAIN"
-                      :label="t('setting.system.tmdbImageDomain')"
-                      :hint="t('setting.system.tmdbImageDomainHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.tmdbImageDomainPlaceholder')"
-                      :items="['image.tmdb.org']"
-                      :rules="[(v: string) => !!v || t('setting.system.tmdbImageDomainRequired')]"
-                      prepend-inner-icon="mdi-image"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('BangumiModule')" cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.BANGUMI_PROXY_ENABLE"
-                      :label="t('setting.system.bangumiProxyEnable')"
-                      :hint="t('setting.system.bangumiProxyEnableHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('BangumiModule')" cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.BANGUMI_API_DOMAIN"
-                      :label="t('setting.system.bangumiApiDomain')"
-                      :hint="t('setting.system.bangumiApiDomainHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.bangumiApiDomainPlaceholder')"
-                      :disabled="!SystemSettings.Advanced.BANGUMI_PROXY_ENABLE"
-                      prepend-inner-icon="mdi-api"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('BangumiModule')" cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.BANGUMI_IMAGE_DOMAIN"
-                      :label="t('setting.system.bangumiImageDomain')"
-                      :hint="t('setting.system.bangumiImageDomainHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.bangumiImageDomainPlaceholder')"
-                      :disabled="!SystemSettings.Advanced.BANGUMI_PROXY_ENABLE"
-                      prepend-inner-icon="mdi-image"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('TheMovieDbModule')" cols="12" md="6">
-                    <VSelect
-                      v-model="SystemSettings.Advanced.TMDB_LOCALE"
-                      :label="t('setting.system.tmdbLocale')"
-                      :hint="t('setting.system.tmdbLocaleHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.tmdbLocalePlaceholder')"
-                      :items="tmdbLanguageItems"
-                      prepend-inner-icon="mdi-translate"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('TheMovieDbModule')" cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.SCRAP_FOLLOW_TMDB"
-                      :label="t('setting.system.scrapFollowTmdb')"
-                      :hint="t('setting.system.scrapFollowTmdbHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('TheMovieDbModule')" cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.TMDB_SCRAP_ORIGINAL_IMAGE"
-                      :label="t('setting.system.scrapOriginalImage')"
-                      :hint="t('setting.system.scrapOriginalImageHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.FANART_ENABLE"
-                      :label="t('setting.system.fanartEnable')"
-                      :hint="t('setting.system.fanartEnableHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                  <VCol v-if="SystemSettings.Advanced.FANART_ENABLE" cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.FANART_IMAGE_DOMAIN"
-                      :label="t('setting.system.fanartImageDomain')"
-                      :hint="t('setting.system.fanartImageDomainHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.fanartImageDomainPlaceholder')"
-                      prepend-inner-icon="mdi-image"
-                    />
-                  </VCol>
-                  <VCol v-if="SystemSettings.Advanced.FANART_ENABLE" cols="12" md="6">
-                    <VSelect
-                      v-model="fanartLanguageSelection"
-                      :label="t('setting.system.fanartLang')"
-                      :hint="t('setting.system.fanartLangHint')"
-                      persistent-hint
-                      :items="fanartLanguageItems"
-                      multiple
-                      chips
-                      closable-chips
-                      prepend-inner-icon="mdi-translate"
-                    />
-                  </VCol>
-                </VRow>
-              </section>
-
-              <section
-                v-if="SystemSettings.Advanced.MUSIC_ENABLE"
-                class="media-settings-section"
-                aria-labelledby="media-settings-music"
-              >
-                <div class="mb-5">
-                  <h3 id="media-settings-music" class="text-subtitle-1 font-weight-medium d-flex align-center mb-1">
-                    <VIcon icon="mdi-music" size="20" class="me-2" aria-hidden="true" />
-                    {{ t('setting.system.mediaGroups.music.title') }}
-                  </h3>
-                  <p class="text-body-2 text-medium-emphasis mb-0">
-                    {{ t('setting.system.mediaGroups.music.description') }}
-                  </p>
-                </div>
-
-                <VRow v-if="SystemSettings.Advanced.MUSIC_ENABLE">
-                  <VCol cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.ACOUSTID_API_KEY"
-                      :label="t('setting.system.acoustIdApiKey')"
-                      :hint="t('setting.system.acoustIdApiKeyHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.acoustIdApiKeyPlaceholder')"
-                      :rules="[(v: string) => !!v || t('setting.system.acoustIdApiKeyRequired')]"
-                      prepend-inner-icon="mdi-music-box-multiple-outline"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('TheAudioDbModule')" cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.THEAUDIODB_API_KEY"
-                      :label="t('setting.system.theAudioDbApiKey')"
-                      :hint="t('setting.system.theAudioDbApiKeyHint')"
-                      persistent-hint
-                      prepend-inner-icon="mdi-key-variant"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('MusicBrainzModule')" cols="12" md="6">
-                    <VSelect
-                      v-model="musicReleaseRegionSelection"
-                      :items="musicReleaseRegionItems"
-                      :label="t('setting.system.musicReleaseRegionPriority')"
-                      :hint="t('setting.system.musicReleaseRegionPriorityHint')"
-                      multiple
-                      chips
-                      closable-chips
-                      persistent-hint
-                      prepend-inner-icon="mdi-earth"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('MusicBrainzModule')" cols="12" md="6">
-                    <VSelect
-                      v-model="musicReleaseScriptSelection"
-                      :items="musicReleaseScriptItems"
-                      :label="t('setting.system.musicReleaseScriptPriority')"
-                      :hint="t('setting.system.musicReleaseScriptPriorityHint')"
-                      multiple
-                      chips
-                      closable-chips
-                      persistent-hint
-                      prepend-inner-icon="mdi-translate"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('MusicBrainzModule')" cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.MUSIC_COVER_PROXY"
-                      :label="t('setting.system.musicCoverProxy')"
-                      :hint="t('setting.system.musicCoverProxyHint')"
-                      persistent-hint
-                      :placeholder="t('setting.system.musicCoverProxyPlaceholder')"
-                      prepend-inner-icon="mdi-music"
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VSelect
-                      v-model="musicTrackMatchSelection"
-                      :items="musicTrackMatchItems"
-                      :label="t('setting.system.musicTrackMatch')"
-                      :hint="t('setting.system.musicTrackMatchHint')"
-                      persistent-hint
-                      prepend-inner-icon="mdi-playlist-check"
-                    />
-                  </VCol>
-                  <VCol
-                    v-if="isModuleEnabled('MusicBrainzModule') && SystemSettings.Advanced.MUSIC_ARTIST_CANONICAL_NAME"
-                    cols="12"
-                    md="6"
+                </VListItem>
+              </template>
+              <template #selection="{ index }">
+                <FittingSelection v-if="!index" :items="selectedModules">
+                  <template #default="{ item }">
+                    <VChip
+                      size="small"
+                      :color="item.locked ? 'default' : 'primary'"
+                      :prepend-icon="item.locked ? 'mdi-lock-outline' : undefined"
+                      :closable="!item.props.disabled"
+                      close-icon="mdi-close"
+                      :close-label="t('setting.scraping.remove', { name: item.title })"
+                      @mousedown.stop.prevent
+                      @click:close.stop="updateModules(selectedIds.filter(id => id !== item.value))"
+                    >
+                      {{ item.title }}
+                    </VChip>
+                  </template>
+                </FittingSelection>
+              </template>
+            </VSelect>
+            <MediaQuickSettings
+              v-model="SystemSettings.Advanced"
+              :site-access-available="musicSiteAccessSettingAvailable"
+            />
+            <div class="media-panels">
+              <div v-for="entry in mediaEntries" :key="entry.id" :data-panel="entry.id">
+                <button
+                  type="button"
+                  class="media-toggle"
+                  :id="'toggle-' + entry.id"
+                  :aria-controls="'panel-' + entry.id"
+                  :aria-expanded="expandedPanels.has(entry.id)"
+                  :disabled="entry.disabled"
+                  @click="expandedPanels.has(entry.id) ? expandedPanels.delete(entry.id) : expandPanel(entry.id)"
+                >
+                  <VAvatar
+                    size="var(--media-icon)"
+                    :color="entry.disabled ? 'default' : 'primary'"
+                    rounded="lg"
+                    variant="tonal"
                   >
-                    <VSelect
-                      v-model="musicArtistNameFallbackSelection"
-                      :items="musicArtistNameFallbackItems"
-                      :label="t('setting.system.musicArtistNameFallback')"
-                      :hint="t('setting.system.musicArtistNameFallbackHint')"
-                      persistent-hint
-                      prepend-inner-icon="mdi-account-music-outline"
-                    />
-                  </VCol>
-                </VRow>
-                <VRow class="mt-0">
-                  <VCol v-if="isModuleEnabled('MusicBrainzModule')" cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.MUSIC_METADATA_TO_SIMPLIFIED"
-                      :label="t('setting.system.musicMetadataToSimplified')"
-                      :hint="t('setting.system.musicMetadataToSimplifiedHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('MusicBrainzModule')" cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.MUSIC_ARTIST_CANONICAL_NAME"
-                      :label="t('setting.system.musicArtistCanonicalName')"
-                      :hint="t('setting.system.musicArtistCanonicalNameHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.MUSIC_LOCAL_COVER_ENABLE"
-                      :label="t('setting.system.musicLocalCoverEnable')"
-                      :hint="t('setting.system.musicLocalCoverEnableHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.MUSIC_CUE_ENABLE"
-                      :label="t('setting.system.musicCueEnable')"
-                      :hint="t('setting.system.musicCueEnableHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                </VRow>
-              </section>
-
-              <section
-                v-if="SystemSettings.Advanced.MUSIC_ENABLE"
-                class="media-settings-section"
-                aria-labelledby="media-settings-lyrics"
-              >
-                <div class="mb-5">
-                  <h3 id="media-settings-lyrics" class="text-subtitle-1 font-weight-medium d-flex align-center mb-1">
-                    <VIcon icon="mdi-text-box-multiple-outline" size="20" class="me-2" aria-hidden="true" />
-                    {{ t('setting.system.mediaGroups.lyrics.title') }}
-                  </h3>
-                  <p class="text-body-2 text-medium-emphasis mb-0">
-                    {{ t('setting.system.mediaGroups.lyrics.description') }}
-                  </p>
+                    <VIcon :icon="entry.icon" size="19" />
+                  </VAvatar>
+                  <strong>{{ entry.title }}</strong
+                  ><small>{{ entry.summary }}</small>
+                  <VIcon :icon="expandedPanels.has(entry.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="20" />
+                </button>
+                <div
+                  v-if="expandedPanels.has(entry.id)"
+                  :id="'panel-' + entry.id"
+                  class="media-content"
+                  role="region"
+                  :aria-labelledby="'toggle-' + entry.id"
+                >
+                  <template v-if="entry.id === 'recognition'">
+                    <VRow>
+                      <VCol cols="12" md="6">
+                        <VSwitch
+                          v-model="SystemSettings.Advanced.RECOGNIZE_PLUGIN_FIRST"
+                          :label="t('setting.system.recognizePluginFirst')"
+                          :hint="t('setting.system.recognizePluginFirstHint')"
+                          persistent-hint
+                        />
+                      </VCol>
+                      <VCol cols="12" md="6">
+                        <VSwitch
+                          v-model="SystemSettings.Advanced.MEDIA_RECOGNIZE_SHARE"
+                          :label="t('setting.system.mediaRecognizeShare')"
+                          :hint="t('setting.system.mediaRecognizeShareHint')"
+                          persistent-hint
+                        />
+                      </VCol>
+                    </VRow>
+                    <VRow>
+                      <VCol cols="12" md="6">
+                        <VTextField
+                          v-model="SystemSettings.Advanced.META_CACHE_EXPIRE"
+                          :label="t('setting.system.metaCacheExpire')"
+                          :hint="t('setting.system.metaCacheExpireHint')"
+                          persistent-hint
+                          min="0"
+                          type="number"
+                          :suffix="t('setting.system.hour')"
+                          :rules="[
+                            (v: any) => v === 0 || !!v || t('setting.system.metaCacheExpireRequired'),
+                            (v: any) => v >= 0 || t('setting.system.metaCacheExpireMin'),
+                          ]"
+                          prepend-inner-icon="mdi-timer"
+                        />
+                      </VCol>
+                    </VRow>
+                  </template>
+                  <template v-else-if="entry.id === 'movie'">
+                    <section aria-labelledby="group-TheMovieDb">
+                      <h3 id="group-TheMovieDb">
+                        <VAvatar :image="tmdbLogo" size="22" rounded="sm" class="me-2" />TheMovieDb
+                      </h3>
+                      <VRow>
+                        <VCol cols="12" md="6">
+                          <VCombobox
+                            v-model="SystemSettings.Advanced.TMDB_API_DOMAIN"
+                            :label="t('setting.system.tmdbApiDomain')"
+                            :hint="t('setting.system.tmdbApiDomainHint')"
+                            persistent-hint
+                            :placeholder="t('setting.system.tmdbApiDomainPlaceholder')"
+                            :items="['api.themoviedb.org', 'api.tmdb.org']"
+                            :rules="[(v: string) => !!v || t('setting.system.tmdbApiDomainRequired')]"
+                            prepend-inner-icon="mdi-api"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.TMDB_API_KEY"
+                            :label="t('setting.system.tmdbApiKey')"
+                            :hint="t('setting.system.tmdbApiKeyHint')"
+                            persistent-hint
+                            :placeholder="t('setting.system.tmdbApiKeyPlaceholder')"
+                            :rules="[(v: string) => !!v || t('setting.system.tmdbApiKeyRequired')]"
+                            prepend-inner-icon="mdi-key-variant"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VCombobox
+                            v-model="SystemSettings.Advanced.TMDB_IMAGE_DOMAIN"
+                            :label="t('setting.system.tmdbImageDomain')"
+                            :hint="t('setting.system.tmdbImageDomainHint')"
+                            persistent-hint
+                            :placeholder="t('setting.system.tmdbImageDomainPlaceholder')"
+                            :items="['image.tmdb.org']"
+                            :rules="[(v: string) => !!v || t('setting.system.tmdbImageDomainRequired')]"
+                            prepend-inner-icon="mdi-image"
+                          />
+                        </VCol>
+                      </VRow>
+                    </section>
+                    <section v-if="isModuleEnabled('BangumiModule')" aria-labelledby="group-Bangumi">
+                      <h3 id="group-Bangumi">
+                        <VAvatar :image="bangumiLogo" size="22" rounded="sm" class="me-2" />Bangumi
+                      </h3>
+                      <VRow>
+                        <VCol cols="12" md="6">
+                          <VSwitch
+                            v-model="SystemSettings.Advanced.BANGUMI_PROXY_ENABLE"
+                            :label="t('setting.system.bangumiProxyEnable')"
+                            :hint="t('setting.system.bangumiProxyEnableHint')"
+                            persistent-hint
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.BANGUMI_API_DOMAIN"
+                            :label="t('setting.system.bangumiApiDomain')"
+                            :hint="t('setting.system.bangumiApiDomainHint')"
+                            persistent-hint
+                            :placeholder="t('setting.system.bangumiApiDomainPlaceholder')"
+                            :disabled="!SystemSettings.Advanced.BANGUMI_PROXY_ENABLE"
+                            prepend-inner-icon="mdi-api"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.BANGUMI_IMAGE_DOMAIN"
+                            :label="t('setting.system.bangumiImageDomain')"
+                            :hint="t('setting.system.bangumiImageDomainHint')"
+                            persistent-hint
+                            :placeholder="t('setting.system.bangumiImageDomainPlaceholder')"
+                            :disabled="!SystemSettings.Advanced.BANGUMI_PROXY_ENABLE"
+                            prepend-inner-icon="mdi-image"
+                          />
+                        </VCol>
+                      </VRow>
+                    </section>
+                    <section v-if="SystemSettings.Advanced.FANART_ENABLE" aria-labelledby="group-Fanart">
+                      <h3 id="group-Fanart">
+                        <VAvatar :image="fanartLogo" size="22" rounded="sm" class="me-2" />Fanart
+                      </h3>
+                      <VRow>
+                        <VCol cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.FANART_IMAGE_DOMAIN"
+                            :label="t('setting.system.fanartImageDomain')"
+                            :hint="t('setting.system.fanartImageDomainHint')"
+                            persistent-hint
+                            :placeholder="t('setting.system.fanartImageDomainPlaceholder')"
+                            prepend-inner-icon="mdi-image"
+                          />
+                        </VCol>
+                      </VRow>
+                    </section>
+                  </template>
+                  <template v-else-if="entry.id === 'scraping' && scraping">
+                    <VProgressLinear v-if="scraping.loading" indeterminate color="primary" />
+                    <VAlert v-else-if="scraping.loadFailed" type="error" variant="tonal">
+                      {{ t('setting.scraping.loadFailed') }}
+                      <VBtn variant="text" @click="scraping.load">{{ t('common.retry') }}</VBtn>
+                    </VAlert>
+                    <template v-else>
+                      <VAlert v-if="scraping.conflict" type="warning" variant="tonal" class="mb-3">
+                        {{ t('setting.scraping.conflict') }}
+                        <VBtn variant="text" @click="scraping.load">{{ t('setting.scraping.refresh') }}</VBtn>
+                      </VAlert>
+                      <VAlert v-if="scraping.artworkStatus !== 'ready'" type="info" variant="tonal" class="mb-3">
+                        {{
+                          t(
+                            scraping.artworkStatus === 'error'
+                              ? 'setting.scraping.artworkError'
+                              : 'setting.scraping.unsupported',
+                          )
+                        }}
+                        <VBtn v-if="scraping.artworkStatus === 'error'" variant="text" @click="scraping.load">
+                          {{ t('common.retry') }}
+                        </VBtn>
+                      </VAlert>
+                      <ScrapingPanel
+                        v-model:media="scraping.media"
+                        v-model:env="SystemSettings.Advanced"
+                        v-model:artwork="scraping.artwork"
+                        :switches="scraping.switches"
+                        :artwork-status="scraping.artworkStatus"
+                        @policy="scraping.setPolicy"
+                      />
+                    </template>
+                  </template>
+                  <template v-else-if="entry.id === 'music'">
+                    <section aria-labelledby="group-matching">
+                      <h3 id="group-matching">{{ t('setting.system.mediaMenu.matching') }}</h3>
+                      <VRow>
+                        <VCol cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.ACOUSTID_API_KEY"
+                            :label="t('setting.system.acoustIdApiKey')"
+                            :hint="t('setting.system.acoustIdApiKeyHint')"
+                            persistent-hint
+                            :placeholder="t('setting.system.acoustIdApiKeyPlaceholder')"
+                            :rules="[(v: string) => !!v || t('setting.system.acoustIdApiKeyRequired')]"
+                            prepend-inner-icon="mdi-music-box-multiple-outline"
+                          />
+                        </VCol>
+                        <VCol v-if="isModuleEnabled('TheAudioDbModule')" cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.THEAUDIODB_API_KEY"
+                            :label="t('setting.system.theAudioDbApiKey')"
+                            :hint="t('setting.system.theAudioDbApiKeyHint')"
+                            persistent-hint
+                            prepend-inner-icon="mdi-key-variant"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VSelect
+                            v-model="musicTrackMatchSelection"
+                            :items="musicTrackMatchItems"
+                            :label="t('setting.system.musicTrackMatch')"
+                            :hint="t('setting.system.musicTrackMatchHint')"
+                            persistent-hint
+                            prepend-inner-icon="mdi-playlist-check"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VSwitch
+                            v-model="SystemSettings.Advanced.MUSIC_CUE_ENABLE"
+                            :label="t('setting.system.musicCueEnable')"
+                            :hint="t('setting.system.musicCueEnableHint')"
+                            persistent-hint
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VSwitch
+                            v-model="SystemSettings.Advanced.MUSIC_LOCAL_COVER_ENABLE"
+                            :label="t('setting.system.musicLocalCoverEnable')"
+                            :hint="t('setting.system.musicLocalCoverEnableHint')"
+                            persistent-hint
+                          />
+                        </VCol>
+                      </VRow>
+                    </section>
+                    <section aria-labelledby="group-metadata">
+                      <h3 id="group-metadata">{{ t('setting.system.mediaMenu.metadata') }}</h3>
+                      <VRow>
+                        <VCol cols="12" md="6">
+                          <VSelect
+                            v-model="musicReleaseRegionSelection"
+                            :items="musicReleaseRegionItems"
+                            :label="t('setting.system.musicReleaseRegionPriority')"
+                            :hint="t('setting.system.musicReleaseRegionPriorityHint')"
+                            multiple
+                            chips
+                            closable-chips
+                            persistent-hint
+                            prepend-inner-icon="mdi-earth"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VSelect
+                            v-model="musicReleaseScriptSelection"
+                            :items="musicReleaseScriptItems"
+                            :label="t('setting.system.musicReleaseScriptPriority')"
+                            :hint="t('setting.system.musicReleaseScriptPriorityHint')"
+                            multiple
+                            chips
+                            closable-chips
+                            persistent-hint
+                            prepend-inner-icon="mdi-translate"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.MUSIC_COVER_PROXY"
+                            :label="t('setting.system.musicCoverProxy')"
+                            :hint="t('setting.system.musicCoverProxyHint')"
+                            persistent-hint
+                            :placeholder="t('setting.system.musicCoverProxyPlaceholder')"
+                            prepend-inner-icon="mdi-music"
+                          />
+                        </VCol>
+                        <VCol v-if="SystemSettings.Advanced.MUSIC_ARTIST_CANONICAL_NAME" cols="12" md="6">
+                          <VSelect
+                            v-model="musicArtistNameFallbackSelection"
+                            :items="musicArtistNameFallbackItems"
+                            :label="t('setting.system.musicArtistNameFallback')"
+                            :hint="t('setting.system.musicArtistNameFallbackHint')"
+                            persistent-hint
+                            prepend-inner-icon="mdi-account-music-outline"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VSwitch
+                            v-model="SystemSettings.Advanced.MUSIC_METADATA_TO_SIMPLIFIED"
+                            :label="t('setting.system.musicMetadataToSimplified')"
+                            :hint="t('setting.system.musicMetadataToSimplifiedHint')"
+                            persistent-hint
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VSwitch
+                            v-model="SystemSettings.Advanced.MUSIC_ARTIST_CANONICAL_NAME"
+                            :label="t('setting.system.musicArtistCanonicalName')"
+                            :hint="t('setting.system.musicArtistCanonicalNameHint')"
+                            persistent-hint
+                          />
+                        </VCol>
+                      </VRow>
+                    </section>
+                    <section v-if="scraping">
+                      <h3>{{ t('setting.scraping.musicTitle') }}</h3>
+                      <VProgressLinear v-if="scraping.loading" indeterminate />
+                      <VAlert v-else-if="scraping.loadFailed" type="error" variant="tonal">
+                        {{ t('setting.scraping.loadFailed') }}
+                        <VBtn variant="text" @click="scraping.load">{{ t('common.retry') }}</VBtn>
+                      </VAlert>
+                      <VRow v-else>
+                        <VCol v-for="item in musicRules" :key="item.key" cols="12" md="4">
+                          <div class="mb-1">{{ t('setting.system.' + item.label) }}</div>
+                          <ScrapingPolicy
+                            :label="t('setting.system.' + item.label)"
+                            :options="item.policies"
+                            :model-value="musicPolicy(scraping.switches, item.key)"
+                            @update:model-value="scraping.setMusicPolicy(item.key, $event)"
+                          />
+                        </VCol>
+                      </VRow>
+                    </section>
+                  </template>
+                  <template v-else-if="entry.id === 'lyrics'">
+                    <section
+                      v-if="isModuleEnabled('LrclibModule') || isModuleEnabled('AmllModule')"
+                      aria-labelledby="group-providers"
+                    >
+                      <h3 id="group-providers">{{ t('setting.system.mediaMenu.providers') }}</h3>
+                      <VRow>
+                        <VCol v-if="isModuleEnabled('LrclibModule')" cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.LRCLIB_BASE_URL"
+                            :label="t('setting.system.lrclibBaseUrl')"
+                            :hint="t('setting.system.lrclibBaseUrlHint')"
+                            persistent-hint
+                            prepend-inner-icon="mdi-music-note-plus"
+                          />
+                        </VCol>
+                        <VCol v-if="isModuleEnabled('AmllModule')" cols="12" md="6">
+                          <VTextField
+                            v-model="SystemSettings.Advanced.AMLL_BASE_URL"
+                            :label="t('setting.system.amllBaseUrl')"
+                            :hint="t('setting.system.amllBaseUrlHint')"
+                            persistent-hint
+                            prepend-inner-icon="mdi-music-note-plus"
+                          />
+                        </VCol>
+                      </VRow>
+                    </section>
+                    <section aria-labelledby="group-processing">
+                      <h3 id="group-processing">{{ t('setting.system.mediaMenu.processing') }}</h3>
+                      <VRow>
+                        <VCol cols="12" md="6">
+                          <VTextField
+                            v-model.number="SystemSettings.Advanced.LYRICS_BATCH_TIMEOUT"
+                            :label="t('setting.system.lyricsBatchTimeout')"
+                            :hint="t('setting.system.lyricsBatchTimeoutHint')"
+                            persistent-hint
+                            min="0"
+                            type="number"
+                            :suffix="t('setting.system.secondUnit')"
+                            prepend-inner-icon="mdi-timer-outline"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VTextField
+                            v-model.number="SystemSettings.Advanced.LYRICS_PROVIDER_RETRY_MAX_WAIT"
+                            :label="t('setting.system.lyricsRetryMaxWait')"
+                            :hint="t('setting.system.lyricsRetryMaxWaitHint')"
+                            persistent-hint
+                            min="0"
+                            type="number"
+                            :suffix="t('setting.system.secondUnit')"
+                            prepend-inner-icon="mdi-timer-sand"
+                          />
+                        </VCol>
+                        <VCol cols="12" md="6">
+                          <VSwitch
+                            v-model="SystemSettings.Advanced.MUSIC_LYRICS_TO_SIMPLIFIED"
+                            :label="t('setting.system.musicLyricsToSimplified')"
+                            :hint="t('setting.system.musicLyricsToSimplifiedHint')"
+                            persistent-hint
+                          />
+                        </VCol>
+                      </VRow>
+                    </section>
+                  </template>
                 </div>
-                <VRow>
-                  <VCol v-if="isModuleEnabled('LrclibModule')" cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.LRCLIB_BASE_URL"
-                      :label="t('setting.system.lrclibBaseUrl')"
-                      :hint="t('setting.system.lrclibBaseUrlHint')"
-                      persistent-hint
-                      prepend-inner-icon="mdi-music-note-plus"
-                    />
-                  </VCol>
-                  <VCol v-if="isModuleEnabled('AmllModule')" cols="12" md="6">
-                    <VTextField
-                      v-model="SystemSettings.Advanced.AMLL_BASE_URL"
-                      :label="t('setting.system.amllBaseUrl')"
-                      :hint="t('setting.system.amllBaseUrlHint')"
-                      persistent-hint
-                      prepend-inner-icon="mdi-music-note-plus"
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VTextField
-                      v-model.number="SystemSettings.Advanced.LYRICS_BATCH_TIMEOUT"
-                      :label="t('setting.system.lyricsBatchTimeout')"
-                      :hint="t('setting.system.lyricsBatchTimeoutHint')"
-                      persistent-hint
-                      min="0"
-                      type="number"
-                      :suffix="t('setting.system.secondUnit')"
-                      prepend-inner-icon="mdi-timer-outline"
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VTextField
-                      v-model.number="SystemSettings.Advanced.LYRICS_PROVIDER_RETRY_MAX_WAIT"
-                      :label="t('setting.system.lyricsRetryMaxWait')"
-                      :hint="t('setting.system.lyricsRetryMaxWaitHint')"
-                      persistent-hint
-                      min="0"
-                      type="number"
-                      :suffix="t('setting.system.secondUnit')"
-                      prepend-inner-icon="mdi-timer-sand"
-                    />
-                  </VCol>
-                  <VCol cols="12" md="6">
-                    <VSwitch
-                      v-model="SystemSettings.Advanced.MUSIC_LYRICS_TO_SIMPLIFIED"
-                      :label="t('setting.system.musicLyricsToSimplified')"
-                      :hint="t('setting.system.musicLyricsToSimplifiedHint')"
-                      persistent-hint
-                    />
-                  </VCol>
-                </VRow>
-              </section>
-
-              <!-- 刮削开关设置 -->
-              <VRow class="mt-4">
-                <VCol cols="12">
-                  <VExpansionPanels>
-                    <VExpansionPanel>
-                      <VExpansionPanelTitle class="text-lg">
-                        <VIcon icon="mdi-checkbox-multiple-outline" class="me-2" />
-                        {{ t('setting.system.scrapingSwitchSettings') }}
-                        <!-- 帮助图标 -->
-                        <VTooltip location="bottom" open-delay="200">
-                          <template #activator="{ props: tooltipProps }">
-                            <VBtn
-                              v-bind="tooltipProps"
-                              icon="mdi-help-circle"
-                              size="small"
-                              variant="text"
-                              color="medium-emphasis"
-                              class="ml-2"
-                              @click.stop
-                            />
-                          </template>
-                          <div class="d-flex flex-column gap-2 py-2">
-                            <div class="d-flex align-center">
-                              <VIcon icon="mdi-file-remove" color="error" class="mr-2" />
-                              <span>{{ t('setting.system.policy.skipDesc') }}</span>
-                            </div>
-                            <div class="d-flex align-center">
-                              <VIcon icon="mdi-file-plus" color="success" class="mr-2" />
-                              <span>{{ t('setting.system.policy.missingOnlyDesc') }}</span>
-                            </div>
-                            <div class="d-flex align-center">
-                              <VIcon icon="mdi-file-replace" color="primary" class="mr-2" />
-                              <span>{{ t('setting.system.policy.overwriteDesc') }}</span>
-                            </div>
-                            <div class="d-flex align-center">
-                              <VIcon icon="mdi-arrow-up-bold-hexagon-outline" color="info" class="mr-2" />
-                              <span>{{ t('setting.system.policy.upgradeDesc') }}</span>
-                            </div>
-                          </div>
-                        </VTooltip>
-                      </VExpansionPanelTitle>
-                      <VExpansionPanelText>
-                        <VRow class="mb-2">
-                          <VCol cols="12" md="6">
-                            <VSwitch
-                              v-model="SystemSettings.Advanced.SCRAP_IMAGE_ALIAS"
-                              :label="t('setting.system.scrapImageAlias')"
-                              :hint="t('setting.system.scrapImageAliasHint')"
-                              persistent-hint
-                            />
-                          </VCol>
-                          <VCol cols="12" md="6">
-                            <VSwitch
-                              v-model="SystemSettings.Advanced.SCRAP_4K_BACKGROUND"
-                              :label="t('setting.system.scrap4kBackground')"
-                              :hint="t('setting.system.scrap4kBackgroundHint')"
-                              persistent-hint
-                              :disabled="!SystemSettings.Advanced.FANART_ENABLE"
-                            />
-                          </VCol>
-                        </VRow>
-                        <VRow
-                          v-for="section in scrapingConfig.filter(
-                            section => SystemSettings.Advanced.MUSIC_ENABLE || section.section !== 'music',
-                          )"
-                          :key="section.section"
-                        >
-                          <VCol cols="12">
-                            <VListSubheader class="text-lg">
-                              {{ t(`setting.system.${section.section}`) }}
-                            </VListSubheader>
-                          </VCol>
-                          <VCol v-if="section.section === 'season'" cols="12">
-                            <VSwitch
-                              v-model="SystemSettings.Advanced.SCRAP_SEASON_IMAGE_TO_ROOT"
-                              :label="t('setting.system.seasonImageToRoot')"
-                              :hint="t('setting.system.seasonImageToRootHint')"
-                              persistent-hint
-                            />
-                          </VCol>
-                          <VCol v-for="item in section.items" :key="item.key" cols="12" md="4">
-                            <div class="d-flex align-center">
-                              <VBtnToggle
-                                :model-value="ScrapingPolicies[item.key]"
-                                @update:model-value="ScrapingPolicies[item.key] = $event"
-                                color="primary"
-                                variant="tonal"
-                                size="small"
-                                rounded="lg"
-                              >
-                                <VBtn value="skip" color="error" size="small">
-                                  <VIcon icon="mdi-file-remove" />
-                                </VBtn>
-                                <VBtn value="missingOnly" color="success" size="small">
-                                  <VIcon icon="mdi-file-plus" />
-                                </VBtn>
-                                <VBtn value="overwrite" color="primary" size="small">
-                                  <VIcon icon="mdi-file-replace" />
-                                </VBtn>
-                                <VBtn v-if="item.key === 'music_lyrics'" value="upgrade" color="info" size="small">
-                                  <VIcon icon="mdi-arrow-up-bold-hexagon-outline" />
-                                </VBtn>
-                              </VBtnToggle>
-                              <span class="ml-2">{{ t(item.label) }}</span>
-                            </div>
-                          </VCol>
-                          <VDivider v-if="section.section !== 'music'" class="my-4" />
-                        </VRow>
-                      </VExpansionPanelText>
-                    </VExpansionPanel>
-                  </VExpansionPanels>
-                </VCol>
-              </VRow>
+              </div>
             </div>
           </VWindowItem>
           <VWindowItem value="network">
@@ -3751,14 +3711,41 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
           </VWindowItem>
         </VWindow>
       </VCardText>
-      <VCardActions class="app-dialog-actions">
-        <VSpacer />
-        <VBtn color="primary" variant="flat" prepend-icon="mdi-content-save" @click="saveAdvancedSettings" class="px-5">
+      <VCardActions class="app-dialog-actions advanced-actions justify-end">
+        <VBtn
+          v-if="activeTab === 'media' || advancedDirty"
+          prepend-icon="mdi-undo"
+          variant="text"
+          color="default"
+          :disabled="savingAdvanced"
+          @click="undoAdvanced"
+        >
+          {{ t('setting.system.undo') }}
+        </VBtn>
+        <VBtn
+          color="primary"
+          variant="flat"
+          prepend-icon="mdi-content-save-outline"
+          :loading="savingAdvanced"
+          :disabled="savingAdvanced || loadingSettings || settingsError || scraping?.blocked"
+          class="px-5"
+          @click="saveAdvancedSettings"
+        >
           {{ t('common.save') }}
         </VBtn>
       </VCardActions>
     </VCard>
   </VDialog>
+  <ConfirmDialog
+    v-if="confirmDiscard"
+    v-model="confirmDiscard"
+    type="warn"
+    :title="t('setting.system.discardTitle')"
+    :content="t('setting.system.discardHint')"
+    :cancel-text="t('setting.system.keepEditing')"
+    :confirm-text="t('setting.system.discard')"
+    @confirm="closeAdvanced"
+  />
   <GithubTokenAuthDialog
     v-model="githubAuthDialogVisible"
     :session="githubAuth.session.value"
@@ -3785,16 +3772,6 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
   inline-size: auto;
 }
 
-.music-feature-setting {
-  margin-block-end: 1.75rem;
-}
-
-.media-settings-section + .media-settings-section {
-  margin-block-start: 1.75rem;
-  padding-block-start: 1.5rem;
-  border-block-start: 1px solid var(--mp-border);
-}
-
 .llm-test-trigger {
   min-inline-size: 0;
 }
@@ -3816,6 +3793,207 @@ const nativeAddMediaServerMenu = computed<NativeStandaloneMenuBinding>(() => ({
   .agent-mcp-summary__content {
     align-items: stretch;
     flex-direction: column;
+  }
+}
+</style>
+
+<style lang="scss">
+.locked-module.v-list-item--disabled {
+  opacity: 1;
+  background: var(--mp-muted);
+  color: var(--mp-muted-fg);
+}
+.advanced-settings {
+  --inset: 24px;
+
+  --divider: var(--mp-border);
+
+  .media-modules .v-select__selection {
+    inline-size: 100%;
+    margin: 0;
+  }
+  .media-modules .v-field__input {
+    flex-wrap: nowrap;
+  }
+  .media-panels {
+    margin-block-end: 18px;
+    > div + div {
+      border-block-start: 1px solid var(--mp-border);
+    }
+  }
+  .media-toggle {
+    --media-icon: 34px;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    inline-size: 100%;
+    min-block-size: 62px;
+    // 图标贴齐表单外沿，末端箭头与原生字段的 24px 图标中心对齐。
+    padding: 10px 14px 10px 0;
+    border-radius: 10px;
+    text-align: start;
+    color: var(--mp-fg);
+    strong {
+      flex: 1;
+      font-size: var(--mp-text-title);
+      font-weight: 600;
+    }
+    small {
+      font-size: var(--mp-text-subbody);
+    }
+    small,
+    > .v-icon {
+      color: var(--mp-muted-fg);
+    }
+    &:enabled:hover,
+    &[aria-expanded='true'] {
+      color: var(--mp-primary-fg);
+      background: rgba(var(--v-theme-primary), 0.06);
+      > .v-icon {
+        color: inherit;
+      }
+    }
+    &:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    &:focus-visible {
+      outline-offset: -3px;
+    }
+  }
+  .media-content {
+    padding: 20px;
+    color: var(--mp-fg);
+    section + section {
+      margin-block-start: 24px;
+      padding-block-start: 24px;
+      border-block-start: 1px solid var(--mp-border);
+    }
+    h3 {
+      font-size: var(--mp-text-title);
+      font-weight: 600;
+      margin-block-end: 18px;
+    }
+  }
+  #panel-scraping {
+    padding: 14px 15px 20px;
+  }
+  @media (width <= 760px) {
+    .media-toggle {
+      --media-icon: 30px;
+      min-block-size: 48px;
+      padding-block: 6px;
+      gap: 10px;
+      strong {
+        font-size: var(--mp-text-title);
+      }
+      small {
+        display: none;
+      }
+    }
+    .media-content {
+      padding: 14px 12px;
+    }
+    #panel-scraping {
+      padding: 12px 6px;
+    }
+    #panel-scraping section + section {
+      padding-inline: 6px;
+    }
+    .advanced-actions.app-dialog-actions {
+      > .v-btn--variant-text {
+        flex: 0 0 auto;
+      }
+      > .v-btn--variant-flat {
+        flex: 1;
+        min-inline-size: 0;
+      }
+    }
+  }
+  .advanced-head {
+    flex: none;
+    padding: 16px var(--inset) 5px !important;
+  }
+  .advanced-tabs.v-tabs {
+    --v-tabs-height: 46px;
+
+    flex: none;
+    margin-inline: var(--inset);
+
+    .v-tab {
+      text-transform: none;
+      min-block-size: 46px;
+    }
+  }
+  .advanced-body {
+    overflow: auto;
+    min-block-size: 0;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+    padding: 22px var(--inset) 4px !important;
+    scrollbar-width: thin;
+  }
+  .advanced-body > .v-window {
+    padding-block-start: 12px;
+  }
+  .advanced-actions {
+    flex: none;
+    gap: 8px;
+    border-block-start: 1px solid var(--divider);
+    min-block-size: 0;
+    padding: 12px var(--inset) 16px !important;
+
+    .v-btn {
+      min-inline-size: 94px;
+    }
+  }
+}
+
+@media (width < 960px) {
+  .advanced-settings {
+    --inset: 18px;
+
+    .advanced-head {
+      padding-block: 12px 4px !important;
+    }
+    .advanced-actions {
+      padding-block: 10px calc(10px + env(safe-area-inset-bottom)) !important;
+    }
+  }
+}
+
+@media (width <= 760px) {
+  .advanced-settings {
+    --inset: clamp(11px, 3.6vw, 14px);
+
+    .v-card-subtitle {
+      display: none;
+    }
+    .advanced-tabs .v-tab {
+      flex: 1 0 auto;
+      font-size: var(--mp-text-body);
+      min-inline-size: 0;
+      padding-inline: 4px;
+    }
+    .advanced-body {
+      padding-block: 0 14px !important;
+    }
+    .advanced-body > .v-window {
+      overflow: clip;
+      padding-block-start: 20px;
+    }
+  }
+}
+
+@media (width <= 620px) {
+  .advanced-settings .advanced-tabs .v-tab {
+    flex: 1 0 auto;
+    font-size: var(--mp-text-subbody);
+    padding-inline: 3px;
+
+    &:lang(en) {
+      font-size: clamp(var(--mp-text-micro), 3.3vw, var(--mp-text-subbody));
+    }
   }
 }
 </style>
