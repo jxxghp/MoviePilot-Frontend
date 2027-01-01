@@ -18,9 +18,11 @@ import {
 } from '@/utils/localLibrary'
 import { getNavMenus } from '@/router/i18n-menu'
 import Library from '@/pages/media-library/local.vue'
+import GlobalAudioPlayerHost from '@/components/GlobalAudioPlayerHost.vue'
 import LocalLibraryCard from '@/components/cards/LocalLibraryCard.vue'
 import PlayerPage from '@/pages/media-library/play.vue'
 import Settings from '@/views/setting/LocalLibrarySettings.vue'
+import { closeGlobalAudioPlayer } from '@/composables/useGlobalAudioPlayer'
 
 const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('@/api', () => ({ default: calls }))
@@ -34,6 +36,7 @@ describe('本地媒体库', () => {
     calls.get.mockReset()
     calls.post.mockReset()
     hasLocalLibrary.value = false
+    closeGlobalAudioPlayer()
   })
 
   it('远端代理重写为当前实例且精确绑定来源，本地资源检查仍拒绝远端来源', () => {
@@ -235,7 +238,7 @@ describe('本地媒体库', () => {
     ])
   })
 
-  it('专辑按曲目下钻，继续播放在页内迷你播放组件中定位到该成员上次收听的歌曲', async () => {
+  it('专辑按曲目下钻，继续播放在全局浮动播放条中定位到上次收听歌曲，离开音乐页仍保持浮动播放', async () => {
     calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
       if (url.endsWith('/library')) return [{ id: 'music', name: '音乐' }]
       if (url.endsWith('/detail'))
@@ -265,8 +268,19 @@ describe('本地媒体库', () => {
       }
     })
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    const { router } = await renderWithProviders(Library, {
+    const Shell = defineComponent({
+      components: { GlobalAudioPlayerHost },
+      template: '<div><router-view /><GlobalAudioPlayerHost nav-inset="16.25rem" /></div>',
+    })
+    const OtherPage = defineComponent({
+      template: '<div data-testid="other-page">仪表板页面</div>',
+    })
+    const { container, router } = await renderWithProviders(Shell, {
       initialRoute: '/media-library/local?library=music&item=album',
+      routes: [
+        { path: '/media-library/local', component: Library },
+        { path: '/dashboard', component: OtherPage },
+      ],
       global: { stubs: { VScrollToTopBtn: true } },
     })
     expect(await screen.findByText('曲目列表')).toBeTruthy()
@@ -281,6 +295,18 @@ describe('本地媒体库', () => {
     )
     expect(open).not.toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/media-library/local')
+
+    // 播放条应通过 Teleport 挂载到 body，而非限制在页面内容容器内部。
+    const floatingDock = document.body.querySelector('.ll-mini-audio-dock') as HTMLElement | null
+    expect(floatingDock).not.toBeNull()
+    expect(container.querySelector('.ll-mini-audio-dock')).toBeNull()
+    expect(floatingDock?.style.getPropertyValue('--ll-mini-audio-nav-inset')).toBe('16.25rem')
+
+    // 离开音乐专辑页进入其他页面后，全局浮动播放条仍保持挂载且曲目不中断。
+    await router.push('/dashboard')
+    expect(await screen.findByTestId('other-page')).toBeTruthy()
+    expect(document.body.querySelector('.ll-mini-audio-dock')).not.toBeNull()
+    expect(document.body.querySelector('.ll-mini-audio__title')?.textContent).toBe('第二首')
     open.mockRestore()
   })
 

@@ -13,7 +13,9 @@ import UserProfile from './UserProfile.vue'
 import QuickAccess from './QuickAccess.vue'
 import HeaderTab from './HeaderTab.vue'
 import AgentAssistantWidget from '@/components/agent/AgentAssistantWidget.vue'
+import GlobalAudioPlayerHost from '@/components/GlobalAudioPlayerHost.vue'
 import ThemeCustomizer from '@/components/theme/ThemeCustomizer.vue'
+import { useGlobalAudioPlayer } from '@/composables/useGlobalAudioPlayer'
 import { useGlobalSettingsStore, usePluginRuntimeStore, usePluginSidebarNavStore, useUserStore } from '@/stores'
 import { getNavMenus } from '@/router/i18n-menu'
 import { getMediaSourceCatalog } from '@/utils/mediaId'
@@ -119,6 +121,14 @@ const systemMenus = ref<NavMenu[]>([])
 // 主题定制器的水平布局只在桌面 UI 中启用，App 模式始终保留移动端导航。
 const showHorizontalThemeNav = computed(() => {
   return themeLayout.value === 'horizontal' && !appMode.value && !display.mdAndDown.value
+})
+
+const { isActive: hasGlobalAudio } = useGlobalAudioPlayer()
+
+// 桌面固定侧栏模式下将浮动音乐播放条居中于主内容区域，避免遮挡左侧导航栏。
+const audioPlayerNavInset = computed(() => {
+  if (appMode.value || display.mdAndDown.value || themeLayout.value === 'horizontal') return '0px'
+  return themeLayout.value === 'collapsed' ? '4.25rem' : '16.25rem'
 })
 
 // 小屏幕顶栏右侧折叠操作栏状态：默认除头像外最多保留一个展开图标，点击后横向展开其余操作。
@@ -888,7 +898,11 @@ onMounted(async () => {
       </div>
     </template>
 
-    <div class="main-content-wrapper" :style="{ paddingTop: mainContentPaddingTop }">
+    <div
+      class="main-content-wrapper"
+      :class="{ 'main-content-wrapper--with-audio': hasGlobalAudio }"
+      :style="{ paddingTop: mainContentPaddingTop }"
+    >
       <slot />
     </div>
 
@@ -912,6 +926,9 @@ onMounted(async () => {
 
   <!-- 👉 Agent Assistant -->
   <AgentAssistantWidget v-if="showAgentAssistant" />
+
+  <!-- 👉 Global Floating Audio Player -->
+  <GlobalAudioPlayerHost :nav-inset="audioPlayerNavInset" />
 </template>
 
 <style lang="scss" scoped>
@@ -923,6 +940,10 @@ onMounted(async () => {
   inline-size: 100%;
   transform: translateZ(0);
   will-change: transform;
+}
+
+.main-content-wrapper--with-audio {
+  padding-block-end: 5.5rem;
 }
 
 .theme-navbar-row--horizontal {

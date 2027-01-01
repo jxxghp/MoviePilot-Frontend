@@ -4,6 +4,7 @@ import { guardPlayback, playbackClock, type ControlledManifest } from '@/utils/l
 import { localSeasonEpisodes } from '@/api/localEpisodes'
 import { useUserStore } from '@/stores'
 import { notifyLocalWatchChange } from '@/composables/useLocalWatchRefresh'
+import { closeGlobalAudioPlayer } from '@/composables/useGlobalAudioPlayer'
 import { getApiErrorMessage, resolveConnectionFailureReason } from '@/api/client'
 import { isAxiosError } from 'axios'
 import MediaArtworkPlaceholder from '@/components/MediaArtworkPlaceholder.vue'
@@ -1687,6 +1688,8 @@ watch(
 )
 
 onMounted(() => {
+  // 同标签页进入全屏影院播放时释放背景音乐会话，避免退出视频返回主布局后自动续播旧曲目。
+  closeGlobalAudioPlayer()
   updateMediaCapabilities()
   if (typeof document !== 'undefined') {
     document.addEventListener('fullscreenchange', handleFullscreenChange)

@@ -6,6 +6,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { BROWSER_PUSH_REVOKE_WARNING_EVENT, claimBrowserPushOwner } from '@/utils/browserPush'
+import { closeGlobalAudioPlayer, playGlobalAudioTrack, useGlobalAudioPlayer } from '@/composables/useGlobalAudioPlayer'
 
 describe('auth store', () => {
   beforeEach(() => {
@@ -13,6 +14,7 @@ describe('auth store', () => {
   })
 
   afterEach(() => {
+    closeGlobalAudioPlayer()
     delete window.MoviePilotNative
     vi.unstubAllGlobals()
   })
@@ -62,9 +64,12 @@ describe('auth store', () => {
     const authStore = useAuthStore()
     const pluginNavStore = usePluginSidebarNavStore()
     const userStore = useUserStore()
+    const audioPlayer = useGlobalAudioPlayer()
     const pendingRequest = Promise.resolve()
 
     authStore.login({ token: 'test-token', remember: true })
+    playGlobalAudioTrack({ item_id: 'song-1', title: '测试歌曲' })
+    expect(audioPlayer.isActive.value).toBe(true)
     authStore.setOriginalPath('/plugins')
     userStore.loginUser({
       avatar: '/avatar.png',
@@ -92,6 +97,8 @@ describe('auth store', () => {
     authStore[action]()
 
     expect(authStore.token).toBeNull()
+    expect(audioPlayer.isActive.value).toBe(false)
+    expect(audioPlayer.queue.value).toEqual([])
     expect(authStore.originalPath).toBeNull()
     expect(authStore.remember).toBe(true)
     expect(pluginNavStore.items).toEqual([])

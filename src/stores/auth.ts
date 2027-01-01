@@ -1,3 +1,4 @@
+import { closeGlobalAudioPlayer } from '@/composables/useGlobalAudioPlayer'
 import { clearSharedDialogs } from '@/composables/useSharedDialog'
 import { clearAgentPetCache } from '@/utils/agentPetCache'
 import { defineStore } from 'pinia'
@@ -29,6 +30,7 @@ export const useAuthStore = defineStore('auth', {
     /** 登录或刷新时替换当前认证令牌，持久化由原 store 插件统一管理。 */
     setToken(token: string | null) {
       if (this.token === token) return
+      closeGlobalAudioPlayer()
       clearSharedDialogs()
       invalidateSharedData()
       clearCachedMediaSubscribeStatuses()
@@ -38,6 +40,7 @@ export const useAuthStore = defineStore('auth', {
     },
     /** 清除本地认证，调用方负责先撤销需要旧身份的系统绑定。 */
     clearToken() {
+      closeGlobalAudioPlayer()
       clearSharedDialogs()
       this.setToken(null)
     },

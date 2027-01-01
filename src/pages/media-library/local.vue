@@ -3,13 +3,18 @@ import api from '@/api'
 import { getApiErrorMessage } from '@/api/client'
 import { listMediaServerClients } from '@/api/mediaServer'
 import AppFilterBar from '@/components/filter/AppFilterBar.vue'
-import LocalAudioMiniPlayer, { type MiniAudioTrack } from '@/components/LocalAudioMiniPlayer.vue'
 import LocalLibraryCard, { type LocalLibraryCardItem } from '@/components/cards/LocalLibraryCard.vue'
 import MediaArtworkPlaceholder, { type ArtworkPlaceholderKind } from '@/components/MediaArtworkPlaceholder.vue'
 import ProgressiveCardGrid from '@/components/misc/ProgressiveCardGrid.vue'
 import { useTheme } from 'vuetify'
 import { isMobilePlatform } from '@/@core/utils'
 import { useDynamicHeaderTab } from '@/composables/useDynamicHeaderTab'
+import {
+  pauseGlobalAudioPlayer,
+  playGlobalAudioTrack,
+  useGlobalAudioPlayer,
+  type MiniAudioTrack,
+} from '@/composables/useGlobalAudioPlayer'
 import { useLocalWatchRefresh } from '@/composables/useLocalWatchRefresh'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { usePWA } from '@/composables/usePWA'
@@ -275,12 +280,13 @@ const siblingTotal = ref(0)
 const siblingHasMore = ref(false)
 const siblingEpisodeStripRef = ref<HTMLElement | null>(null)
 
-// 迷你音乐播放组件状态（音乐专辑与单曲在页内直接播放，不弹全屏视频窗）
-const miniAudioRef = ref<{ togglePlay: () => void } | null>(null)
-const audioQueue = ref<MiniAudioTrack[]>([])
-const audioCurrentId = ref('')
-const audioFallbackCover = ref('')
-const audioPlaying = ref(false)
+// 全局浮动音乐播放状态（切页与离开详情后仍继续播放并保留悬浮控制条）
+const { playing: audioPlaying, isCurrentTrack: isCurrentGlobalAudioTrack } = useGlobalAudioPlayer()
+
+/** 判断曲目是否为当前服务器下正在全局播放条中激活的曲目。 */
+function isActiveAudioTrack(itemId?: string): boolean {
+  return Boolean(itemId) && isCurrentGlobalAudioTrack(itemId!, activeServer.value)
+}
 
 const busy = ref(false)
 const loadingMore = ref(false)
@@ -517,7 +523,6 @@ const detailHeaderTitle = computed(() => {
   if (series && title && !title.includes(series)) return `${series} · ${title}`
   return target?.title
 })
-const hasMiniAudio = computed(() => audioQueue.value.length > 0 && Boolean(audioCurrentId.value))
 
 useNativePageHeader({
   title: () => (isDetailView.value ? detailHeaderTitle.value : undefined),
@@ -1047,12 +1052,8 @@ function openSeriesParent(kind: 'Series' | 'Season') {
   openItem({ item_id: itemId, item_type: kind, title })
 }
 
-/** 将音乐条目转为迷你播放器曲目结构并直接开始播放。 */
+/** 将音乐条目提交给全局浮动音乐播放器并立即开始播放（重复点击当前曲目时切换播放/暂停）。 */
 function playInMiniAudio(track: LocalLibraryCardItem, queueSource?: LocalLibraryCardItem[], fallbackCover?: string) {
-  if (audioCurrentId.value === track.item_id && miniAudioRef.value) {
-    miniAudioRef.value.togglePlay()
-    return
-  }
   const list = (queueSource && queueSource.length > 0 ? queueSource : [track]).map<MiniAudioTrack>(row => ({
     item_id: row.item_id,
     title: row.title,
@@ -1062,21 +1063,31 @@ function playInMiniAudio(track: LocalLibraryCardItem, queueSource?: LocalLibrary
     poster: row.poster || row.image,
     thumb: row.thumb,
     duration_ms: row.duration_ms,
+    server: activeServer.value,
+    use_cookies: Boolean(row.use_cookies),
   }))
-  audioQueue.value = list
-  audioFallbackCover.value = fallbackCover || track.poster || parent.value?.poster || ''
-  audioCurrentId.value = track.item_id
-}
-
-/** 关闭迷你播放器并清空当前曲目和播放队列。 */
-function closeMiniAudio() {
-  audioQueue.value = []
-  audioCurrentId.value = ''
-  audioPlaying.value = false
+  const current = list.find(row => row.item_id === track.item_id) ?? {
+    item_id: track.item_id,
+    title: track.title,
+    artist: track.artist || track.subtitle,
+    subtitle: track.subtitle,
+    album: track.album || (isAlbumView.value ? parent.value?.title : undefined),
+    poster: track.poster || track.image,
+    thumb: track.thumb,
+    duration_ms: track.duration_ms,
+    server: activeServer.value,
+    use_cookies: Boolean(track.use_cookies),
+  }
+  playGlobalAudioTrack(current, list, {
+    fallbackCover: fallbackCover || track.poster || track.image || parent.value?.poster || parent.value?.image || '',
+    fallbackUseCookies: Boolean(track.use_cookies ?? parent.value?.use_cookies),
+    server: activeServer.value,
+  })
 }
 
 /** 在新窗口打开独立全屏影院播放器（影视）；移动端在当前标签页打开，被浏览器拦截时也回退当前窗口。 */
 function launchPlayerWindow(itemId: string, sourceId?: string) {
+  pauseGlobalAudioPlayer()
   const query: Record<string, string> = { item: itemId }
   if (sourceId) query.source = sourceId
   if (selected.value) query.library = selected.value
@@ -1927,7 +1938,6 @@ onBeforeUnmount(() => {
     class="local-library-page"
     :class="{
       'local-library-page--detail': isDetailView,
-      'local-library-page--with-audio': hasMiniAudio,
     }"
   >
     <!-- ==================== 根视图：与订阅/探索一致的多 Tab VWindow 结构 ==================== -->
@@ -2261,7 +2271,7 @@ onBeforeUnmount(() => {
                       :column-width="columnWidth"
                       variant="poster"
                       :server="activeServer"
-                      :active="row.item_id === audioCurrentId"
+                      :active="isActiveAudioTrack(row.item_id)"
                       @open="(entry, width) => openItem(entry, false, width)"
                       @play="
                         playInMiniAudio(
@@ -2473,7 +2483,7 @@ onBeforeUnmount(() => {
                 <template #prepend>
                   <VIcon
                     :icon="
-                      isAudioDetail && audioCurrentId === detail.item_id && audioPlaying ? 'mdi-pause' : 'mdi-play'
+                      isAudioDetail && isActiveAudioTrack(detail.item_id) && audioPlaying ? 'mdi-pause' : 'mdi-play'
                     "
                   />
                 </template>
@@ -2879,13 +2889,13 @@ onBeforeUnmount(() => {
                   role="button"
                   tabindex="0"
                   class="ll-track-row"
-                  :class="{ 'is-active': track.item_id === audioCurrentId }"
+                  :class="{ 'is-active': isActiveAudioTrack(track.item_id) }"
                   @click="playMediaItem(track)"
                   @keydown.enter.prevent="playMediaItem(track)"
                 >
                   <div class="ll-track-row__index num">
                     <VIcon
-                      v-if="track.item_id === audioCurrentId && audioPlaying"
+                      v-if="isActiveAudioTrack(track.item_id) && audioPlaying"
                       icon="mdi-volume-high"
                       size="16"
                       class="ll-track-row__playing-icon"
@@ -2908,8 +2918,8 @@ onBeforeUnmount(() => {
                       {{ formatTrackDuration(track.duration_ms) }}
                     </span>
                     <VBtn
-                      :icon="track.item_id === audioCurrentId && audioPlaying ? 'mdi-pause-circle' : 'mdi-play-circle'"
-                      :color="track.item_id === audioCurrentId ? 'primary' : undefined"
+                      :icon="isActiveAudioTrack(track.item_id) && audioPlaying ? 'mdi-pause-circle' : 'mdi-play-circle'"
+                      :color="isActiveAudioTrack(track.item_id) ? 'primary' : undefined"
                       variant="text"
                       size="small"
                       :aria-label="`${t('localLibrary.play')} ${track.title}`"
@@ -3013,18 +3023,6 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 页内紧凑音乐播放组件（播放专辑或单曲时浮现，不离开当前浏览页） -->
-    <LocalAudioMiniPlayer
-      v-if="hasMiniAudio"
-      ref="miniAudioRef"
-      :queue="audioQueue"
-      :current-id="audioCurrentId"
-      :fallback-cover="audioFallbackCover"
-      @update:current-id="id => (audioCurrentId = id)"
-      @update:playing="state => (audioPlaying = state)"
-      @close="closeMiniAudio"
-    />
-
     <!-- 与探索/订阅一致的全局回到顶部悬浮按钮 -->
     <Teleport v-if="isPageActive && route.path === base" to="body">
       <VScrollToTopBtn />
@@ -3044,10 +3042,6 @@ onBeforeUnmount(() => {
 
 .local-library-page--detail {
   padding-block-end: 0;
-}
-
-.local-library-page--with-audio {
-  padding-block-end: calc(6rem + var(--mp-bottom-clearance, 0px));
 }
 
 .ll-tab-content {

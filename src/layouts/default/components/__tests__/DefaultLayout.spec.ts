@@ -1,5 +1,6 @@
 import DefaultLayout from '@/layouts/default/components/DefaultLayout.vue'
 import { THEME_CUSTOMIZER_CHANGE_EVENT, THEME_CUSTOMIZER_OPEN_EVENT } from '@/composables/useThemeCustomizer'
+import { closeGlobalAudioPlayer, playGlobalAudioTrack } from '@/composables/useGlobalAudioPlayer'
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import type { PluginSidebarNavItem } from '@/api/types'
 import { nextTick, type Component } from 'vue'
@@ -45,6 +46,10 @@ const mocks = vi.hoisted(() => ({
     props: { visible: Boolean },
     template: '<div data-testid="quick-access" :data-visible="visible ? \'true\' : \'false\'" />',
   },
+  globalAudioPlayerHost: {
+    props: { navInset: String },
+    template: '<div data-testid="global-audio-host" :data-nav-inset="navInset" />',
+  },
   route: undefined as { path: string; fullPath: string } | undefined,
   routerBack: vi.fn(),
   routerPush: vi.fn(),
@@ -54,13 +59,14 @@ const mocks = vi.hoisted(() => ({
   startPluginRuntime: vi.fn(),
   stopPluginRuntime: vi.fn(),
   userStore: undefined as UserStoreMock | undefined,
-  verticalNavLayout: { template: '<div><slot name="navbar" /><slot name="vertical-nav-content" /></div>' },
+  verticalNavLayout: { template: '<div><slot name="navbar" /><slot name="vertical-nav-content" /><slot /></div>' },
 }))
 
 vi.mock('@layouts/components/VerticalNavLayout.vue', () => ({ default: mocks.verticalNavLayout }))
 vi.mock('@layouts/components/VerticalNavLink.vue', () => ({ default: mocks.navLink }))
 vi.mock('@layouts/components/VerticalNavSectionTitle.vue', () => ({ default: mocks.emptyComponent }))
 vi.mock('@/components/agent/AgentAssistantWidget.vue', () => ({ default: mocks.emptyComponent }))
+vi.mock('@/components/GlobalAudioPlayerHost.vue', () => ({ default: mocks.globalAudioPlayerHost }))
 vi.mock('@/components/misc/ThemeLogoMark.vue', () => ({ default: mocks.emptyComponent }))
 vi.mock('@/components/system/SystemUpdatePrompt.vue', () => ({ default: mocks.emptyComponent }))
 vi.mock('@/components/theme/ThemeCustomizer.vue', () => ({ default: mocks.emptyComponent }))
@@ -428,6 +434,7 @@ describe('DefaultLayout', () => {
       global: {
         renderStubDefaultSlot: true,
         stubs: {
+          GlobalAudioPlayerHost: mocks.globalAudioPlayerHost,
           IconBtn: mocks.iconButton as Component,
           RouterLink: mocks.emptyComponent as Component,
           VerticalNavLayout: mocks.verticalNavLayout,
@@ -520,6 +527,7 @@ describe('DefaultLayout', () => {
       global: {
         renderStubDefaultSlot: true,
         stubs: {
+          GlobalAudioPlayerHost: mocks.globalAudioPlayerHost,
           IconBtn: mocks.iconButton as Component,
           RouterLink: mocks.emptyComponent as Component,
           VerticalNavLayout: mocks.verticalNavLayout,
@@ -533,6 +541,53 @@ describe('DefaultLayout', () => {
     expect(wrapper.get('.theme-navbar-actions__tray').classes()).not.toContain(
       'theme-navbar-actions__tray--collapsible',
     )
+
+    wrapper.unmount()
+  })
+
+  it('mounts the global floating audio player host with layout nav inset and reserves bottom content space when active', async () => {
+    closeGlobalAudioPlayer()
+    mocks.appMode.value = false
+    mocks.display.mdAndDown.value = false
+
+    const wrapper = shallowMount(DefaultLayout, {
+      global: {
+        renderStubDefaultSlot: true,
+        stubs: {
+          GlobalAudioPlayerHost: mocks.globalAudioPlayerHost,
+          IconBtn: mocks.iconButton as Component,
+          RouterLink: mocks.emptyComponent as Component,
+          VerticalNavLayout: mocks.verticalNavLayout,
+          VerticalNavLink: mocks.navLink,
+        },
+      },
+    })
+    await flushPromises()
+
+    const host = wrapper.get('[data-testid="global-audio-host"]')
+    expect(host.attributes('data-nav-inset')).toBe('16.25rem')
+    expect(wrapper.get('.main-content-wrapper').classes()).not.toContain('main-content-wrapper--with-audio')
+
+    window.dispatchEvent(new CustomEvent(THEME_CUSTOMIZER_CHANGE_EVENT, { detail: { layout: 'collapsed' } }))
+    await nextTick()
+    expect(host.attributes('data-nav-inset')).toBe('4.25rem')
+
+    window.dispatchEvent(new CustomEvent(THEME_CUSTOMIZER_CHANGE_EVENT, { detail: { layout: 'horizontal' } }))
+    await nextTick()
+    expect(host.attributes('data-nav-inset')).toBe('0px')
+
+    window.dispatchEvent(new CustomEvent(THEME_CUSTOMIZER_CHANGE_EVENT, { detail: { layout: 'vertical' } }))
+    mocks.display.mdAndDown.value = true
+    await nextTick()
+    expect(host.attributes('data-nav-inset')).toBe('0px')
+
+    playGlobalAudioTrack({ item_id: 'track-1', title: '测试歌曲' })
+    await nextTick()
+    expect(wrapper.get('.main-content-wrapper').classes()).toContain('main-content-wrapper--with-audio')
+
+    closeGlobalAudioPlayer()
+    await nextTick()
+    expect(wrapper.get('.main-content-wrapper').classes()).not.toContain('main-content-wrapper--with-audio')
 
     wrapper.unmount()
   })

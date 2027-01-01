@@ -1,20 +1,14 @@
 <script setup lang="ts">
+import { useTheme } from 'vuetify'
 import api from '@/api'
 import { getApiErrorMessage } from '@/api/client'
+import { useFooterDockHeight } from '@/composables/useFooterDockHeight'
+import type { MiniAudioTrack } from '@/composables/useGlobalAudioPlayer'
+import { getProxyImageUrl } from '@/utils/imageUtils'
 import { guardPlayback, playbackClock, type ControlledManifest } from '@/utils/localPlaybackControl'
-import { LOCAL_SERVER, localResource } from '@/utils/localLibrary'
+import { LOCAL_SERVER, localResource, mediaServerResource } from '@/utils/localLibrary'
 
-/** 迷你音频播放器队列中的单首曲目信息。 */
-export interface MiniAudioTrack {
-  item_id: string
-  title: string
-  artist?: string
-  subtitle?: string
-  album?: string
-  poster?: string
-  thumb?: string
-  duration_ms?: number
-}
+export type { MiniAudioTrack }
 
 interface AudioManifest extends ControlledManifest {
   content_url: string
@@ -33,10 +27,19 @@ interface Props {
   queue: MiniAudioTrack[]
   currentId: string
   fallbackCover?: string
+  /** 外部媒体服务器封面代理是否附带 Cookie。 */
+  fallbackUseCookies?: boolean
+  /** 曲目未显式指定服务器时使用的默认媒体服务器。 */
+  server?: string
+  /** 桌面固定左侧导航的预留宽度，使浮动条在主内容区域内居中。 */
+  navInset?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
   fallbackCover: '',
+  fallbackUseCookies: false,
+  server: LOCAL_SERVER,
+  navInset: '0px',
 })
 
 const emit = defineEmits<{
@@ -46,6 +49,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { themeClasses } = useTheme()
+const { footerDockHeight } = useFooterDockHeight()
 let closeControl: (() => void) | undefined
 
 const audioRef = ref<HTMLAudioElement | null>(null)
@@ -67,15 +72,28 @@ let lastReportedAt = 0
 let sessionStarted = false
 let sessionStopped = false
 let activeSessionItemId = ''
+let activeSessionServer = LOCAL_SERVER
 
 const currentIndex = computed(() => props.queue.findIndex(item => item.item_id === props.currentId))
 const currentTrack = computed(() => props.queue[currentIndex.value] ?? props.queue[0])
+const activeServer = computed(() => currentTrack.value?.server || props.server || LOCAL_SERVER)
 const hasPrev = computed(() => props.queue.length > 1)
 const hasNext = computed(() => props.queue.length > 1)
 
-const coverUrl = computed(() =>
-  localResource(currentTrack.value?.poster || currentTrack.value?.thumb || props.fallbackCover),
-)
+const coverUrl = computed(() => {
+  const raw = currentTrack.value?.poster || currentTrack.value?.thumb || props.fallbackCover
+  if (!raw) return ''
+  const targetServer = activeServer.value
+  if (targetServer === LOCAL_SERVER) return localResource(raw)
+  const useCookies = Boolean(currentTrack.value?.use_cookies ?? props.fallbackUseCookies)
+  return mediaServerResource(raw, targetServer) || getProxyImageUrl(raw, { maxWidth: 240, useCookies })
+})
+
+/** 结合桌面侧栏宽度与移动底栏实测高度计算视口浮动定位变量。 */
+const dockStyle = computed<Record<string, string>>(() => ({
+  '--ll-mini-audio-nav-inset': props.navInset || '0px',
+  ...(footerDockHeight.value ? { '--ll-mini-audio-footer-height': `${footerDockHeight.value}px` } : {}),
+}))
 
 const artistLine = computed(() => {
   const tr = currentTrack.value
@@ -142,7 +160,7 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
     .post(
       'mediaserver/progress',
       {
-        server: LOCAL_SERVER,
+        server: activeSessionServer,
         item_id: activeSessionItemId,
         media_source_id: info.media_source_id,
         play_session_id: info.play_session_id,
@@ -178,7 +196,7 @@ function teardownAudio() {
 }
 
 /** 请求当前曲目并隔离旧响应。 */
-async function loadTrack(itemId: string) {
+async function loadTrack(itemId: string, targetServer = activeServer.value) {
   if (!itemId) return
   const seq = ++loadSeq
   teardownAudio()
@@ -188,21 +206,22 @@ async function loadTrack(itemId: string) {
   duration.value = (currentTrack.value?.duration_ms ?? 0) / 1000
   lyrics.value = []
   activeSessionItemId = itemId
+  activeSessionServer = targetServer
 
   try {
     const opened = playbackClock()
     const info = await api.get<AudioManifest>('mediaserver/stream-info', {
-      params: { playback_control: 1, server: LOCAL_SERVER, itemid: itemId },
+      params: { playback_control: 1, server: targetServer, itemid: itemId },
       feedback: 'silent',
     })
     if (seq !== loadSeq) return
     manifest.value = info
     if (info.duration_ms && info.duration_ms > 0) duration.value = info.duration_ms / 1000
-    const streamUrl = localResource(info.content_url)
+    const streamUrl = mediaServerResource(info.content_url, targetServer)
     if (!streamUrl) throw new Error('Invalid audio stream')
 
     if (info.lyrics_url) {
-      const lrcPath = localResource(info.lyrics_url)
+      const lrcPath = mediaServerResource(info.lyrics_url, targetServer)
       if (lrcPath) {
         void api
           .get<Blob>('mediaserver/stream-subtitle' + new URL(lrcPath).search, {
@@ -287,7 +306,7 @@ function handleEnded() {
   reportProgress('stopped')
   if (closeControl) {
     teardownAudio()
-    if (repeatOne.value) return void loadTrack(props.currentId)
+    if (repeatOne.value) return void loadTrack(props.currentId, activeServer.value)
     if (props.queue.length > 1) playRelative(1)
     return
   }
@@ -308,7 +327,7 @@ function handleEnded() {
 
 /** 重播时重新获取已结束的授权。 */
 function togglePlay() {
-  if (!manifest.value && !loading.value) return void loadTrack(props.currentId)
+  if (!manifest.value && !loading.value) return void loadTrack(props.currentId, activeServer.value)
   const el = audioRef.value
   if (!el) return
   if (el.paused) {
@@ -316,6 +335,12 @@ function togglePlay() {
   } else {
     el.pause()
   }
+}
+
+/** 暂停当前音频播放（例如切换到视频播放时）。 */
+function pause() {
+  const el = audioRef.value
+  if (el && !el.paused) el.pause()
 }
 
 /** 按相对位置切换队列曲目。 */
@@ -366,12 +391,12 @@ function handleClose() {
   emit('close')
 }
 
-defineExpose({ togglePlay })
+defineExpose({ togglePlay, pause })
 
 watch(
-  () => props.currentId,
-  id => {
-    if (id) void loadTrack(id)
+  [() => props.currentId, activeServer],
+  ([id, targetServer]) => {
+    if (id) void loadTrack(id, targetServer)
   },
   { immediate: true },
 )
@@ -383,163 +408,199 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="currentTrack" class="ll-mini-audio-dock">
-    <!-- 可展开迷你歌词浮层 -->
-    <VCard v-if="lyricsOpen" class="ll-mini-lyrics mb-2" data-glass-optical-boundary>
-      <div class="ll-mini-lyrics__head">
-        <span class="ll-mini-lyrics__title">{{ t('localLibrary.lyrics') }}</span>
-        <VBtn icon="mdi-close" size="x-small" variant="text" @click="lyricsOpen = false" />
-      </div>
-      <div v-if="lyrics.length > 0" class="ll-mini-lyrics__body">
-        <div
-          v-for="(line, idx) in lyrics"
-          :key="`${line.time}-${idx}`"
-          class="ll-mini-lyrics__line"
-          :class="{ 'is-active': idx === activeLyricIndex }"
-        >
-          {{ line.text }}
-        </div>
-      </div>
-      <div v-else class="ll-mini-lyrics__empty">
-        {{ t('localLibrary.noLyrics') }}
-      </div>
-    </VCard>
-
-    <!-- 紧凑悬浮音乐播放组件 -->
-    <VCard class="ll-mini-audio" elevation="6" data-glass-optical-boundary>
-      <audio
-        ref="audioRef"
-        preload="metadata"
-        @loadedmetadata="handleLoadedMetadata"
-        @playing="handlePlaying"
-        @pause="handlePause"
-        @timeupdate="handleTimeUpdate"
-        @ended="handleEnded"
-        @error="handleAudioError"
-      />
-
-      <!-- 顶部细进度条（兼容点击与拖拽） -->
-      <div class="ll-mini-audio__scrub-wrap">
-        <div class="ll-mini-audio__progress-bg">
-          <div class="ll-mini-audio__progress-fill" :style="{ inlineSize: `${progressPercent}%` }" />
-        </div>
-        <input
-          type="range"
-          min="0"
-          :max="duration || 1"
-          step="0.5"
-          :value="currentTime"
-          class="ll-mini-audio__range"
-          :aria-label="currentTrack.title"
-          @input="onScrub"
-        />
-      </div>
-
-      <div class="ll-mini-audio__row">
-        <!-- 封面 + 曲名与艺人 -->
-        <div class="ll-mini-audio__meta">
-          <div class="ll-mini-audio__cover">
-            <img v-if="coverUrl" :src="coverUrl" :alt="currentTrack.title" />
-            <VIcon v-else icon="mdi-music-note" size="20" class="ll-mini-audio__cover-icon" />
-          </div>
-          <div class="ll-mini-audio__text">
-            <div class="ll-mini-audio__title">{{ currentTrack.title }}</div>
-            <div v-if="artistLine || error" class="ll-mini-audio__sub">
-              <span v-if="error">{{ error }}</span>
-              <span v-else>{{ artistLine }}</span>
+  <!-- 挂载到 body 脱离 .main-content-wrapper 的 transform 上下文，保证在任意页面均相对视口全局浮动。 -->
+  <Teleport to="body">
+    <Transition name="ll-mini-audio-float" appear>
+      <div v-if="currentTrack" class="ll-mini-audio-dock" :class="themeClasses" :style="dockStyle">
+        <div class="ll-mini-audio-shell">
+          <!-- 可展开迷你歌词浮层 -->
+          <VCard v-if="lyricsOpen" class="ll-mini-lyrics mb-2" data-glass-optical-boundary>
+            <div class="ll-mini-lyrics__head">
+              <span class="ll-mini-lyrics__title">{{ t('localLibrary.lyrics') }}</span>
+              <VBtn icon="mdi-close" size="x-small" variant="text" @click="lyricsOpen = false" />
             </div>
-          </div>
-        </div>
+            <div v-if="lyrics.length > 0" class="ll-mini-lyrics__body">
+              <div
+                v-for="(line, idx) in lyrics"
+                :key="`${line.time}-${idx}`"
+                class="ll-mini-lyrics__line"
+                :class="{ 'is-active': idx === activeLyricIndex }"
+              >
+                {{ line.text }}
+              </div>
+            </div>
+            <div v-else class="ll-mini-lyrics__empty">
+              {{ t('localLibrary.noLyrics') }}
+            </div>
+          </VCard>
 
-        <!-- 播放控制与时长 -->
-        <div class="ll-mini-audio__controls">
-          <VBtn
-            v-if="hasPrev"
-            icon="mdi-skip-previous"
-            size="small"
-            variant="text"
-            :aria-label="t('localLibrary.prevTrack')"
-            @click="playRelative(-1)"
-          />
-          <VBtn
-            :icon="playing ? 'mdi-pause' : 'mdi-play'"
-            :loading="loading"
-            color="primary"
-            size="small"
-            variant="flat"
-            class="ll-mini-audio__play-btn"
-            :aria-label="playing ? 'Pause' : t('localLibrary.play')"
-            @click="togglePlay"
-          />
-          <VBtn
-            v-if="hasNext"
-            icon="mdi-skip-next"
-            size="small"
-            variant="text"
-            :aria-label="t('localLibrary.nextTrack')"
-            @click="playRelative(1)"
-          />
-          <span class="ll-mini-audio__time num"> {{ formatTime(currentTime) }} / {{ formatTime(duration) }} </span>
-        </div>
+          <!-- 紧凑悬浮音乐播放组件 -->
+          <VCard class="ll-mini-audio" elevation="6" data-glass-optical-boundary>
+            <audio
+              ref="audioRef"
+              preload="metadata"
+              @loadedmetadata="handleLoadedMetadata"
+              @playing="handlePlaying"
+              @pause="handlePause"
+              @timeupdate="handleTimeUpdate"
+              @ended="handleEnded"
+              @error="handleAudioError"
+            />
 
-        <!-- 循环、歌词、音量与关闭 -->
-        <div class="ll-mini-audio__extra">
-          <VBtn
-            :icon="repeatOne ? 'mdi-repeat-once' : 'mdi-repeat'"
-            :color="repeatOne ? 'primary' : undefined"
-            size="x-small"
-            variant="text"
-            :title="repeatOne ? t('localLibrary.loopOne') : t('localLibrary.loopAll')"
-            @click="repeatOne = !repeatOne"
-          />
-          <VBtn
-            v-if="lyrics.length > 0"
-            icon="mdi-script-text-outline"
-            :color="lyricsOpen ? 'primary' : undefined"
-            size="x-small"
-            variant="text"
-            :title="t('localLibrary.lyrics')"
-            @click="lyricsOpen = !lyricsOpen"
-          />
-          <div class="ll-mini-audio__volume">
-            <VBtn
-              :icon="muted || volume === 0 ? 'mdi-volume-off' : 'mdi-volume-high'"
-              size="x-small"
-              variant="text"
-              @click="toggleMute"
-            />
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              :value="muted ? 0 : volume"
-              class="ll-mini-audio__vol-slider"
-              aria-label="Volume"
-              @input="onVolumeInput"
-            />
-          </div>
-          <VBtn
-            icon="mdi-close"
-            size="x-small"
-            variant="text"
-            :aria-label="t('localLibrary.closeAudioPlayer')"
-            @click="handleClose"
-          />
+            <!-- 顶部细进度条（兼容点击与拖拽） -->
+            <div class="ll-mini-audio__scrub-wrap">
+              <div class="ll-mini-audio__progress-bg">
+                <div class="ll-mini-audio__progress-fill" :style="{ inlineSize: `${progressPercent}%` }" />
+              </div>
+              <input
+                type="range"
+                min="0"
+                :max="duration || 1"
+                step="0.5"
+                :value="currentTime"
+                class="ll-mini-audio__range"
+                :aria-label="currentTrack.title"
+                @input="onScrub"
+              />
+            </div>
+
+            <div class="ll-mini-audio__row">
+              <!-- 封面 + 曲名与艺人 -->
+              <div class="ll-mini-audio__meta">
+                <div class="ll-mini-audio__cover">
+                  <img v-if="coverUrl" :src="coverUrl" :alt="currentTrack.title" />
+                  <VIcon v-else icon="mdi-music-note" size="20" class="ll-mini-audio__cover-icon" />
+                </div>
+                <div class="ll-mini-audio__text">
+                  <div class="ll-mini-audio__title">{{ currentTrack.title }}</div>
+                  <div v-if="artistLine || error" class="ll-mini-audio__sub">
+                    <span v-if="error">{{ error }}</span>
+                    <span v-else>{{ artistLine }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 播放控制与时长 -->
+              <div class="ll-mini-audio__controls">
+                <VBtn
+                  v-if="hasPrev"
+                  icon="mdi-skip-previous"
+                  size="small"
+                  variant="text"
+                  :aria-label="t('localLibrary.prevTrack')"
+                  @click="playRelative(-1)"
+                />
+                <VBtn
+                  :icon="playing ? 'mdi-pause' : 'mdi-play'"
+                  :loading="loading"
+                  color="primary"
+                  size="small"
+                  variant="flat"
+                  class="ll-mini-audio__play-btn"
+                  :aria-label="playing ? 'Pause' : t('localLibrary.play')"
+                  @click="togglePlay"
+                />
+                <VBtn
+                  v-if="hasNext"
+                  icon="mdi-skip-next"
+                  size="small"
+                  variant="text"
+                  :aria-label="t('localLibrary.nextTrack')"
+                  @click="playRelative(1)"
+                />
+                <span class="ll-mini-audio__time num">
+                  {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+                </span>
+              </div>
+
+              <!-- 循环、歌词、音量与关闭 -->
+              <div class="ll-mini-audio__extra">
+                <VBtn
+                  :icon="repeatOne ? 'mdi-repeat-once' : 'mdi-repeat'"
+                  :color="repeatOne ? 'primary' : undefined"
+                  size="x-small"
+                  variant="text"
+                  :title="repeatOne ? t('localLibrary.loopOne') : t('localLibrary.loopAll')"
+                  @click="repeatOne = !repeatOne"
+                />
+                <VBtn
+                  v-if="lyrics.length > 0"
+                  icon="mdi-script-text-outline"
+                  :color="lyricsOpen ? 'primary' : undefined"
+                  size="x-small"
+                  variant="text"
+                  :title="t('localLibrary.lyrics')"
+                  @click="lyricsOpen = !lyricsOpen"
+                />
+                <div class="ll-mini-audio__volume">
+                  <VBtn
+                    :icon="muted || volume === 0 ? 'mdi-volume-off' : 'mdi-volume-high'"
+                    size="x-small"
+                    variant="text"
+                    @click="toggleMute"
+                  />
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    :value="muted ? 0 : volume"
+                    class="ll-mini-audio__vol-slider"
+                    aria-label="Volume"
+                    @input="onVolumeInput"
+                  />
+                </div>
+                <VBtn
+                  icon="mdi-close"
+                  size="x-small"
+                  variant="text"
+                  :aria-label="t('localLibrary.closeAudioPlayer')"
+                  @click="handleClose"
+                />
+              </div>
+            </div>
+          </VCard>
         </div>
       </div>
-    </VCard>
-  </div>
+    </Transition>
+  </Teleport>
 </template>
 
 <style scoped>
 .ll-mini-audio-dock {
+  --ll-mini-audio-footer-height: env(safe-area-inset-bottom, 0px);
+  --ll-mini-audio-bottom-gap: 14px;
   position: fixed;
-  inset-inline: 16px;
-  inset-block-end: calc(14px + var(--mp-bottom-clearance, 0px));
-  z-index: 35;
-  max-inline-size: 860px;
+  inset-inline-start: var(--ll-mini-audio-nav-inset, 0px);
+  inset-inline-end: 0;
+  inset-block-end: calc(var(--ll-mini-audio-footer-height) + var(--ll-mini-audio-bottom-gap));
+  z-index: 1150;
+  padding-inline: 16px;
+  pointer-events: none;
+  transition:
+    inset-inline-start 0.2s ease-in-out,
+    inset-block-end 0.2s ease-in-out,
+    opacity 0.2s ease;
+}
+
+.ll-mini-audio-shell {
+  inline-size: 100%;
+  max-inline-size: 760px;
   margin-inline: auto;
+  pointer-events: auto;
+}
+
+.ll-mini-audio-float-enter-active,
+.ll-mini-audio-float-leave-active {
+  transition:
+    opacity 180ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    transform 220ms var(--mp-motion-ease-standard, cubic-bezier(0.2, 0.8, 0.2, 1));
+}
+
+.ll-mini-audio-float-enter-from,
+.ll-mini-audio-float-leave-to {
+  opacity: 0;
+  transform: translateY(14px);
 }
 
 .ll-mini-audio {
@@ -547,6 +608,12 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border-radius: 16px;
   border: 1px solid var(--mp-border);
+  background: rgba(var(--v-theme-surface), 0.9);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .ll-mini-audio__scrub-wrap {
@@ -685,6 +752,12 @@ onBeforeUnmount(() => {
   border-radius: 14px;
   border: 1px solid var(--mp-border);
   overflow: hidden;
+  background: rgba(var(--v-theme-surface), 0.92);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .ll-mini-lyrics__head {
@@ -732,7 +805,8 @@ onBeforeUnmount(() => {
 
 @media (max-width: 760px) {
   .ll-mini-audio-dock {
-    inset-inline: 10px;
+    --ll-mini-audio-bottom-gap: 10px;
+    padding-inline: 10px;
   }
 
   .ll-mini-audio__row {
@@ -743,6 +817,33 @@ onBeforeUnmount(() => {
   .ll-mini-audio__time,
   .ll-mini-audio__volume {
     display: none;
+  }
+}
+
+/* 移动端全屏主题设置或助手面板展开时隐藏播放条避免遮挡，但保留音频节点继续播放。 */
+@media (max-width: 600px) {
+  :global(html[data-theme-customizer-open='true']) .ll-mini-audio-dock,
+  :global(html[data-agent-assistant-open='true']) .ll-mini-audio-dock {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ll-mini-audio,
+  .ll-mini-lyrics {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgb(var(--v-theme-surface));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ll-mini-audio-dock,
+  .ll-mini-audio-float-enter-active,
+  .ll-mini-audio-float-leave-active {
+    transition-duration: 0.01ms !important;
   }
 }
 </style>
