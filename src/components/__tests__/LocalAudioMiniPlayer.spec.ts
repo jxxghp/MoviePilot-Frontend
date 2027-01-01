@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { cwd } from 'node:process'
+import { compileStyle, parse } from '@vue/compiler-sfc'
 import { fireEvent, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@tests/support/render'
@@ -96,5 +100,28 @@ describe('LocalAudioMiniPlayer', () => {
     expect(document.body.querySelector('audio')).toBe(audioEl)
 
     unmount()
+  })
+
+  it('scopes mobile overlay hiding strictly to mini audio docks instead of truncating to bare html root', () => {
+    const source = readFileSync(resolve(cwd(), 'src/components/LocalAudioMiniPlayer.vue'), 'utf8')
+    const { descriptor } = parse(source, { filename: 'LocalAudioMiniPlayer.vue' })
+    const compiledCss = descriptor.styles
+      .map(
+        block =>
+          compileStyle({
+            source: block.content,
+            filename: 'LocalAudioMiniPlayer.vue',
+            id: 'data-v-mini-audio',
+            scoped: Boolean(block.scoped),
+          }).code,
+      )
+      .join('\n')
+
+    expect(compiledCss).toContain("html[data-theme-customizer-open='true'] .ll-mini-audio-dock")
+    expect(compiledCss).toContain("html[data-agent-assistant-open='true'] .ll-mini-audio-dock")
+    expect(compiledCss).toContain("html[data-theme-customizer-open='true'] .ll-mini-audio-compact-dock")
+    expect(compiledCss).toContain("html[data-agent-assistant-open='true'] .ll-mini-audio-compact-dock")
+    expect(compiledCss).not.toMatch(/html\[data-theme-customizer-open=['"]true['"]\]\s*[,{]/u)
+    expect(compiledCss).not.toMatch(/html\[data-agent-assistant-open=['"]true['"]\]\s*[,{]/u)
   })
 })

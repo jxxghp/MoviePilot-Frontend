@@ -1346,10 +1346,10 @@ onBeforeUnmount(() => {
 
 /* 移动端全屏主题设置或助手面板展开时隐藏浮动条避免遮挡，但保留音频节点继续播放。 */
 @media (max-width: 600px) {
-  :global(html[data-theme-customizer-open='true']) .ll-mini-audio-dock,
-  :global(html[data-agent-assistant-open='true']) .ll-mini-audio-dock,
-  :global(html[data-theme-customizer-open='true']) .ll-mini-audio-compact-dock,
-  :global(html[data-agent-assistant-open='true']) .ll-mini-audio-compact-dock {
+  :global(html[data-theme-customizer-open='true'] .ll-mini-audio-dock),
+  :global(html[data-agent-assistant-open='true'] .ll-mini-audio-dock),
+  :global(html[data-theme-customizer-open='true'] .ll-mini-audio-compact-dock),
+  :global(html[data-agent-assistant-open='true'] .ll-mini-audio-compact-dock) {
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
