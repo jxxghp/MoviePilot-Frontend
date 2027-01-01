@@ -24,6 +24,9 @@ export interface PlayGlobalAudioOptions {
   server?: string
 }
 
+/** 全局音乐播放器的三种视图形态：缩小悬浮窗、底部迷你播放条、全屏沉浸播放界面。 */
+export type GlobalAudioViewMode = 'compact' | 'bar' | 'fullscreen'
+
 /** 宿主播放器暴露给全局状态的命令式控制接口。 */
 export interface GlobalAudioController {
   pause: () => void
@@ -36,6 +39,7 @@ const fallbackCover = ref('')
 const fallbackUseCookies = ref(false)
 const server = ref(LOCAL_SERVER)
 const playing = ref(false)
+const viewMode = ref<GlobalAudioViewMode>('bar')
 
 let activeController: GlobalAudioController | null = null
 
@@ -96,6 +100,26 @@ export function setGlobalAudioPlaying(state: boolean): void {
   playing.value = state
 }
 
+/** 切换全局音乐播放器的视图形态（缩小悬浮窗 / 迷你播放条 / 全屏沉浸界面）。 */
+export function setGlobalAudioViewMode(mode: GlobalAudioViewMode): void {
+  viewMode.value = mode
+}
+
+/** 放大至全屏沉浸音乐播放界面。 */
+export function expandGlobalAudioPlayer(): void {
+  if (isActive.value) viewMode.value = 'fullscreen'
+}
+
+/** 缩小至轻量悬浮封面胶囊。 */
+export function shrinkGlobalAudioPlayer(): void {
+  if (isActive.value) viewMode.value = 'compact'
+}
+
+/** 恢复至默认底部迷你悬浮播放条。 */
+export function restoreGlobalAudioPlayer(): void {
+  if (isActive.value) viewMode.value = 'bar'
+}
+
 /** 暂停当前正在播放的全局音乐，保留播放条与队列便于后续恢复。 */
 export function pauseGlobalAudioPlayer(): void {
   activeController?.pause()
@@ -109,6 +133,7 @@ export function closeGlobalAudioPlayer(): void {
   fallbackUseCookies.value = false
   server.value = LOCAL_SERVER
   playing.value = false
+  viewMode.value = 'bar'
 }
 
 /** 提供全局浮动音乐播放器的响应式状态与控制方法。 */
@@ -120,11 +145,16 @@ export function useGlobalAudioPlayer() {
     fallbackUseCookies,
     server,
     playing,
+    viewMode,
     isActive,
     isCurrentTrack: isCurrentGlobalAudioTrack,
     playTrack: playGlobalAudioTrack,
     setCurrentId: setGlobalAudioCurrentId,
     setPlaying: setGlobalAudioPlaying,
+    setViewMode: setGlobalAudioViewMode,
+    expand: expandGlobalAudioPlayer,
+    shrink: shrinkGlobalAudioPlayer,
+    restore: restoreGlobalAudioPlayer,
     pause: pauseGlobalAudioPlayer,
     close: closeGlobalAudioPlayer,
   }

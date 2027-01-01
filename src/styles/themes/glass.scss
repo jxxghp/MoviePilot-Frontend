@@ -711,7 +711,13 @@ html[data-theme='glass'] {
   }
 
   // 固定浮层、移动底栏、全局音乐播放条与 Vuetify 弹出层共用材质参数，避免各入口出现不同的模糊和底色。
-  :where(.theme-customizer-panel-host, .agent-assistant-panel, .footer-nav-card, .ll-mini-audio, .ll-mini-lyrics) {
+  :where(
+    .theme-customizer-panel-host,
+    .agent-assistant-panel,
+    .footer-nav-card,
+    .ll-mini-audio,
+    .ll-mini-audio-compact
+  ) {
     border-color: var(--glass-border-raised) !important;
     -webkit-backdrop-filter: var(--glass-overlay-backdrop-filter) !important;
     backdrop-filter: var(--glass-overlay-backdrop-filter) !important;

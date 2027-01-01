@@ -52,6 +52,14 @@ describe('useGlobalAudioPlayer', () => {
     expect(state.currentId.value).toBe('t2')
     expect(state.playing.value).toBe(true)
 
+    expect(state.viewMode.value).toBe('bar')
+    state.shrink()
+    expect(state.viewMode.value).toBe('compact')
+    state.expand()
+    expect(state.viewMode.value).toBe('fullscreen')
+    state.restore()
+    expect(state.viewMode.value).toBe('bar')
+
     pauseGlobalAudioPlayer()
     expect(pause).toHaveBeenCalledTimes(1)
 
@@ -63,5 +71,6 @@ describe('useGlobalAudioPlayer', () => {
     expect(state.isActive.value).toBe(false)
     expect(state.queue.value).toEqual([])
     expect(state.playing.value).toBe(false)
+    expect(state.viewMode.value).toBe('bar')
   })
 })

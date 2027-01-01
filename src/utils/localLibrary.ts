@@ -126,7 +126,7 @@ export function mediaServerResource(
   if (!raw) return ''
   try {
     const url = new URL(raw, location.href)
-    const match = url.pathname.match(/\/api\/v1\/mediaserver\/(stream|chapter-image|stream-subtitle)$/)
+    const match = url.pathname.match(/\/api\/v1\/mediaserver\/(stream|chapter-image|stream-subtitle|stream-lyrics)$/)
     if (!match || !server || url.searchParams.get('server') !== server) return ''
     // 仅内建库的作品图片使用缩略图，外部服务器、封面、章节及播放地址保持原查询。
     if (

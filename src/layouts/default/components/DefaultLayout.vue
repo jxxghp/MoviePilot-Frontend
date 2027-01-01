@@ -123,7 +123,8 @@ const showHorizontalThemeNav = computed(() => {
   return themeLayout.value === 'horizontal' && !appMode.value && !display.mdAndDown.value
 })
 
-const { isActive: hasGlobalAudio } = useGlobalAudioPlayer()
+const { isActive: hasGlobalAudio, viewMode: globalAudioViewMode } = useGlobalAudioPlayer()
+const reserveAudioBarSpace = computed(() => hasGlobalAudio.value && globalAudioViewMode.value === 'bar')
 
 // 桌面固定侧栏模式下将浮动音乐播放条居中于主内容区域，避免遮挡左侧导航栏。
 const audioPlayerNavInset = computed(() => {
@@ -900,7 +901,7 @@ onMounted(async () => {
 
     <div
       class="main-content-wrapper"
-      :class="{ 'main-content-wrapper--with-audio': hasGlobalAudio }"
+      :class="{ 'main-content-wrapper--with-audio': reserveAudioBarSpace }"
       :style="{ paddingTop: mainContentPaddingTop }"
     >
       <slot />
