@@ -171,7 +171,11 @@ const samples: SlotSample[] = [
     '<VInfiniteScroll :margin="480"><template #loading><div v-show="more">加载中</div></template></VInfiniteScroll>',
     0,
   ],
-  ['未守卫的转圈', '<VInfiniteScroll :margin="480"><template #loading><div class="spin" /></template></VInfiniteScroll>', 1],
+  [
+    '未守卫的转圈',
+    '<VInfiniteScroll :margin="480"><template #loading><div class="spin" /></template></VInfiniteScroll>',
+    1,
+  ],
   ['缺少加载中槽', '<VInfiniteScroll :margin="480"><template #default><div /></template></VInfiniteScroll>', 1],
   [
     '注释里的守卫文字不算数',
