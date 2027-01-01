@@ -4364,7 +4364,10 @@ export default {
       policy: '写入策略',
       policyHint: '跳过会停用该项。仅补缺会保留本地已有的同类文件。覆盖会在刮削时替换已有文件。',
       location: '保存位置',
-      locationHint: '季图片可保存到季目录、剧集根目录或两处。根目录自动添加 season季号- 前缀，季海报固定使用 poster。',
+      locationHint:
+        '电影图片保存在电影目录或视频同级，整剧图片在剧集根目录，单集图片与视频同级。季图片可选择季目录、剧集根目录或两处；根目录自动添加 season季号- 前缀，季海报固定使用 poster。季 NFO 固定在季目录。',
+      movieLocation: '电影目录／视频同级',
+      videoLocation: '视频同级',
       seasonLocation: '季目录',
       rootLocation: '剧集根目录',
       keepLocation: '至少保留一个保存位置，停用此项可选择「跳过」',

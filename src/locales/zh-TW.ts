@@ -4366,7 +4366,10 @@ export default {
       policy: '寫入策略',
       policyHint: '跳過會停用該項。僅補缺會保留本機已有的同類檔案。覆寫會在刮削時取代已有檔案。',
       location: '儲存位置',
-      locationHint: '季圖片可儲存到季目錄、影集根目錄或兩處。根目錄自動加上 season季號- 前綴，季海報固定使用 poster。',
+      locationHint:
+        '電影圖片儲存在電影目錄或影片同層，整部影集圖片在影集根目錄，單集圖片與影片同層。季圖片可選擇季目錄、影集根目錄或兩處；根目錄自動加上 season季號- 前綴，季海報固定使用 poster。季 NFO 固定在季目錄。',
+      movieLocation: '電影目錄／影片同層',
+      videoLocation: '影片同層',
       seasonLocation: '季目錄',
       rootLocation: '影集根目錄',
       keepLocation: '至少保留一個儲存位置，停用此項可選擇「跳過」',

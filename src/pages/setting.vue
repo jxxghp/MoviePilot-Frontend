@@ -96,6 +96,8 @@ async function scrollAndHighlight(target: { sectionId?: string; settingKey?: str
   for (let attempt = 0; attempt < 20; attempt++) {
     if (seq !== jumpSequence) return
     await nextTick()
+    // 等待渲染期间页面可能已卸载或发起新定位，恢复后先确认任务仍有效。
+    if (seq !== jumpSequence) return
     for (const selector of selectors) {
       el = document.querySelector<HTMLElement>(selector)
       if (el) break
@@ -140,6 +142,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  // 让等待异步面板或重试定时器的定位任务失效，避免离页后继续访问 DOM。
+  jumpSequence++
   if (highlightTimer) clearTimeout(highlightTimer)
 })
 
