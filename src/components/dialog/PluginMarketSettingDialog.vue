@@ -21,7 +21,8 @@ interface RepoParseResult {
 const editorMode = ref<EditorMode>('list')
 const repoList = ref<string[]>([])
 const repoText = ref('')
-const newRepoUrl = ref('')
+// 新增仓库输入框开启了 Vuetify clearable，清空按钮会把绑定值置为 null。
+const newRepoUrl = ref<string | null>('')
 const editingIndex = ref<number | null>(null)
 const editingUrl = ref('')
 const loadingRepos = ref(true)
@@ -241,7 +242,7 @@ function validateRepoUrl(url: string, editingRepoIndex: number | null = null) {
 
 /** 添加一个仓库地址到列表。 */
 function addRepo() {
-  const url = newRepoUrl.value.trim()
+  const url = (newRepoUrl.value ?? '').trim()
   if (!validateRepoUrl(url)) return
 
   repoList.value.push(url)

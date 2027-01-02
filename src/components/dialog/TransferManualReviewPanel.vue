@@ -45,7 +45,8 @@ const activeState = ref<ReviewStateTab>(
   props.manualReviews.length > 0 || props.retryWaitReviews.length === 0 ? 'manual_review' : 'retry_wait',
 )
 const hasUserSelectedState = ref(false)
-const searchQuery = ref('')
+// Vuetify clearable 清空时会写回 null，统一在归一化计算属性中兜底为空串。
+const searchQuery = ref<string | null>('')
 const selectedStorageFilter = ref<string>('all')
 const selectedKindFilter = ref<string>('all')
 
@@ -157,13 +158,17 @@ watch(stepKindFilterOptions, options => {
   }
 })
 
+const normalizedSearchQuery = computed(() => (searchQuery.value ?? '').trim().toLowerCase())
+
 const hasActiveFilters = computed(
   () =>
-    searchQuery.value.trim().length > 0 || selectedStorageFilter.value !== 'all' || selectedKindFilter.value !== 'all',
+    normalizedSearchQuery.value.length > 0 ||
+    selectedStorageFilter.value !== 'all' ||
+    selectedKindFilter.value !== 'all',
 )
 
 const filteredReviews = computed(() => {
-  const keyword = searchQuery.value.trim().toLowerCase()
+  const keyword = normalizedSearchQuery.value
   return currentStateReviews.value.filter(review => {
     if (selectedStorageFilter.value !== 'all' && review.source.storage !== selectedStorageFilter.value) {
       return false

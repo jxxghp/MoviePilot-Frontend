@@ -40,6 +40,12 @@ function registeredSettingTabs(): Array<{ tab: string }> {
   return registration!.items!.value
 }
 
+/** 按真实 Vuetify 断点切换测试视口宽度。 */
+function setViewport(width: number) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width, writable: true })
+  window.dispatchEvent(new Event('resize'))
+}
+
 /** 渲染设置工作台框架但不实例化各异步设置面板。 */
 async function renderSettingPage() {
   return renderWithProviders(SettingPage, {
@@ -142,6 +148,53 @@ describe('setting page', () => {
 
     await waitFor(() => expect(registeredActiveTab().value).toBe('network'))
     expect(mocks.routerReplace).not.toHaveBeenCalled()
+  })
+
+  it('桌面端与移动端搜索框点击 Vuetify 清空按钮后恢复分类导航且不崩溃', async () => {
+    const originalInnerWidth = window.innerWidth
+    mocks.route.query.tab = 'directory'
+    try {
+      setViewport(1280)
+      const { container, unmount } = await renderSettingPage()
+
+      const desktopInput = screen.getByPlaceholderText('搜索设置项或变量名...')
+      await fireEvent.update(desktopInput, '助手')
+      expect(container.querySelector('.mp-settings-search-results')).not.toBeNull()
+      expect(container.querySelector('.mp-settings-nav-groups')).toBeNull()
+
+      const desktopClear = container.querySelector<HTMLElement>(
+        '.mp-settings-sidebar__search .v-field__clearable [role="button"]',
+      )
+      expect(desktopClear).not.toBeNull()
+      await fireEvent.click(desktopClear!)
+
+      await waitFor(() => expect(desktopInput).toHaveValue(''))
+      expect(container.querySelector('.mp-settings-sidebar')).not.toBeNull()
+      expect(container.querySelector('.mp-settings-search-results')).toBeNull()
+      expect(container.querySelector('.mp-settings-nav-groups')).not.toBeNull()
+      expect(screen.getByRole('button', { name: '存储与目录' })).toBeInTheDocument()
+      unmount()
+
+      setViewport(390)
+      const mobileView = await renderSettingPage()
+      await fireEvent.click(screen.getByRole('button', { name: '搜索设置项或变量名...' }))
+
+      const mobileInput = screen.getByPlaceholderText('搜索设置项或变量名...')
+      await fireEvent.update(mobileInput, '助手')
+      expect(mobileView.container.querySelector('.mp-settings-mobile-results')).not.toBeNull()
+
+      const mobileClear = mobileView.container.querySelector<HTMLElement>(
+        '.mp-settings-mobile-search-panel .v-field__clearable [role="button"]',
+      )
+      expect(mobileClear).not.toBeNull()
+      await fireEvent.click(mobileClear!)
+
+      await waitFor(() => expect(mobileInput).toHaveValue(''))
+      expect(mobileView.container.querySelector('.mp-settings-mobile-bar')).not.toBeNull()
+      expect(mobileView.container.querySelector('.mp-settings-mobile-results')).toBeNull()
+    } finally {
+      setViewport(originalInnerWidth)
+    }
   })
 
   it('顶部只展示分类标题与说明，并将二级快速导航收纳在当前分类下支持折叠展开', async () => {

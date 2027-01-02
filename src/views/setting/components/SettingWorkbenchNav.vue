@@ -29,7 +29,8 @@ const { t } = useI18n()
 const display = useDisplay()
 const globalSettingsStore = useGlobalSettingsStore()
 
-const searchQuery = ref('')
+// Vuetify clearable 清空输入框时会把 modelValue 置为 null，统一保留可空类型并在计算时按空串归一。
+const searchQuery = ref<string | null>('')
 const mobileSheetOpen = ref(false)
 const mobileSearchOpen = ref(false)
 const expandedTab = ref<SettingTabId | null>(props.activeTab)
@@ -116,9 +117,11 @@ function selectSearchEntry(entry: SettingSearchEntry) {
   mobileSheetOpen.value = false
 }
 
+const normalizedSearchQuery = computed(() => (searchQuery.value ?? '').trim().toLowerCase())
+
 /** 根据关键词跨 12 个分类实时检索匹配设置项（支持中英文标题、说明与环境变量名）。 */
 const searchResults = computed(() => {
-  const q = searchQuery.value.trim().toLowerCase()
+  const q = normalizedSearchQuery.value
   if (!q) return []
   const musicOn = isMusicEnabled()
   return SETTING_SEARCH_INDEX.filter(entry => {
@@ -153,7 +156,7 @@ const searchResults = computed(() => {
 
       <div ref="sidebarScrollRef" class="mp-settings-sidebar__scroll">
         <!-- 实时检索结果模式 -->
-        <div v-if="searchQuery.trim()" class="mp-settings-search-results">
+        <div v-if="normalizedSearchQuery" class="mp-settings-search-results">
           <div class="mp-settings-sidebar__group-label">
             {{ t('setting.workbench.searchResultsCount', { count: searchResults.length }) }}
           </div>
@@ -281,7 +284,7 @@ const searchResults = computed(() => {
         autofocus
         :mobile-layout="false"
       />
-      <div v-if="searchQuery.trim()" class="mp-settings-mobile-results">
+      <div v-if="normalizedSearchQuery" class="mp-settings-mobile-results">
         <div v-if="!searchResults.length" class="mp-settings-search-empty py-4">
           <span>{{ t('setting.workbench.searchEmpty') }}</span>
         </div>

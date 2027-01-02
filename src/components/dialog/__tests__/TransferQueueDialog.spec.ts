@@ -392,8 +392,20 @@ describe('TransferQueueDialog', () => {
     await renderDialog()
     expect(await screen.findByText('John.Wick.mkv')).toBeInTheDocument()
 
+    // 验证点击 Vuetify clearable 清空按钮把绑定值置为 null 后仍能恢复全量列表，不触发渲染崩溃。
+    const searchInput = screen.getByPlaceholderText('搜索文件名、路径、存储或错误信息')
+    await user.type(searchInput, 'P115Api')
+    expect(screen.queryByText('John.Wick.mkv')).not.toBeInTheDocument()
+    const clearButton = document.querySelector<HTMLElement>(
+      '.review-filters__search .v-field__clearable [role="button"]',
+    )
+    expect(clearButton).not.toBeNull()
+    await user.click(clearButton!)
+    await waitFor(() => expect(searchInput).toHaveValue(''))
+    expect(screen.getByText('John.Wick.mkv')).toBeInTheDocument()
+
     // 按关键字筛选仅选中匹配的两条剧集，并执行批量重新整理。
-    await user.type(screen.getByPlaceholderText('搜索文件名、路径、存储或错误信息'), 'P115Api')
+    await user.type(searchInput, 'P115Api')
     expect(screen.queryByText('John.Wick.mkv')).not.toBeInTheDocument()
     expect(screen.getByText('Game.of.Thrones.S02E08.mkv')).toBeInTheDocument()
     expect(screen.getByText('Game.of.Thrones.S02E07.mkv')).toBeInTheDocument()

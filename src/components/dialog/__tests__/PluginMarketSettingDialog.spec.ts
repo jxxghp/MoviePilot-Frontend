@@ -150,7 +150,12 @@ describe('PluginMarketSettingDialog behavior', () => {
     await user.click(screen.getByRole('button', { name: '添加仓库' }))
     expect(mocks.toastError).toHaveBeenCalledWith('请输入有效的URL地址')
 
-    await user.clear(screen.getByPlaceholderText('输入插件仓库地址'))
+    const clearButton = document.querySelector<HTMLElement>('.plugin-market-input .v-field__clearable [role="button"]')
+    expect(clearButton).not.toBeNull()
+    await user.click(clearButton!)
+    await waitFor(() => expect(screen.getByPlaceholderText('输入插件仓库地址')).toHaveValue(''))
+    await user.click(screen.getByRole('button', { name: '添加仓库' }))
+    expect(mocks.toastError).toHaveBeenCalledTimes(1)
     const NativeURL = URL
     function BrowserLikeURL(input: string | URL, base?: string | URL) {
       if (String(input) === 'https://not a valid') {
