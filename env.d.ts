@@ -6,7 +6,8 @@ declare module 'vue-router' {
     subject?: string
     keepAlive?: boolean | ((route: RouteLocationNormalizedLoaded) => boolean)
     keepAliveByFullPath?: boolean
-    keepAliveKey?: string
+    keepAliveKey?: string | ((route: RouteLocationNormalizedLoaded) => string)
+    standaloneLayout?: boolean
     layoutWrapperClasses?: string
     navActiveLink?: RouteLocationRaw
     requiresAuth?: boolean

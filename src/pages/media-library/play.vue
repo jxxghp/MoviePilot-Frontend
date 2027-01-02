@@ -570,12 +570,14 @@ function reportProgress(state: 'started' | 'playing' | 'paused' | 'stopped') {
     )
     .then(res => {
       if (info === manifest.value && serial === reportSeq) syncFailed.value = !res?.reported
-      if (atCredits && res?.reported && !session.notified && userId === userStore.userID) {
-        session.notified = true
-        notifyLocalWatchChange(
-          userId,
-          [item.item_id, item.season_id, item.series_id].filter((id): id is string => !!id),
-        )
+      if (res?.reported && userId === userStore.userID) {
+        const changedIds = [item.item_id, item.season_id, item.series_id].filter((id): id is string => !!id)
+        if (atCredits && !session.notified) {
+          session.notified = true
+          notifyLocalWatchChange(userId, changedIds, { server })
+        } else if (state === 'stopped' && (position > 0 || atCredits)) {
+          notifyLocalWatchChange(userId, changedIds, { server })
+        }
       }
     })
     .catch(() => {

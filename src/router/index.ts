@@ -56,7 +56,17 @@ const router = createRouter({
           path: '/media-library/local',
           component: () => import('../pages/media-library/local.vue'),
           meta: {
-            keepAlive: (to: RouteLocationNormalized) => !to.query.item,
+            keepAlive: true,
+            keepAliveKey: (to: RouteLocationNormalized) => (to.query.item ? to.fullPath : to.path),
+            requiresAuth: true,
+            permission: 'library',
+          },
+        },
+        {
+          path: '/media-library/play',
+          component: () => import('../pages/media-library/play.vue'),
+          meta: {
+            standaloneLayout: true,
             requiresAuth: true,
             permission: 'library',
           },
@@ -376,14 +386,6 @@ const router = createRouter({
           meta: {
             requiresAuth: true,
             permission: 'admin',
-          },
-        },
-        {
-          path: '/media-library/play',
-          component: () => import('../pages/media-library/play.vue'),
-          meta: {
-            requiresAuth: true,
-            permission: 'library',
           },
         },
         {

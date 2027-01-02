@@ -15,7 +15,7 @@ import {
   useGlobalAudioPlayer,
   type MiniAudioTrack,
 } from '@/composables/useGlobalAudioPlayer'
-import { useLocalWatchRefresh } from '@/composables/useLocalWatchRefresh'
+import { notifyLocalWatchChange, useLocalWatchRefresh } from '@/composables/useLocalWatchRefresh'
 import { usePosterCardLayout } from '@/composables/usePosterCardLayout'
 import { usePWA } from '@/composables/usePWA'
 import { nativeChromeActive } from '@/native/layout'
@@ -106,6 +106,7 @@ interface Item extends LocalLibraryCardItem {
   season_id?: string
   season_name?: string
   favorite?: boolean
+  resume_position_ms?: number
   imdb_id?: string
   tmdb_id?: string
   tvdb_id?: string
@@ -1812,50 +1813,245 @@ async function handleInfiniteLoad({ done }: { done: (status: 'empty' | 'error' |
   }
 }
 
-/** 播放窗口确认进度后，原位刷新相关卡片。筛选和续播列表的成员可能改变，交给服务端重新取页。 */
-useLocalWatchRefresh(ids => {
-  if (!isPageActive.value || route.path !== base) {
-    if (loadedServer === LOCAL_SERVER) loadedFullPath = ''
+const watchSourceId = `local-library:${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}:${Math.random().toString(36).slice(2)}`}`
+const pendingWatchRefreshIds = new Set<string>()
+let pendingPlayingShelfRefresh = false
+
+/** 把服务端返回的观看状态字段原位同步到目标条目上，避免整页重绘。 */
+function patchWatchFields(target: Item, updated: Partial<Item>) {
+  if (typeof updated.played === 'boolean') target.played = updated.played
+  if (updated.unplayed_count !== undefined) target.unplayed_count = updated.unplayed_count
+  if (updated.played_percentage !== undefined) {
+    target.played_percentage = updated.played_percentage
+    target.percent = updated.played_percentage
+  }
+  if (updated.resume_position_ms !== undefined) {
+    target.resume_position_ms = updated.resume_position_ms
+  }
+}
+
+/** 静默重拉继续观看分栏，不清空现有卡片也不切回骨架加载态。 */
+async function refreshPlayingShelfInPlace(revision: number) {
+  const server = activeServer.value
+  try {
+    const rows = await api.get<Item[]>('mediaserver/playing', {
+      params: { server, count: 100, page: 1 },
+      feedback: 'silent',
+    })
+    if (sequence !== revision || userStore.userID !== userID || activeServer.value !== server) return
+    if (route.query.item || shelf.value !== 'playing') return
+    const visibleRows = (rows ?? []).filter(item => !isMusicPlayItem(item))
+    const nextIds = new Set<string>()
+    const deduped: Item[] = []
+    for (const row of visibleRows) {
+      if (nextIds.has(row.item_id)) continue
+      nextIds.add(row.item_id)
+      deduped.push(row)
+    }
+    windowIds.clear()
+    for (const id of nextIds) windowIds.add(id)
+    items.value = deduped
+    totalCount.value = deduped.length
+    more.value = false
+  } catch {
+    // 静默同步失败时保留现有卡片，不中断当前浏览。
+  }
+}
+
+/** 按变更条目原位刷新当前页面已展示的观看进度与已看徽标，不触发整页 load()。 */
+function refreshWatchItemsInPlace(ids: Iterable<string>) {
+  const changed = new Set(ids)
+  if (!changed.size) return
+  if (busy.value) {
+    for (const id of changed) pendingWatchRefreshIds.add(id)
     return
   }
-  if (!isLocalScope.value) return
-  if (busy.value || (!route.query.item && (shelf.value === 'playing' || played.value))) {
-    void load()
+  const revision = sequence
+  const server = activeServer.value
+  if (!route.query.item && shelf.value === 'playing') {
+    void refreshPlayingShelfInPlace(revision)
     return
   }
   const rows = [detail.value, parent.value, ...items.value, ...seriesEpisodes.value, ...siblingEpisodes.value]
-  const revision = sequence
-  for (const itemid of new Set(ids)) {
+  const queryIds = new Set<string>()
+  for (const itemid of changed) {
+    if (rows.some(row => row?.item_id === itemid)) queryIds.add(itemid)
+  }
+  // 当祖先剧集/分季批量切换已看状态时，已缓存的下级分季或分集详情也需原位同步。
+  if (parent.value?.series_id && changed.has(parent.value.series_id)) {
+    queryIds.add(parent.value.item_id)
+    if (parent.value.item_type === 'Season') {
+      for (const ep of items.value) {
+        if (ep.item_type === 'Episode') queryIds.add(ep.item_id)
+      }
+    }
+  }
+  if (detail.value) {
+    if (
+      (detail.value.series_id && changed.has(detail.value.series_id)) ||
+      (detail.value.season_id && changed.has(detail.value.season_id))
+    ) {
+      queryIds.add(detail.value.item_id)
+    }
+  }
+
+  for (const itemid of queryIds) {
     const targets = rows.filter((row): row is Item => row?.item_id === itemid)
     if (!targets.length) continue
-    void api
-      .get<Item>('mediaserver/detail', { params: { server: LOCAL_SERVER, itemid }, feedback: 'silent' })
-      .then(updated => {
-        if (sequence !== revision || userStore.userID !== userID || !isLocalScope.value) return
+    void (async () => {
+      try {
+        const updated = await api.get<Item>('mediaserver/detail', {
+          params: { server, itemid },
+          feedback: 'silent',
+        })
+        if (sequence !== revision || userStore.userID !== userID || activeServer.value !== server) return
         for (const row of targets) {
-          row.played = updated.played
-          row.unplayed_count = updated.unplayed_count
-          row.played_percentage = updated.played_percentage
-          row.percent = updated.played_percentage
+          patchWatchFields(row, updated)
         }
-      })
-      .catch(() => {
-        // 保留已显示的计数，恢复页面时重新核对。
-        if (sequence === revision) loadedFullPath = ''
-      })
+        // 已看/未看筛选下，若列表条目不再符合当前筛选条件则原位移除，不重刷整页。
+        if (!route.query.item && shelf.value === 'browse' && played.value) {
+          const shouldRemove =
+            (played.value === 'unplayed' && Boolean(updated.played)) || (played.value === 'played' && !updated.played)
+          if (shouldRemove && windowIds.has(itemid)) {
+            windowIds.delete(itemid)
+            items.value = items.value.filter(row => row.item_id !== itemid)
+            if (typeof totalCount.value === 'number' && totalCount.value > 0) totalCount.value -= 1
+          }
+        }
+      } catch {
+        // 静默核对失败时保留当前显示内容，不清空或重刷页面。
+      }
+    })()
   }
+}
+
+/** 播放窗口或详情页确认进度/已看状态后，活跃页原位刷新；失活页仅记账，激活后原位同步而不整页重载。 */
+useLocalWatchRefresh((ids, meta) => {
+  if (meta.source === watchSourceId) return
+  if (loadedServer && meta.server !== loadedServer) return
+  if (!isPageActive.value || route.path !== base) {
+    for (const id of ids) pendingWatchRefreshIds.add(id)
+    if (!loadedItemId && shelf.value === 'playing') pendingPlayingShelfRefresh = true
+    return
+  }
+  if (meta.server !== activeServer.value) return
+  refreshWatchItemsInPlace(ids)
 })
 
-/** 先取得服务端回执，再更新当前条目的收藏/已看状态。 */
+/** 原位应用已看/未看切换结果，避免触发整页 load() 导致页面闪烁与进度复位。 */
+function applyPlayedStateInPlace(row: Item, value: boolean) {
+  row.played = value
+  row.played_percentage = 0
+  row.percent = 0
+  row.resume_position_ms = 0
+
+  if (row.item_type === 'Series') {
+    let totalUnplayed = 0
+    let hasSeasonCounts = false
+    for (const season of items.value) {
+      if (season.item_type !== 'Season') continue
+      season.played = value
+      season.played_percentage = 0
+      season.percent = 0
+      if (value) {
+        season.unplayed_count = 0
+        hasSeasonCounts = true
+      } else if (typeof season.child_count === 'number') {
+        season.unplayed_count = season.child_count
+        totalUnplayed += season.child_count
+        hasSeasonCounts = true
+      }
+    }
+    if (value) {
+      row.unplayed_count = 0
+    } else if (hasSeasonCounts) {
+      row.unplayed_count = totalUnplayed
+    }
+    for (const ep of seriesEpisodes.value) {
+      ep.played = value
+      ep.played_percentage = 0
+      ep.percent = 0
+      ep.resume_position_ms = 0
+    }
+    return
+  }
+
+  if (row.item_type === 'Season') {
+    row.unplayed_count = value ? 0 : (row.child_count ?? (detailChildTotal.value || items.value.length || undefined))
+    for (const ep of items.value) {
+      if (ep.item_type !== 'Episode') continue
+      ep.played = value
+      ep.played_percentage = 0
+      ep.percent = 0
+      ep.resume_position_ms = 0
+    }
+    return
+  }
+
+  if (row.item_type === 'Episode') {
+    for (const ep of siblingEpisodes.value) {
+      if (ep.item_id !== row.item_id) continue
+      ep.played = value
+      ep.played_percentage = 0
+      ep.percent = 0
+      ep.resume_position_ms = 0
+    }
+  }
+}
+
+/** 剧集/分季切换已看后静默向服务端校对未看集数，不清空界面也不打断当前分季与分页位置。 */
+async function reconcileContainerPlayedState(row: Item, server: string, revision: number) {
+  try {
+    const updated = await api.get<Item>('mediaserver/detail', {
+      params: { server, itemid: row.item_id },
+      feedback: 'silent',
+    })
+    if (sequence !== revision || userStore.userID !== userID || activeServer.value !== server) return
+    if ((detail.value || parent.value)?.item_id === row.item_id) {
+      patchWatchFields(row, updated)
+    }
+    if (row.item_type === 'Series' && items.value.some(item => item.item_type === 'Season')) {
+      const seasonPage = await api.get<Page>('mediaserver/browse', {
+        params: {
+          server,
+          start_index: 0,
+          limit: Math.max(pageSize, items.value.length),
+          parent_id: row.item_id,
+          sort_by: sort.value,
+          sort_order: sort.value === 'name' ? 'asc' : 'desc',
+        },
+        feedback: 'silent',
+      })
+      if (sequence !== revision || userStore.userID !== userID || activeServer.value !== server) return
+      const byId = new Map((seasonPage?.items ?? []).map(season => [season.item_id, season]))
+      for (const season of items.value) {
+        const latest = byId.get(season.item_id)
+        if (latest) patchWatchFields(season, latest)
+      }
+    }
+  } catch {
+    // 静默校对失败时保留已生效的原位状态。
+  }
+}
+
+/** 先取得服务端回执，再原位更新当前条目的收藏/已看状态，不再整页重载。 */
 async function toggle(field: 'played' | 'favorite') {
   const row = detail.value || parent.value
   if (!row || writing.value) return
   writing.value = true
   const value = !row[field]
+  const server = activeServer.value
+  const revision = sequence
   try {
-    const target = { server: activeServer.value, item_id: row.item_id }
+    const target = { server, item_id: row.item_id }
     if (field === 'played') {
       await api.post('mediaserver/played', { ...target, played: value })
+      applyPlayedStateInPlace(row, value)
+      const changedIds = [row.item_id, row.season_id, row.series_id].filter((id): id is string => Boolean(id))
+      notifyLocalWatchChange(userID, changedIds, { server, source: watchSourceId })
+      if (row.item_type === 'Series' || row.item_type === 'Season') {
+        void reconcileContainerPlayedState(row, server, revision)
+      }
     } else {
       await api.post('mediaserver/favorite', {
         ...target,
@@ -1864,9 +2060,8 @@ async function toggle(field: 'played' | 'favorite') {
         server_type: row.server_type || (isLocalScope.value ? 'local' : undefined),
         title: row.title,
       })
+      row[field] = value
     }
-    row[field] = value
-    if (field === 'played') void load()
   } catch (e) {
     error.value = getApiErrorMessage(e) || t('localLibrary.failed')
   } finally {
@@ -2077,8 +2272,24 @@ onActivated(() => {
     return
   }
   const reloaded = syncRouteLoad(route.fullPath)
-  if (!reloaded && !userStore.superUser && indexing.value && !scanScanning.value && !busy.value) {
+  if (reloaded) {
+    pendingWatchRefreshIds.clear()
+    pendingPlayingShelfRefresh = false
+    return
+  }
+  if (!userStore.superUser && indexing.value && !scanScanning.value && !busy.value) {
     void load()
+    return
+  }
+  if (pendingPlayingShelfRefresh && !route.query.item && shelf.value === 'playing') {
+    pendingPlayingShelfRefresh = false
+    pendingWatchRefreshIds.clear()
+    void refreshPlayingShelfInPlace(sequence)
+  } else if (pendingWatchRefreshIds.size > 0) {
+    const ids = [...pendingWatchRefreshIds]
+    pendingWatchRefreshIds.clear()
+    pendingPlayingShelfRefresh = false
+    refreshWatchItemsInPlace(ids)
   }
 })
 

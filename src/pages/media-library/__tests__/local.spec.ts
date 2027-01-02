@@ -25,6 +25,7 @@ import LocalLibraryCard from '@/components/cards/LocalLibraryCard.vue'
 import PlayerPage from '@/pages/media-library/play.vue'
 import Settings from '@/views/setting/LocalLibrarySettings.vue'
 import { closeGlobalAudioPlayer } from '@/composables/useGlobalAudioPlayer'
+import { notifyLocalWatchChange } from '@/composables/useLocalWatchRefresh'
 
 const calls = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 vi.mock('@/api', () => ({ default: calls }))
@@ -2337,5 +2338,215 @@ describe('本地媒体库', () => {
     expect(screen.queryByText('床边故事')).toBeNull()
     expect(screen.queryByText('叶惠美')).toBeNull()
     expect(screen.queryByText('七里香')).toBeNull()
+  })
+
+  it('详情页点击标为已看与标为未看只做原位状态更新，不触发整页重载也不复位分季', async () => {
+    let libraryCalls = 0
+    let seriesPlayed = false
+    let season2Played = false
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+      if (url === 'mediaserver/library') {
+        libraryCalls += 1
+        return [{ id: 'shows', name: '剧集' }]
+      }
+      if (url === 'mediaserver/detail' && params?.itemid === 's1') {
+        return {
+          item_id: 's1',
+          item_type: 'Series',
+          title: '不刷页剧集',
+          played: seriesPlayed,
+          unplayed_count: seriesPlayed ? 0 : 2,
+        }
+      }
+      if (url === 'mediaserver/browse' && params?.parent_id === 's1') {
+        return {
+          items: [
+            {
+              item_id: 'sn1',
+              item_type: 'Season',
+              title: '第 1 季',
+              season_number: 1,
+              child_count: 1,
+              played: true,
+              unplayed_count: 0,
+            },
+            {
+              item_id: 'sn2',
+              item_type: 'Season',
+              title: '第 2 季',
+              season_number: 2,
+              child_count: 2,
+              played: season2Played,
+              unplayed_count: season2Played ? 0 : 2,
+            },
+          ],
+          total_count: 2,
+          has_more: false,
+        }
+      }
+      if (url === 'mediaserver/browse' && params?.parent_id === 'sn2') {
+        return {
+          items: [
+            {
+              item_id: 'e21',
+              item_type: 'Episode',
+              title: '第二季第一集',
+              season_number: 2,
+              episode_number: 1,
+              played: season2Played,
+            },
+          ],
+          total_count: 1,
+          has_more: false,
+        }
+      }
+      return { items: [], total_count: 0, has_more: false }
+    })
+    calls.post.mockImplementation((url: string, body: { played?: boolean }) => {
+      if (url === 'mediaserver/played') {
+        seriesPlayed = Boolean(body.played)
+        season2Played = Boolean(body.played)
+      }
+      return true
+    })
+
+    await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?library=shows&item=s1',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+
+    expect(await screen.findByText('第二季第一集')).toBeTruthy()
+    expect(libraryCalls).toBe(1)
+
+    await fireEvent.click(await screen.findByRole('button', { name: '标为已看' }))
+    expect(await screen.findByRole('button', { name: '标为未看' })).toBeTruthy()
+    // 切换已看后不重走整页 load()，不重新请求媒体库列表，也不清空当前分季单集
+    expect(libraryCalls).toBe(1)
+    expect(screen.getByText('第二季第一集')).toBeTruthy()
+
+    await fireEvent.click(screen.getByRole('button', { name: '标为未看' }))
+    expect(await screen.findByRole('button', { name: '标为已看' })).toBeTruthy()
+    expect(libraryCalls).toBe(1)
+    expect(screen.getByText('第二季第一集')).toBeTruthy()
+  })
+
+  it('从独立播放页返回媒体库列表或详情页保留 KeepAlive 实例，仅原位同步播放进度而不整页刷新', async () => {
+    let libraryCalls = 0
+    let rootBrowseCalls = 0
+    let moviePlayed = false
+    let moviePercent = 0
+    calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
+      if (url === 'mediaserver/library') {
+        libraryCalls += 1
+        return [{ id: 'movies', name: '电影' }]
+      }
+      if (url === 'mediaserver/filters') return {}
+      if (url === 'mediaserver/browse' && !params?.parent_id) {
+        rootBrowseCalls += 1
+        return {
+          items: [
+            {
+              item_id: 'm1',
+              item_type: 'Movie',
+              title: '返回不刷新电影',
+              played: moviePlayed,
+              played_percentage: moviePercent,
+            },
+          ],
+          total_count: 1,
+          has_more: false,
+          next_start_index: 1,
+        }
+      }
+      if (url === 'mediaserver/detail' && params?.itemid === 'm1') {
+        return {
+          item_id: 'm1',
+          item_type: 'Movie',
+          title: '返回不刷新电影',
+          played: moviePlayed,
+          played_percentage: moviePercent,
+        }
+      }
+      return { items: [], total_count: 0, has_more: false }
+    })
+
+    const StandalonePlayerStub = defineComponent({ template: '<div data-testid="player-stub">播放器占位</div>' })
+    const MainShellHost = defineComponent({
+      setup() {
+        const route = useRoute()
+        const isStandaloneRoute = computed(() => Boolean(route.meta.standaloneLayout))
+        const isKeepAliveRoute = computed(() => {
+          if (isStandaloneRoute.value) return false
+          const { keepAlive } = route.meta
+          return typeof keepAlive === 'function' ? Boolean(keepAlive(route)) : Boolean(keepAlive)
+        })
+        const routeCacheKey = computed(() => {
+          if (typeof route.meta.keepAliveKey === 'function') return String(route.meta.keepAliveKey(route))
+          return route.path
+        })
+        return { route, isStandaloneRoute, isKeepAliveRoute, routeCacheKey }
+      },
+      template: `
+        <router-view v-slot="{ Component }">
+          <div :style="{ display: isStandaloneRoute ? 'none' : 'contents' }">
+            <keep-alive :max="24">
+              <component :is="Component" v-if="isKeepAliveRoute" :key="routeCacheKey" />
+            </keep-alive>
+            <component :is="Component" v-if="!isStandaloneRoute && !isKeepAliveRoute" :key="route.fullPath" />
+          </div>
+          <div v-if="isStandaloneRoute">
+            <component :is="Component" :key="route.fullPath" />
+          </div>
+        </router-view>
+      `,
+    })
+
+    const { router } = await renderWithProviders(MainShellHost, {
+      initialRoute: '/media-library/local',
+      initialState: { user: { userID: 7 } },
+      routes: [
+        {
+          path: '/media-library/local',
+          component: Library,
+          meta: {
+            keepAlive: true,
+            keepAliveKey: to => (to.query.item ? to.fullPath : to.path),
+          },
+        },
+        {
+          path: '/media-library/play',
+          component: StandalonePlayerStub,
+          meta: { standaloneLayout: true },
+        },
+      ],
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+
+    expect(await screen.findByText('返回不刷新电影')).toBeTruthy()
+    expect(libraryCalls).toBe(1)
+    expect(rootBrowseCalls).toBe(1)
+
+    // 进入详情页
+    await router.push('/media-library/local?item=m1')
+    expect(await screen.findByRole('button', { name: '标为已看' })).toBeTruthy()
+    expect(libraryCalls).toBe(2)
+
+    // 切入全屏播放页并在播放页上报已看完进度
+    await router.push('/media-library/play?item=m1')
+    expect(await screen.findByTestId('player-stub')).toBeTruthy()
+    moviePlayed = true
+    moviePercent = 100
+    notifyLocalWatchChange(7, ['m1'], { server: LOCAL_SERVER })
+
+    // 返回详情页：不触发整页重载（libraryCalls 不增长），原位同步为「标为未看」
+    await router.push('/media-library/local?item=m1')
+    expect(await screen.findByRole('button', { name: '标为未看' })).toBeTruthy()
+    expect(libraryCalls).toBe(2)
+
+    // 再返回列表页：不触发整页重载（rootBrowseCalls 不增长），保留列表
+    await router.push('/media-library/local')
+    expect(await screen.findByText('返回不刷新电影')).toBeTruthy()
+    expect(libraryCalls).toBe(2)
+    expect(rootBrowseCalls).toBe(1)
   })
 })
