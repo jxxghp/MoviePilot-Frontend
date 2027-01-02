@@ -2158,6 +2158,31 @@ html .app-table-flush-top > .v-card > .v-table {
   }
 }
 
+// 全局搜索命令浮窗：桌面端固定偏上居中避免结果增减引起输入行上下跳动；移动端/PWA 铺满视口并由内部接管安全区。
+.v-overlay.mp-search-dialog-root--desktop {
+  align-items: flex-start !important;
+  padding-block-start: min(11vh, 5.5rem);
+
+  > .mp-search-overlay--desktop {
+    margin-block: 0 !important;
+  }
+}
+
+.v-overlay.mp-search-dialog-root--mobile {
+  > .mp-search-overlay--mobile {
+    block-size: 100%;
+    border-radius: 0 !important;
+    margin-block: 0 !important;
+    max-block-size: none !important;
+  }
+
+  > .mp-search-overlay--mobile > .mp-search-card--mobile {
+    border: 0 !important;
+    border-radius: 0 !important;
+    padding-block-end: 0 !important;
+  }
+}
+
 .settings-icon-button {
   flex-shrink: 0;
   border-radius: 0.95rem;

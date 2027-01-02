@@ -358,8 +358,9 @@ function handleDynamicMenuItemClick(item: DynamicButtonMenuItem) {
   pointer-events: none;
 }
 
-// 移动端主题设置面板全屏展示，打开时隐藏底部导航，避免不可见控件继续参与焦点和合成。
-html[data-theme-customizer-open='true'] {
+// 移动端主题设置面板或全局搜索全屏展示，打开时隐藏底部导航，避免不可见控件继续参与焦点和合成。
+html[data-theme-customizer-open='true'],
+html[data-global-search-open='true'] {
   .footer-nav-container {
     visibility: hidden;
     opacity: 0;

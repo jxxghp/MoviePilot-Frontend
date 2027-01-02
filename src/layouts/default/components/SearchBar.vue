@@ -18,7 +18,22 @@ function openSearch() {
     return false
   }
   searchOpen.value = true
-  nextTick(() => searchBar.value?.focusSearchInput())
+  nextTick(() => searchBar.value?.focusSearchInput(true))
+  return false
+}
+
+/** 快捷键 ⌘K / Ctrl+K 支持反复切换开合，打开时自动聚焦并全选当前搜索词。 */
+function toggleSearchShortcut() {
+  if (nativeChromeActive.value && window.MoviePilotNative?.searchPageVersion === 1) {
+    void router.replace('/search')
+    return false
+  }
+  if (searchOpen.value) {
+    searchOpen.value = false
+    return false
+  }
+  searchOpen.value = true
+  nextTick(() => searchBar.value?.focusSearchInput(true))
   return false
 }
 
@@ -40,7 +55,7 @@ useNativeGlobalAction({
 })
 
 onMounted(() => {
-  Mousetrap.bind(['command+k', 'ctrl+k'], openSearch)
+  Mousetrap.bind(['command+k', 'ctrl+k'], toggleSearchShortcut)
 })
 
 onBeforeUnmount(() => {
