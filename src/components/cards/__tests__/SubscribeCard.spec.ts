@@ -14,6 +14,7 @@ import {
 import { server } from '@tests/support/msw/server'
 import { renderWithProviders } from '@tests/support/render'
 import { readNativeCardMenu } from '@tests/support/nativeCardMenu'
+import { compileSfcStyleSelectors } from '@tests/support/sfcStyles'
 import { nativeCardMenus } from '@/native/card'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
@@ -1049,5 +1050,15 @@ describe('SubscribeCard compact execution vocabulary', () => {
       const text = i18n.global.t(`subscribe.execution.label.${label}`, { time: '02:20' })
       expect([...text].length).toBeLessThanOrEqual(label === 'waiting' ? 8 : 5)
     }
+  })
+})
+
+describe('SubscribeCard scoped styles', () => {
+  it('keeps mobile dark theme rules scoped to .subscribe-card instead of bare html root', () => {
+    const scopeId = 'data-v-subscribe-card'
+    const selectors = compileSfcStyleSelectors('src/components/cards/SubscribeCard.vue', scopeId)
+
+    expect(selectors).toContain(`html[data-color-scheme=dark] .subscribe-card[${scopeId}]`)
+    expect(selectors.filter(selector => /^html(?:\[[^\]]+\])*$/u.test(selector))).toEqual([])
   })
 })

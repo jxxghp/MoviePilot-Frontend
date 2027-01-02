@@ -390,13 +390,13 @@ const { stop } = useIntersectionObserver(
   opacity: 1;
 }
 
-:global(html[data-theme-radius='none']) .comment-header {
+html[data-theme-radius='none'] .comment-header {
   border-radius: 0.5rem;
 }
 
-:global(html[data-theme-radius='none']) .comment-tabs :deep(.v-tab.comment-tab),
-:global(html[data-theme-radius='none']) .comment-tabs :deep(.v-tab.comment-tab .v-btn__overlay),
-:global(html[data-theme-radius='none']) .comment-tabs :deep(.v-tab.comment-tab .v-btn__underlay) {
+html[data-theme-radius='none'] .comment-tabs :deep(.v-tab.comment-tab),
+html[data-theme-radius='none'] .comment-tabs :deep(.v-tab.comment-tab .v-btn__overlay),
+html[data-theme-radius='none'] .comment-tabs :deep(.v-tab.comment-tab .v-btn__underlay) {
   border-radius: 0.25rem !important;
 }
 

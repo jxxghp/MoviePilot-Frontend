@@ -3,6 +3,7 @@ import MediaCommentView from '@/views/discover/MediaCommentView.vue'
 import { screen, waitFor } from '@testing-library/vue'
 import { server } from '@tests/support/msw/server'
 import { renderWithProviders } from '@tests/support/render'
+import { compileSfcStyleSelectors } from '@tests/support/sfcStyles'
 import { HttpResponse, http } from 'msw'
 import { apiJson } from '@tests/support/msw/response'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -384,5 +385,20 @@ describe('MediaCommentView', () => {
     await fireEvent.click(screen.getByRole('button', { name: '加载更多' }))
     await screen.findByText('comment-2')
     expect(offsets).toEqual(['0', '1', '2'])
+  })
+
+  it('keeps zero-radius theme rules scoped to comment header and tabs instead of bare html root', () => {
+    const scopeId = 'data-v-media-comment'
+    const selectors = compileSfcStyleSelectors('src/views/discover/MediaCommentView.vue', scopeId)
+
+    expect(selectors).toContain(`html[data-theme-radius=none] .comment-header[${scopeId}]`)
+    expect(selectors).toContain(`html[data-theme-radius=none] .comment-tabs[${scopeId}] .v-tab.comment-tab`)
+    expect(selectors).toContain(
+      `html[data-theme-radius=none] .comment-tabs[${scopeId}] .v-tab.comment-tab .v-btn__overlay`,
+    )
+    expect(selectors).toContain(
+      `html[data-theme-radius=none] .comment-tabs[${scopeId}] .v-tab.comment-tab .v-btn__underlay`,
+    )
+    expect(selectors.filter(selector => /^html(?:\[[^\]]+\])*$/u.test(selector))).toEqual([])
   })
 })

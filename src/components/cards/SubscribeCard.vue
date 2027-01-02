@@ -1680,7 +1680,7 @@ button.subscribe-card-mobile-state:active {
     min-block-size: 0 !important;
   }
 
-  :global(html[data-color-scheme='dark']) .subscribe-card {
+  html[data-color-scheme='dark'] .subscribe-card {
     --subscribe-mobile-media-base: #17181c;
     --subscribe-mobile-placeholder-bg: linear-gradient(145deg, #22242b 0%, #121317 100%);
     --subscribe-mobile-divider: rgba(255, 255, 255, 0.075);
