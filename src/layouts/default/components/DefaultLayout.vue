@@ -291,9 +291,13 @@ const visibleDynamicHeaderTabItems = computed(() => {
 // 当前路由是否注册了动态标签页。
 const hasDynamicHeaderTab = computed(() => visibleDynamicHeaderTabItems.value.length > 0)
 
-// 水平布局下动态标签页会并入顶部导航三级菜单，不再额外显示标签页栏。
+// 水平布局下动态标签页会并入顶部导航三级菜单，设置工作台等自带页内导航的页面也无需重复展示顶部页签条。
 const showDynamicHeaderTab = computed(
-  () => hasDynamicHeaderTab.value && !showHorizontalThemeNav.value && !nativeChromeActive.value,
+  () =>
+    hasDynamicHeaderTab.value &&
+    !dynamicHeaderTab.value?.hideWebTabBar &&
+    !showHorizontalThemeNav.value &&
+    !nativeChromeActive.value,
 )
 
 const visibleDynamicHeaderButtons = computed(() => {

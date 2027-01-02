@@ -7,6 +7,8 @@ import { listFilterRuleGroups } from '@/api/rule'
 import type { FilterRuleGroup, Site } from '@/api/types'
 import { useI18n } from 'vue-i18n'
 import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
+import SettingRow from '@/views/setting/components/SettingRow.vue'
+import SettingSectionCard from '@/views/setting/components/SettingSectionCard.vue'
 
 // 国际化
 const { t } = useI18n()
@@ -254,214 +256,225 @@ useSilentSettingRefresh(() => loadPageData(true), {
 </script>
 
 <template>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.subscribe.basicSettings') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.subscribe.basicSettingsDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <VForm>
-            <VRow>
-              <VCol cols="12" md="6">
-                <VSelect
-                  v-model="SystemSettings.Basic.SUBSCRIBE_MODE"
-                  :items="subscribeModeItems"
-                  :label="t('setting.subscribe.mode')"
-                  :hint="t('setting.subscribe.modeHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-cog"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VSelect
-                  v-model="SystemSettings.Basic.SUBSCRIBE_RSS_INTERVAL"
-                  :items="rssIntervalItems"
-                  :label="t('setting.subscribe.rssInterval')"
-                  :hint="t('setting.subscribe.rssIntervalHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-timer"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VAutocomplete
-                  v-model="selectedFilterRuleGroup"
-                  :items="filterRuleGroupOptions"
-                  chips
-                  multiple
-                  clearable
-                  :label="t('setting.subscribe.filterRuleGroup')"
-                  :hint="t('setting.subscribe.filterRuleGroupHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-filter"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VAutocomplete
-                  v-model="selectedBestVersionRuleGroup"
-                  :items="filterRuleGroupOptions"
-                  chips
-                  multiple
-                  clearable
-                  :label="t('setting.subscribe.bestVersionRuleGroup')"
-                  :hint="t('setting.subscribe.bestVersionRuleGroupHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-star"
-                />
-              </VCol>
-            </VRow>
-            <VRow>
-              <VCol cols="12" md="6">
-                <VSelect
-                  v-model="subscribeSearchStrategy"
-                  :items="subscribeSearchStrategyItems"
-                  :label="t('setting.subscribe.searchStrategy')"
-                  :hint="t('setting.subscribe.searchStrategyHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-magnify"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VSwitch
-                  v-model="SystemSettings.Basic.SUBSCRIBE_SEARCH"
-                  :label="t('setting.subscribe.timedSearch')"
-                  :hint="t('setting.subscribe.timedSearchHint')"
-                  persistent-hint
-                />
-              </VCol>
-              <VCol v-if="SystemSettings.Basic.SUBSCRIBE_SEARCH" cols="12" md="6">
-                <VSelect
-                  v-model="SystemSettings.Basic.SUBSCRIBE_SEARCH_INTERVAL"
-                  :items="subscribeSearchIntervalItems"
-                  :label="t('setting.subscribe.searchInterval')"
-                  :hint="t('setting.subscribe.searchIntervalHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-timer"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VSwitch
-                  v-model="SystemSettings.Basic.LOCAL_EXISTS_SEARCH"
-                  :label="t('setting.subscribe.checkLocalMedia')"
-                  :hint="t('setting.subscribe.checkLocalMediaHint')"
-                  persistent-hint
-                />
-              </VCol>
-            </VRow>
-          </VForm>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSubscribeSetting"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
+  <div class="mp-setting-stack">
+    <SettingSectionCard
+      anchor-id="subscribe-basic"
+      icon="mdi-cog-outline"
+      icon-color="primary"
+      :title="t('setting.subscribe.basicSettings')"
+      :subtitle="t('setting.subscribe.basicSettingsDesc')"
+    >
+      <VForm data-setting-key="SUBSCRIBE_BASIC">
+        <VRow>
+          <VCol cols="12" md="6">
+            <VSelect
+              v-model="SystemSettings.Basic.SUBSCRIBE_MODE"
+              :items="subscribeModeItems"
+              :label="t('setting.subscribe.mode')"
+              :hint="t('setting.subscribe.modeHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-cog"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VSelect
+              v-model="SystemSettings.Basic.SUBSCRIBE_RSS_INTERVAL"
+              :items="rssIntervalItems"
+              :label="t('setting.subscribe.rssInterval')"
+              :hint="t('setting.subscribe.rssIntervalHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-timer"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VAutocomplete
+              v-model="selectedFilterRuleGroup"
+              :items="filterRuleGroupOptions"
+              chips
+              multiple
+              clearable
+              :label="t('setting.subscribe.filterRuleGroup')"
+              :hint="t('setting.subscribe.filterRuleGroupHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-filter"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VAutocomplete
+              v-model="selectedBestVersionRuleGroup"
+              :items="filterRuleGroupOptions"
+              chips
+              multiple
+              clearable
+              :label="t('setting.subscribe.bestVersionRuleGroup')"
+              :hint="t('setting.subscribe.bestVersionRuleGroupHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-star"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VSelect
+              v-model="subscribeSearchStrategy"
+              :items="subscribeSearchStrategyItems"
+              :label="t('setting.subscribe.searchStrategy')"
+              :hint="t('setting.subscribe.searchStrategyHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-magnify"
+            />
+          </VCol>
+        </VRow>
+
+        <div class="mp-setting-row-group mt-4">
+          <SettingRow
+            setting-key="SUBSCRIBE_SEARCH"
+            :title="t('setting.subscribe.timedSearch')"
+            :description="t('setting.subscribe.timedSearchHint')"
+          >
+            <template #control>
+              <VSwitch
+                v-model="SystemSettings.Basic.SUBSCRIBE_SEARCH"
+                :aria-label="t('setting.subscribe.timedSearch')"
+                color="primary"
+                hide-details
+              />
+            </template>
+            <template v-if="SystemSettings.Basic.SUBSCRIBE_SEARCH" #subpanel>
+              <VSelect
+                v-model="SystemSettings.Basic.SUBSCRIBE_SEARCH_INTERVAL"
+                :items="subscribeSearchIntervalItems"
+                :label="t('setting.subscribe.searchInterval')"
+                :hint="t('setting.subscribe.searchIntervalHint')"
+                persistent-hint
+                prepend-inner-icon="mdi-timer"
+              />
+            </template>
+          </SettingRow>
+
+          <SettingRow
+            setting-key="LOCAL_EXISTS_SEARCH"
+            :title="t('setting.subscribe.checkLocalMedia')"
+            :description="t('setting.subscribe.checkLocalMediaHint')"
+          >
+            <template #control>
+              <VSwitch
+                v-model="SystemSettings.Basic.LOCAL_EXISTS_SEARCH"
+                :aria-label="t('setting.subscribe.checkLocalMedia')"
+                color="primary"
+                hide-details
+              />
+            </template>
+          </SettingRow>
         </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.subscribe.subscribeSites') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.subscribe.subscribeSitesDesc') }}</VCardSubtitle>
-          <template v-if="allSites.length" #append>
-            <span class="mp-setting-count">{{ selectedRssSites.length }} / {{ allSites.length }}</span>
-          </template>
-        </VCardItem>
-        <VCardText>
-          <div v-if="!allSites.length" class="mp-setting-empty">
-            <VIcon icon="mdi-web-off" size="18" />
-            <span>{{ t('site.noSites') }}</span>
+      </VForm>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveSubscribeSetting"
+              >
+                {{ t('common.save') }}
+              </VBtn>
+            </div>
           </div>
-          <VChipGroup v-else v-model="selectedRssSites" column multiple class="mp-setting-chip-group">
-            <VChip
-              v-for="site in allSites"
-              :key="site.id"
-              :color="selectedRssSites.includes(site.id) ? 'primary' : ''"
-              filter
-              variant="outlined"
-              :value="site.id"
-            >
-              {{ site.name }}
-            </VChip>
-          </VChipGroup>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSelectedRssSites(false)"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <SettingSectionCard
+      anchor-id="subscribe-sites"
+      icon="mdi-rss"
+      icon-color="info"
+      :title="t('setting.subscribe.subscribeSites')"
+      :subtitle="t('setting.subscribe.subscribeSitesDesc')"
+      :badge="allSites.length ? `${selectedRssSites.length} / ${allSites.length}` : undefined"
+    >
+      <div data-setting-key="RSS_SITES">
+        <div v-if="!allSites.length" class="mp-setting-empty">
+          <VIcon icon="mdi-web-off" size="18" />
+          <span>{{ t('site.noSites') }}</span>
         </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow v-if="musicEnabled && musicSitesLoaded">
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.subscribe.musicSite') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.subscribe.musicSiteDesc') }}</VCardSubtitle>
-          <template v-if="musicSites.length" #append>
-            <span class="mp-setting-count">{{ selectedMusicSites.length }} / {{ musicSites.length }}</span>
-          </template>
-        </VCardItem>
-        <VCardText>
-          <div v-if="!musicSites.length" class="mp-setting-empty">
-            <VIcon icon="mdi-music-note-off-outline" size="18" />
-            <span>{{ t('site.noSites') }}</span>
+        <VChipGroup v-else v-model="selectedRssSites" column multiple class="mp-setting-chip-group">
+          <VChip
+            v-for="site in allSites"
+            :key="site.id"
+            :color="selectedRssSites.includes(site.id) ? 'primary' : ''"
+            filter
+            variant="outlined"
+            :value="site.id"
+          >
+            {{ site.name }}
+          </VChip>
+        </VChipGroup>
+      </div>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveSelectedRssSites(false)"
+              >
+                {{ t('common.save') }}
+              </VBtn>
+            </div>
           </div>
-          <VChipGroup v-else v-model="selectedMusicSites" column multiple class="mp-setting-chip-group">
-            <VChip
-              v-for="site in musicSites"
-              :key="site.id"
-              :color="selectedMusicSites.includes(site.id) ? 'primary' : ''"
-              filter
-              variant="outlined"
-              :value="site.id"
-            >
-              {{ site.name }}
-            </VChip>
-          </VChipGroup>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSelectedRssSites(true)"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <SettingSectionCard
+      v-if="musicEnabled && musicSitesLoaded"
+      anchor-id="subscribe-music-sites"
+      icon="mdi-music-note"
+      icon-color="success"
+      :title="t('setting.subscribe.musicSite')"
+      :subtitle="t('setting.subscribe.musicSiteDesc')"
+      :badge="musicSites.length ? `${selectedMusicSites.length} / ${musicSites.length}` : undefined"
+    >
+      <div v-if="!musicSites.length" class="mp-setting-empty">
+        <VIcon icon="mdi-music-note-off-outline" size="18" />
+        <span>{{ t('site.noSites') }}</span>
+      </div>
+      <VChipGroup v-else v-model="selectedMusicSites" column multiple class="mp-setting-chip-group">
+        <VChip
+          v-for="site in musicSites"
+          :key="site.id"
+          :color="selectedMusicSites.includes(site.id) ? 'primary' : ''"
+          filter
+          variant="outlined"
+          :value="site.id"
+        >
+          {{ site.name }}
+        </VChip>
+      </VChipGroup>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveSelectedRssSites(true)"
+              >
+                {{ t('common.save') }}
+              </VBtn>
             </div>
-          </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
+          </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+  </div>
 </template>

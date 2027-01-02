@@ -5,6 +5,8 @@ import api from '@/api'
 import { requestCookieCloudSync, resetSiteData } from '@/api/site'
 import { useI18n } from 'vue-i18n'
 import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
+import SettingRow from '@/views/setting/components/SettingRow.vue'
+import SettingSectionCard from '@/views/setting/components/SettingSectionCard.vue'
 
 // 国际化
 const { t } = useI18n()
@@ -175,238 +177,249 @@ useSilentSettingRefresh(() => loadSiteSettings(true), {
 </script>
 
 <template>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.site.siteSync') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.site.siteSyncDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <VForm>
-            <VRow>
-              <VCol cols="12" md="6">
-                <VCheckbox
-                  v-model="siteSetting.CookieCloud.COOKIECLOUD_ENABLE_LOCAL"
-                  :label="t('setting.site.enableLocalCookieCloud')"
-                  :hint="t('setting.site.enableLocalCookieCloudHint')"
-                  persistent-hint
-                />
-              </VCol>
-            </VRow>
-            <VRow>
-              <VCol cols="12" md="6">
-                <VTextField
-                  v-model="siteSetting.CookieCloud.COOKIECLOUD_HOST"
-                  :label="t('setting.site.serviceAddress')"
-                  :placeholder="t('setting.site.serviceAddressPlaceholder')"
-                  :disabled="siteSetting.CookieCloud.COOKIECLOUD_ENABLE_LOCAL"
-                  :hint="t('setting.site.serviceAddressHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-server"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VTextField
-                  v-model="siteSetting.CookieCloud.COOKIECLOUD_KEY"
-                  :label="t('setting.site.userKey')"
-                  :hint="t('setting.site.userKeyHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-key"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VTextField
-                  v-model="siteSetting.CookieCloud.COOKIECLOUD_PASSWORD"
-                  :type="isPasswordVisible ? 'text' : 'password'"
-                  :append-inner-icon="isPasswordVisible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
-                  @click:append-inner="isPasswordVisible = !isPasswordVisible"
-                  :label="t('setting.site.e2ePassword')"
-                  :hint="t('setting.site.e2ePasswordHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-lock"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VTextField
-                  v-model="siteSetting.CookieCloud.COOKIECLOUD_AUTH_HEADER"
-                  :type="isCookieCloudAuthHeaderVisible ? 'text' : 'password'"
-                  :append-inner-icon="isCookieCloudAuthHeaderVisible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
-                  @click:append-inner="isCookieCloudAuthHeaderVisible = !isCookieCloudAuthHeaderVisible"
-                  :label="t('setting.site.cookieCloudAuthHeader')"
-                  :hint="t('setting.site.cookieCloudAuthHeaderHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-shield-key"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VSelect
-                  v-model="siteSetting.CookieCloud.COOKIECLOUD_INTERVAL"
-                  :label="t('setting.site.autoSyncInterval')"
-                  :items="CookieCloudIntervalItems"
-                  :hint="t('setting.site.autoSyncIntervalHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-timer"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VTextField
-                  v-model="siteSetting.CookieCloud.COOKIECLOUD_BLACKLIST"
-                  :label="t('setting.site.syncBlacklist')"
-                  :placeholder="t('setting.site.syncBlacklistPlaceholder')"
-                  :hint="t('setting.site.syncBlacklistHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-block-helper"
-                />
-              </VCol>
-            </VRow>
-          </VForm>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group mp-setting-toolbar__group--stack">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSiteSetting(siteSetting.CookieCloud)"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-                <VBtn
-                  variant="tonal"
-                  prepend-icon="mdi-cloud-sync-outline"
-                  :loading="syncingCookieCloud"
-                  :disabled="syncingCookieCloud"
-                  @click="syncCookieCloud"
-                >
-                  {{ t('setting.site.syncNow') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
+  <div class="mp-setting-stack">
+    <SettingSectionCard
+      anchor-id="site-sync"
+      icon="mdi-cloud-sync-outline"
+      icon-color="primary"
+      :title="t('setting.site.siteSync')"
+      :subtitle="t('setting.site.siteSyncDesc')"
+    >
+      <VForm data-setting-key="COOKIECLOUD">
+        <div class="mp-setting-row-group mb-4">
+          <SettingRow
+            setting-key="COOKIECLOUD_ENABLE_LOCAL"
+            :title="t('setting.site.enableLocalCookieCloud')"
+            :description="t('setting.site.enableLocalCookieCloudHint')"
+          >
+            <template #control>
+              <VSwitch
+                v-model="siteSetting.CookieCloud.COOKIECLOUD_ENABLE_LOCAL"
+                :aria-label="t('setting.site.enableLocalCookieCloud')"
+                color="primary"
+                hide-details
+              />
+            </template>
+          </SettingRow>
         </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.site.siteOptions') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.site.siteOptionsDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <VForm>
-            <VRow>
-              <VCol cols="12" md="6">
-                <VSelect
-                  v-model="siteSetting.Site.SITEDATA_REFRESH_INTERVAL"
-                  :label="t('setting.site.siteDataRefreshInterval')"
-                  :items="SiteDataRefreshIntervalItems"
-                  :hint="t('setting.site.siteDataRefreshIntervalHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-refresh"
-                />
-              </VCol>
 
-              <VCol cols="12" md="6">
-                <VTextField
-                  v-model.number="siteSetting.Site.SEARCH_RESOURCE_PAGES"
-                  type="number"
-                  min="1"
-                  step="1"
-                  :label="t('setting.site.searchResourcePages')"
-                  :hint="t('setting.site.searchResourcePagesHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-file-search"
-                />
-              </VCol>
+        <VRow>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model="siteSetting.CookieCloud.COOKIECLOUD_HOST"
+              :label="t('setting.site.serviceAddress')"
+              :placeholder="t('setting.site.serviceAddressPlaceholder')"
+              :disabled="siteSetting.CookieCloud.COOKIECLOUD_ENABLE_LOCAL"
+              :hint="t('setting.site.serviceAddressHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-server"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model="siteSetting.CookieCloud.COOKIECLOUD_KEY"
+              :label="t('setting.site.userKey')"
+              :hint="t('setting.site.userKeyHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-key"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model="siteSetting.CookieCloud.COOKIECLOUD_PASSWORD"
+              :type="isPasswordVisible ? 'text' : 'password'"
+              :append-inner-icon="isPasswordVisible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+              :label="t('setting.site.e2ePassword')"
+              :hint="t('setting.site.e2ePasswordHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-lock"
+              @click:append-inner="isPasswordVisible = !isPasswordVisible"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model="siteSetting.CookieCloud.COOKIECLOUD_AUTH_HEADER"
+              :type="isCookieCloudAuthHeaderVisible ? 'text' : 'password'"
+              :append-inner-icon="isCookieCloudAuthHeaderVisible ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+              :label="t('setting.site.cookieCloudAuthHeader')"
+              :hint="t('setting.site.cookieCloudAuthHeaderHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-shield-key"
+              @click:append-inner="isCookieCloudAuthHeaderVisible = !isCookieCloudAuthHeaderVisible"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VSelect
+              v-model="siteSetting.CookieCloud.COOKIECLOUD_INTERVAL"
+              :label="t('setting.site.autoSyncInterval')"
+              :items="CookieCloudIntervalItems"
+              :hint="t('setting.site.autoSyncIntervalHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-timer"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model="siteSetting.CookieCloud.COOKIECLOUD_BLACKLIST"
+              :label="t('setting.site.syncBlacklist')"
+              :placeholder="t('setting.site.syncBlacklistPlaceholder')"
+              :hint="t('setting.site.syncBlacklistHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-block-helper"
+            />
+          </VCol>
+        </VRow>
+      </VForm>
 
-              <VCol cols="12" md="6">
-                <VTextField
-                  v-model="siteSetting.Site.OCR_HOST"
-                  :label="t('setting.site.ocrHost')"
-                  placeholder="https://movie-pilot.org"
-                  :hint="t('setting.site.ocrHostHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-text-recognition"
-                />
-              </VCol>
-              <VCol cols="12" md="6">
-                <VTextField
-                  v-model="siteSetting.Site.SITE_USER_AGENT"
-                  :label="t('setting.site.siteUserAgent')"
-                  :placeholder="t('setting.site.siteUserAgentPlaceholder')"
-                  :hint="t('setting.site.siteUserAgentHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-web-box"
-                />
-              </VCol>
-            </VRow>
-            <VRow>
-              <VCol cols="12" md="6">
-                <VSwitch
-                  v-model="siteSetting.Site.SITE_MESSAGE"
-                  :label="t('setting.site.readSiteMessage')"
-                  :hint="t('setting.site.readSiteMessageHint')"
-                  persistent-hint
-                />
-              </VCol>
-            </VRow>
-          </VForm>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSiteSetting(siteSetting.Site)"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard class="mp-setting-danger-card">
-        <VCardItem>
-          <VCardTitle>{{ t('setting.site.siteReset') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.site.siteResetDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <VCheckbox
-            v-model="isConfirmResetSites"
-            :label="t('setting.site.confirmReset')"
-            :hint="t('setting.site.confirmResetHint')"
-            persistent-hint
-          />
-        </VCardText>
-        <div class="mp-setting-card-footer">
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
           <div class="mp-setting-toolbar">
             <div class="mp-setting-toolbar__group mp-setting-toolbar__group--stack">
               <VBtn
-                :disabled="!isConfirmResetSites || resetSitesDisabled"
-                color="error"
-                prepend-icon="mdi-delete-alert-outline"
-                @click="resetSites"
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveSiteSetting(siteSetting.CookieCloud)"
               >
-                {{ resetSitesText }}
+                {{ t('common.save') }}
+              </VBtn>
+              <VBtn
+                variant="tonal"
+                prepend-icon="mdi-cloud-sync-outline"
+                :loading="syncingCookieCloud"
+                :disabled="syncingCookieCloud"
+                @click="syncCookieCloud"
+              >
+                {{ t('setting.site.syncNow') }}
               </VBtn>
             </div>
           </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <SettingSectionCard
+      anchor-id="site-options"
+      icon="mdi-tune"
+      icon-color="info"
+      :title="t('setting.site.siteOptions')"
+      :subtitle="t('setting.site.siteOptionsDesc')"
+    >
+      <VForm data-setting-key="SITE_OPTIONS">
+        <VRow>
+          <VCol cols="12" md="6">
+            <VSelect
+              v-model="siteSetting.Site.SITEDATA_REFRESH_INTERVAL"
+              :label="t('setting.site.siteDataRefreshInterval')"
+              :items="SiteDataRefreshIntervalItems"
+              :hint="t('setting.site.siteDataRefreshIntervalHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-refresh"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model.number="siteSetting.Site.SEARCH_RESOURCE_PAGES"
+              type="number"
+              min="1"
+              step="1"
+              :label="t('setting.site.searchResourcePages')"
+              :hint="t('setting.site.searchResourcePagesHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-file-search"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model="siteSetting.Site.OCR_HOST"
+              :label="t('setting.site.ocrHost')"
+              placeholder="https://movie-pilot.org"
+              :hint="t('setting.site.ocrHostHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-text-recognition"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model="siteSetting.Site.SITE_USER_AGENT"
+              :label="t('setting.site.siteUserAgent')"
+              :placeholder="t('setting.site.siteUserAgentPlaceholder')"
+              :hint="t('setting.site.siteUserAgentHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-web-box"
+            />
+          </VCol>
+        </VRow>
+
+        <div class="mp-setting-row-group mt-4">
+          <SettingRow
+            setting-key="SITE_MESSAGE"
+            :title="t('setting.site.readSiteMessage')"
+            :description="t('setting.site.readSiteMessageHint')"
+          >
+            <template #control>
+              <VSwitch
+                v-model="siteSetting.Site.SITE_MESSAGE"
+                :aria-label="t('setting.site.readSiteMessage')"
+                color="primary"
+                hide-details
+              />
+            </template>
+          </SettingRow>
         </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <!-- 进度框 -->
+      </VForm>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveSiteSetting(siteSetting.Site)"
+              >
+                {{ t('common.save') }}
+              </VBtn>
+            </div>
+          </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <SettingSectionCard
+      anchor-id="site-reset"
+      icon="mdi-delete-alert-outline"
+      icon-color="error"
+      danger
+      :title="t('setting.site.siteReset')"
+      :subtitle="t('setting.site.siteResetDesc')"
+    >
+      <div data-setting-key="SITE_RESET">
+        <VCheckbox
+          v-model="isConfirmResetSites"
+          :label="t('setting.site.confirmReset')"
+          :hint="t('setting.site.confirmResetHint')"
+          persistent-hint
+        />
+      </div>
+
+      <template #footer>
+        <div class="mp-setting-toolbar">
+          <div class="mp-setting-toolbar__group mp-setting-toolbar__group--stack">
+            <VBtn
+              :disabled="!isConfirmResetSites || resetSitesDisabled"
+              color="error"
+              prepend-icon="mdi-delete-alert-outline"
+              @click="resetSites"
+            >
+              {{ resetSitesText }}
+            </VBtn>
+          </div>
+        </div>
+      </template>
+    </SettingSectionCard>
+  </div>
 </template>

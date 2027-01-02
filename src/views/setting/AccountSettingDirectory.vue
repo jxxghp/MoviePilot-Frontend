@@ -1,31 +1,31 @@
 <!-- eslint-disable sonarjs/no-duplicate-string -->
 
 <script lang="ts" setup>
-import { isMusicEnabled, isMediaTypeEnabled } from '@/utils/musicFeature'
-const musicEnabled = computed(isMusicEnabled)
-
-import type { NativeStandaloneMenuBinding } from '@/native/standalone'
-import { useToast } from 'vue-toastification'
 import api, { getApiErrorMessage } from '@/api'
+import type { ClassificationCategory } from '@/api/mediaClassification'
 import { listTransferDirectories, saveStorageInstances } from '@/api/storage'
 import { getSystemSetting } from '@/api/systemSettings'
 import type { StorageConf, TransferDirectoryConf } from '@/api/types'
-import type { ClassificationCategory } from '@/api/mediaClassification'
 import DirectoryCard from '@/components/cards/DirectoryCard.vue'
 import StorageCard from '@/components/cards/StorageCard.vue'
-import { useI18n } from 'vue-i18n'
-import { useTheme } from 'vuetify'
-import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
-import { configureAceEditorPadding } from '@/utils/aceEditor'
 import { useMediaClassification } from '@/composables/useMediaClassification'
-import { useMediaSources } from '@/composables/useMediaSources'
-import { useStorageOptions } from '@/composables/useStorageOptions'
 import { openSharedDialog } from '@/composables/useSharedDialog'
+import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
+import { useStorageOptions } from '@/composables/useStorageOptions'
+import type { NativeStandaloneMenuBinding } from '@/native/standalone'
+import { configureAceEditorPadding } from '@/utils/aceEditor'
+import { isMediaTypeEnabled, isMusicEnabled } from '@/utils/musicFeature'
 import { createStorageId, findStorage, storageReference } from '@/utils/storage'
+import SettingRow from '@/views/setting/components/SettingRow.vue'
+import SettingSectionCard from '@/views/setting/components/SettingSectionCard.vue'
+import { useEnvSection } from '@/views/setting/composables/useEnvSection'
+import { useI18n } from 'vue-i18n'
+import { useToast } from 'vue-toastification'
+import { useTheme } from 'vuetify'
 
+const musicEnabled = computed(isMusicEnabled)
 const { t } = useI18n()
 const { global: globalTheme } = useTheme()
-const { mediaSourceItems: getMediaSourceItems, loadMediaSources } = useMediaSources()
 const { catalog: storageCatalog, loadStorageCatalog } = useStorageOptions()
 
 const props = defineProps({
@@ -44,10 +44,7 @@ const StorageCustomConfigDialog = defineAsyncComponent(
   () => import('@/components/dialog/StorageCustomConfigDialog.vue'),
 )
 
-// 所有下载目录
 const directories = ref<TransferDirectoryConf[]>([])
-
-// 所有存储
 const storages = ref<StorageConf[]>([])
 const storageSaving = ref(false)
 const storagesLoaded = ref(false)
@@ -57,7 +54,6 @@ const { activePolicy, refreshPolicy } = useMediaClassification()
 const classificationDialogOpen = ref(false)
 const classificationDialogMounted = ref(false)
 
-// 目录卡片只消费活动策略中的稳定分类定义。
 const mediaCategories = computed<ClassificationCategory[]>(() =>
   (activePolicy.value?.categories ?? []).map(category => ({
     ...category,
@@ -68,11 +64,7 @@ const mediaCategories = computed<ClassificationCategory[]>(() =>
 const classificationLoadError = ref<string | null>(null)
 const directorySaveError = ref<string | null>(null)
 
-// 提示框
 const $toast = useToast()
-
-// 数据源
-const sourceItems = getMediaSourceItems()
 
 // 只有本地存储保持单实例，其他提供方可重复添加。
 const storageOptions = computed(() => {
@@ -84,30 +76,41 @@ const storageOptions = computed(() => {
     }))
 })
 
-// 系统设置
-interface DirectorySystemSettings {
-  Basic: {
-    SCRAP_SOURCE: string
-    MOVIE_RENAME_FORMAT: string | null
-    TV_RENAME_FORMAT: string | null
-    MUSIC_RENAME_FORMAT: string | null
-  }
-}
+// 重命名格式配置（电影/电视剧/音乐）
+const renameSettings = ref<{
+  MOVIE_RENAME_FORMAT: string | null
+  TV_RENAME_FORMAT: string | null
+  MUSIC_RENAME_FORMAT: string | null
+}>({
+  MOVIE_RENAME_FORMAT: null,
+  TV_RENAME_FORMAT: null,
+  MUSIC_RENAME_FORMAT: null,
+})
+const savingRename = ref(false)
 
-const SystemSettings = ref<DirectorySystemSettings>({
-  Basic: {
-    SCRAP_SOURCE: 'themoviedb',
-    MOVIE_RENAME_FORMAT: null,
-    TV_RENAME_FORMAT: null,
-    MUSIC_RENAME_FORMAT: null,
-  },
+// 整理引擎与文件安全配置（聚合原实验室中的整理并发、重试、Reflink、快速监控与本地文件操作隔离）
+const transferEngineSection = useEnvSection({
+  TRANSFER_THREADS: 1,
+  TRANSFER_MAX_FAILED_RETRIES: 3,
+  TRANSFER_COPY_TRY_REFLINK: true,
+  MONITOR_NETWORK_FAST_MODE: false,
+  FS_PROXY_ENABLED: true,
+  FS_PROXY_TIMEOUT: 30,
+  FS_PROXY_STALL_TIMEOUT: 120,
 })
 
-// 挂载型本地盘删除空目录开关
+// 挂载型本地盘删除空目录开关（独立 system/setting 键）
 const mountedLocalDiskDeleteEmptyDirs = ref(true)
+const savedMountedLocalDiskDeleteEmptyDirs = ref(true)
 const mountedLocalDiskDeleteEmptyDirsKey = 'MountedLocalDiskDeleteEmptyDirs'
 
-// 编辑器主题
+const transferEngineDirty = computed(
+  () =>
+    transferEngineSection.dirty.value ||
+    mountedLocalDiskDeleteEmptyDirs.value !== savedMountedLocalDiskDeleteEmptyDirs.value,
+)
+const savingTransferEngine = ref(false)
+
 // Ace 跟随 Vuetify 当前生效主题，auto 模式下也按实际明暗色渲染。
 const editorTheme = computed(() => (globalTheme.current.value.dark ? 'github_dark' : 'github_light_default'))
 
@@ -118,41 +121,39 @@ const renameEditorOptions = {
   showGutter: true,
 }
 
-/** 打开目录页内的全屏自动分类编辑器，并保留已经打开过的草稿状态。 */
 function openClassificationSettings(): void {
   classificationDialogMounted.value = true
   classificationDialogOpen.value = true
 }
 
 const movieRenameFormat = computed({
-  get: () => SystemSettings.value.Basic.MOVIE_RENAME_FORMAT ?? '',
+  get: () => renameSettings.value.MOVIE_RENAME_FORMAT ?? '',
   set: (value: string) => {
-    SystemSettings.value.Basic.MOVIE_RENAME_FORMAT = value || null
+    renameSettings.value.MOVIE_RENAME_FORMAT = value || null
   },
 })
 
 const tvRenameFormat = computed({
-  get: () => SystemSettings.value.Basic.TV_RENAME_FORMAT ?? '',
+  get: () => renameSettings.value.TV_RENAME_FORMAT ?? '',
   set: (value: string) => {
-    SystemSettings.value.Basic.TV_RENAME_FORMAT = value || null
+    renameSettings.value.TV_RENAME_FORMAT = value || null
   },
 })
 
 const musicRenameFormat = computed({
-  get: () => SystemSettings.value.Basic.MUSIC_RENAME_FORMAT ?? '',
-  set: value => {
-    SystemSettings.value.Basic.MUSIC_RENAME_FORMAT = value || null
+  get: () => renameSettings.value.MUSIC_RENAME_FORMAT ?? '',
+  set: (value: string) => {
+    renameSettings.value.MUSIC_RENAME_FORMAT = value || null
   },
 })
 
-// 加载系统设置
-async function loadSystemSettings() {
+async function loadRenameSettings() {
   try {
-    const keys = Object.keys(SystemSettings.value.Basic)
-    const settings = await Promise.all(keys.map(key => getSystemSetting(key)))
+    const keys = Object.keys(renameSettings.value) as Array<keyof typeof renameSettings.value>
+    const settings = await Promise.all(keys.map(key => getSystemSetting<string | null>(key)))
     for (const setting of settings) {
-      if (setting && Object.prototype.hasOwnProperty.call(SystemSettings.value.Basic, setting.setting_key)) {
-        Reflect.set(SystemSettings.value.Basic, setting.setting_key, setting.value)
+      if (setting && Object.prototype.hasOwnProperty.call(renameSettings.value, setting.setting_key)) {
+        Reflect.set(renameSettings.value, setting.setting_key, setting.value ?? null)
       }
     }
   } catch (error) {
@@ -160,25 +161,23 @@ async function loadSystemSettings() {
   }
 }
 
-// 加载挂载盘空目录清理设置
 async function loadMountedLocalDiskDeleteEmptyDirs() {
   try {
     const result = await api.get<{ value?: boolean | null }>(`system/setting/${mountedLocalDiskDeleteEmptyDirsKey}`)
-    mountedLocalDiskDeleteEmptyDirs.value = result.value ?? true
+    const val = result.value ?? true
+    mountedLocalDiskDeleteEmptyDirs.value = val
+    savedMountedLocalDiskDeleteEmptyDirs.value = val
   } catch (error) {
     console.log(error)
   }
 }
 
-// 移动结束
 function orderDirectoryCards() {
-  // 更新所有目录的优先级
   directories.value.forEach((item, index) => {
     item.priority = index
   })
 }
 
-/** 首次加载完整配置，后续刷新只合并凭据，保留名称、排序和删除草稿。 */
 async function loadStorages() {
   const generation = ++storageReadGeneration
   try {
@@ -199,7 +198,6 @@ async function loadStorages() {
   }
 }
 
-/** 保存元数据并使用服务端身份回读；不提交可能已过期的连接凭据。 */
 async function persistStorages(candidate: StorageConf[]): Promise<boolean> {
   if (storageSaving.value || !storagesLoaded.value) return false
   storageSaving.value = true
@@ -224,17 +222,14 @@ async function persistStorages(candidate: StorageConf[]): Promise<boolean> {
   }
 }
 
-/** 显式保存当前卡片草稿，防止点击事件被误当作候选配置。 */
 async function saveStorages(): Promise<void> {
   await persistStorages(storages.value)
 }
 
-/** 卡片只修改当前名称草稿，实例身份与提供方类型保持不变。 */
 function renameStorage(storage: StorageConf, name: string): void {
   if (!storageSaving.value && name.trim()) storage.name = name.trim()
 }
 
-// 查询目录
 async function loadDirectories(options: { rethrow?: boolean } = {}) {
   try {
     directories.value = await listTransferDirectories()
@@ -244,7 +239,6 @@ async function loadDirectories(options: { rethrow?: boolean } = {}) {
   }
 }
 
-/** 判断目录中的稳定分类引用是否必须在保存前修复。 */
 function invalidDirectoryCategory(directory: TransferDirectoryConf): boolean {
   const categoryId = directory.media_category_id?.trim()
   if (!categoryId) {
@@ -262,7 +256,6 @@ function invalidDirectoryCategory(directory: TransferDirectoryConf): boolean {
   return !category || !category.enabled || !directory.media_type || category.media_type !== directory.media_type
 }
 
-// 保存目录
 async function saveDirectories() {
   orderDirectoryCards()
   directorySaveError.value = null
@@ -279,7 +272,6 @@ async function saveDirectories() {
       return
     }
     await api.post('system/setting/Directories', directories.value, { feedback: 'silent' })
-    // 服务端负责把稳定 ID 解析为当前规范路径，成功后必须以回读快照替换本地草稿。
     await loadDirectories({ rethrow: true })
     $toast.success(t('setting.directory.directorySaveSuccess'))
   } catch (error) {
@@ -290,7 +282,6 @@ async function saveDirectories() {
   }
 }
 
-// 添加媒体库目录
 function addDirectory() {
   let name = `${t('setting.directory.defaultDirName')}${directories.value.length + 1}`
   while (directories.value.some(item => item.name === name)) {
@@ -299,7 +290,7 @@ function addDirectory() {
     }`
   }
   directories.value.push({
-    name: name,
+    name,
     storage: 'local',
     download_path: '',
     priority: -1,
@@ -312,7 +303,6 @@ function addDirectory() {
   orderDirectoryCards()
 }
 
-// 移除媒体库目录
 function removeDirectory(directory: TransferDirectoryConf) {
   const index = directories.value.indexOf(directory)
   if (index > -1) {
@@ -320,18 +310,15 @@ function removeDirectory(directory: TransferDirectoryConf) {
   }
 }
 
-/** 回写目录卡片编辑后的下载与媒体库路径。 */
 function updateDirectoryPaths(directory: TransferDirectoryConf, value?: { download?: string; library?: string }) {
   directory.download_path = value?.download
   directory.library_path = value?.library
 }
 
-/** 在父页面持有的目录草稿上应用卡片的显式字段补丁。 */
 function applyDirectoryPatch(directory: TransferDirectoryConf, patch: Partial<TransferDirectoryConf>): void {
   Object.assign(directory, patch)
 }
 
-// 调用API查询自动分类配置
 async function loadMediaCategories() {
   classificationLoadError.value = null
   try {
@@ -342,7 +329,6 @@ async function loadMediaCategories() {
   }
 }
 
-/** 新实例先保存身份再显示；自定义类型在首次持久化前确认。 */
 async function addStorage(storageType = 'custom'): Promise<void> {
   if (
     !storagesLoaded.value ||
@@ -382,7 +368,6 @@ async function addStorage(storageType = 'custom'): Promise<void> {
   await persistStorages([...storages.value, storage])
 }
 
-/** 删除当前草稿项，提交成功之前保留服务端配置。 */
 function removeStorage(storage: StorageConf) {
   if (storageSaving.value) return
   const targetRef = storageReference(storage)
@@ -392,44 +377,84 @@ function removeStorage(storage: StorageConf) {
   }
 }
 
-// 保存设置
-async function saveSystemSettings(value: DirectorySystemSettings['Basic']) {
+async function saveRenameSettings() {
+  if (savingRename.value) return
+  savingRename.value = true
   try {
-    await Promise.all([
-      api.post('system/env', value, { feedback: 'silent' }),
-      api.post(`system/setting/${mountedLocalDiskDeleteEmptyDirsKey}`, mountedLocalDiskDeleteEmptyDirs.value, {
-        feedback: 'silent',
-      }),
-    ])
+    await api.post('system/env', renameSettings.value, { feedback: 'silent' })
     $toast.success(t('setting.directory.organizeSaveSuccess'))
   } catch (error) {
     console.log(error)
     $toast.error(t('setting.directory.organizeSaveFailed'))
+  } finally {
+    savingRename.value = false
   }
 }
 
-/** 并行加载目录页所属数据，存储刷新保留本地元数据草稿。 */
-async function loadPageData() {
+function resetTransferEngine() {
+  transferEngineSection.reset()
+  mountedLocalDiskDeleteEmptyDirs.value = savedMountedLocalDiskDeleteEmptyDirs.value
+}
+
+async function saveTransferEngine() {
+  if (savingTransferEngine.value) return
+  savingTransferEngine.value = true
+  try {
+    const tasks: Array<Promise<boolean>> = []
+    if (transferEngineSection.dirty.value) {
+      tasks.push(transferEngineSection.save().then(status => status !== 'failed'))
+    }
+    if (mountedLocalDiskDeleteEmptyDirs.value !== savedMountedLocalDiskDeleteEmptyDirs.value) {
+      tasks.push(
+        api
+          .post(`system/setting/${mountedLocalDiskDeleteEmptyDirsKey}`, mountedLocalDiskDeleteEmptyDirs.value, {
+            feedback: 'silent',
+          })
+          .then(() => {
+            savedMountedLocalDiskDeleteEmptyDirs.value = mountedLocalDiskDeleteEmptyDirs.value
+            return true
+          })
+          .catch(error => {
+            console.log(error)
+            return false
+          }),
+      )
+    }
+    const results = await Promise.all(tasks)
+    if (results.every(Boolean)) {
+      $toast.success(t('setting.directory.organizeSaveSuccess'))
+    } else {
+      $toast.error(t('setting.directory.organizeSaveFailed'))
+    }
+  } finally {
+    savingTransferEngine.value = false
+  }
+}
+
+async function loadPageData(refresh = false) {
   await Promise.all([
     loadDirectories(),
     loadStorages(),
-    loadMediaSources(),
     loadStorageCatalog(),
     loadMediaCategories(),
-    loadSystemSettings(),
+    loadRenameSettings(),
     loadMountedLocalDiskDeleteEmptyDirs(),
+    transferEngineSection.load(refresh),
   ])
 }
 
-// 加载数据
 onMounted(() => {
-  loadPageData()
+  void loadPageData()
 })
 
-useSilentSettingRefresh(loadPageData, {
-  active: computed(() => props.active),
-})
-/** 添加存储菜单保留原可用类型与末尾自定义入口的顺序。 */
+useSilentSettingRefresh(
+  async () => {
+    if (transferEngineDirty.value) return
+    await loadPageData(true)
+  },
+  { active: computed(() => props.active) },
+)
+
 const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
   key: 'add-storage',
   title: t('setting.directory.storage'),
@@ -443,292 +468,411 @@ const nativeAddStorageMenu = computed<NativeStandaloneMenuBinding>(() => ({
 </script>
 
 <template>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.directory.storage') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.directory.storageDesc') }}</VCardSubtitle>
-          <template v-if="storagesLoaded" #append>
-            <span class="mp-setting-count">{{ storages.length }}</span>
-          </template>
-        </VCardItem>
-        <VCardText>
-          <Draggable
-            v-if="storages.length"
-            v-model="storages"
-            handle=".cursor-move"
-            :item-key="storageReference"
+  <div class="mp-setting-stack">
+    <!-- 存储管理 -->
+    <SettingSectionCard
+      anchor-id="storage"
+      icon="mdi-harddisk"
+      icon-color="primary"
+      :title="t('setting.directory.storage')"
+      :subtitle="t('setting.directory.storageDesc')"
+      :badge="storagesLoaded ? storages.length : undefined"
+    >
+      <Draggable
+        v-if="storages.length"
+        v-model="storages"
+        handle=".cursor-move"
+        :item-key="storageReference"
+        :disabled="storageSaving"
+        tag="div"
+        :component-data="{ class: 'grid gap-3 grid-app-card' }"
+      >
+        <template #item="{ element }">
+          <StorageCard
+            :storage="element"
             :disabled="storageSaving"
-            tag="div"
-            :component-data="{ 'class': 'grid gap-3 grid-app-card' }"
-          >
-            <template #item="{ element }">
-              <StorageCard
-                :storage="element"
-                :disabled="storageSaving"
-                @close="removeStorage(element)"
-                @rename="renameStorage(element, $event)"
-                @done="loadStorages"
-              />
-            </template>
-          </Draggable>
-          <div v-else-if="storagesLoaded" class="mp-setting-empty">
-            <VIcon icon="mdi-harddisk" size="18" />
-            <span>{{ t('common.noData') }}</span>
-          </div>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  :loading="storageSaving"
-                  :disabled="storageSaving || !storagesLoaded"
-                  prepend-icon="mdi-content-save"
-                  @click="saveStorages()"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-                <VBtn
-                  color="success"
-                  variant="tonal"
-                  :aria-label="t('common.add')"
-                  :disabled="storageSaving || !storagesLoaded"
-                >
-                  <VIcon icon="mdi-plus" />
-                  <VMenu activator="parent" close-on-content-click :native-menu="nativeAddStorageMenu">
-                    <VList>
-                      <VListItem v-for="item in storageOptions" :key="item.value" @click="addStorage(item.value)">
-                        <VListItemTitle>{{ item.title }}</VListItemTitle>
-                      </VListItem>
-                      <VListItem @click="addStorage('custom')">
-                        <VListItemTitle>{{ t('storage.custom') }}</VListItemTitle>
-                      </VListItem>
-                    </VList>
-                  </VMenu>
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.directory.directory') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.directory.directoryDesc') }}</VCardSubtitle>
-          <template #append>
-            <span class="mp-setting-count">
-              {{ directories.filter(item => isMediaTypeEnabled(item.media_type)).length }}
-            </span>
-          </template>
-        </VCardItem>
-        <VCardText>
-          <VAlert
-            v-if="classificationLoadError"
-            type="error"
-            variant="tonal"
-            class="mb-4"
-            data-testid="directory-classification-load-error"
-          >
-            {{ classificationLoadError }}
-          </VAlert>
-          <VAlert
-            v-if="directorySaveError"
-            type="error"
-            variant="tonal"
-            class="mb-4"
-            data-testid="directory-save-error"
-          >
-            {{ directorySaveError }}
-          </VAlert>
-          <Draggable
-            v-if="directories.some(item => isMediaTypeEnabled(item.media_type))"
-            v-model="directories"
-            handle=".cursor-move"
-            item-key="pri"
-            tag="div"
-            @end="orderDirectoryCards"
-            :component-data="{ 'class': 'grid gap-3 grid-directory-card items-start' }"
-          >
-            <template #item="{ element }">
-              <DirectoryCard
-                v-if="isMediaTypeEnabled(element.media_type)"
-                :directory="element"
-                :categories="mediaCategories"
-                :storages="storages"
-                @update:directory="applyDirectoryPatch(element, $event)"
-                @update:modelValue="updateDirectoryPaths(element, $event)"
-                @close="removeDirectory(element)"
-              />
-            </template>
-          </Draggable>
-          <div v-else class="mp-setting-empty">
-            <VIcon icon="mdi-folder-plus-outline" size="18" />
-            <span>{{ t('common.noData') }}</span>
-          </div>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveDirectories"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-                <VBtn color="success" variant="tonal" :aria-label="t('common.add')" @click="addDirectory">
-                  <VIcon icon="mdi-plus" />
-                </VBtn>
-              </div>
-              <div class="mp-setting-toolbar__secondary mp-setting-toolbar__secondary--stack">
-                <VBtn color="info" variant="tonal" prepend-icon="mdi-file-tree" @click="openClassificationSettings">
-                  {{ t('setting.directory.classification.manage') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.directory.organizeAndScrap') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.directory.organizeAndScrapDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <VRow>
-            <VCol cols="12" md="6">
-              <VSelect
-                v-model="SystemSettings.Basic.SCRAP_SOURCE"
-                :items="sourceItems"
-                :label="t('setting.directory.scrapSource')"
-                :hint="t('setting.directory.scrapSourceHint')"
-                persistent-hint
-                prepend-inner-icon="mdi-database"
-              />
-            </VCol>
-            <VCol cols="12" md="6">
-              <VSwitch
-                v-model="mountedLocalDiskDeleteEmptyDirs"
-                :label="t('setting.directory.mountedLocalDiskDeleteEmptyDirs')"
-                :hint="t('setting.directory.mountedLocalDiskDeleteEmptyDirsHint')"
-                color="primary"
-                persistent-hint
-                inset
-              />
-            </VCol>
-            <VCol cols="12">
-              <div class="rename-format-editor">
-                <div class="rename-format-editor__label">
-                  <VIcon icon="mdi-movie-open" size="20" class="me-2" />
-                  <span>{{ t('setting.directory.movieRenameFormat') }}</span>
-                </div>
-                <VAceEditor
-                  v-model:value="movieRenameFormat"
-                  lang="jinja2"
-                  :theme="editorTheme"
-                  :options="renameEditorOptions"
-                  :print-margin="false"
-                  :min-lines="4"
-                  :max-lines="12"
-                  wrap
-                  class="rename-format-editor__ace"
-                  @init="configureAceEditorPadding"
-                />
-                <div class="rename-format-editor__hint">
-                  {{ t('setting.directory.movieRenameFormatHint') }}
-                </div>
-              </div>
-            </VCol>
-            <VCol v-if="musicEnabled" cols="12">
-              <div class="rename-format-editor">
-                <div class="rename-format-editor__label">
-                  <VIcon icon="mdi-music-note" size="20" class="me-2" />
-                  <span>{{ t('setting.directory.musicRenameFormat') }}</span>
-                </div>
-                <VAceEditor
-                  v-model:value="musicRenameFormat"
-                  lang="jinja2"
-                  :theme="editorTheme"
-                  :options="renameEditorOptions"
-                  :print-margin="false"
-                  :min-lines="4"
-                  :max-lines="12"
-                  wrap
-                  class="rename-format-editor__ace"
-                  @init="configureAceEditorPadding"
-                />
-                <div class="rename-format-editor__hint">
-                  {{ t('setting.directory.musicRenameFormatHint') }}
-                </div>
-              </div>
-            </VCol>
-            <VCol cols="12">
-              <div class="rename-format-editor">
-                <div class="rename-format-editor__label">
-                  <VIcon icon="mdi-television" size="20" class="me-2" />
-                  <span>{{ t('setting.directory.tvRenameFormat') }}</span>
-                </div>
-                <VAceEditor
-                  v-model:value="tvRenameFormat"
-                  lang="jinja2"
-                  :theme="editorTheme"
-                  :options="renameEditorOptions"
-                  :print-margin="false"
-                  :min-lines="4"
-                  :max-lines="12"
-                  wrap
-                  class="rename-format-editor__ace"
-                  @init="configureAceEditorPadding"
-                />
-                <div class="rename-format-editor__hint">
-                  {{ t('setting.directory.tvRenameFormatHint') }}
-                </div>
-              </div>
-            </VCol>
-          </VRow>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSystemSettings(SystemSettings.Basic)"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
+            @close="removeStorage(element)"
+            @rename="renameStorage(element, $event)"
+            @done="loadStorages"
+          />
+        </template>
+      </Draggable>
+      <div v-else-if="storagesLoaded" class="mp-setting-empty">
+        <VIcon icon="mdi-harddisk" size="18" />
+        <span>{{ t('common.noData') }}</span>
+      </div>
 
-  <VDialog v-model="classificationDialogOpen" fullscreen scrollable class="classification-settings-dialog">
-    <AccountSettingClassification
-      v-if="classificationDialogMounted"
-      :active="classificationDialogOpen"
-      show-close
-      @close="classificationDialogOpen = false"
-    />
-  </VDialog>
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                :loading="storageSaving"
+                :disabled="storageSaving || !storagesLoaded"
+                prepend-icon="mdi-content-save"
+                @click="saveStorages()"
+              >
+                {{ t('common.save') }}
+              </VBtn>
+              <VBtn
+                color="success"
+                variant="tonal"
+                :aria-label="t('common.add')"
+                :disabled="storageSaving || !storagesLoaded"
+              >
+                <VIcon icon="mdi-plus" />
+                <VMenu activator="parent" close-on-content-click :native-menu="nativeAddStorageMenu">
+                  <VList>
+                    <VListItem v-for="item in storageOptions" :key="item.value" @click="addStorage(item.value)">
+                      <VListItemTitle>{{ item.title }}</VListItemTitle>
+                    </VListItem>
+                    <VListItem @click="addStorage('custom')">
+                      <VListItemTitle>{{ t('storage.custom') }}</VListItemTitle>
+                    </VListItem>
+                  </VList>
+                </VMenu>
+              </VBtn>
+            </div>
+          </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <!-- 目录与自动分类 -->
+    <SettingSectionCard
+      anchor-id="directories"
+      icon="mdi-folder-multiple-outline"
+      icon-color="info"
+      :title="t('setting.directory.directory')"
+      :subtitle="t('setting.directory.directoryDesc')"
+      :badge="directories.filter(item => isMediaTypeEnabled(item.media_type)).length"
+    >
+      <VAlert
+        v-if="classificationLoadError"
+        type="error"
+        variant="tonal"
+        class="mb-4"
+        data-testid="directory-classification-load-error"
+      >
+        {{ classificationLoadError }}
+      </VAlert>
+      <VAlert v-if="directorySaveError" type="error" variant="tonal" class="mb-4" data-testid="directory-save-error">
+        {{ directorySaveError }}
+      </VAlert>
+      <Draggable
+        v-if="directories.some(item => isMediaTypeEnabled(item.media_type))"
+        v-model="directories"
+        handle=".cursor-move"
+        item-key="pri"
+        tag="div"
+        :component-data="{ class: 'grid gap-3 grid-directory-card items-start' }"
+        @end="orderDirectoryCards"
+      >
+        <template #item="{ element }">
+          <DirectoryCard
+            v-if="isMediaTypeEnabled(element.media_type)"
+            :directory="element"
+            :categories="mediaCategories"
+            :storages="storages"
+            @update:directory="applyDirectoryPatch(element, $event)"
+            @update:model-value="updateDirectoryPaths(element, $event)"
+            @close="removeDirectory(element)"
+          />
+        </template>
+      </Draggable>
+      <div v-else class="mp-setting-empty">
+        <VIcon icon="mdi-folder-plus-outline" size="18" />
+        <span>{{ t('common.noData') }}</span>
+      </div>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveDirectories"
+              >
+                {{ t('common.save') }}
+              </VBtn>
+              <VBtn color="success" variant="tonal" :aria-label="t('common.add')" @click="addDirectory">
+                <VIcon icon="mdi-plus" />
+              </VBtn>
+            </div>
+            <div class="mp-setting-toolbar__secondary mp-setting-toolbar__secondary--stack">
+              <VBtn color="info" variant="tonal" prepend-icon="mdi-file-tree" @click="openClassificationSettings">
+                {{ t('setting.directory.classification.manage') }}
+              </VBtn>
+            </div>
+          </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <!-- 重命名格式 -->
+    <SettingSectionCard
+      anchor-id="rename"
+      icon="mdi-form-textbox"
+      icon-color="success"
+      :title="t('setting.workbench.sections.renameTitle')"
+      :subtitle="t('setting.workbench.sections.renameDesc')"
+    >
+      <VRow data-setting-key="RENAME_FORMAT">
+        <VCol cols="12">
+          <div class="rename-format-editor">
+            <div class="rename-format-editor__label">
+              <VIcon icon="mdi-movie-open" size="20" class="me-2" />
+              <span>{{ t('setting.directory.movieRenameFormat') }}</span>
+            </div>
+            <VAceEditor
+              v-model:value="movieRenameFormat"
+              lang="jinja2"
+              :theme="editorTheme"
+              :options="renameEditorOptions"
+              :print-margin="false"
+              :min-lines="4"
+              :max-lines="12"
+              wrap
+              class="rename-format-editor__ace"
+              @init="configureAceEditorPadding"
+            />
+            <div class="rename-format-editor__hint">
+              {{ t('setting.directory.movieRenameFormatHint') }}
+            </div>
+          </div>
+        </VCol>
+        <VCol v-if="musicEnabled" cols="12">
+          <div class="rename-format-editor">
+            <div class="rename-format-editor__label">
+              <VIcon icon="mdi-music-note" size="20" class="me-2" />
+              <span>{{ t('setting.directory.musicRenameFormat') }}</span>
+            </div>
+            <VAceEditor
+              v-model:value="musicRenameFormat"
+              lang="jinja2"
+              :theme="editorTheme"
+              :options="renameEditorOptions"
+              :print-margin="false"
+              :min-lines="4"
+              :max-lines="12"
+              wrap
+              class="rename-format-editor__ace"
+              @init="configureAceEditorPadding"
+            />
+            <div class="rename-format-editor__hint">
+              {{ t('setting.directory.musicRenameFormatHint') }}
+            </div>
+          </div>
+        </VCol>
+        <VCol cols="12">
+          <div class="rename-format-editor">
+            <div class="rename-format-editor__label">
+              <VIcon icon="mdi-television" size="20" class="me-2" />
+              <span>{{ t('setting.directory.tvRenameFormat') }}</span>
+            </div>
+            <VAceEditor
+              v-model:value="tvRenameFormat"
+              lang="jinja2"
+              :theme="editorTheme"
+              :options="renameEditorOptions"
+              :print-margin="false"
+              :min-lines="4"
+              :max-lines="12"
+              wrap
+              class="rename-format-editor__ace"
+              @init="configureAceEditorPadding"
+            />
+            <div class="rename-format-editor__hint">
+              {{ t('setting.directory.tvRenameFormatHint') }}
+            </div>
+          </div>
+        </VCol>
+      </VRow>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                :loading="savingRename"
+                @click="saveRenameSettings"
+              >
+                {{ t('common.save') }}
+              </VBtn>
+            </div>
+          </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <!-- 整理引擎与文件安全 -->
+    <SettingSectionCard
+      anchor-id="transfer-engine"
+      icon="mdi-swap-horizontal"
+      icon-color="warning"
+      :title="t('setting.workbench.sections.transferEngineTitle')"
+      :subtitle="t('setting.workbench.sections.transferEngineDesc')"
+      :dirty="transferEngineDirty"
+    >
+      <VRow>
+        <VCol cols="12" md="6" data-setting-key="TRANSFER_THREADS">
+          <VTextField
+            v-model.number="transferEngineSection.form.value.TRANSFER_THREADS"
+            :label="t('setting.system.transferThreads')"
+            :hint="t('setting.system.transferThreadsHint')"
+            persistent-hint
+            type="number"
+            min="1"
+            prepend-inner-icon="mdi-swap-horizontal"
+          />
+        </VCol>
+        <VCol cols="12" md="6" data-setting-key="TRANSFER_MAX_FAILED_RETRIES">
+          <VTextField
+            v-model.number="transferEngineSection.form.value.TRANSFER_MAX_FAILED_RETRIES"
+            :label="t('setting.system.transferMaxFailedRetries')"
+            :hint="t('setting.system.transferMaxFailedRetriesHint')"
+            persistent-hint
+            type="number"
+            min="1"
+            max="10"
+            prepend-inner-icon="mdi-refresh-alert"
+          />
+        </VCol>
+      </VRow>
+
+      <div class="mp-setting-row-group mt-4">
+        <SettingRow
+          setting-key="MountedLocalDiskDeleteEmptyDirs"
+          :title="t('setting.directory.mountedLocalDiskDeleteEmptyDirs')"
+          :description="t('setting.directory.mountedLocalDiskDeleteEmptyDirsHint')"
+        >
+          <template #control>
+            <VSwitch
+              v-model="mountedLocalDiskDeleteEmptyDirs"
+              :aria-label="t('setting.directory.mountedLocalDiskDeleteEmptyDirs')"
+              color="primary"
+              hide-details
+            />
+          </template>
+        </SettingRow>
+
+        <SettingRow
+          setting-key="TRANSFER_COPY_TRY_REFLINK"
+          :title="t('setting.system.transferCopyTryReflink')"
+          :description="t('setting.system.transferCopyTryReflinkHint')"
+        >
+          <template #control>
+            <VSwitch
+              v-model="transferEngineSection.form.value.TRANSFER_COPY_TRY_REFLINK"
+              :aria-label="t('setting.system.transferCopyTryReflink')"
+              color="primary"
+              hide-details
+            />
+          </template>
+        </SettingRow>
+
+        <SettingRow
+          setting-key="MONITOR_NETWORK_FAST_MODE"
+          :title="t('setting.system.monitorNetworkFastMode')"
+          :description="t('setting.system.monitorNetworkFastModeHint')"
+        >
+          <template #control>
+            <VSwitch
+              v-model="transferEngineSection.form.value.MONITOR_NETWORK_FAST_MODE"
+              :aria-label="t('setting.system.monitorNetworkFastMode')"
+              color="primary"
+              hide-details
+            />
+          </template>
+        </SettingRow>
+
+        <SettingRow
+          setting-key="FS_PROXY_ENABLED"
+          :title="t('setting.system.fsProxyEnabled')"
+          :description="t('setting.system.fsProxyEnabledHint')"
+        >
+          <template #control>
+            <VSwitch
+              v-model="transferEngineSection.form.value.FS_PROXY_ENABLED"
+              :aria-label="t('setting.system.fsProxyEnabled')"
+              color="primary"
+              hide-details
+            />
+          </template>
+          <template v-if="transferEngineSection.form.value.FS_PROXY_ENABLED" #subpanel>
+            <VRow>
+              <VCol cols="12" md="6">
+                <VTextField
+                  v-model.number="transferEngineSection.form.value.FS_PROXY_TIMEOUT"
+                  :label="t('setting.system.fsProxyTimeout')"
+                  :hint="t('setting.system.fsProxyTimeoutHint')"
+                  persistent-hint
+                  type="number"
+                  min="5"
+                  prepend-inner-icon="mdi-timer-outline"
+                />
+              </VCol>
+              <VCol cols="12" md="6">
+                <VTextField
+                  v-model.number="transferEngineSection.form.value.FS_PROXY_STALL_TIMEOUT"
+                  :label="t('setting.system.fsProxyStallTimeout')"
+                  :hint="t('setting.system.fsProxyStallTimeoutHint')"
+                  persistent-hint
+                  type="number"
+                  min="10"
+                  prepend-inner-icon="mdi-timer-alert-outline"
+                />
+              </VCol>
+            </VRow>
+          </template>
+        </SettingRow>
+      </div>
+
+      <template #footer>
+        <div class="mp-setting-toolbar">
+          <div class="mp-setting-toolbar__group">
+            <VBtn
+              color="primary"
+              class="mp-setting-toolbar__primary"
+              prepend-icon="mdi-content-save"
+              :loading="savingTransferEngine"
+              @click="saveTransferEngine"
+            >
+              {{ t('common.save') }}
+            </VBtn>
+            <VBtn
+              v-if="transferEngineDirty"
+              variant="text"
+              color="default"
+              :disabled="savingTransferEngine"
+              @click="resetTransferEngine"
+            >
+              {{ t('setting.workbench.resetChanges') }}
+            </VBtn>
+          </div>
+        </div>
+      </template>
+    </SettingSectionCard>
+
+    <VDialog v-model="classificationDialogOpen" fullscreen scrollable class="classification-settings-dialog">
+      <AccountSettingClassification
+        v-if="classificationDialogMounted"
+        :active="classificationDialogOpen"
+        show-close
+        @close="classificationDialogOpen = false"
+      />
+    </VDialog>
+  </div>
 </template>
 
 <style scoped>

@@ -1264,6 +1264,72 @@ html[data-color-scheme='dark'] :is(.mp-setting-card__icon--tinted, .mp-setting-c
   border: 1px solid var(--mp-destructive-border) !important;
 }
 
+// 设置工作台内部卡片堆叠、子分组标题与搜索跳转脉冲高亮。
+.mp-setting-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.mp-setting-subhead {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--mp-fg);
+  font-size: var(--mp-text-subbody);
+  font-weight: 600;
+  line-height: 1.4;
+  margin-block: 1.25rem 0.75rem;
+  padding-block-start: 1.125rem;
+  border-block-start: 1px solid var(--mp-border-subtle);
+
+  &:first-child {
+    margin-block-start: 0;
+    padding-block-start: 0;
+    border-block-start: none;
+  }
+}
+
+.mp-setting-row-group {
+  display: flex;
+  flex-direction: column;
+
+  &.mp-setting-row-group--padded {
+    padding-inline: 1.125rem;
+  }
+}
+
+.mp-setting-highlight {
+  border-radius: max(0.5rem, calc(var(--app-field-radius, 0.75rem)));
+  outline: 2px solid transparent;
+  outline-offset: 6px;
+  animation: mp-setting-highlight-pulse 1.8s ease-out;
+}
+
+@keyframes mp-setting-highlight-pulse {
+  0% {
+    outline-color: var(--mp-ring);
+  }
+
+  70% {
+    outline-color: var(--mp-ring);
+  }
+
+  100% {
+    outline-color: transparent;
+  }
+}
+
+@media (width <= 600px) {
+  .mp-setting-stack {
+    gap: 1rem;
+  }
+
+  .mp-setting-row-group.mp-setting-row-group--padded {
+    padding-inline: 0.875rem;
+  }
+}
+
 @media (width <= 600px) {
   .settings-content-window .v-card > .v-card-item {
     padding-block: 1rem 0.75rem;

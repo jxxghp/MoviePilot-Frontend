@@ -24,6 +24,7 @@ import CustomerRuleCard from '@/components/cards/CustomRuleCard.vue'
 import FilterRuleGroupCard from '@/components/cards/FilterRuleGroupCard.vue'
 import { useI18n } from 'vue-i18n'
 import { useRuleDraftAnalysis } from '@/composables/useRuleDraftAnalysis'
+import SettingSectionCard from '@/views/setting/components/SettingSectionCard.vue'
 import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
 import { openSharedDialog } from '@/composables/useSharedDialog'
 import { inspectRuleGroups } from '@/utils/filterRuleGroup'
@@ -892,44 +893,42 @@ useSilentSettingRefresh(loadPageData, {
 </script>
 
 <template>
-  <VRow :inert="savingRules">
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.rule.customRules') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.rule.customRulesDesc') }}</VCardSubtitle>
-          <template v-if="ruleDraftEditable" #append>
-            <span class="mp-setting-count">{{ customRules.length }}</span>
+  <div class="mp-setting-stack">
+    <div :inert="savingRules" data-setting-key="CUSTOM_RULES">
+      <SettingSectionCard
+        anchor-id="custom-rules"
+        icon="mdi-filter-plus-outline"
+        icon-color="primary"
+        :title="t('setting.rule.customRules')"
+        :subtitle="t('setting.rule.customRulesDesc')"
+        :badge="ruleDraftEditable ? customRules.length : undefined"
+      >
+        <VProgressLinear v-if="ruleDraftLoading" indeterminate color="primary" class="mb-3" />
+        <Draggable
+          v-if="ruleDraftEditable && customRules.length"
+          v-model="customRules"
+          :disabled="savingRules"
+          handle=".cursor-move"
+          :item-key="customRuleKey"
+          tag="div"
+          :component-data="{ 'class': 'grid gap-3 grid-customrule-card' }"
+        >
+          <template #item="{ element }">
+            <CustomerRuleCard
+              :rule="element"
+              :rules="customRules"
+              :builtin-rules="builtinRules"
+              :disabled="savingRules"
+              @close="removeCustomRule(element)"
+              @change="(rule, id) => onRuleChange(rule, id, element)"
+            />
           </template>
-        </VCardItem>
-        <VCardText>
-          <VProgressLinear v-if="ruleDraftLoading" indeterminate color="primary" class="mb-3" />
-          <Draggable
-            v-if="ruleDraftEditable && customRules.length"
-            v-model="customRules"
-            :disabled="savingRules"
-            handle=".cursor-move"
-            :item-key="customRuleKey"
-            tag="div"
-            :component-data="{ 'class': 'grid gap-3 grid-customrule-card' }"
-          >
-            <template #item="{ element }">
-              <CustomerRuleCard
-                :rule="element"
-                :rules="customRules"
-                :builtin-rules="builtinRules"
-                :disabled="savingRules"
-                @close="removeCustomRule(element)"
-                @change="(rule, id) => onRuleChange(rule, id, element)"
-              />
-            </template>
-          </Draggable>
-          <div v-else-if="ruleDraftEditable" class="mp-setting-empty">
-            <VIcon icon="mdi-filter-variant-plus" size="18" />
-            <span>{{ t('setting.rule.emptyCustomRules') }}</span>
-          </div>
-        </VCardText>
-        <div class="mp-setting-card-footer">
+        </Draggable>
+        <div v-else-if="ruleDraftEditable" class="mp-setting-empty">
+          <VIcon icon="mdi-filter-variant-plus" size="18" />
+          <span>{{ t('setting.rule.emptyCustomRules') }}</span>
+        </div>
+        <template #footer>
           <VForm @submit.prevent="() => {}">
             <div class="mp-setting-toolbar">
               <div class="mp-setting-toolbar__group">
@@ -987,21 +986,20 @@ useSilentSettingRefresh(loadPageData, {
               </div>
             </div>
           </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow :inert="savingRules">
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.rule.priorityRuleGroups') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.rule.priorityRuleGroupsDesc') }}</VCardSubtitle>
-          <template v-if="ruleDraftEditable" #append>
-            <span class="mp-setting-count">{{ filterRuleGroups.length }}</span>
-          </template>
-        </VCardItem>
-        <VCardText>
+        </template>
+      </SettingSectionCard>
+    </div>
+    <div :inert="savingRules" data-setting-key="RULE_GROUPS">
+      <SettingSectionCard
+        anchor-id="rule-groups"
+        icon="mdi-layers-outline"
+        icon-color="info"
+        :title="t('setting.rule.priorityRuleGroups')"
+        :subtitle="t('setting.rule.priorityRuleGroupsDesc')"
+        :badge="ruleDraftEditable ? filterRuleGroups.length : undefined"
+        :body-padding="false"
+      >
+        <div class="pa-5">
           <Draggable
             v-if="ruleDraftEditable && filterRuleGroups.length"
             v-model="filterRuleGroups"
@@ -1028,7 +1026,7 @@ useSilentSettingRefresh(loadPageData, {
             <VIcon icon="mdi-layers-plus" size="18" />
             <span>{{ t('setting.rule.emptyRuleGroups') }}</span>
           </div>
-        </VCardText>
+        </div>
         <div class="mp-setting-card-footer">
           <VForm @submit.prevent="() => {}">
             <div class="mp-setting-toolbar">
@@ -1270,41 +1268,40 @@ useSilentSettingRefresh(loadPageData, {
             </VAlert>
           </div>
         </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.rule.downloadRules') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.rule.downloadRulesDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <VForm>
-            <VRow>
-              <VCol cols="12" md="6">
-                <VSelect
-                  v-model="selectedTorrentPriority"
-                  :items="TorrentPriorityItems"
-                  multiple
-                  clearable
-                  chips
-                  :label="t('setting.rule.currentPriorityRules')"
-                  :hint="t('setting.rule.currentPriorityRulesHint')"
-                  persistent-hint
-                  prepend-inner-icon="mdi-priority-high"
-                />
-              </VCol>
-            </VRow>
-          </VForm>
-        </VCardText>
-        <div class="mp-setting-card-footer">
+      </SettingSectionCard>
+    </div>
+    <div data-setting-key="TORRENTS_PRIORITY">
+      <SettingSectionCard
+        anchor-id="download-rules"
+        icon="mdi-priority-high"
+        icon-color="success"
+        :title="t('setting.rule.downloadRules')"
+        :subtitle="t('setting.rule.downloadRulesDesc')"
+      >
+        <VForm>
+          <VRow>
+            <VCol cols="12" md="6">
+              <VSelect
+                v-model="selectedTorrentPriority"
+                :items="TorrentPriorityItems"
+                multiple
+                clearable
+                chips
+                :label="t('setting.rule.currentPriorityRules')"
+                :hint="t('setting.rule.currentPriorityRulesHint')"
+                persistent-hint
+                prepend-inner-icon="mdi-priority-high"
+              />
+            </VCol>
+          </VRow>
+        </VForm>
+        <template #footer>
           <VForm @submit.prevent="() => {}">
             <div class="mp-setting-toolbar">
               <div class="mp-setting-toolbar__group">
                 <VBtn
                   type="submit"
+                  color="primary"
                   class="mp-setting-toolbar__primary"
                   prepend-icon="mdi-content-save"
                   @click="saveTorrentPriority"
@@ -1314,10 +1311,10 @@ useSilentSettingRefresh(loadPageData, {
               </div>
             </div>
           </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
+        </template>
+      </SettingSectionCard>
+    </div>
+  </div>
 </template>
 
 <style scoped>

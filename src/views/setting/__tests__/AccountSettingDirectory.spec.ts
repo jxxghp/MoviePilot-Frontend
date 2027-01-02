@@ -346,7 +346,7 @@ describe('AccountSettingDirectory', () => {
     expect(mocks.apiGet).toHaveBeenCalledWith('system/settings', {
       params: { setting_key: 'MOVIE_RENAME_FORMAT' },
     })
-    expect(mocks.apiGet).not.toHaveBeenCalledWith('system/env')
+    expect(mocks.apiGet).toHaveBeenCalledWith('system/env')
     expect(screen.getByRole('checkbox', { name: '挂载盘删除空目录' })).toBeChecked()
     expect(screen.getByRole('button', { name: '自动分类策略' })).toBeInTheDocument()
     expect(getRenameEditors().map(input => (input as HTMLTextAreaElement).value)).toEqual([
@@ -593,31 +593,30 @@ describe('AccountSettingDirectory', () => {
     expect(screen.queryByText('自定义存储 1')).not.toBeInTheDocument()
   })
 
-  it('converts cleared rename formats to null and requires both organization saves to succeed', async () => {
+  it('converts cleared rename formats to null and saves transfer engine settings independently', async () => {
     const user = userEvent.setup()
     await renderDirectorySettings()
-    await screen.findByText('整理 & 刮削')
+    await screen.findByText('重命名格式')
     for (const editor of getRenameEditors()) await fireEvent.update(editor, '')
-    await user.click(screen.getByRole('checkbox', { name: '挂载盘删除空目录' }))
-    await user.click(getCard('整理 & 刮削').getByRole('button', { name: '保存' }))
+    await user.click(getCard('重命名格式').getByRole('button', { name: '保存' }))
 
     await waitFor(() => {
       expect(mocks.apiPost).toHaveBeenCalledWith('system/env', {
-        SCRAP_SOURCE: 'themoviedb',
         MOVIE_RENAME_FORMAT: null,
         TV_RENAME_FORMAT: null,
         MUSIC_RENAME_FORMAT: null,
       })
-      expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/MountedLocalDiskDeleteEmptyDirs', false)
     })
     expect(mocks.toastSuccess).toHaveBeenCalledWith('整理选项设置保存成功')
 
     mocks.apiPost.mockReset()
     mocks.toastSuccess.mockReset()
-    mocks.apiPost.mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false })
-    await user.click(getCard('整理 & 刮削').getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('整理选项设置保存失败！'))
-    expect(mocks.toastSuccess).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('checkbox', { name: '挂载盘删除空目录' }))
+    await user.click(getCard('整理引擎与文件安全').getByRole('button', { name: '保存' }))
+    await waitFor(() => {
+      expect(mocks.apiPost).toHaveBeenCalledWith('system/setting/MountedLocalDiskDeleteEmptyDirs', false)
+    })
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('整理选项设置保存成功')
   })
 
   it('reports HTTP failures for storage, directory, and organization saves', async () => {
@@ -635,7 +634,7 @@ describe('AccountSettingDirectory', () => {
     expect(screen.getByTestId('directory-save-error')).toHaveTextContent('offline')
 
     mocks.apiPost.mockRejectedValueOnce(new Error('offline'))
-    await user.click(getCard('整理 & 刮削').getByRole('button', { name: '保存' }))
+    await user.click(getCard('重命名格式').getByRole('button', { name: '保存' }))
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('整理选项设置保存失败！'))
   })
 })

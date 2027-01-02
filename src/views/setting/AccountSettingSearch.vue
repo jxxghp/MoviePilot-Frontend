@@ -9,6 +9,8 @@ import type { FilterRuleGroup, Site } from '@/api/types'
 import { useI18n } from 'vue-i18n'
 import { useSilentSettingRefresh } from '@/composables/useSilentSettingRefresh'
 import { useMediaSources } from '@/composables/useMediaSources'
+import SettingRow from '@/views/setting/components/SettingRow.vue'
+import SettingSectionCard from '@/views/setting/components/SettingSectionCard.vue'
 
 // 国际化
 const { t } = useI18n()
@@ -228,182 +230,194 @@ useSilentSettingRefresh(() => loadPageData(true), {
 </script>
 
 <template>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.search.basicSettings') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.search.basicSettingsDesc') }}</VCardSubtitle>
-        </VCardItem>
-        <VCardText>
-          <VRow>
-            <VCol cols="12" md="6">
-              <VSelect
-                v-model="selectedMediaSource"
-                multiple
-                clearable
-                chips
-                :items="mediaSourcesDict"
-                :label="t('setting.search.mediaSource')"
-                :hint="t('setting.search.mediaSourceHint')"
-                persistent-hint
-                prepend-inner-icon="mdi-database-search"
-              />
-            </VCol>
-            <VCol cols="12" md="6">
-              <VAutocomplete
-                v-model="selectedFilterGroup"
-                multiple
-                clearable
-                chips
-                :items="filterRuleGroupOptions"
-                :label="t('setting.search.filterRuleGroup')"
-                :hint="t('setting.search.filterRuleGroupHint')"
-                persistent-hint
-                prepend-inner-icon="mdi-filter"
-              />
-            </VCol>
-          </VRow>
-          <VRow>
-            <VCol cols="12" md="6">
-              <VTextField
-                v-model="SystemSettings.Basic.TORRENT_TAG"
-                :label="t('setting.search.downloadLabel')"
-                placeholder="MOVIEPILOT"
-                :hint="t('setting.search.downloadLabelHint')"
-                persistent-hint
-                prepend-inner-icon="mdi-tag"
-              />
-            </VCol>
-            <VCol cols="12" md="6">
+  <div class="mp-setting-stack">
+    <SettingSectionCard
+      anchor-id="search-basic"
+      icon="mdi-database-search"
+      icon-color="primary"
+      :title="t('setting.search.basicSettings')"
+      :subtitle="t('setting.search.basicSettingsDesc')"
+    >
+      <div data-setting-key="SEARCH_BASIC">
+        <VRow>
+          <VCol cols="12" md="6">
+            <VSelect
+              v-model="selectedMediaSource"
+              multiple
+              clearable
+              chips
+              :items="mediaSourcesDict"
+              :label="t('setting.search.mediaSource')"
+              :hint="t('setting.search.mediaSourceHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-database-search"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VAutocomplete
+              v-model="selectedFilterGroup"
+              multiple
+              clearable
+              chips
+              :items="filterRuleGroupOptions"
+              :label="t('setting.search.filterRuleGroup')"
+              :hint="t('setting.search.filterRuleGroupHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-filter"
+            />
+          </VCol>
+          <VCol cols="12" md="6">
+            <VTextField
+              v-model="SystemSettings.Basic.TORRENT_TAG"
+              :label="t('setting.search.downloadLabel')"
+              placeholder="MOVIEPILOT"
+              :hint="t('setting.search.downloadLabelHint')"
+              persistent-hint
+              prepend-inner-icon="mdi-tag"
+            />
+          </VCol>
+        </VRow>
+
+        <div class="mp-setting-row-group mt-4">
+          <SettingRow
+            setting-key="SEARCH_MULTIPLE_NAME"
+            :title="t('setting.search.multipleNameSearch')"
+            :description="t('setting.search.multipleNameSearchHint')"
+          >
+            <template #control>
               <VSwitch
                 v-model="SystemSettings.Basic.SEARCH_MULTIPLE_NAME"
-                :label="t('setting.search.multipleNameSearch')"
-                :hint="t('setting.search.multipleNameSearchHint')"
-                persistent-hint
+                :aria-label="t('setting.search.multipleNameSearch')"
+                color="primary"
+                hide-details
               />
-            </VCol>
-            <VCol cols="12" md="6">
+            </template>
+          </SettingRow>
+          <SettingRow
+            setting-key="DOWNLOAD_SUBTITLE"
+            :title="t('setting.search.downloadSubtitle')"
+            :description="t('setting.search.downloadSubtitleHint')"
+          >
+            <template #control>
               <VSwitch
                 v-model="SystemSettings.Basic.DOWNLOAD_SUBTITLE"
-                :label="t('setting.search.downloadSubtitle')"
-                :hint="t('setting.search.downloadSubtitleHint')"
-                persistent-hint
+                :aria-label="t('setting.search.downloadSubtitle')"
+                color="primary"
+                hide-details
               />
-            </VCol>
-          </VRow>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSearchSetting"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
+            </template>
+          </SettingRow>
         </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow>
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.search.downloadSite') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.search.downloadSiteDesc') }}</VCardSubtitle>
-          <template v-if="allSites.length" #append>
-            <span class="mp-setting-count">{{ selectedSites.length }} / {{ allSites.length }}</span>
-          </template>
-        </VCardItem>
-        <VCardText>
-          <div v-if="!allSites.length" class="mp-setting-empty">
-            <VIcon icon="mdi-web-off" size="18" />
-            <span>{{ t('site.noSites') }}</span>
+      </div>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveSearchSetting"
+              >
+                {{ t('common.save') }}
+              </VBtn>
+            </div>
           </div>
-          <VChipGroup v-else v-model="selectedSites" column multiple class="mp-setting-chip-group">
-            <VChip
-              v-for="site in allSites"
-              :key="site.id"
-              :color="selectedSites.includes(site.id) ? 'primary' : ''"
-              filter
-              variant="outlined"
-              :value="site.id"
-            >
-              {{ site.name }}
-            </VChip>
-          </VChipGroup>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSelectedSites()"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
-            </div>
-          </VForm>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <SettingSectionCard
+      anchor-id="search-sites"
+      icon="mdi-web"
+      icon-color="info"
+      :title="t('setting.search.downloadSite')"
+      :subtitle="t('setting.search.downloadSiteDesc')"
+      :badge="allSites.length ? `${selectedSites.length} / ${allSites.length}` : undefined"
+    >
+      <div data-setting-key="INDEXER_SITES">
+        <div v-if="!allSites.length" class="mp-setting-empty">
+          <VIcon icon="mdi-web-off" size="18" />
+          <span>{{ t('site.noSites') }}</span>
         </div>
-      </VCard>
-    </VCol>
-  </VRow>
-  <VRow v-if="musicEnabled && musicSitesLoaded">
-    <VCol cols="12">
-      <VCard>
-        <VCardItem>
-          <VCardTitle>{{ t('setting.search.musicSite') }}</VCardTitle>
-          <VCardSubtitle>{{ t('setting.search.musicSiteDesc') }}</VCardSubtitle>
-          <template v-if="musicSites.length" #append>
-            <span class="mp-setting-count">{{ selectedMusicSites.length }} / {{ musicSites.length }}</span>
-          </template>
-        </VCardItem>
-        <VCardText>
-          <div v-if="!musicSites.length" class="mp-setting-empty">
-            <VIcon icon="mdi-music-note-off-outline" size="18" />
-            <span>{{ t('site.noSites') }}</span>
+        <VChipGroup v-else v-model="selectedSites" column multiple class="mp-setting-chip-group">
+          <VChip
+            v-for="site in allSites"
+            :key="site.id"
+            :color="selectedSites.includes(site.id) ? 'primary' : ''"
+            filter
+            variant="outlined"
+            :value="site.id"
+          >
+            {{ site.name }}
+          </VChip>
+        </VChipGroup>
+      </div>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveSelectedSites()"
+              >
+                {{ t('common.save') }}
+              </VBtn>
+            </div>
           </div>
-          <VChipGroup v-else v-model="selectedMusicSites" column multiple class="mp-setting-chip-group">
-            <VChip
-              v-for="site in musicSites"
-              :key="site.id"
-              :color="selectedMusicSites.includes(site.id) ? 'primary' : ''"
-              filter
-              variant="outlined"
-              :value="site.id"
-            >
-              {{ site.name }}
-            </VChip>
-          </VChipGroup>
-        </VCardText>
-        <div class="mp-setting-card-footer">
-          <VForm @submit.prevent="() => {}">
-            <div class="mp-setting-toolbar">
-              <div class="mp-setting-toolbar__group">
-                <VBtn
-                  type="submit"
-                  class="mp-setting-toolbar__primary"
-                  prepend-icon="mdi-content-save"
-                  @click="saveSelectedSites(true)"
-                >
-                  {{ t('common.save') }}
-                </VBtn>
-              </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+
+    <SettingSectionCard
+      v-if="musicEnabled && musicSitesLoaded"
+      anchor-id="search-music-sites"
+      icon="mdi-music-note"
+      icon-color="success"
+      :title="t('setting.search.musicSite')"
+      :subtitle="t('setting.search.musicSiteDesc')"
+      :badge="musicSites.length ? `${selectedMusicSites.length} / ${musicSites.length}` : undefined"
+    >
+      <div v-if="!musicSites.length" class="mp-setting-empty">
+        <VIcon icon="mdi-music-note-off-outline" size="18" />
+        <span>{{ t('site.noSites') }}</span>
+      </div>
+      <VChipGroup v-else v-model="selectedMusicSites" column multiple class="mp-setting-chip-group">
+        <VChip
+          v-for="site in musicSites"
+          :key="site.id"
+          :color="selectedMusicSites.includes(site.id) ? 'primary' : ''"
+          filter
+          variant="outlined"
+          :value="site.id"
+        >
+          {{ site.name }}
+        </VChip>
+      </VChipGroup>
+
+      <template #footer>
+        <VForm @submit.prevent="() => {}">
+          <div class="mp-setting-toolbar">
+            <div class="mp-setting-toolbar__group">
+              <VBtn
+                type="submit"
+                color="primary"
+                class="mp-setting-toolbar__primary"
+                prepend-icon="mdi-content-save"
+                @click="saveSelectedSites(true)"
+              >
+                {{ t('common.save') }}
+              </VBtn>
             </div>
-          </VForm>
-        </div>
-      </VCard>
-    </VCol>
-  </VRow>
+          </div>
+        </VForm>
+      </template>
+    </SettingSectionCard>
+  </div>
 </template>
