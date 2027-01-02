@@ -44,6 +44,19 @@ const loadFailed = ref(false)
 // 是否加载完成
 const isRefreshed = ref(false)
 
+// 是否已到达末页（空页或重复页），避免挂载首载空结果后哨兵再次触发请求。
+const isFinished = ref(false)
+
+// 当首屏请求由 onMounted 主动触发且失败、同时哨兵尚未进入视口时，在列表内直接呈现重试入口。
+const standaloneInitialError = ref(false)
+
+// 防止挂载主动首载与 VInfiniteScroll 哨兵回调重复发出首屏请求。
+let hasStartedInitialLoad = false
+let activeLoadPromise: Promise<'empty' | 'error' | 'ok'> | null = null
+let scrollAttachedToActiveLoad = false
+let pendingInitialScrollError = false
+let isUnmounted = false
+
 // 使用 shallowRef 避免长列表中的深层代理开销
 const dataList = shallowRef<MediaInfo[]>([])
 
@@ -114,24 +127,22 @@ async function loadPageData() {
   }
 }
 
-/** 网络失败仍进入原重试状态，空页或重复页终止本轮无限滚动。 */
-async function fetchData({ done }: { done: (status: 'empty' | 'error' | 'loading' | 'ok') => void }) {
-  if (loading.value) {
-    done('ok')
-    return
-  }
-
+/** 执行单次分页装载（未填满视口时连续补页），返回终态供哨兵与首屏兜底共用。 */
+async function executeLoad(): Promise<'empty' | 'error' | 'ok'> {
   loading.value = true
   loadFailed.value = false
+  standaloneInitialError.value = false
+  pendingInitialScrollError = false
   try {
     // 未形成滚动区域时连续填页；已有滚动区域时每次只消费一页。
     if (!hasScroll()) {
       while (!hasScroll()) {
         const { isTerminal, uniqueData } = await loadPageData()
+        if (isUnmounted) return 'ok'
         isRefreshed.value = true
         if (isTerminal) {
-          done('empty')
-          return
+          isFinished.value = true
+          return 'empty'
         }
         appendData(uniqueData)
         page.value++
@@ -139,28 +150,102 @@ async function fetchData({ done }: { done: (status: 'empty' | 'error' | 'loading
       }
     } else {
       const { isTerminal, uniqueData } = await loadPageData()
+      if (isUnmounted) return 'ok'
       isRefreshed.value = true
       if (isTerminal) {
-        done('empty')
-        return
-      } else {
-        appendData(uniqueData)
-        page.value++
+        isFinished.value = true
+        return 'empty'
       }
+      appendData(uniqueData)
+      page.value++
     }
-    done('ok')
+    return 'ok'
   } catch (error) {
     console.error(error)
-    loadFailed.value = true
-    done('error')
+    if (!isUnmounted) loadFailed.value = true
+    return 'error'
   } finally {
     loading.value = false
   }
 }
+
+/** 单飞复用在途请求，确保首屏兜底与无限滚动哨兵不会并发重复请求同一页。 */
+function runLoadBatch(attachedToScroll: boolean): Promise<'empty' | 'error' | 'ok'> {
+  if (activeLoadPromise) {
+    if (attachedToScroll) scrollAttachedToActiveLoad = true
+    return activeLoadPromise
+  }
+  hasStartedInitialLoad = true
+  scrollAttachedToActiveLoad = attachedToScroll
+  const task = executeLoad().finally(() => {
+    if (activeLoadPromise === task) activeLoadPromise = null
+  })
+  activeLoadPromise = task
+  return task
+}
+
+/** 首屏由挂载兜底发起且失败时的重试动作（哨兵尚未触发时独立可见）。 */
+async function retryStandaloneInitialLoad() {
+  const outcome = await runLoadBatch(false)
+  if (outcome === 'error' && !isUnmounted && !scrollAttachedToActiveLoad) {
+    standaloneInitialError.value = true
+    pendingInitialScrollError = true
+  }
+}
+
+/** 网络失败仍进入原重试状态，空页或重复页终止本轮无限滚动。 */
+async function fetchData({ done }: { done: (status: 'empty' | 'error' | 'loading' | 'ok') => void }) {
+  if (isFinished.value) {
+    done('empty')
+    return
+  }
+
+  // 若挂载兜底已失败且哨兵随后进入视口，直接移交错误态展示而不重复发请求。
+  if (pendingInitialScrollError) {
+    pendingInitialScrollError = false
+    standaloneInitialError.value = false
+    done('error')
+    return
+  }
+
+  if (activeLoadPromise) {
+    const outcome = await runLoadBatch(true)
+    if (outcome === 'error') {
+      pendingInitialScrollError = false
+      standaloneInitialError.value = false
+    }
+    done(outcome)
+    return
+  }
+
+  const outcome = await runLoadBatch(true)
+  done(outcome)
+}
+
+onMounted(() => {
+  // 筛选面板较高时 VInfiniteScroll 哨兵可能落在视口外而不触发初始 intersect，挂载后主动触发首屏加载。
+  if (hasStartedInitialLoad) return
+  void runLoadBatch(false).then(outcome => {
+    if (outcome === 'error' && !isUnmounted && !scrollAttachedToActiveLoad) {
+      standaloneInitialError.value = true
+      pendingInitialScrollError = true
+    }
+  })
+})
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+})
 </script>
 
 <template>
   <LoadingBanner v-if="!isRefreshed && !loadFailed" class="mt-12" />
+  <div v-if="standaloneInitialError" class="d-flex flex-column align-center ga-2 py-4">
+    <span class="text-body-2 text-medium-emphasis">{{ t('error.networkError') }}</span>
+    <VBtn prepend-icon="mdi-refresh" size="small" variant="tonal" @click="retryStandaloneInitialLoad">
+      {{ t('common.retry') }}
+    </VBtn>
+  </div>
   <VInfiniteScroll
     mode="intersect"
     side="end"
