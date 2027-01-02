@@ -18,13 +18,15 @@ export type SettingTabId =
 /** 设置导航左侧分组标识。 */
 export type SettingGroupId = 'core' | 'media' | 'acquisition' | 'operations'
 
-/** 页面内区块锚点定义，用于顶部快速跳转胶囊与搜索滚动定位。 */
+/** 页面内区块锚点定义，用于侧栏折叠二级快速导航与搜索滚动定位。 */
 export interface SettingSectionAnchor {
   id: string
   titleKey: string
   icon?: string
   /** 仅启用音乐功能时展示该锚点。 */
   musicOnly?: boolean
+  /** 仅启用智能助手时展示该锚点。 */
+  agentOnly?: boolean
 }
 
 /** 一级设置分类元数据定义。 */
@@ -115,9 +117,19 @@ export const SETTING_TABS: SettingTabMeta[] = [
     descriptionKey: 'settingTabs.agent.description',
     anchors: [
       { id: 'agent-overview', titleKey: 'setting.workbench.anchors.agentOverview', icon: 'mdi-toggle-switch-outline' },
-      { id: 'agent-model', titleKey: 'setting.workbench.anchors.agentModel', icon: 'mdi-brain' },
-      { id: 'agent-multimodal', titleKey: 'setting.workbench.anchors.agentMultimodal', icon: 'mdi-microphone-outline' },
-      { id: 'agent-automation', titleKey: 'setting.workbench.anchors.agentAutomation', icon: 'mdi-auto-fix' },
+      { id: 'agent-model', titleKey: 'setting.workbench.anchors.agentModel', icon: 'mdi-brain', agentOnly: true },
+      {
+        id: 'agent-multimodal',
+        titleKey: 'setting.workbench.anchors.agentMultimodal',
+        icon: 'mdi-microphone-outline',
+        agentOnly: true,
+      },
+      {
+        id: 'agent-automation',
+        titleKey: 'setting.workbench.anchors.agentAutomation',
+        icon: 'mdi-auto-fix',
+        agentOnly: true,
+      },
     ],
   },
   {
@@ -295,6 +307,18 @@ export function resolveSettingTab(value: unknown): SettingTabId | null {
 /** 根据分类 ID 获取元数据。 */
 export function getSettingTabMeta(tab: string): SettingTabMeta {
   return SETTING_TAB_MAP.get(tab as SettingTabId) ?? SETTING_TABS[0]
+}
+
+/** 按当前功能开关过滤指定分类下可见的二级区块锚点。 */
+export function getVisibleSettingAnchors(
+  tab: SettingTabId,
+  options: { musicEnabled: boolean; aiAgentEnabled: boolean },
+): SettingSectionAnchor[] {
+  return getSettingTabMeta(tab).anchors.filter(anchor => {
+    if (anchor.musicOnly && !options.musicEnabled) return false
+    if (anchor.agentOnly && !options.aiAgentEnabled) return false
+    return true
+  })
 }
 
 /** 全站设置项页内搜索索引，覆盖所有分类、卡片和关键环境变量名。 */

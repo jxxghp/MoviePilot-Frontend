@@ -6,6 +6,7 @@ import {
   SETTING_GROUPS,
   SETTING_SEARCH_INDEX,
   getSettingTabMeta,
+  getVisibleSettingAnchors,
   type SettingJumpTarget,
   type SettingSearchEntry,
   type SettingTabId,
@@ -13,6 +14,8 @@ import {
 
 const props = defineProps<{
   activeTab: SettingTabId
+  /** 当前视口所在或刚点击跳转的二级区块锚点 ID。 */
+  activeSectionId?: string
   /** 原生壳接管顶栏页签时隐藏网页端移动端切换条，避免双导航冲突。 */
   hideMobileBar?: boolean
 }>()
@@ -29,9 +32,89 @@ const globalSettingsStore = useGlobalSettingsStore()
 const searchQuery = ref('')
 const mobileSheetOpen = ref(false)
 const mobileSearchOpen = ref(false)
+const expandedTab = ref<SettingTabId | null>(props.activeTab)
+const sidebarScrollRef = ref<HTMLElement | null>(null)
 const isDesktop = computed(() => display.mdAndUp.value)
 const aiAgentEnabled = computed(() => globalSettingsStore.get('AI_AGENT_ENABLE') === true)
 const activeMeta = computed(() => getSettingTabMeta(props.activeTab))
+
+watch(
+  () => props.activeTab,
+  tab => {
+    expandedTab.value = tab
+  },
+)
+
+// 页面滚动导致二级焦点变化时，仅在侧栏内部轻推滚动条确保激活项始终可见，不干扰主页面滚动。
+watch(
+  () => [props.activeTab, props.activeSectionId, expandedTab.value] as const,
+  async () => {
+    if (!isDesktop.value) return
+    await nextTick()
+    const container = sidebarScrollRef.value
+    if (!container || typeof container.scrollBy !== 'function') return
+    const activeEl = container.querySelector<HTMLElement>('.mp-settings-subnav__item--active')
+    if (!activeEl) return
+    const cRect = container.getBoundingClientRect()
+    const eRect = activeEl.getBoundingClientRect()
+    const pad = 12
+    if (eRect.top < cRect.top + pad) {
+      container.scrollBy({ top: eRect.top - cRect.top - pad, behavior: 'smooth' })
+    } else if (eRect.bottom > cRect.bottom - pad) {
+      container.scrollBy({ top: eRect.bottom - cRect.bottom + pad, behavior: 'smooth' })
+    }
+  },
+)
+
+/** 读取指定一级分类下当前可见的二级快速导航区块。 */
+function getTabAnchors(tab: SettingTabId) {
+  return getVisibleSettingAnchors(tab, {
+    musicEnabled: isMusicEnabled(),
+    aiAgentEnabled: aiAgentEnabled.value,
+  })
+}
+
+function isTabExpanded(tab: SettingTabId) {
+  return props.activeTab === tab && expandedTab.value === tab && getTabAnchors(tab).length > 1
+}
+
+function isAnchorActive(tab: SettingTabId, anchorId: string, index: number) {
+  if (props.activeTab !== tab) return false
+  if (props.activeSectionId) return props.activeSectionId === anchorId
+  return index === 0
+}
+
+/** 切换一级分类并自动展开其二级锚点；再次点击当前分类时折叠或展开二级目录。 */
+function selectTab(tab: SettingTabId, closeMobileSheet = true) {
+  const hasSubNav = getTabAnchors(tab).length > 1
+  if (tab === props.activeTab) {
+    if (hasSubNav) {
+      expandedTab.value = expandedTab.value === tab ? null : tab
+    }
+    return
+  }
+  expandedTab.value = tab
+  emit('update:activeTab', tab)
+  if (closeMobileSheet) {
+    mobileSheetOpen.value = false
+  }
+}
+
+function selectSection(tab: SettingTabId, sectionId: string) {
+  emit('jump', { tab, sectionId })
+  mobileSheetOpen.value = false
+}
+
+function selectSearchEntry(entry: SettingSearchEntry) {
+  emit('jump', {
+    tab: entry.tab,
+    sectionId: entry.sectionId,
+    settingKey: entry.id,
+  })
+  searchQuery.value = ''
+  mobileSearchOpen.value = false
+  mobileSheetOpen.value = false
+}
 
 /** 根据关键词跨 12 个分类实时检索匹配设置项（支持中英文标题、说明与环境变量名）。 */
 const searchResults = computed(() => {
@@ -47,22 +130,6 @@ const searchResults = computed(() => {
     return haystack.includes(q)
   })
 })
-
-function selectTab(tab: SettingTabId) {
-  emit('update:activeTab', tab)
-  mobileSheetOpen.value = false
-}
-
-function selectSearchEntry(entry: SettingSearchEntry) {
-  emit('jump', {
-    tab: entry.tab,
-    sectionId: entry.sectionId,
-    settingKey: entry.id,
-  })
-  searchQuery.value = ''
-  mobileSearchOpen.value = false
-  mobileSheetOpen.value = false
-}
 </script>
 
 <template>
@@ -84,7 +151,7 @@ function selectSearchEntry(entry: SettingSearchEntry) {
         />
       </div>
 
-      <div class="mp-settings-sidebar__scroll">
+      <div ref="sidebarScrollRef" class="mp-settings-sidebar__scroll">
         <!-- 实时检索结果模式 -->
         <div v-if="searchQuery.trim()" class="mp-settings-search-results">
           <div class="mp-settings-sidebar__group-label">
@@ -109,28 +176,57 @@ function selectSearchEntry(entry: SettingSearchEntry) {
           </button>
         </div>
 
-        <!-- 默认 4 大分组导航树 -->
+        <!-- 默认 4 大分组折叠二级导航树 -->
         <nav v-else class="mp-settings-nav-groups">
           <div v-for="group in SETTING_GROUPS" :key="group.id" class="mp-settings-nav-group">
             <div class="mp-settings-sidebar__group-label">{{ t(group.titleKey) }}</div>
-            <button
-              v-for="item in group.tabs"
-              :key="item.tab"
-              type="button"
-              class="mp-settings-nav-item"
-              :class="{ 'mp-settings-nav-item--active': activeTab === item.tab }"
-              :aria-current="activeTab === item.tab ? 'page' : undefined"
-              @click="selectTab(item.tab)"
-            >
-              <VIcon :icon="item.icon" size="18" class="mp-settings-nav-item__icon" />
-              <span class="mp-settings-nav-item__label">{{ t(item.titleKey) }}</span>
-              <span
-                v-if="item.tab === 'agent' && aiAgentEnabled"
-                class="mp-settings-nav-item__dot"
-                :title="t('setting.system.aiAgentStatusEnabled')"
-                aria-hidden="true"
-              />
-            </button>
+            <div v-for="item in group.tabs" :key="item.tab" class="mp-settings-nav-node">
+              <button
+                type="button"
+                class="mp-settings-nav-item"
+                :class="{ 'mp-settings-nav-item--active': activeTab === item.tab }"
+                :aria-current="activeTab === item.tab ? 'page' : undefined"
+                :aria-expanded="
+                  activeTab === item.tab && getTabAnchors(item.tab).length > 1 ? isTabExpanded(item.tab) : undefined
+                "
+                @click="selectTab(item.tab)"
+              >
+                <VIcon :icon="item.icon" size="18" class="mp-settings-nav-item__icon" />
+                <span class="mp-settings-nav-item__label">{{ t(item.titleKey) }}</span>
+                <span
+                  v-if="item.tab === 'agent' && aiAgentEnabled"
+                  class="mp-settings-nav-item__dot"
+                  :title="t('setting.system.aiAgentStatusEnabled')"
+                  aria-hidden="true"
+                />
+                <VIcon
+                  v-if="activeTab === item.tab && getTabAnchors(item.tab).length > 1"
+                  :icon="isTabExpanded(item.tab) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                  size="16"
+                  class="mp-settings-nav-item__chevron"
+                  aria-hidden="true"
+                />
+              </button>
+
+              <div
+                v-if="isTabExpanded(item.tab)"
+                class="mp-settings-subnav"
+                role="group"
+                :aria-label="t('setting.workbench.sectionJumpAria')"
+              >
+                <button
+                  v-for="(anchor, idx) in getTabAnchors(item.tab)"
+                  :key="anchor.id"
+                  type="button"
+                  class="mp-settings-subnav__item"
+                  :class="{ 'mp-settings-subnav__item--active': isAnchorActive(item.tab, anchor.id, idx) }"
+                  :aria-current="isAnchorActive(item.tab, anchor.id, idx) ? 'location' : undefined"
+                  @click="selectSection(item.tab, anchor.id)"
+                >
+                  <span class="mp-settings-subnav__label">{{ t(anchor.titleKey) }}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </nav>
       </div>
@@ -221,21 +317,50 @@ function selectSearchEntry(entry: SettingSearchEntry) {
         <VCardText class="pa-3">
           <div v-for="group in SETTING_GROUPS" :key="group.id" class="mp-settings-nav-group">
             <div class="mp-settings-sidebar__group-label">{{ t(group.titleKey) }}</div>
-            <button
-              v-for="item in group.tabs"
-              :key="item.tab"
-              type="button"
-              class="mp-settings-nav-item mp-settings-nav-item--sheet"
-              :class="{ 'mp-settings-nav-item--active': activeTab === item.tab }"
-              @click="selectTab(item.tab)"
-            >
-              <VIcon :icon="item.icon" size="20" class="mp-settings-nav-item__icon" />
-              <span class="mp-settings-nav-item__copy">
-                <span class="mp-settings-nav-item__label">{{ t(item.titleKey) }}</span>
-                <span class="mp-settings-nav-item__desc">{{ t(item.descriptionKey) }}</span>
-              </span>
-              <VIcon v-if="activeTab === item.tab" icon="mdi-check" size="18" />
-            </button>
+            <div v-for="item in group.tabs" :key="item.tab" class="mp-settings-nav-node">
+              <button
+                type="button"
+                class="mp-settings-nav-item mp-settings-nav-item--sheet"
+                :class="{ 'mp-settings-nav-item--active': activeTab === item.tab }"
+                :aria-expanded="
+                  activeTab === item.tab && getTabAnchors(item.tab).length > 1 ? isTabExpanded(item.tab) : undefined
+                "
+                @click="selectTab(item.tab)"
+              >
+                <VIcon :icon="item.icon" size="20" class="mp-settings-nav-item__icon" />
+                <span class="mp-settings-nav-item__copy">
+                  <span class="mp-settings-nav-item__label">{{ t(item.titleKey) }}</span>
+                  <span class="mp-settings-nav-item__desc">{{ t(item.descriptionKey) }}</span>
+                </span>
+                <VIcon
+                  v-if="activeTab === item.tab && getTabAnchors(item.tab).length > 1"
+                  :icon="isTabExpanded(item.tab) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                  size="18"
+                  class="mp-settings-nav-item__chevron"
+                  aria-hidden="true"
+                />
+                <VIcon v-else-if="activeTab === item.tab" icon="mdi-check" size="18" />
+              </button>
+
+              <div
+                v-if="isTabExpanded(item.tab)"
+                class="mp-settings-subnav mp-settings-subnav--sheet"
+                role="group"
+                :aria-label="t('setting.workbench.sectionJumpAria')"
+              >
+                <button
+                  v-for="(anchor, idx) in getTabAnchors(item.tab)"
+                  :key="anchor.id"
+                  type="button"
+                  class="mp-settings-subnav__item"
+                  :class="{ 'mp-settings-subnav__item--active': isAnchorActive(item.tab, anchor.id, idx) }"
+                  :aria-current="isAnchorActive(item.tab, anchor.id, idx) ? 'location' : undefined"
+                  @click="selectSection(item.tab, anchor.id)"
+                >
+                  <span class="mp-settings-subnav__label">{{ t(anchor.titleKey) }}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </VCardText>
       </VCard>
@@ -394,12 +519,105 @@ function selectSearchEntry(entry: SettingSearchEntry) {
   white-space: nowrap;
 }
 
+.mp-settings-nav-node {
+  display: flex;
+  flex-direction: column;
+}
+
 .mp-settings-nav-item__dot {
   flex: 0 0 auto;
   block-size: 0.4375rem;
   inline-size: 0.4375rem;
   border-radius: 50%;
   background: var(--mp-success-fg);
+}
+
+.mp-settings-nav-item__chevron {
+  flex: 0 0 auto;
+  opacity: 0.8;
+}
+
+.mp-settings-subnav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin-block: 0.25rem 0.375rem;
+  margin-inline-start: 1.1875rem;
+  padding-inline-start: 0.625rem;
+
+  &::before {
+    position: absolute;
+    inset-block: 0.25rem;
+    inset-inline-start: 0;
+    inline-size: 2px;
+    border-radius: 9999px;
+    background: var(--mp-border-subtle);
+    content: '';
+  }
+
+  &--sheet {
+    margin-inline-start: 1.375rem;
+    padding-inline-start: 0.75rem;
+  }
+}
+
+.mp-settings-subnav__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  border: 0;
+  border-radius: max(0.4375rem, calc(var(--app-control-radius, 0.75rem) - 0.1875rem));
+  background: transparent;
+  color: var(--mp-muted-fg);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--mp-text-subbody);
+  font-weight: 400;
+  line-height: 1.35;
+  padding-block: 0.4375rem;
+  padding-inline: 0.625rem;
+  text-align: start;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+
+  &:hover:not(&--active) {
+    background: var(--mp-list-row-hover, rgba(var(--v-theme-on-surface), 0.05));
+    color: var(--mp-fg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mp-ring);
+    outline-offset: -2px;
+  }
+
+  &--active {
+    background: var(--mp-primary-soft);
+    color: var(--mp-primary-fg);
+    font-weight: 600;
+
+    &::before {
+      position: absolute;
+      inset-block: 0.3125rem;
+      inset-inline-start: -0.625rem;
+      inline-size: 2px;
+      border-radius: 9999px;
+      background: var(--mp-primary-fg);
+      content: '';
+    }
+  }
+}
+
+.mp-settings-subnav--sheet .mp-settings-subnav__item--active::before {
+  inset-inline-start: -0.75rem;
+}
+
+.mp-settings-subnav__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mp-settings-search-results,

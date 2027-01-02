@@ -144,6 +144,71 @@ describe('setting page', () => {
     expect(mocks.routerReplace).not.toHaveBeenCalled()
   })
 
+  it('顶部只展示分类标题与说明，并将二级快速导航收纳在当前分类下支持折叠展开', async () => {
+    mocks.route.query.tab = 'directory'
+    await renderSettingPage()
+
+    // 顶部页头仅保留与全站一致的主标题和说明，不展示面包屑或冗余横排胶囊条。
+    expect(document.querySelector('.mp-settings-anchors')).toBeNull()
+    expect(document.querySelector('.mp-settings-header__breadcrumb')).toBeNull()
+    const pageTitle = screen.getByRole('heading', { level: 1, name: '存储与目录' })
+    expect(pageTitle).toBeInTheDocument()
+    expect(pageTitle.querySelector('.text-moviepilot')).toHaveTextContent('存储与目录')
+
+    // 当前分类默认展开二级快速导航。
+    const directoryNavBtn = screen.getByRole('button', { name: '存储与目录' })
+    expect(directoryNavBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: '存储' })).toHaveAttribute('aria-current', 'location')
+    expect(screen.getByRole('button', { name: '重命名格式' })).toBeInTheDocument()
+
+    // 再次点击当前分类可折叠二级快速导航，再点一次重新展开。
+    await fireEvent.click(directoryNavBtn)
+    expect(directoryNavBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: '重命名格式' })).not.toBeInTheDocument()
+
+    await fireEvent.click(directoryNavBtn)
+    expect(directoryNavBtn).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: '重命名格式' })).toBeInTheDocument()
+
+    // 切换到其他分类后自动展开新分类二级项，并收起旧分类二级项。
+    await fireEvent.click(screen.getByRole('button', { name: '消息与通知' }))
+    await waitFor(() => expect(registeredActiveTab().value).toBe('messaging'))
+    expect(screen.queryByRole('button', { name: '重命名格式' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '通知模板' })).toBeInTheDocument()
+  })
+
+  it('页面滚动时自动同步侧栏二级快速导航的当前焦点', async () => {
+    mocks.route.query.tab = 'directory'
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => {
+      cb(0)
+      return 1
+    })
+
+    const storageSection = document.createElement('section')
+    storageSection.dataset.settingAnchor = 'storage'
+    storageSection.getBoundingClientRect = () => ({ top: -240 }) as DOMRect
+
+    const renameSection = document.createElement('section')
+    renameSection.dataset.settingAnchor = 'rename'
+    renameSection.getBoundingClientRect = () => ({ top: 100 }) as DOMRect
+
+    document.body.append(storageSection, renameSection)
+    try {
+      await renderSettingPage()
+      expect(screen.getByRole('button', { name: '存储' })).toHaveAttribute('aria-current', 'location')
+
+      window.dispatchEvent(new Event('scroll'))
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: '重命名格式' })).toHaveAttribute('aria-current', 'location')
+      })
+      expect(screen.getByRole('button', { name: '存储' })).not.toHaveAttribute('aria-current')
+    } finally {
+      storageSection.remove()
+      renameSection.remove()
+      rafSpy.mockRestore()
+    }
+  })
+
   it('等待区块渲染后滚动并短暂高亮目标', async () => {
     await renderSettingPage()
     vi.useFakeTimers()
