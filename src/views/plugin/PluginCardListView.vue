@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { useToast } from 'vue-toastification'
-import api from '@/api'
+import api, { isApiRequestCancellation, type ConnectionAwareRequestConfig } from '@/api'
 import { getApiBusinessErrorMessage } from '@/api/client'
 import { getPluginRatings } from '@/api/pluginRating'
 import {
@@ -237,9 +237,11 @@ interface MarketPage {
   total: number
   revision: string
   stale: boolean
+  refreshing?: boolean
   options?: { authors: string[]; labels: string[]; repos: string[]; updates: Plugin[] }
 }
 const marketPageSize = 20
+const MARKET_REFRESH_SYNC_MAX_ROUNDS = 6
 const marketList = ref<Plugin[]>([])
 const marketUpdates = ref<Plugin[]>([])
 const uninstalledList = computed(() => [...marketList.value, ...marketUpdates.value])
@@ -252,6 +254,8 @@ let marketRevision = ''
 let marketLoading = false
 let pendingAppend: Promise<boolean> | undefined
 let marketFilterTimer: ReturnType<typeof setTimeout> | undefined
+let marketRefreshSyncGeneration = 0
+let marketRefreshSyncController: AbortController | undefined
 const repositoryKeys = new Map<string, string>()
 
 // 两个标签共用页面滚动条，切换时分别保存和恢复各自的位置。
@@ -1353,6 +1357,7 @@ function mergeMarketMetadataIntoInstalled() {
 
 /** 安装期间隐藏对应卡片，让安装前启动的旧查询失效。 */
 function removeInstalledPluginFromMarket(pluginId: string) {
+  cancelMarketRefreshSync()
   marketWriterGeneration++
   pendingAppend = undefined
   marketLoading = false
@@ -1389,9 +1394,108 @@ function marketParams() {
   }
 }
 
+/** 取消进行中的市场后台刷新等待，避免过期筛选或离开页面后覆盖当前列表。 */
+function cancelMarketRefreshSync() {
+  marketRefreshSyncGeneration++
+  marketRefreshSyncController?.abort()
+  marketRefreshSyncController = undefined
+}
+
 /** 首屏与续页共用接口，服务端在筛选与排序之后执行分页。 */
-async function requestMarket(params: Record<string, unknown>): Promise<MarketPage> {
-  return api.get<MarketPage, MarketPage>('plugin/market/page', { params, paramsSerializer: { indexes: null } })
+async function requestMarket(
+  params: Record<string, unknown>,
+  config?: ConnectionAwareRequestConfig,
+): Promise<MarketPage> {
+  return api.get<MarketPage, MarketPage>('plugin/market/page', {
+    ...config,
+    params,
+    paramsSerializer: { indexes: null },
+  })
+}
+
+/** 补齐当前已展开页窗口的剩余分页，不混合不同快照版本的数据。 */
+async function collectMarketPages(
+  first: MarketPage,
+  params: Record<string, unknown>,
+  pages: number,
+  isCurrent: () => boolean,
+  config?: ConnectionAwareRequestConfig,
+): Promise<Plugin[] | null> {
+  const items = [...first.items]
+  while (items.length < Math.min(first.total, pages * marketPageSize) && items.length % marketPageSize === 0) {
+    const next = await requestMarket(
+      { ...params, page: items.length / marketPageSize + 1, count: marketPageSize },
+      config,
+    )
+    if (!isCurrent() || next.revision !== first.revision || !next.items.length) return null
+    items.push(...next.items)
+  }
+  return items
+}
+
+/** 提交完整市场页快照并同步已安装卡片的更新元数据。 */
+function applyMarketSnapshot(first: MarketPage, items: Plugin[], resetScroll: boolean) {
+  if (!first.options) return
+  const stale = Boolean(first.stale)
+  const refreshing = Boolean(first.refreshing)
+  mergeRatingsIntoPlugins(items)
+  applyMarketOptions(first.options)
+  marketList.value = items
+  mergeMarketMetadataIntoInstalled()
+  marketPage = Math.max(1, Math.ceil(items.length / marketPageSize))
+  marketRevision = first.revision
+  marketTotal = first.total
+  marketStale.value = stale
+  // 仍在后台刷新时暂不记入五分钟前端缓存，确保页面重新激活时能立即读取新快照。
+  marketFetchedAt = stale || refreshing ? Number.NEGATIVE_INFINITY : Date.now()
+  marketInstalledKey = getMarketInstalledKey()
+  isAppMarketLoaded.value = true
+  if (resetScroll) tabScrollPositions.market = 0
+  marketInfiniteScrollKey.value++
+}
+
+/** 已有持久化快照先展示后，静默等待服务端后台刷新完成并无缝替换为最新快照。 */
+async function syncRefreshedMarket(generation: number, params: Record<string, unknown>) {
+  const syncGeneration = ++marketRefreshSyncGeneration
+  const isCurrent = () =>
+    generation === marketWriterGeneration && syncGeneration === marketRefreshSyncGeneration && isPluginPageActive.value
+
+  for (let round = 0; round < MARKET_REFRESH_SYNC_MAX_ROUNDS; round++) {
+    if (!isCurrent()) return
+    const controller = new AbortController()
+    marketRefreshSyncController = controller
+    const requestConfig: ConnectionAwareRequestConfig = { feedback: 'silent', signal: controller.signal }
+    try {
+      const requestedPages = Math.max(1, marketPage)
+      const count = Math.min(requestedPages, 10) * marketPageSize
+      const first = await requestMarket({ ...params, page: 1, count, wait: true }, requestConfig)
+      if (!isCurrent() || !first.options) return
+      if (first.refreshing) continue
+
+      const stale = Boolean(first.stale)
+      const revisionChanged = first.revision !== marketRevision
+      if (!revisionChanged) {
+        marketStale.value = stale
+        marketFetchedAt = stale ? Number.NEGATIVE_INFINITY : Date.now()
+        return
+      }
+
+      const targetPages = Math.max(requestedPages, marketPage)
+      const items = await collectMarketPages(first, params, targetPages, isCurrent, requestConfig)
+      if (!items || !isCurrent()) return
+
+      applyMarketSnapshot(first, items, false)
+      void fillMarketViewport()
+      void getPluginMarketMetrics()
+      return
+    } catch (error) {
+      if (isApiRequestCancellation(error) || controller.signal.aborted) return
+      if (isCurrent()) console.error(error)
+      return
+    } finally {
+      if (marketRefreshSyncController === controller) marketRefreshSyncController = undefined
+    }
+  }
 }
 
 /** 静默刷新按最多 200 条分批恢复已展开窗口，不混合不同版本的目录。 */
@@ -1412,6 +1516,7 @@ async function fetchUninstalledPlugins(
   )
     return true
   clearTimeout(marketFilterTimer)
+  cancelMarketRefreshSync()
   pendingAppend = undefined
   const generation = ++marketWriterGeneration
   const params = marketParams()
@@ -1419,16 +1524,13 @@ async function fetchUninstalledPlugins(
   marketLoading = true
   marketFetchedAt = Number.NEGATIVE_INFINITY
   marketLoadError.value = false
+  let shouldSyncRefresh = false
   try {
     const count = Math.min(pages, 10) * marketPageSize
     const first = await requestMarket({ ...params, page: 1, count, force })
     if (generation !== marketWriterGeneration || !first.options) return false
-    const items = [...first.items]
-    while (items.length < Math.min(first.total, pages * marketPageSize) && items.length % marketPageSize === 0) {
-      const next = await requestMarket({ ...params, page: items.length / marketPageSize + 1, count: marketPageSize })
-      if (generation !== marketWriterGeneration || next.revision !== first.revision || !next.items.length) return false
-      items.push(...next.items)
-    }
+    const items = await collectMarketPages(first, params, pages, () => generation === marketWriterGeneration)
+    if (!items) return false
     if (manual) {
       const metrics = await getPluginMarketMetrics(items, false)
       if (generation !== marketWriterGeneration || !metrics.statistics || !metrics.ratings) {
@@ -1439,19 +1541,8 @@ async function fetchUninstalledPlugins(
       PluginRatings.value = metrics.ratings
       mergeRatingsIntoPlugins(dataList.value, metrics.ratings, true)
     }
-    mergeRatingsIntoPlugins(items)
-    applyMarketOptions(first.options)
-    marketList.value = items
-    mergeMarketMetadataIntoInstalled()
-    marketPage = Math.max(1, Math.ceil(items.length / marketPageSize))
-    marketRevision = first.revision
-    marketTotal = first.total
-    marketStale.value = first.stale
-    marketFetchedAt = first.stale ? Number.NEGATIVE_INFINITY : Date.now()
-    marketInstalledKey = getMarketInstalledKey()
-    isAppMarketLoaded.value = true
-    if (!context.silent) tabScrollPositions.market = 0
-    marketInfiniteScrollKey.value++
+    applyMarketSnapshot(first, items, !context.silent)
+    shouldSyncRefresh = Boolean(first.refreshing) && !force && isPluginPageActive.value
     return true
   } catch (error) {
     if (generation === marketWriterGeneration) marketLoadError.value = true
@@ -1461,6 +1552,7 @@ async function fetchUninstalledPlugins(
     if (generation === marketWriterGeneration) {
       marketLoading = false
       void fillMarketViewport()
+      if (shouldSyncRefresh) void syncRefreshedMarket(generation, params)
     }
   }
 }
@@ -1581,6 +1673,7 @@ watch(
   [filterForm, activeSort],
   () => {
     clearTimeout(marketFilterTimer)
+    cancelMarketRefreshSync()
     marketWriterGeneration++
     pendingAppend = undefined
     marketLoading = true
@@ -1792,10 +1885,12 @@ onActivated(() => {
 })
 
 onDeactivated(() => {
+  cancelMarketRefreshSync()
   isPluginPageActive.value = false
 })
 
 onUnmounted(() => {
+  cancelMarketRefreshSync()
   marketWriterGeneration++
   clearTimeout(marketFilterTimer)
   window.removeEventListener('resize', fillMarketViewport)

@@ -1175,6 +1175,201 @@ describe('PluginCardListView market snapshot reuse', () => {
     expect(marketRequests).toBe(2)
     await waitForRequestsToFinish()
   })
+
+  it('shows loading banner only when the initial market request is waiting on an empty snapshot', async () => {
+    const initialMarket = createDeferred<Plugin[]>()
+    await renderList({
+      installed: () => [createPlugin({ id: 'Installed', installed: true, plugin_name: '已安装插件' })],
+      market: () => initialMarket.promise,
+    })
+    expect(await screen.findByText('plugin:已安装插件')).toBeInTheDocument()
+    getHeaderConfig().modelValue.value = 'market'
+    await nextTick()
+
+    expect(screen.getByText('正在加载插件')).toBeInTheDocument()
+    initialMarket.resolve([createPlugin({ id: 'Fresh', plugin_name: '首次拉取插件' })])
+    expect(await screen.findByText('market:首次拉取插件')).toBeInTheDocument()
+    expect(screen.queryByText('正在加载插件')).not.toBeInTheDocument()
+    await waitForRequestsToFinish()
+  })
+
+  it('renders persisted market plugins immediately and silently updates after background refresh finishes', async () => {
+    const refreshedPage = createDeferred<JsonBodyType>()
+    const marketQueries: URLSearchParams[] = []
+    let ratingRequests = 0
+    await renderList({
+      installed: () => [createPlugin({ id: 'Shared', installed: true, plugin_name: '已安装共享插件' })],
+      rating: () => {
+        ratingRequests += 1
+        return {
+          NewMarket: { average_rating: 4.9, plugin_id: 'NewMarket', rating_count: 8 },
+          OldMarket: { average_rating: 4.1, plugin_id: 'OldMarket', rating_count: 2 },
+        }
+      },
+    })
+    await waitForRequestsToFinish()
+
+    server.use(
+      http.get(apiUrls.market, ({ request }) => {
+        const params = new URL(request.url).searchParams
+        marketQueries.push(params)
+        if (params.get('wait') === 'true') {
+          return refreshedPage.promise.then(payload => apiJson(payload))
+        }
+        return apiJson({
+          items: [createPlugin({ id: 'OldMarket', plugin_name: '旧缓存插件' })],
+          total: 1,
+          revision: 'rev-old',
+          stale: false,
+          refreshing: true,
+          options: {
+            authors: ['MoviePilot'],
+            labels: ['工具'],
+            repos: ['https://github.com/example/plugins'],
+            updates: [],
+          },
+        } as unknown as JsonBodyType)
+      }),
+    )
+
+    const initialRatingCount = ratingRequests
+    getHeaderConfig().modelValue.value = 'market'
+    await nextTick()
+    await mocks.keepAliveHandler?.({ silent: false, source: 'manual' })
+
+    expect(await screen.findByText('market:旧缓存插件')).toBeInTheDocument()
+    expect(screen.queryByText('正在加载插件')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('update-Shared')).toHaveTextContent('false')
+    await waitFor(() => expect(marketQueries.some(params => params.get('wait') === 'true')).toBe(true))
+
+    refreshedPage.resolve({
+      items: [createPlugin({ id: 'NewMarket', plugin_name: '刷新后新插件' })],
+      total: 1,
+      revision: 'rev-new',
+      stale: false,
+      refreshing: false,
+      options: {
+        authors: ['MoviePilot'],
+        labels: ['工具'],
+        repos: ['https://github.com/example/plugins'],
+        updates: [createPlugin({ id: 'Shared', installed: true, has_update: true, plugin_name: '已安装共享插件' })],
+      },
+    } as unknown as JsonBodyType)
+
+    expect(await screen.findByText('market:刷新后新插件')).toBeInTheDocument()
+    expect(screen.queryByText('market:旧缓存插件')).not.toBeInTheDocument()
+    expect(screen.queryByText('正在加载插件')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('update-Shared')).toHaveTextContent('true')
+    await waitFor(() => expect(ratingRequests).toBeGreaterThan(initialRatingCount + 1))
+    await waitForRequestsToFinish()
+  })
+
+  it('keeps cached market plugins visible and shows stale warning when background refresh fails', async () => {
+    const failedRefresh = createDeferred<JsonBodyType>()
+    await renderList({
+      installed: () => [createPlugin({ id: 'Installed', installed: true, plugin_name: '已安装插件' })],
+    })
+    await waitForRequestsToFinish()
+
+    server.use(
+      http.get(apiUrls.market, ({ request }) => {
+        const params = new URL(request.url).searchParams
+        if (params.get('wait') === 'true') {
+          return failedRefresh.promise.then(payload => apiJson(payload))
+        }
+        return apiJson({
+          items: [createPlugin({ id: 'CachedOnly', plugin_name: '失败后保留插件' })],
+          total: 1,
+          revision: 'rev-1',
+          stale: false,
+          refreshing: true,
+          options: { authors: [], labels: [], repos: [], updates: [] },
+        } as unknown as JsonBodyType)
+      }),
+    )
+
+    getHeaderConfig().modelValue.value = 'market'
+    await nextTick()
+    await mocks.keepAliveHandler?.({ silent: false, source: 'manual' })
+
+    expect(await screen.findByText('market:失败后保留插件')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+
+    failedRefresh.resolve({
+      items: [createPlugin({ id: 'CachedOnly', plugin_name: '失败后保留插件' })],
+      total: 1,
+      revision: 'rev-1',
+      stale: true,
+      refreshing: false,
+      options: { authors: [], labels: [], repos: [], updates: [] },
+    } as unknown as JsonBodyType)
+
+    expect(await screen.findByRole('button', { name: '重试' })).toBeInTheDocument()
+    expect(screen.getByText('market:失败后保留插件')).toBeInTheDocument()
+    await waitForRequestsToFinish()
+  })
+
+  it('discards stale background refresh sync when the user changes market filters mid-flight', async () => {
+    const staleWait = createDeferred<JsonBodyType>()
+    let waitStarted = false
+    await renderList({
+      installed: () => [createPlugin({ id: 'Installed', installed: true, plugin_name: '已安装插件' })],
+    })
+    await waitForRequestsToFinish()
+
+    server.use(
+      http.get(apiUrls.market, ({ request }) => {
+        const params = new URL(request.url).searchParams
+        if (params.get('wait') === 'true') {
+          waitStarted = true
+          return staleWait.promise.then(payload => apiJson(payload))
+        }
+        if (params.get('keyword') === '筛选目标') {
+          return apiJson({
+            items: [createPlugin({ id: 'Target', plugin_name: '筛选目标插件' })],
+            total: 1,
+            revision: 'rev-filtered',
+            stale: false,
+            refreshing: false,
+            options: { authors: [], labels: [], repos: [], updates: [] },
+          } as unknown as JsonBodyType)
+        }
+        return apiJson({
+          items: [createPlugin({ id: 'Initial', plugin_name: '初始缓存插件' })],
+          total: 1,
+          revision: 'rev-init',
+          stale: false,
+          refreshing: true,
+          options: { authors: [], labels: [], repos: [], updates: [] },
+        } as unknown as JsonBodyType)
+      }),
+    )
+
+    getHeaderConfig().modelValue.value = 'market'
+    await nextTick()
+    await mocks.keepAliveHandler?.({ silent: false, source: 'manual' })
+    expect(await screen.findByText('market:初始缓存插件')).toBeInTheDocument()
+    await waitFor(() => expect(waitStarted).toBe(true))
+
+    getHeaderConfig()
+      .appendButtons.find(button => button.dataAttr === 'market-filter-btn')
+      ?.action?.()
+    await nextTick()
+    await fireEvent.update(screen.getByRole('textbox', { name: '名称' }), '筛选目标')
+    expect(await screen.findByText('market:筛选目标插件')).toBeInTheDocument()
+
+    staleWait.resolve({
+      items: [createPlugin({ id: 'StaleResult', plugin_name: '迟到后台结果' })],
+      total: 1,
+      revision: 'rev-late',
+      stale: false,
+      refreshing: false,
+      options: { authors: [], labels: [], repos: [], updates: [] },
+    } as unknown as JsonBodyType)
+    await waitForRequestsToFinish()
+    expect(screen.getByText('market:筛选目标插件')).toBeInTheDocument()
+    expect(screen.queryByText('market:迟到后台结果')).not.toBeInTheDocument()
+  })
 })
 
 describe('PluginCardListView market filtering and pagination', () => {
