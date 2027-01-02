@@ -17,6 +17,7 @@ import {
   syncDashboardMediaServer,
   updateDashboardMediaServer,
 } from '@/utils/localLibrary'
+import { isMusicPlayItem } from '@/utils/music'
 import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
 
@@ -38,8 +39,8 @@ interface DashboardPlayingItem extends MediaServerPlayItem {
 const { readSnapshot, writeSnapshot } = useDashboardSnapshot<DashboardPlayingItem[]>('media-playing-v1')
 const currentSnapshot = readSnapshot()
 
-// 继续播放列表
-const playingList = ref<DashboardPlayingItem[]>(currentSnapshot?.value ?? [])
+// 继续播放列表（兼容旧快照或旧版后端，统一过滤音乐与音频条目）
+const playingList = ref<DashboardPlayingItem[]>((currentSnapshot?.value ?? []).filter(item => !isMusicPlayItem(item)))
 // 空结果同样是成功快照；刷新失败不能把已确认的空状态改写成首次加载失败。
 const hasSnapshot = ref(currentSnapshot !== undefined)
 const isLoading = ref(!currentSnapshot)
@@ -104,6 +105,8 @@ async function loadMediaServerSetting() {
     ])
     const boundServers = new Set(bindings.filter(item => item.bound).map(item => item.server))
     mediaServers.value = clients
+      // Navidrome 为纯音乐服务，不参与继续观看拉取。
+      .filter(server => (server.type ?? '').trim().toLowerCase() !== 'navidrome')
       .map((server, index) => ({ server, index, bound: boundServers.has(server.name) }))
       .sort((a, b) => Number(b.bound) - Number(a.bound) || a.index - b.index)
       .map(entry => entry.server)
@@ -125,7 +128,7 @@ async function loadPlayingList(server: string, count: number) {
       params: { count, server },
     })
 
-    return (result ?? []).map(item => ({ ...item, dashboardServer: server }))
+    return (result ?? []).filter(item => !isMusicPlayItem(item)).map(item => ({ ...item, dashboardServer: server }))
   } catch (e) {
     console.log(e)
 

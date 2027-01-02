@@ -174,3 +174,35 @@ export function getMusicArtistSubtitle(artist?: MusicArtistInfo): string {
   if (!artist) return ''
   return [artist.relation, artist.artist_type, artist.disambiguation].filter(Boolean).join(' · ')
 }
+
+const MUSIC_PLAY_ITEM_TYPES = new Set([
+  '音乐',
+  '音频',
+  'music',
+  'audio',
+  'musicalbum',
+  'musicartist',
+  'track',
+  'album',
+  'song',
+])
+
+/** 判断继续观看条目是否属于音乐或音频内容。 */
+export function isMusicPlayItem(
+  item?: {
+    type?: string | null
+    media_type?: string | null
+    item_type?: string | null
+    server_type?: string | null
+  } | null,
+): boolean {
+  if (!item) return false
+  if (
+    [item.type, item.media_type, item.item_type].some(value =>
+      MUSIC_PLAY_ITEM_TYPES.has((value ?? '').trim().toLowerCase()),
+    )
+  ) {
+    return true
+  }
+  return (item.server_type ?? '').trim().toLowerCase() === 'navidrome'
+}

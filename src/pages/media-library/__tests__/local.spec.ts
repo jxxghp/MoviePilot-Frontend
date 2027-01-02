@@ -2312,4 +2312,30 @@ describe('本地媒体库', () => {
       }
     }
   })
+
+  it('媒体库继续观看标签页过滤音乐、音频与 Navidrome 条目', async () => {
+    calls.get.mockImplementation((url: string) => {
+      if (url === 'mediaserver/library') return [{ id: 'movies', name: '电影' }]
+      if (url === 'mediaserver/filters') return {}
+      if (url === 'mediaserver/playing') {
+        return [
+          { item_id: 'm1', title: '继续观看电影', type: '电影', item_type: 'Movie' },
+          { item_id: 'a1', title: '床边故事', type: '音乐', item_type: 'Audio' },
+          { item_id: 'al1', title: '叶惠美', item_type: 'MusicAlbum' },
+          { item_id: 'n1', title: '七里香', server_type: 'navidrome' },
+        ]
+      }
+      return { items: [], total_count: 0, has_more: false }
+    })
+
+    await renderWithProviders(Library, {
+      initialRoute: '/media-library/local?tab=playing',
+      global: { stubs: { VScrollToTopBtn: true } },
+    })
+
+    expect(await screen.findByText('继续观看电影')).toBeTruthy()
+    expect(screen.queryByText('床边故事')).toBeNull()
+    expect(screen.queryByText('叶惠美')).toBeNull()
+    expect(screen.queryByText('七里香')).toBeNull()
+  })
 })

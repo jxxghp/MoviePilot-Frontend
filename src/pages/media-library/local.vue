@@ -41,6 +41,7 @@ import {
   mediaServerResource,
   type LibrarySettings,
 } from '@/utils/localLibrary'
+import { isMusicPlayItem } from '@/utils/music'
 
 /** 媒体源内的单条视音频或字幕轨道结构。 */
 interface MediaStream {
@@ -1557,7 +1558,8 @@ async function fetchRootPage(id: number): Promise<boolean> {
       params: { server, count: shelf.value === 'playing' ? 100 : pageSize, page: next + 1 },
     })
     if (sequence !== id) return false
-    const added = appendPosters(rows ?? [])
+    const visibleRows = shelf.value === 'playing' ? (rows ?? []).filter(item => !isMusicPlayItem(item)) : (rows ?? [])
+    const added = appendPosters(visibleRows)
     totalCount.value = items.value.length
     next++
     more.value = shelf.value === 'favorites' && (rows?.length ?? 0) === pageSize && added > 0
