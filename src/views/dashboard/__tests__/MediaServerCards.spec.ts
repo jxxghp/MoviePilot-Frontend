@@ -477,4 +477,67 @@ describe('dashboard media server cards', () => {
     expect(await screen.findByText('继续观看 A')).toBeInTheDocument()
     expect(screen.getByText('继续观看 B')).toBeInTheDocument()
   })
+
+  it('filters out music items from live playing responses, skips navidrome servers, and cleans cached snapshots', async () => {
+    const pendingRefresh = deferred<Array<{ name: string; type: string }>>()
+    const storageKey = 'MP_DASHBOARD_SNAPSHOT_V1:7:media-playing-v1'
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        savedAt: Date.now(),
+        value: [
+          {
+            id: 'stale-song',
+            title: '旧快照音乐',
+            type: '音乐',
+            item_type: 'Audio',
+            dashboardServer: 'HomeEmby',
+          },
+          {
+            id: 'stale-movie',
+            title: '旧快照电影',
+            type: '电影',
+            item_type: 'Movie',
+            dashboardServer: 'HomeEmby',
+          },
+        ],
+      }),
+    )
+
+    mocks.apiGet.mockImplementation((url: string, options?: { params?: { server?: string } }) => {
+      if (url === 'mediaserver/clients') return pendingRefresh.promise
+      if (url === 'mediaserver/playing') {
+        expect(options?.params?.server).toBe('HomeEmby')
+        return [
+          { id: 'live-song', title: '实时音乐', type: '音乐', item_type: 'Audio' },
+          { id: 'live-album', title: '实时专辑', item_type: 'MusicAlbum' },
+          { id: 'live-navi', title: '实时 Navidrome', server_type: 'navidrome' },
+          { id: 'live-movie', title: '实时电影', type: '电影', item_type: 'Movie' },
+        ]
+      }
+      throw new Error(`Unexpected GET ${url}`)
+    })
+
+    await renderWithProviders(keepAliveHarness(MediaServerPlaying), {
+      initialState: { user: { userID: 7 } },
+    })
+
+    // 刷新前即刻过滤旧缓存里的音乐条目，不闪烁展示
+    expect(screen.getByText('旧快照电影')).toBeInTheDocument()
+    expect(screen.queryByText('旧快照音乐')).not.toBeInTheDocument()
+
+    pendingRefresh.resolve([
+      { name: 'Navidrome', type: 'navidrome' },
+      { name: 'HomeEmby', type: 'emby' },
+    ])
+
+    expect(await screen.findByText('实时电影')).toBeInTheDocument()
+    expect(screen.queryByText('实时音乐')).not.toBeInTheDocument()
+    expect(screen.queryByText('实时专辑')).not.toBeInTheDocument()
+    expect(screen.queryByText('实时 Navidrome')).not.toBeInTheDocument()
+    expect(mocks.apiGet).not.toHaveBeenCalledWith(
+      'mediaserver/playing',
+      expect.objectContaining({ params: expect.objectContaining({ server: 'Navidrome' }) }),
+    )
+  })
 })
