@@ -90,8 +90,17 @@ function initializeClient(instance: AxiosInstance | DataApiClient) {
       /^(site(?:\/|$)|subscribe(?:\/|$)|system\/(env|setting)(?:\/|$))/.test(path) &&
       isApiResponse(response.data) &&
       response.data.success
-    )
-      invalidateSharedData(path.startsWith('subscribe') ? 'media-status' : 'configuration')
+    ) {
+      if (path.startsWith('subscribe')) {
+        invalidateSharedData('media-status')
+      } else if (/^system\/setting\/MediaServers(?:\/|$)/.test(path)) {
+        // 媒体服务器配置变更会直接改变入库归属和可播放状态，需同时失效配置与媒体状态快照。
+        invalidateSharedData('configuration')
+        invalidateSharedData('media-status')
+      } else {
+        invalidateSharedData('configuration')
+      }
+    }
     return response
   })
   instance.interceptors.request.use(config => {
