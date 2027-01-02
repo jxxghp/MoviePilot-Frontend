@@ -1685,7 +1685,7 @@ button.subscribe-card-mobile-state:active {
     min-block-size: 0 !important;
   }
 
-  :global(html[data-glass-color-scheme='dark']) .subscribe-card {
+  html[data-glass-color-scheme='dark'] .subscribe-card {
     --subscribe-mobile-media-base: #17181c;
     --subscribe-mobile-placeholder-bg: linear-gradient(145deg, #22242b 0%, #121317 100%);
     --subscribe-mobile-divider: rgba(255, 255, 255, 0.075);
@@ -1702,7 +1702,7 @@ button.subscribe-card-mobile-state:active {
     border-color: rgba(255, 255, 255, 0.085);
   }
 
-  :global(html[data-theme='glass']) .subscribe-card {
+  html[data-theme='glass'] .subscribe-card {
     --subscribe-mobile-dock-bg: var(--mp-card-dock-bg);
 
     border-color: var(--glass-border);

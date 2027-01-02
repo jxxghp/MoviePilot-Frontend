@@ -2832,7 +2832,7 @@ function onDragStartPlugin(evt: { oldIndex?: number; item?: HTMLElement }) {
 }
 
 .plugin-card-list-view--app-shell,
-:global(.layout-wrapper.layout-app-shell) .plugin-card-list-view--fab-clearance {
+.layout-wrapper.layout-app-shell .plugin-card-list-view--fab-clearance {
   padding-block-end: 1rem;
 }
 

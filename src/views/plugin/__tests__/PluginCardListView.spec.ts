@@ -8,6 +8,7 @@ import { getActiveRequestsCount, setNavigatingState } from '@/utils/requestOptim
 import { fireEvent, screen, waitFor, within } from '@testing-library/vue'
 import { server } from '@tests/support/msw/server'
 import { renderWithProviders } from '@tests/support/render'
+import { compileSfcStyleSelectors } from '@tests/support/sfcStyles'
 import { HttpResponse, http, type JsonBodyType } from 'msw'
 import { apiFailureJson, apiJson } from '@tests/support/msw/response'
 import { computed, defineComponent, h, nextTick, unref, type ComputedRef, type PropType, type Ref } from 'vue'
@@ -3138,5 +3139,16 @@ describe('PluginCardListView folders and persistence', () => {
     })
     await waitForRequestsToFinish()
     expect(screen.getByLabelText('market-count-Beta')).toHaveTextContent('90')
+  })
+})
+
+describe('PluginCardListView scoped styles', () => {
+  it('keeps app-shell clearance rules scoped to .plugin-card-list-view--fab-clearance instead of bare layout shell', () => {
+    const scopeId = 'data-v-plugin-card-list'
+    const selectors = compileSfcStyleSelectors('src/views/plugin/PluginCardListView.vue', scopeId)
+
+    expect(selectors).toContain(`.plugin-card-list-view--app-shell[${scopeId}]`)
+    expect(selectors).toContain(`.layout-wrapper.layout-app-shell .plugin-card-list-view--fab-clearance[${scopeId}]`)
+    expect(selectors).not.toContain('.layout-wrapper.layout-app-shell')
   })
 })
