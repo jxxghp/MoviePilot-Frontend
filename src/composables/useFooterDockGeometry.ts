@@ -5,7 +5,11 @@ import type { AgentHostDock, AgentHostRect } from '@/types/agentHost'
  * 会让 Dock 整体 `visibility: hidden` 的根元素属性（见 Footer.vue 样式），
  * 属性变化不改变尺寸，ResizeObserver 收不到，需要单独观察。
  */
-const DOCK_HIDING_ROOT_ATTRIBUTES = ['data-theme-customizer-open', 'data-agent-assistant-open']
+const DOCK_HIDING_ROOT_ATTRIBUTES = [
+  'data-theme-customizer-open',
+  'data-agent-assistant-open',
+  'data-global-search-open',
+]
 
 const geometry = shallowRef<AgentHostDock | null>(null)
 

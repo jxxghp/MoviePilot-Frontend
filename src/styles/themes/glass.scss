@@ -872,6 +872,7 @@ html[data-theme='glass'] {
   }
 
   :where(.search-desktop-activator, .search-header, .file-list__toolbar) .search-native-input::placeholder,
+  .search-desktop-activator .search-trigger-placeholder:not(.search-trigger-placeholder--filled),
   .transfer-history-desktop-search input::placeholder {
     color: var(--glass-control-placeholder-color);
   }
