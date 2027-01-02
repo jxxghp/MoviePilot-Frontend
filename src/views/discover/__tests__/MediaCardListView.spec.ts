@@ -509,4 +509,168 @@ describe('MediaCardListView', () => {
     expect(await screen.findByRole('article', { name: '媒体卡片 在途请求结果' })).toBeInTheDocument()
     expect(requests[0].searchParams.get('page')).toBe('1')
   })
+
+  it('loads the first page on mount even when a tall filter panel keeps VInfiniteScroll out of the viewport (#1084)', async () => {
+    setScrollHeight(() => 900)
+    const requestedPages: string[] = []
+    server.use(
+      http.get(LIST_URL, ({ request }) => {
+        const page = new URL(request.url).searchParams.get('page') ?? ''
+        requestedPages.push(page)
+        return apiJson([createMediaInfo({ media_id: `guo-${page}`, title: `国创第${page}页` })])
+      }),
+    )
+
+    // 模拟高筛选栏将 VInfiniteScroll 哨兵顶出视口，挂载时不会主动触发 @load。
+    const NonIntersectingInfiniteScrollStub = defineComponent({
+      name: 'VInfiniteScroll',
+      props: {
+        items: { type: Array as PropType<MediaInfo[]>, default: () => [] },
+        margin: { type: Number, required: true },
+      },
+      emits: ['load'],
+      setup(props, { emit, slots }) {
+        const status = ref<'empty' | 'error' | 'idle' | 'loading'>('idle')
+        function load() {
+          status.value = 'loading'
+          emit('load', {
+            done(nextStatus: InfiniteScrollStatus) {
+              status.value = nextStatus === 'ok' ? 'idle' : nextStatus
+            },
+          })
+        }
+        return () =>
+          h('section', { 'aria-label': '媒体无限列表', 'data-margin': String(props.margin) }, [
+            h('output', { 'aria-label': '媒体无限列表状态' }, status.value),
+            slots.default?.(),
+            h('button', { 'aria-label': '触发媒体列表加载', onClick: load, type: 'button' }, '加载更多'),
+          ])
+      },
+    })
+
+    await renderWithProviders(MediaCardListView, {
+      props: { apipath: LIST_PATH, params: { mtype: 'guo' } },
+      global: {
+        stubs: {
+          LoadingBanner: LoadingBannerStub,
+          MediaCard: MediaCardStub,
+          NoDataFound: NoDataFoundStub,
+          ProgressiveCardGrid: ProgressiveCardGridStub,
+          VInfiniteScroll: NonIntersectingInfiniteScrollStub,
+        },
+      },
+    })
+
+    expect(await screen.findByRole('article', { name: '媒体卡片 国创第1页' })).toBeInTheDocument()
+    expect(requestedPages).toEqual(['1'])
+
+    // 首屏加载完成后滚动触底继续请求第 2 页
+    await fireEvent.click(screen.getByRole('button', { name: '触发媒体列表加载' }))
+    expect(await screen.findByRole('article', { name: '媒体卡片 国创第2页' })).toBeInTheDocument()
+    expect(requestedPages).toEqual(['1', '2'])
+  })
+
+  it('shows empty state and skips duplicate requests when off-screen initial load returns empty (#1084)', async () => {
+    setScrollHeight(() => 900)
+    let calls = 0
+    server.use(
+      http.get(LIST_URL, () => {
+        calls += 1
+        return apiJson([])
+      }),
+    )
+
+    const NonIntersectingInfiniteScrollStub = defineComponent({
+      name: 'VInfiniteScroll',
+      props: {
+        items: { type: Array as PropType<MediaInfo[]>, default: () => [] },
+        margin: { type: Number, required: true },
+      },
+      emits: ['load'],
+      setup(props, { emit, slots }) {
+        const status = ref<'empty' | 'error' | 'idle' | 'loading'>('idle')
+        function load() {
+          status.value = 'loading'
+          emit('load', {
+            done(nextStatus: InfiniteScrollStatus) {
+              status.value = nextStatus === 'ok' ? 'idle' : nextStatus
+            },
+          })
+        }
+        return () =>
+          h('section', { 'aria-label': '媒体无限列表', 'data-margin': String(props.margin) }, [
+            h('output', { 'aria-label': '媒体无限列表状态' }, status.value),
+            slots.default?.(),
+            h('button', { 'aria-label': '触发媒体列表加载', onClick: load, type: 'button' }, '加载更多'),
+          ])
+      },
+    })
+
+    await renderWithProviders(MediaCardListView, {
+      props: { apipath: LIST_PATH },
+      global: {
+        stubs: {
+          LoadingBanner: LoadingBannerStub,
+          MediaCard: MediaCardStub,
+          NoDataFound: NoDataFoundStub,
+          ProgressiveCardGrid: ProgressiveCardGridStub,
+          VInfiniteScroll: NonIntersectingInfiniteScrollStub,
+        },
+      },
+    })
+
+    expect(await screen.findByRole('region', { name: '媒体列表空态' })).toBeInTheDocument()
+    expect(screen.queryByText('正在加载媒体列表')).not.toBeInTheDocument()
+    expect(calls).toBe(1)
+
+    // 哨兵随后进入视口时直接结束无限滚动，不再重复请求第 1 页
+    await fireEvent.click(screen.getByRole('button', { name: '触发媒体列表加载' }))
+    await waitFor(() => expect(screen.getByRole('status', { name: '媒体无限列表状态' })).toHaveTextContent('empty'))
+    expect(calls).toBe(1)
+  })
+
+  it('shows standalone retry when off-screen initial load fails and recovers on click (#1084)', async () => {
+    setScrollHeight(() => 900)
+    let attempts = 0
+    server.use(
+      http.get(LIST_URL, () => {
+        attempts += 1
+        if (attempts === 1) return HttpResponse.json({ detail: 'failed' }, { status: 500 })
+        return apiJson([createMediaInfo({ title: '哨兵外首载重试成功' })])
+      }),
+    )
+
+    const NonIntersectingInfiniteScrollStub = defineComponent({
+      name: 'VInfiniteScroll',
+      props: {
+        items: { type: Array as PropType<MediaInfo[]>, default: () => [] },
+        margin: { type: Number, required: true },
+      },
+      emits: ['load'],
+      setup(_props, { slots }) {
+        return () => h('section', { 'aria-label': '媒体无限列表' }, [slots.default?.()])
+      },
+    })
+
+    const user = userEvent.setup()
+    await renderWithProviders(MediaCardListView, {
+      props: { apipath: LIST_PATH },
+      global: {
+        stubs: {
+          LoadingBanner: LoadingBannerStub,
+          MediaCard: MediaCardStub,
+          NoDataFound: NoDataFoundStub,
+          ProgressiveCardGrid: ProgressiveCardGridStub,
+          VInfiniteScroll: NonIntersectingInfiniteScrollStub,
+        },
+      },
+    })
+
+    const retryBtn = await screen.findByRole('button', { name: '重试' })
+    expect(screen.queryByText('正在加载媒体列表')).not.toBeInTheDocument()
+    await user.click(retryBtn)
+
+    expect(await screen.findByRole('article', { name: '媒体卡片 哨兵外首载重试成功' })).toBeInTheDocument()
+    expect(attempts).toBe(2)
+  })
 })
