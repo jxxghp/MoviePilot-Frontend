@@ -18,7 +18,6 @@ import {
   sessionPermissions,
   type UserPermissions,
 } from '@/utils/permission'
-import { LOCAL_SERVER } from '@/utils/localLibrary'
 import { loadRemoteComponentFromModule, type RemoteModule } from '@/utils/federationLoader'
 import { usePluginStyleLease } from '@/composables/usePluginStyleLease'
 import type { MfaMethod } from '@/types/auth'
@@ -621,17 +620,6 @@ async function afterLogin(defaultPath: RouteLocationRaw) {
   }
 }
 
-/** 仅缺少普通菜单时，用本次刚签发的凭证核对分库成员，核对成功前不保存登录态。 */
-async function canEnterLocalLibrary(token: string): Promise<boolean> {
-  if (!token || authStore.token) return false
-  const clients = await api.get<unknown>('mediaserver/clients', {
-    headers: { Authorization: `Bearer ${token}` },
-    feedback: 'silent',
-    timeout: 8000,
-  })
-  return Array.isArray(clients) && clients.some(client => client?.type === 'local' && client.name === LOCAL_SERVER)
-}
-
 // 处理登录成功
 async function handleLoginSuccess(response: PassKeyFinishResponse) {
   const userPayload: userState = {
@@ -644,22 +632,10 @@ async function handleLoginSuccess(response: PassKeyFinishResponse) {
   }
 
   const userPermissions = buildUserPermissionContext(userPayload.superUser, userPayload.permissions)
-
-  // 登录前的媒体库可见性可能来自上一个账号，不能据此决定新成员的落点。
-  const firstMenu = filterMenusByPermission(navMenus.value, userPermissions).find(
-    menu => menu.to !== '/media-library/local',
-  )
-  let defaultPath = firstMenu?.to
+  const firstMenu = filterMenusByPermission(navMenus.value, userPermissions)[0]
   if (!firstMenu) {
-    const generation = loginAttemptGeneration
-    const allowed =
-      (userPermissions.is_superuser || userPermissions.library) && (await canEnterLocalLibrary(response.access_token))
-    if (!isPageActive || !isCurrentLoginAttempt(generation) || authStore.token) return
-    if (!allowed) {
-      errorMessage.value = t('login.noPermission')
-      return
-    }
-    defaultPath = '/media-library/local'
+    errorMessage.value = t('login.noPermission')
+    return
   }
 
   const authPayLoad: authState = {
@@ -673,7 +649,7 @@ async function handleLoginSuccess(response: PassKeyFinishResponse) {
   authStore.$persist?.()
   userStore.$persist?.()
 
-  await afterLogin(defaultPath || '/apps')
+  await afterLogin(firstMenu.to || '/apps')
 }
 
 async function requestPasswordLogin(signal: AbortSignal): Promise<PassKeyFinishResponse> {
