@@ -121,15 +121,15 @@ const iconPath = computed(() => {
   color: rgba(248, 250, 252, 0.32);
 }
 
-:global(.v-theme--dark) .mp-art-fallback--landscape {
+.v-theme--dark .mp-art-fallback--landscape {
   background: linear-gradient(145deg, #22242b 0%, #121317 100%);
 }
 
-:global(.v-theme--dark) .mp-art-fallback--landscape::after {
+.v-theme--dark .mp-art-fallback--landscape::after {
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.1) 0%, rgba(10, 12, 16, 0.46) 100%);
 }
 
-:global(.v-theme--dark) .mp-art-fallback--landscape .mp-art-fallback__icon {
+.v-theme--dark .mp-art-fallback--landscape .mp-art-fallback__icon {
   color: rgba(248, 250, 252, 0.3);
 }
 </style>
