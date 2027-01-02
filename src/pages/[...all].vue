@@ -29,23 +29,21 @@ function goBack() {
 
 <template>
   <main class="mp-error-page" aria-labelledby="mp-error-page-heading">
-    <div class="mp-error-page__ambient mp-error-page__ambient--one" aria-hidden="true" />
-    <div class="mp-error-page__ambient mp-error-page__ambient--two" aria-hidden="true" />
-
     <section class="mp-error-page__shell">
       <RouterLink to="/" class="mp-error-page__brand" :aria-label="t('notFound.homeButton')">
-        <span class="mp-error-page__brand-badge">
-          <ThemeLogoMark class="mp-error-page__logo" decorative />
-        </span>
+        <ThemeLogoMark class="mp-error-page__logo" decorative />
         <span class="mp-error-page__brand-name">MoviePilot</span>
       </RouterLink>
 
-      <div class="mp-error-page__card">
-        <div class="mp-error-page__topline" aria-hidden="true" />
-
+      <div class="mp-error-page__content">
         <h1 id="mp-error-page-heading" class="sr-only">404 · {{ t('notFound.title') }}</h1>
 
-        <NoDataFound error-code="404" :error-title="t('notFound.title')" :error-description="t('notFound.description')">
+        <NoDataFound
+          variant="not-found"
+          error-code="404"
+          :error-title="t('notFound.title')"
+          :error-description="t('notFound.description')"
+        >
           <template v-if="requestedPath" #meta>
             <div class="mp-error-page__path" :title="requestedPath">
               <svg class="mp-error-page__path-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -79,87 +77,47 @@ function goBack() {
 
 <style scoped>
 .mp-error-page {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   inline-size: 100%;
   min-block-size: 100dvh;
-  padding: clamp(1rem, 4vw, 2.5rem);
-  overflow: hidden;
-  background: var(--mp-err-page-bg, var(--mp-bg));
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  background: var(--mp-bg);
   color: var(--mp-fg);
-  isolation: isolate;
-}
-
-.mp-error-page__ambient {
-  position: absolute;
-  z-index: -1;
-  border-radius: 999px;
-  opacity: var(--mp-err-ambient-opacity, 1);
-  pointer-events: none;
-}
-
-.mp-error-page__ambient--one {
-  inset-block-start: -18rem;
-  inset-inline-start: -14rem;
-  inline-size: 38rem;
-  block-size: 38rem;
-  background: radial-gradient(circle, rgba(var(--v-theme-primary, var(--mp-primary-rgb)), 0.15), transparent 68%);
-}
-
-.mp-error-page__ambient--two {
-  inset-inline-end: -14rem;
-  inset-block-end: -22rem;
-  inline-size: 40rem;
-  block-size: 40rem;
-  background: radial-gradient(circle, rgba(var(--v-theme-info, var(--mp-info-rgb)), 0.12), transparent 66%);
 }
 
 .mp-error-page__shell {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.75rem;
   min-inline-size: 0;
   inline-size: 100%;
-  max-inline-size: 34rem;
+  max-inline-size: 32rem;
 }
 
 .mp-error-page__brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.625rem;
-  padding: 0.375rem 0.875rem 0.375rem 0.5rem;
-  border: 1px solid var(--mp-err-brand-border, var(--mp-border));
-  border-radius: 999px;
-  background: var(--mp-err-brand-bg, var(--mp-card));
-  box-shadow: var(--mp-err-brand-shadow, var(--app-surface-shadow));
-  color: var(--mp-fg);
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: var(--app-control-radius, 0.5rem);
+  background: transparent;
+  color: var(--mp-muted-fg);
   text-decoration: none;
-  transition:
-    border-color 0.2s ease,
-    transform 0.2s ease;
+  transition: color 0.18s ease;
 }
 
 .mp-error-page__brand:hover {
-  border-color: var(--mp-primary-border);
-  transform: translateY(-1px);
+  color: var(--mp-fg);
 }
 
 .mp-error-page__brand:focus-visible {
   outline: 2px solid var(--mp-ring);
   outline-offset: 2px;
-}
-
-.mp-error-page__brand-badge {
-  display: inline-grid;
-  inline-size: 1.85rem;
-  block-size: 1.85rem;
-  border-radius: 999px;
-  background: var(--mp-primary-soft);
-  place-items: center;
 }
 
 .mp-error-page__logo {
@@ -172,55 +130,30 @@ function goBack() {
   letter-spacing: -0.01em;
 }
 
-.mp-error-page__card {
-  position: relative;
-  overflow: hidden;
+.mp-error-page__content {
   min-inline-size: 0;
   inline-size: 100%;
-  padding: clamp(0.5rem, 2vw, 1.25rem);
-  border: var(--mp-err-card-border, var(--app-surface-border));
-  border-radius: var(--app-surface-radius, 1.25rem);
-  background: var(--mp-err-card-bg, var(--mp-card));
-  box-shadow: var(--mp-err-card-shadow, var(--app-surface-shadow));
-  backdrop-filter: var(--mp-err-card-filter, none);
-  -webkit-backdrop-filter: var(--mp-err-card-filter, none);
-}
-
-.mp-error-page__topline {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 18%;
-  block-size: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(var(--v-theme-primary, var(--mp-primary-rgb)), 0.72),
-    transparent
-  );
-  opacity: 0.75;
-  pointer-events: none;
 }
 
 .mp-error-page__path {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   min-inline-size: 0;
   max-inline-size: 100%;
-  padding: 0.375rem 0.75rem;
-  border: 1px solid var(--mp-border);
-  border-radius: var(--app-control-radius, 0.75rem);
-  background: var(--mp-muted);
-  color: var(--mp-muted-fg);
-  font-size: var(--mp-text-subbody);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mp-faint);
+  font-size: var(--mp-text-caption);
   line-height: 1.4;
 }
 
 .mp-error-page__path-icon {
   flex: none;
-  inline-size: 0.9375rem;
-  block-size: 0.9375rem;
-  opacity: 0.78;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  opacity: 0.8;
 }
 
 .mp-error-page__path-text {
@@ -232,7 +165,7 @@ function goBack() {
 }
 
 .mp-error-page__footer {
-  margin: 0;
+  margin: 0.25rem 0 0;
   color: var(--mp-faint);
   font-size: var(--mp-text-caption);
   font-variant-numeric: tabular-nums;
@@ -254,12 +187,5 @@ function goBack() {
   .mp-error-page__action {
     flex: 1 1 8.5rem;
   }
-}
-</style>
-
-<style>
-html[data-theme='plain'][data-color-scheme='dark'] {
-  --mp-err-brand-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --mp-err-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 </style>

@@ -455,8 +455,9 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 .library-search-empty {
   display: grid;
   justify-items: center;
-  gap: 0.5rem;
-  padding: 3rem 1rem;
-  color: rgb(var(--v-theme-on-surface-variant));
+  gap: 0.625rem;
+  padding: 3.5rem 1rem;
+  color: var(--mp-muted-fg);
+  text-align: center;
 }
 </style>

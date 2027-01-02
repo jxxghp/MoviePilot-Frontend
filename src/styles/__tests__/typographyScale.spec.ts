@@ -124,8 +124,7 @@ describe('全站字号序列与根字号缩放契约', () => {
       const content = readFileSync(resolve(root, file), 'utf8')
       for (const match of content.matchAll(FONT_SIZE_DECL_PATTERN)) {
         const value = match[1].trim()
-        // 允许 404 页背景装饰水印与矢量品牌徽标缩放例外
-        if (file === 'src/components/states/NoDataFound.vue' && value === 'clamp(4.25rem, 11vw, 5.5rem)') continue
+        // 允许 404 页矢量品牌徽标缩放例外
         if (file === 'src/pages/[...all].vue' && value === '0.45rem') continue
         if (!ALLOWED_VALUE_PATTERNS.some(pattern => pattern.test(value))) {
           violations.push(`${file}: ${value}`)
