@@ -196,14 +196,6 @@
       "count": 1
     }
   },
-  "src/composables/useDynamicHeaderTab.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    },
-    "sonarjs/no-dead-store": {
-      "count": 1
-    }
-  },
   "src/composables/useMediaSubscribe.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2

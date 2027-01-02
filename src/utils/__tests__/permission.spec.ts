@@ -25,7 +25,7 @@ describe('permission utilities', () => {
     expect(sessionPermissions()).toEqual(DEFAULT_PERMISSIONS)
     expect(canLoadMediaSources(false, sessionPermissions({}))).toBe(false)
     expect(canLoadMediaSources(true, sessionPermissions({}))).toBe(true)
-    expect(canLoadMediaSources(false, sessionPermissions({ agent: true }))).toBe(false)
+    expect(canLoadMediaSources(false, sessionPermissions({ library: true }))).toBe(false)
     for (const role of ['search', 'manage', 'subscribe', 'discovery']) {
       expect(canLoadMediaSources(false, sessionPermissions({ [role]: true }))).toBe(true)
     }
