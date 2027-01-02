@@ -99,6 +99,16 @@ describe('API application wiring', () => {
     await module.default.post('system/env', {})
     await getSharedData('configuration:env', loader)
     expect(loader).toHaveBeenCalledTimes(2)
+
+    const statusLoader = vi.fn(async () => ({ server: 'Emby' }))
+    await getSharedData('media-status:movie-1', statusLoader)
+    await module.default.post('system/setting/MediaServers', [])
+    await getSharedData('media-status:movie-1', statusLoader)
+    expect(statusLoader).toHaveBeenCalledTimes(2)
+
+    await module.default.post('mediaserver/local-libraries', { action: 'save' })
+    await getSharedData('media-status:movie-1', statusLoader)
+    expect(statusLoader).toHaveBeenCalledTimes(3)
   })
 
   it('向 window 暴露插件最终 payload 客户端，而内部默认导出数据客户端', async () => {

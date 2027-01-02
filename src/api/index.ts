@@ -87,11 +87,23 @@ function initializeClient(instance: AxiosInstance | DataApiClient) {
     if (
       method &&
       !['get', 'head', 'options'].includes(method) &&
-      /^(site(?:\/|$)|subscribe(?:\/|$)|system\/(env|setting)(?:\/|$))/.test(path) &&
+      /^(site(?:\/|$)|subscribe(?:\/|$)|mediaserver\/local-libraries(?:\/|$)|system\/(env|setting)(?:\/|$))/.test(path) &&
       isApiResponse(response.data) &&
       response.data.success
-    )
-      invalidateSharedData(path.startsWith('subscribe') ? 'media-status' : 'configuration')
+    ) {
+      if (path.startsWith('subscribe')) {
+        invalidateSharedData('media-status')
+      } else if (
+        /^mediaserver\/local-libraries(?:\/|$)/.test(path) ||
+        /^system\/setting\/MediaServers(?:\/|$)/.test(path)
+      ) {
+        // 媒体服务器与本地媒体库配置变更会直接改变入库归属和可播放状态，需同时失效配置与媒体状态快照。
+        invalidateSharedData('configuration')
+        invalidateSharedData('media-status')
+      } else {
+        invalidateSharedData('configuration')
+      }
+    }
     return response
   })
   instance.interceptors.request.use(config => {

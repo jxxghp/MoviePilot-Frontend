@@ -41,7 +41,8 @@ import {
 import { useGlobalSettingsStore } from '@/stores'
 import { openMediaServerItem, openDoubanApp } from '@/utils/appDeepLink'
 import { openSharedDialog } from '@/composables/useSharedDialog'
-import { isLocalServer } from '@/utils/localLibrary'
+import { listMediaServerClients } from '@/api/mediaServer'
+import { hasLocalLibrary, isLocalServer, LOCAL_SERVER } from '@/utils/localLibrary'
 import { getDisplayImageUrl, getTmdbImageUrl } from '@/utils/imageUtils'
 import {
   getMediaSubscribeId,
@@ -506,14 +507,93 @@ async function loadEpisodeExists() {
   }
 }
 
+// 归一化媒体标题用于比对本地媒体库搜索结果
+function normalizeLocalMatchTitle(value?: string | null): string {
+  return (value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s·:：\-—_'"‘’“”.,!?！？()（）[\]【】]+/g, '')
+}
+
+// 当后端仍返回已停用外部服务器缓存时，按片名、年份和类型从内置本地媒体库兜底解析唯一条目
+async function resolveLocalLibraryFallback(
+  staleServer: string,
+): Promise<{ disabled: boolean; itemId: string; server: string } | null> {
+  if (!staleServer || isLocalServer(staleServer)) return null
+  try {
+    const clients = await listMediaServerClients()
+    const serverEnabled = clients.some(client => client.name === staleServer)
+    if (serverEnabled) return null
+    const localClient = clients.find(client => isLocalServer(client.name, client.type))
+    if (!localClient) return { disabled: true, itemId: '', server: '' }
+    const title = (mediaDetail.value.title || mediaProps.title || '').trim()
+    if (!title) return { disabled: true, itemId: '', server: '' }
+    const mediaType = mediaDetail.value.type || mediaProps.type
+    const expectedTypes = mediaType === '电影' ? ['电影'] : mediaType === '电视剧' ? ['电视剧'] : ['电影', '电视剧']
+    const items = await api.get<Array<{ id?: string | number; item_id?: string | number; title?: string; year?: string | number; type?: string; server?: string }>>(
+      'mediaserver/search',
+      {
+        feedback: 'silent',
+        params: {
+          keyword: title,
+          type: expectedTypes,
+          server: localClient.name || LOCAL_SERVER,
+          limit: 10,
+        },
+      },
+    )
+    if (!Array.isArray(items) || !items.length) return { disabled: true, itemId: '', server: '' }
+    const targetTitles = new Set(
+      [mediaDetail.value.title, mediaDetail.value.original_title, mediaProps.title]
+        .map(normalizeLocalMatchTitle)
+        .filter(Boolean),
+    )
+    const targetYear = String(mediaDetail.value.year || mediaProps.year || '').trim()
+    const matched = items.filter(item => {
+      const id = String(item.item_id ?? item.id ?? '').trim()
+      if (!id) return false
+      if (mediaType && item.type && item.type !== mediaType) return false
+      const itemTitle = normalizeLocalMatchTitle(item.title)
+      if (!itemTitle || !targetTitles.has(itemTitle)) return false
+      if (targetYear && item.year && String(item.year).trim() !== targetYear) return false
+      return true
+    })
+    if (matched.length === 1) {
+      const hit = matched[0]
+      return {
+        disabled: true,
+        itemId: String(hit.item_id ?? hit.id ?? '').trim(),
+        server: hit.server || localClient.name || LOCAL_SERVER,
+      }
+    }
+    return { disabled: true, itemId: '', server: '' }
+  } catch {
+    return null
+  }
+}
+
 // 查询当前媒体是否已入库（数据库）
 async function checkExists() {
   if (!canBrowse.value) return
   try {
     const result = await getMediaStatus(mediaDetail.value)
     if (result.legacyFailures?.exists) throw new Error(result.legacyFailures.exists)
-    existsItemId.value = result.item_id || ''
-    existsServer.value = result.server || ''
+    let nextItemId = result.item_id || ''
+    let nextServer = result.server || ''
+    if (nextItemId && nextServer && !isLocalServer(nextServer) && hasLocalLibrary.value) {
+      const fallback = await resolveLocalLibraryFallback(nextServer)
+      if (fallback?.disabled) {
+        nextItemId = fallback.itemId
+        nextServer = fallback.server
+      }
+    }
+    if (existsItemId.value !== nextItemId || existsServer.value !== nextServer) {
+      playEpisodeIds.value = {}
+      playEpisodeSeason.value = null
+      playEpisodeIdsFailed.value = false
+    }
+    existsItemId.value = nextItemId
+    existsServer.value = nextServer
   } catch (error) {
     if (!isApiRequestCancellation(error)) console.error(error)
   }
@@ -994,7 +1074,14 @@ function requestNativePlayback(itemId: string, title: string, season?: number, e
 }
 
 /** 按入库来源解析电影或单集，Web 播放始终携带来源进入 MP 播放器。 */
-async function playMediaServerItem(itemId: string, title: string, season?: number, episode?: number, server?: string) {
+async function playMediaServerItem(
+  itemId: string,
+  title: string,
+  season?: number,
+  episode?: number,
+  server?: string,
+  allowLocalFallback = true,
+) {
   if (!canBrowse.value) return
   if (requestNativePlayback(itemId, title, season, episode, server)) return
   try {
@@ -1015,6 +1102,19 @@ async function playMediaServerItem(itemId: string, title: string, season?: numbe
       server,
     })
   } catch (error) {
+    if (allowLocalFallback && server && !isLocalServer(server) && season === undefined && episode === undefined) {
+      const fallback = await resolveLocalLibraryFallback(server)
+      if (fallback?.disabled) {
+        existsItemId.value = fallback.itemId
+        existsServer.value = fallback.server
+        playEpisodeIds.value = {}
+        playEpisodeSeason.value = null
+        if (fallback.itemId && fallback.server) {
+          await playMediaServerItem(fallback.itemId, title, season, episode, fallback.server, false)
+          return
+        }
+      }
+    }
     console.error(error)
     const message = getApiBusinessErrorMessage(error)
     $toast.error(message ? `获取播放链接失败：${message}！` : '获取播放链接失败！')
@@ -1040,7 +1140,7 @@ async function openPlayEpisodePicker() {
 }
 
 // 一次读取媒体服务器原生季集号和对应单集 ID，避免剧集组排序造成错配。
-async function loadPlayableEpisodeIds() {
+async function loadPlayableEpisodeIds(allowLocalFallback = true) {
   if (!hasPlayAction.value) return
   const requestId = ++playEpisodeIdsRequestId
   playEpisodeIdsLoading.value = true
@@ -1051,10 +1151,31 @@ async function loadPlayableEpisodeIds() {
       params: { itemid: existsItemId.value, ...(existsServer.value ? { server: existsServer.value } : {}) },
     })
     if (requestId === playEpisodeIdsRequestId) {
-      playEpisodeIds.value = result || {}
-      playEpisodeIdsFailed.value = !Object.keys(result || {}).length
+      const normalized = result || {}
+      if (!Object.keys(normalized).length && allowLocalFallback && existsServer.value && !isLocalServer(existsServer.value)) {
+        const fallback = await resolveLocalLibraryFallback(existsServer.value)
+        if (fallback?.disabled && fallback.itemId && fallback.server) {
+          existsItemId.value = fallback.itemId
+          existsServer.value = fallback.server
+          await loadPlayableEpisodeIds(false)
+          return
+        }
+      }
+      playEpisodeIds.value = normalized
+      playEpisodeIdsFailed.value = !Object.keys(normalized).length
     }
   } catch (error) {
+    if (allowLocalFallback && existsServer.value && !isLocalServer(existsServer.value)) {
+      const fallback = await resolveLocalLibraryFallback(existsServer.value)
+      if (fallback?.disabled && requestId === playEpisodeIdsRequestId) {
+        existsItemId.value = fallback.itemId
+        existsServer.value = fallback.server
+        if (fallback.itemId && fallback.server) {
+          await loadPlayableEpisodeIds(false)
+          return
+        }
+      }
+    }
     console.error(error)
     if (requestId === playEpisodeIdsRequestId) playEpisodeIdsFailed.value = true
   } finally {

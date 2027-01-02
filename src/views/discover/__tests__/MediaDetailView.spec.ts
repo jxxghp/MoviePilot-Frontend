@@ -811,6 +811,94 @@ describe('MediaDetailView detail and actions', () => {
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('获取播放链接失败！'))
     expect(mocks.openMediaServerItem).not.toHaveBeenCalled()
   })
+
+  it('falls back to local library playback when movie status points to a disabled external server', async () => {
+    server.use(
+      mediaPlayHandler('emby-movie-1', { message: '未配置媒体服务器', success: false }),
+      http.get('http://localhost/api/v1/mediaserver/clients', () =>
+        apiJson([{ name: 'MoviePilot Local', type: 'local' }]),
+      ),
+      http.get('http://localhost/api/v1/mediaserver/search', ({ request }) => {
+        expect(new URL(request.url).searchParams.get('server')).toBe('MoviePilot Local')
+        return apiJson([
+          {
+            id: 'local-movie-99',
+            item_id: 'local-movie-99',
+            title: '详情测试电影',
+            year: '2026',
+            type: '电影',
+            server: 'MoviePilot Local',
+          },
+        ])
+      }),
+      http.get(mediaApiUrls.play('local-movie-99'), ({ request }) => {
+        expect(new URL(request.url).searchParams.get('server')).toBe('MoviePilot Local')
+        return apiJson({
+          item_id: 'local-movie-99',
+          server_id: 'MoviePilot Local',
+          server_type: 'local',
+          url: '/media-library/play?item=local-movie-99',
+        })
+      }),
+    )
+    await renderDetail({
+      existsResponse: { data: { item: { id: 'emby-movie-1', server: 'Emby' } }, success: true },
+    })
+
+    await fireEvent.click(await screen.findByRole('button', { name: /在线播放/ }))
+
+    await waitFor(() =>
+      expect(mocks.routerPush).toHaveBeenCalledWith({
+        path: '/media-library/play',
+        query: { item: 'local-movie-99' },
+      }),
+    )
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('falls back to local library episodes when TV status points to a disabled external server', async () => {
+    const media = createSubscribeTv({ media_id: '9309', tmdb_id: 9309, title: '哈利·波特', year: '2026' })
+    server.use(
+      mediaRemoteExistsHandler({ 1: [1] }),
+      http.get('http://localhost/api/v1/mediaserver/clients', () =>
+        apiJson([{ name: 'MoviePilot Local', type: 'local' }]),
+      ),
+      http.get('http://localhost/api/v1/mediaserver/search', () =>
+        apiJson([
+          {
+            id: 'local-tv-9309',
+            item_id: 'local-tv-9309',
+            title: '哈利·波特',
+            year: '2026',
+            type: '电视剧',
+            server: 'MoviePilot Local',
+          },
+        ]),
+      ),
+      http.get('http://localhost/api/v1/mediaserver/episodes', ({ request }) => {
+        const params = new URL(request.url).searchParams
+        if (params.get('server') === 'Emby') {
+          return HttpResponse.json({ detail: '未找到已入库电视剧' }, { status: 404 })
+        }
+        expect(params.get('itemid')).toBe('local-tv-9309')
+        expect(params.get('server')).toBe('MoviePilot Local')
+        return apiJson({ 1: { 1: 'local-ep-1' } })
+      }),
+      tmdbSeasonEpisodesHandler(9309, 1, [
+        createTmdbEpisode({ episode_number: 1, name: '魔法石', season_number: 1 }),
+      ]),
+    )
+    await renderDetail({
+      media,
+      existsResponse: { data: { item: { id: 'emby-tv-9309', server: 'Emby' } }, success: true },
+      type: '电视剧',
+    })
+
+    await fireEvent.click(await screen.findByRole('button', { name: /在线播放/ }))
+
+    expect(await screen.findByText('魔法石')).toBeVisible()
+    expect(screen.queryByText(/没有可播放的已入库剧集/)).toBeNull()
+  })
 })
 
 describe('MediaDetailView subscriptions, seasons, and episode groups', () => {
