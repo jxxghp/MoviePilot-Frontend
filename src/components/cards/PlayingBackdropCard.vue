@@ -24,10 +24,10 @@ const imageLoaded = ref(false)
 // 图片是否加载失败
 const imageLoadError = ref(false)
 
-// 当前卡片是否存在可用实图地址（缺失封面或加载失败时直接渲染语义降级卡面，不回退暗灰占位图）。
+// 当前卡片是否存在可用实图地址（缺失封面或加载失败时直接渲染暗色质感底面）。
 const hasImageSource = computed(() => Boolean(props.media?.image) && !imageLoadError.value)
 
-// 真实剧照是否已完成加载；仅真实剧照就绪后才启用全铺深色遮罩与白字模式。
+// 真实剧照是否已完成加载；实图就绪后退出外层玻璃采样并启用压暗遮罩。
 const hasRealImage = computed(() => hasImageSource.value && imageLoaded.value)
 
 watch(
@@ -69,6 +69,15 @@ const progressHint = computed(() => {
   return '继续上次进度'
 })
 
+// 无剧照时根据媒体类型提供克制的暗色占位图标。
+const fallbackIcon = computed(() => {
+  const rawType = (props.media?.type || '').trim().toLowerCase()
+  if (rawType === '电影' || rawType === 'movie') return 'mdi-movie-open-outline'
+  if (rawType === '电视剧' || rawType === 'series' || rawType === 'episode') return 'mdi-television-classic'
+  if (rawType === '音乐' || rawType === 'music' || rawType === 'audio') return 'mdi-music-note-outline'
+  return 'mdi-play-box-outline'
+})
+
 // 计算图片代理地址。
 const imageUrl = computed(() => {
   const image = props.media?.image || ''
@@ -90,7 +99,7 @@ function imageLoadHandler() {
 }
 
 /**
- * 标记封面加载失败并切换到语义无图降级态。
+ * 标记封面加载失败并切换到暗色质感占位态。
  */
 function imageErrorHandler() {
   imageLoaded.value = false
@@ -143,9 +152,9 @@ const nativeCardMenu = computed(() =>
           @keyup.enter="goPlay"
           @keyup.space="goPlay"
         >
-          <!-- 无剧照或加载前渲染独立语义降级底面，避免嵌套 VCard 透明规则抹掉卡面对比度。 -->
+          <!-- 无剧照或加载前渲染暗色微质感底面，避免刺眼亮色或彩色渐变破坏影院卡片一致性。 -->
           <div v-if="!hasRealImage" class="playing-card__fallback" aria-hidden="true">
-            <VIcon icon="mdi-play-box-outline" size="30" class="playing-card__fallback-icon" />
+            <VIcon :icon="fallbackIcon" size="30" class="playing-card__fallback-icon" />
           </div>
 
           <!-- 媒体服务器图片统一采用匿名 CORS，避免同一代理资源分裂为两种请求与缓存模式；Safari 普通 dev 可能重复请求，PWA 下由图片缓存路由统一处理。 -->
@@ -166,35 +175,39 @@ const nativeCardMenu = computed(() =>
             </template>
           </VImg>
 
-          <div v-if="hasRealImage" class="playing-card__scrim" />
-          <div v-if="hasRealImage" class="playing-card__bottom-scrim" />
+          <div v-if="hasRealImage" class="playing-card__scrim" aria-hidden="true" />
 
           <div class="playing-card__percent num">
             {{ progressLabel }}
           </div>
 
-          <div class="playing-card__play" aria-hidden="true">
-            <VIcon icon="mdi-play" size="26" />
-          </div>
+          <div class="playing-card__footer">
+            <div class="playing-card__footer-row">
+              <div class="playing-card__content">
+                <div class="playing-card__title">
+                  {{ props.media?.title }}
+                </div>
+                <div class="playing-card__subtitle">
+                  {{ subtitleText }}
+                </div>
+                <div class="playing-card__meta">
+                  <span>{{ progressHint }}</span>
+                  <span v-if="props.media?.server_type" class="playing-card__server">
+                    {{ props.media.server_type }}
+                  </span>
+                </div>
+              </div>
 
-          <div class="playing-card__content">
-            <div class="playing-card__title">
-              {{ props.media?.title }}
+              <!-- 对齐 App 继续观看卡片：紧凑半透暗色播放徽标落在右下信息行旁，不遮挡剧照主体。 -->
+              <div class="playing-card__play" aria-hidden="true">
+                <VIcon icon="mdi-play" size="13" class="playing-card__play-icon" />
+              </div>
             </div>
-            <div class="playing-card__subtitle">
-              {{ subtitleText }}
-            </div>
-            <div class="playing-card__meta">
-              <span>{{ progressHint }}</span>
-              <span v-if="props.media?.server_type" class="playing-card__server">
-                {{ props.media.server_type }}
-              </span>
-            </div>
-          </div>
 
-          <div class="playing-card__progress" aria-hidden="true">
-            <div class="playing-card__progress-track">
-              <div class="playing-card__progress-bar" :style="{ inlineSize: `${progressValue}%` }" />
+            <div class="playing-card__progress" aria-hidden="true">
+              <div class="playing-card__progress-track">
+                <div class="playing-card__progress-bar" :style="{ inlineSize: `${progressValue}%` }" />
+              </div>
             </div>
           </div>
         </VCard>
@@ -212,58 +225,51 @@ const nativeCardMenu = computed(() =>
 }
 
 .playing-card {
-  --playing-card-fallback-bg: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--mp-primary-soft) 45%, var(--mp-muted)) 0%,
-    var(--mp-muted) 100%
-  );
-  --playing-card-fallback-border: var(--mp-border);
-  --playing-card-fallback-icon-opacity: 0.36;
-  --playing-card-percent-bg: var(--mp-surface);
-  --playing-card-percent-border: var(--mp-border);
-
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--mp-border);
-  background: var(--mp-card);
-  color: var(--mp-fg);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #16181f;
+  color: var(--mp-on-media);
   cursor: pointer;
   isolation: isolate;
 }
 
-/* 浅色玻璃下补强无图卡面静态托底，防止底层高对比壁纸干扰卡片标题、图标与进度文字。 */
-:global(html[data-theme='glass'][data-glass-color-scheme='light'] .playing-card) {
-  --playing-card-fallback-bg: linear-gradient(
-    145deg,
-    color-mix(in srgb, rgb(var(--v-theme-primary)) 8%, rgba(255, 255, 255, 0.92)) 0%,
-    rgba(248, 250, 252, 0.88) 100%
-  );
-  --playing-card-fallback-border: rgba(15, 23, 42, 0.14);
-  --playing-card-fallback-icon-opacity: 0.48;
-  --playing-card-percent-bg: rgba(255, 255, 255, 0.92);
-  --playing-card-percent-border: rgba(15, 23, 42, 0.14);
+.playing-card::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
 }
 
-.playing-card--has-image {
-  color: var(--mp-on-media);
-}
-
+/* 暗色哑光微纹理底面：无彩色渐变，以深炭底色叠加细腻微点纹理与顶缘暗光，统一有图与无图质感。 */
 .playing-card__fallback {
   position: absolute;
   inset: 0;
   z-index: 0;
-  border: 1px solid var(--playing-card-fallback-border);
   border-radius: inherit;
-  background: var(--playing-card-fallback-bg);
+  background-color: #16181f;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.045) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(255, 255, 255, 0.025) 0.75px, transparent 0.75px);
+  background-position:
+    0 0,
+    5px 5px;
+  background-size: 10px 10px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -36px 48px rgba(0, 0, 0, 0.28);
   pointer-events: none;
 }
 
 .playing-card__fallback-icon {
   position: absolute;
-  color: var(--mp-muted-fg);
-  inset-block-start: 14px;
-  inset-inline-start: 16px;
-  opacity: var(--playing-card-fallback-icon-opacity);
+  color: rgba(248, 250, 252, 0.16);
+  inset-block-start: 28%;
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
 }
 
 .playing-card__image {
@@ -278,7 +284,7 @@ const nativeCardMenu = computed(() =>
 }
 
 .playing-card__image :deep(.v-img__img) {
-  filter: saturate(0.96) brightness(0.92);
+  filter: saturate(0.98) brightness(0.94);
   opacity: 0;
   transform: scale(1.01);
   transition:
@@ -291,198 +297,172 @@ const nativeCardMenu = computed(() =>
 }
 
 .playing-card--hovering .playing-card__image :deep(.v-img__img) {
-  transform: scale(1.05);
+  transform: scale(1.04);
 }
 
-.playing-card__scrim,
-.playing-card__bottom-scrim {
+/* 仅对剧照下半部分施加克制暗罩托底文字与进度条，保留上半画面通透感。 */
+.playing-card__scrim {
   position: absolute;
   inset: 0;
-  pointer-events: none;
   z-index: 1;
-}
-
-.playing-card__scrim {
-  background:
-    linear-gradient(90deg, rgba(13, 14, 17, 0.24) 0%, rgba(13, 14, 17, 0.04) 48%, rgba(13, 14, 17, 0.28) 100%),
-    linear-gradient(180deg, rgba(13, 14, 17, 0.08) 0%, rgba(13, 14, 17, 0) 42%);
-}
-
-.playing-card__bottom-scrim {
-  background: var(--mp-media-scrim);
+  background: linear-gradient(180deg, rgba(11, 14, 20, 0) 28%, rgba(11, 14, 20, 0.56) 66%, rgba(11, 14, 20, 0.86) 100%);
+  pointer-events: none;
 }
 
 .playing-card__percent,
-.playing-card__play,
-.playing-card__content,
-.playing-card__progress {
+.playing-card__footer {
   position: absolute;
   z-index: 2;
 }
 
-/* 无剧照态采用静态语义胶囊，不在父级玻璃卡内叠第二层 backdrop-filter。 */
 .playing-card__percent {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--playing-card-percent-border);
+  min-inline-size: 2.5rem;
+  block-size: 1.375rem;
+  padding-inline: 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  background: var(--playing-card-percent-bg);
-  block-size: 1.625rem;
-  color: var(--mp-muted-fg);
-  font-size: var(--mp-text-caption);
+  background: rgba(11, 14, 20, 0.52);
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-micro);
   font-weight: 600;
-  inline-size: 3.25rem;
-  inset-block-start: 12px;
-  inset-inline-end: 12px;
+  inset-block-start: 10px;
+  inset-inline-end: 10px;
 }
 
 .playing-card--has-image .playing-card__percent {
-  border-color: rgba(248, 250, 252, 0.22);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  background: rgba(15, 23, 42, 0.56);
-  color: var(--mp-on-media);
+  border-color: rgba(248, 250, 252, 0.2);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  background: rgba(11, 14, 20, 0.56);
 }
 
-.playing-card__play {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--mp-primary-border);
-  border-radius: 50%;
-  background: var(--mp-primary-soft);
-  block-size: 2.5rem;
-  color: var(--mp-primary-fg);
-  inline-size: 2.5rem;
-  inset-block-end: 46px;
-  inset-inline-end: 18px;
-  transition:
-    background-color 0.2s ease,
-    transform 0.2s ease;
+.playing-card__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4375rem;
+  inset-block-end: 10px;
+  inset-inline: 12px;
+  min-inline-size: 0;
 }
 
-.playing-card--hovering .playing-card__play {
-  transform: scale(1.06);
-}
-
-.playing-card--has-image .playing-card__play {
-  border-color: transparent;
-  background: rgba(248, 250, 252, 0.92);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.24);
-  color: rgb(11, 15, 20);
-}
-
-.playing-card--has-image.playing-card--hovering .playing-card__play {
-  background: var(--mp-on-media);
+.playing-card__footer-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.625rem;
+  min-inline-size: 0;
 }
 
 .playing-card__content {
-  inset-block-end: 18px;
-  inset-inline: 16px 66px;
+  flex: 1 1 auto;
   min-inline-size: 0;
 }
 
 .playing-card--has-image .playing-card__content {
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.52);
 }
 
 .playing-card__title {
   overflow: hidden;
-  color: var(--mp-fg);
-  font-size: var(--mp-text-title);
+  color: var(--mp-on-media);
+  font-size: var(--mp-text-body);
   font-weight: 600;
   letter-spacing: 0;
-  line-height: 1.25;
+  line-height: 1.28;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.playing-card--has-image .playing-card__title {
-  color: var(--mp-on-media);
 }
 
 .playing-card__subtitle {
   overflow: hidden;
-  margin-block-start: 0.25rem;
-  color: var(--mp-muted-fg);
+  margin-block-start: 0.125rem;
+  color: var(--mp-on-media-muted);
   font-size: var(--mp-text-caption);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.playing-card--has-image .playing-card__subtitle {
-  color: var(--mp-on-media-muted);
 }
 
 .playing-card__meta {
   display: flex;
   overflow: hidden;
   align-items: center;
-  justify-content: space-between;
-  margin-block-start: 0.4375rem;
-  color: var(--mp-muted-fg);
-  font-size: var(--mp-text-caption);
-  gap: 0.625rem;
+  gap: 0.5rem;
+  margin-block-start: 0.25rem;
+  color: rgba(248, 250, 252, 0.66);
+  font-size: var(--mp-text-micro);
   line-height: 1.2;
   white-space: nowrap;
 }
 
-.playing-card--has-image .playing-card__meta {
-  color: var(--mp-on-media-muted);
-}
-
 .playing-card__server {
   overflow: hidden;
-  max-inline-size: 6rem;
+  max-inline-size: 5.5rem;
+  opacity: 0.85;
   text-overflow: ellipsis;
   text-transform: uppercase;
 }
 
+/* 对齐 App 24px 轻质暗色半透播放圆标，克制融于画面不喧宾夺主。 */
+.playing-card__play {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mp-on-media);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.playing-card__play-icon {
+  transform: translateX(0.5px);
+}
+
+.playing-card--has-image .playing-card__play {
+  border-color: rgba(255, 255, 255, 0.24);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.36);
+}
+
+.playing-card--hovering .playing-card__play {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.06);
+}
+
+.playing-card--has-image.playing-card--hovering .playing-card__play {
+  background: rgba(0, 0, 0, 0.54);
+}
+
 .playing-card__progress {
-  inset-block-end: 6px;
-  inset-inline: 16px;
+  inline-size: 100%;
 }
 
 .playing-card__progress-track {
   overflow: hidden;
   border-radius: 999px;
-  background: var(--mp-input);
-  block-size: 0.3125rem;
-}
-
-.playing-card--has-image .playing-card__progress-track {
-  background: rgba(255, 255, 255, 24%);
+  background: rgba(255, 255, 255, 0.24);
+  block-size: 0.1875rem;
 }
 
 .playing-card__progress-bar {
   border-radius: inherit;
-  background: rgb(var(--v-theme-success));
+  background: rgba(255, 255, 255, 0.94);
   block-size: 100%;
-  min-inline-size: 0.5rem;
+  min-inline-size: 0.25rem;
   transition: inline-size 0.25s ease;
-}
-
-.playing-card--has-image .playing-card__progress-bar {
-  background: linear-gradient(90deg, rgb(var(--v-theme-success)) 0%, rgba(255, 255, 255, 92%) 100%);
-}
-
-@media (max-width: 600px) {
-  .playing-card__content {
-    inset-inline-end: 58px;
-  }
-
-  .playing-card__title {
-    font-size: var(--mp-text-title);
-  }
-
-  .playing-card__play {
-    block-size: 2.25rem;
-    inline-size: 2.25rem;
-    inset-inline-end: 16px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

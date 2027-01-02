@@ -287,6 +287,8 @@ const siblingPage = ref(1)
 const siblingTotal = ref(0)
 const siblingHasMore = ref(false)
 const siblingEpisodeStripRef = ref<HTMLElement | null>(null)
+const seasonsStripRef = ref<HTMLElement | null>(null)
+const castStripRef = ref<HTMLElement | null>(null)
 
 // 全局浮动音乐播放状态（切页与离开详情后仍继续播放并保留悬浮控制条）
 const { playing: audioPlaying, isCurrentTrack: isCurrentGlobalAudioTrack } = useGlobalAudioPlayer()
@@ -931,63 +933,187 @@ const detailChildTotalPages = computed(() =>
 const siblingTotalPages = computed(() => calcTotalPages(siblingTotal.value, siblingPage.value, siblingHasMore.value))
 
 type EpisodeStripKey = 'series' | 'season' | 'sibling'
+type HorizontalStripKey = EpisodeStripKey | 'seasons' | 'cast'
+interface StripScrollState {
+  atStart: boolean
+  atEnd: boolean
+  canScrollLeft: boolean
+  canScrollRight: boolean
+  scrolling: boolean
+}
+
 const STRIP_EDGE_THRESHOLD = 8
-const stripEdges = reactive<Record<EpisodeStripKey, { atStart: boolean; atEnd: boolean }>>({
-  series: { atStart: false, atEnd: false },
-  season: { atStart: false, atEnd: false },
-  sibling: { atStart: false, atEnd: false },
+const STRIP_SCROLL_IDLE_MS = 1500
+const stripScrollTimers: Partial<Record<HorizontalStripKey, ReturnType<typeof setTimeout>>> = {}
+const stripResizeObservers: Partial<Record<HorizontalStripKey, ResizeObserver>> = {}
+const stripEdges = reactive<Record<HorizontalStripKey, StripScrollState>>({
+  series: { atStart: true, atEnd: true, canScrollLeft: false, canScrollRight: false, scrolling: false },
+  season: { atStart: true, atEnd: true, canScrollLeft: false, canScrollRight: false, scrolling: false },
+  sibling: { atStart: true, atEnd: true, canScrollLeft: false, canScrollRight: false, scrolling: false },
+  seasons: { atStart: true, atEnd: true, canScrollLeft: false, canScrollRight: false, scrolling: false },
+  cast: { atStart: true, atEnd: true, canScrollLeft: false, canScrollRight: false, scrolling: false },
 })
 
+const hasSeriesPrevPage = computed(() => episodesPage.value > 1)
+const hasSeriesNextPage = computed(() => episodesHasMore.value || episodesPage.value < episodesTotalPages.value)
 const showSeriesPrevArrow = computed(
-  () => !episodesLoading.value && episodesPage.value > 1 && stripEdges.series.atStart,
+  () => !episodesLoading.value && (stripEdges.series.canScrollLeft || hasSeriesPrevPage.value),
 )
 const showSeriesNextArrow = computed(
-  () =>
-    !episodesLoading.value &&
-    (episodesHasMore.value || episodesPage.value < episodesTotalPages.value) &&
-    stripEdges.series.atEnd,
-)
-const showSeasonPrevArrow = computed(
-  () => !detailChildLoading.value && detailChildPage.value > 1 && stripEdges.season.atStart,
-)
-const showSeasonNextArrow = computed(
-  () =>
-    !detailChildLoading.value &&
-    (detailChildHasMore.value || detailChildPage.value < detailChildTotalPages.value) &&
-    stripEdges.season.atEnd,
-)
-const showSiblingPrevArrow = computed(
-  () => !siblingLoading.value && siblingPage.value > 1 && stripEdges.sibling.atStart,
-)
-const showSiblingNextArrow = computed(
-  () =>
-    !siblingLoading.value &&
-    (siblingHasMore.value || siblingPage.value < siblingTotalPages.value) &&
-    stripEdges.sibling.atEnd,
+  () => !episodesLoading.value && (stripEdges.series.canScrollRight || hasSeriesNextPage.value),
 )
 
-/** 根据横向单集容器当前滚动偏移刷新左右顶点状态，用于控制边缘翻页箭头显隐。 */
-function syncStripEdge(key: EpisodeStripKey, el: HTMLElement | null) {
+const hasSeasonPrevPage = computed(() => detailChildPage.value > 1)
+const hasSeasonNextPage = computed(
+  () => detailChildHasMore.value || detailChildPage.value < detailChildTotalPages.value,
+)
+const showSeasonPrevArrow = computed(
+  () => !detailChildLoading.value && (stripEdges.season.canScrollLeft || hasSeasonPrevPage.value),
+)
+const showSeasonNextArrow = computed(
+  () => !detailChildLoading.value && (stripEdges.season.canScrollRight || hasSeasonNextPage.value),
+)
+
+const hasSiblingPrevPage = computed(() => siblingPage.value > 1)
+const hasSiblingNextPage = computed(() => siblingHasMore.value || siblingPage.value < siblingTotalPages.value)
+const showSiblingPrevArrow = computed(
+  () => !siblingLoading.value && (stripEdges.sibling.canScrollLeft || hasSiblingPrevPage.value),
+)
+const showSiblingNextArrow = computed(
+  () => !siblingLoading.value && (stripEdges.sibling.canScrollRight || hasSiblingNextPage.value),
+)
+
+const showSeasonsPrevArrow = computed(() => stripEdges.seasons.canScrollLeft)
+const showSeasonsNextArrow = computed(() => stripEdges.seasons.canScrollRight)
+const showCastPrevArrow = computed(() => stripEdges.cast.canScrollLeft)
+const showCastNextArrow = computed(() => stripEdges.cast.canScrollRight)
+
+/** 解析横向滑轨键对应的 DOM 容器。 */
+function getStripElement(key: HorizontalStripKey): HTMLElement | null {
+  switch (key) {
+    case 'series':
+      return seriesEpisodeStripRef.value
+    case 'season':
+      return seasonEpisodeStripRef.value
+    case 'sibling':
+      return siblingEpisodeStripRef.value
+    case 'seasons':
+      return seasonsStripRef.value
+    case 'cast':
+      return castStripRef.value
+  }
+}
+
+/** 标记滑轨处于滚动活跃期，参考推荐榜单组件在滚动时短暂保持左右切换按钮可见。 */
+function markStripScrolling(key: HorizontalStripKey) {
+  stripEdges[key].scrolling = true
+  const existing = stripScrollTimers[key]
+  if (existing) clearTimeout(existing)
+  stripScrollTimers[key] = setTimeout(() => {
+    stripEdges[key].scrolling = false
+    delete stripScrollTimers[key]
+  }, STRIP_SCROLL_IDLE_MS)
+}
+
+/** 监听横向滑轨尺寸变化（如侧栏折叠/展开）并及时更新左右按钮显隐。 */
+function observeStripElement(key: HorizontalStripKey, el: HTMLElement | null) {
+  stripResizeObservers[key]?.disconnect()
+  delete stripResizeObservers[key]
+  if (!el || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(() => {
+    syncStripEdge(key, el)
+  })
+  observer.observe(el)
+  stripResizeObservers[key] = observer
+}
+
+/** 清理全部滑轨滚动计时器与尺寸观察器。 */
+function cleanupStripResources() {
+  for (const key of Object.keys(stripScrollTimers) as HorizontalStripKey[]) {
+    const timer = stripScrollTimers[key]
+    if (timer) clearTimeout(timer)
+    delete stripScrollTimers[key]
+    stripEdges[key].scrolling = false
+  }
+  for (const key of Object.keys(stripResizeObservers) as HorizontalStripKey[]) {
+    stripResizeObservers[key]?.disconnect()
+    delete stripResizeObservers[key]
+  }
+}
+
+/** 根据横向滑轨当前滚动偏移与总宽刷新左右可滚动状态。 */
+function syncStripEdge(key: HorizontalStripKey, el: HTMLElement | null) {
   if (!el) {
-    stripEdges[key].atStart = false
-    stripEdges[key].atEnd = false
+    stripEdges[key].atStart = true
+    stripEdges[key].atEnd = true
+    stripEdges[key].canScrollLeft = false
+    stripEdges[key].canScrollRight = false
     return
   }
   const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
-  stripEdges[key].atStart = el.scrollLeft <= STRIP_EDGE_THRESHOLD
-  stripEdges[key].atEnd = maxScroll <= STRIP_EDGE_THRESHOLD || el.scrollLeft >= maxScroll - STRIP_EDGE_THRESHOLD
+  const atStart = el.scrollLeft <= STRIP_EDGE_THRESHOLD
+  const atEnd = maxScroll <= STRIP_EDGE_THRESHOLD || el.scrollLeft >= maxScroll - STRIP_EDGE_THRESHOLD
+  stripEdges[key].atStart = atStart
+  stripEdges[key].atEnd = atEnd
+  stripEdges[key].canScrollLeft = !atStart
+  stripEdges[key].canScrollRight = maxScroll > STRIP_EDGE_THRESHOLD && !atEnd
 }
 
-/** 处理横向单集列表滚动事件并刷新对应滑轨的左右顶点状态。 */
-function onEpisodeStripScroll(key: EpisodeStripKey, event: Event) {
+/** 处理横向滑轨滚动事件并刷新左右切换按钮状态。 */
+function onEpisodeStripScroll(key: HorizontalStripKey, event: Event) {
   syncStripEdge(key, event.currentTarget as HTMLElement | null)
+  markStripScrolling(key)
 }
 
-/** 窗口尺寸变化时重算各横向单集滑轨的左右顶点状态。 */
+/** 按当前可视宽度向左或向右平滑翻一屏，已抵边界时无缝衔接单集列表的后端上下页。 */
+function slideHorizontalStrip(key: HorizontalStripKey, next: boolean) {
+  const el = getStripElement(key)
+  if (!el) return
+
+  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth)
+  const canMoveWithinStrip = next
+    ? maxScroll > STRIP_EDGE_THRESHOLD && el.scrollLeft < maxScroll - STRIP_EDGE_THRESHOLD
+    : el.scrollLeft > STRIP_EDGE_THRESHOLD
+
+  if (canMoveWithinStrip) {
+    const firstChild = el.firstElementChild as HTMLElement | null
+    const styles = typeof window !== 'undefined' ? window.getComputedStyle(el) : null
+    const gap = Number.parseFloat(styles?.columnGap || styles?.gap || '14') || 14
+    const fallbackWidth = key === 'seasons' ? 132 : key === 'cast' ? 88 : 252
+    const itemWidth = firstChild?.offsetWidth || fallbackWidth
+    const step = itemWidth + gap
+    const visibleCount = Math.max(1, Math.floor((el.clientWidth + gap + 0.5) / step))
+    const currentIndex = el.scrollLeft <= 0 ? 0 : Math.trunc((el.scrollLeft + step / 2) / step)
+    const targetLeft = next
+      ? Math.min((currentIndex + visibleCount) * step, maxScroll)
+      : Math.max((currentIndex - visibleCount) * step, 0)
+
+    if (typeof el.scrollTo === 'function') {
+      el.scrollTo({ behavior: 'smooth', left: targetLeft, top: 0 })
+    } else {
+      el.scrollLeft = targetLeft
+    }
+    markStripScrolling(key)
+    syncStripEdge(key, el)
+    return
+  }
+
+  if (key === 'series') {
+    goSeriesEpisodesPage(next ? episodesPage.value + 1 : episodesPage.value - 1)
+  } else if (key === 'season') {
+    void loadDetailChildrenPage(next ? detailChildPage.value + 1 : detailChildPage.value - 1)
+  } else if (key === 'sibling') {
+    goSiblingPage(next ? siblingPage.value + 1 : siblingPage.value - 1)
+  }
+}
+
+/** 窗口尺寸变化时重算各横向滑轨的左右可滚动状态。 */
 function syncAllStripEdges() {
   syncStripEdge('series', seriesEpisodeStripRef.value)
   syncStripEdge('season', seasonEpisodeStripRef.value)
   syncStripEdge('sibling', siblingEpisodeStripRef.value)
+  syncStripEdge('seasons', seasonsStripRef.value)
+  syncStripEdge('cast', castStripRef.value)
 }
 
 /** 格式化文件大小为易读文本。 */
@@ -1791,6 +1917,7 @@ function onSearchInput() {
 watch(
   [seriesEpisodeStripRef, () => seriesEpisodes.value.length],
   ([el]) => {
+    observeStripElement('series', el)
     syncStripEdge('series', el)
     if (el && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
       window.requestAnimationFrame(() => syncStripEdge('series', seriesEpisodeStripRef.value))
@@ -1802,6 +1929,7 @@ watch(
 watch(
   [seasonEpisodeStripRef, () => items.value.length],
   ([el]) => {
+    observeStripElement('season', el)
     syncStripEdge('season', el)
     if (el && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
       window.requestAnimationFrame(() => syncStripEdge('season', seasonEpisodeStripRef.value))
@@ -1813,9 +1941,34 @@ watch(
 watch(
   [siblingEpisodeStripRef, () => siblingEpisodes.value.length],
   ([el]) => {
+    observeStripElement('sibling', el)
     syncStripEdge('sibling', el)
     if (el && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
       window.requestAnimationFrame(() => syncStripEdge('sibling', siblingEpisodeStripRef.value))
+    }
+  },
+  { flush: 'post' },
+)
+
+watch(
+  [seasonsStripRef, () => items.value.length],
+  ([el]) => {
+    observeStripElement('seasons', el)
+    syncStripEdge('seasons', el)
+    if (el && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => syncStripEdge('seasons', seasonsStripRef.value))
+    }
+  },
+  { flush: 'post' },
+)
+
+watch(
+  [castStripRef, () => currentItem.value?.people?.length ?? 0],
+  ([el]) => {
+    observeStripElement('cast', el)
+    syncStripEdge('cast', el)
+    if (el && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => syncStripEdge('cast', castStripRef.value))
     }
   },
   { flush: 'post' },
@@ -1937,6 +2090,7 @@ onDeactivated(() => {
   }
   clearTimeout(scanPollTimer)
   clearTimeout(indexRetry)
+  cleanupStripResources()
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', syncAllStripEdges)
   }
@@ -1953,6 +2107,7 @@ onBeforeUnmount(() => {
   if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
   clearTimeout(scanPollTimer)
   clearTimeout(indexRetry)
+  cleanupStripResources()
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', syncAllStripEdges)
   }
@@ -2711,23 +2866,23 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <div v-else class="ll-episode-strip-wrap">
-                <Transition name="ll-edge-arrow">
-                  <button
-                    v-if="showSiblingPrevArrow"
-                    type="button"
-                    class="ll-strip-edge-arrow ll-strip-edge-arrow--prev"
-                    :title="t('localLibrary.prevPage')"
-                    :aria-label="t('localLibrary.prevPage')"
-                    @click="goSiblingPage(siblingPage - 1)"
-                  >
-                    <VIcon icon="mdi-chevron-left" size="22" />
-                  </button>
-                </Transition>
+              <div v-else class="ll-episode-strip-wrap" :class="{ 'is-scrolling': stripEdges.sibling.scrolling }">
+                <button
+                  v-if="showSiblingPrevArrow"
+                  type="button"
+                  class="ll-strip-edge-arrow ll-strip-edge-arrow--prev"
+                  :class="{ 'll-strip-edge-arrow--page': !stripEdges.sibling.canScrollLeft && hasSiblingPrevPage }"
+                  :title="t('localLibrary.prevPage')"
+                  :aria-label="t('localLibrary.prevPage')"
+                  @click.stop="slideHorizontalStrip('sibling', false)"
+                >
+                  <VIcon icon="mdi-chevron-left" size="24" />
+                </button>
 
                 <div
                   ref="siblingEpisodeStripRef"
                   class="ll-episode-strip"
+                  tabindex="0"
                   @scroll.passive="onEpisodeStripScroll('sibling', $event)"
                 >
                   <LocalLibraryCard
@@ -2744,18 +2899,17 @@ onBeforeUnmount(() => {
                   />
                 </div>
 
-                <Transition name="ll-edge-arrow">
-                  <button
-                    v-if="showSiblingNextArrow"
-                    type="button"
-                    class="ll-strip-edge-arrow ll-strip-edge-arrow--next"
-                    :title="t('localLibrary.nextPage')"
-                    :aria-label="t('localLibrary.nextPage')"
-                    @click="goSiblingPage(siblingPage + 1)"
-                  >
-                    <VIcon icon="mdi-chevron-right" size="22" />
-                  </button>
-                </Transition>
+                <button
+                  v-if="showSiblingNextArrow"
+                  type="button"
+                  class="ll-strip-edge-arrow ll-strip-edge-arrow--next"
+                  :class="{ 'll-strip-edge-arrow--page': !stripEdges.sibling.canScrollRight && hasSiblingNextPage }"
+                  :title="t('localLibrary.nextPage')"
+                  :aria-label="t('localLibrary.nextPage')"
+                  @click.stop="slideHorizontalStrip('sibling', true)"
+                >
+                  <VIcon icon="mdi-chevron-right" size="24" />
+                </button>
               </div>
             </section>
           </template>
@@ -2773,18 +2927,45 @@ onBeforeUnmount(() => {
                     </span>
                   </div>
                 </div>
-                <div class="ll-season-strip">
-                  <LocalLibraryCard
-                    v-for="season in items"
-                    :key="season.item_id"
-                    :item="season"
-                    variant="poster"
-                    :server="activeServer"
-                    :fallback-artwork="parent.poster"
-                    :active="season.item_id === selectedSeasonId"
-                    class="ll-season-strip__item"
-                    @open="openItem(season)"
-                  />
+                <div class="ll-episode-strip-wrap" :class="{ 'is-scrolling': stripEdges.seasons.scrolling }">
+                  <button
+                    v-if="showSeasonsPrevArrow"
+                    type="button"
+                    class="ll-strip-edge-arrow ll-strip-edge-arrow--prev ll-strip-edge-arrow--poster"
+                    :title="t('localLibrary.prevPage')"
+                    :aria-label="t('localLibrary.prevPage')"
+                    @click.stop="slideHorizontalStrip('seasons', false)"
+                  >
+                    <VIcon icon="mdi-chevron-left" size="24" />
+                  </button>
+                  <div
+                    ref="seasonsStripRef"
+                    class="ll-season-strip"
+                    tabindex="0"
+                    @scroll.passive="onEpisodeStripScroll('seasons', $event)"
+                  >
+                    <LocalLibraryCard
+                      v-for="season in items"
+                      :key="season.item_id"
+                      :item="season"
+                      variant="poster"
+                      :server="activeServer"
+                      :fallback-artwork="parent.poster"
+                      :active="season.item_id === selectedSeasonId"
+                      class="ll-season-strip__item"
+                      @open="openItem(season)"
+                    />
+                  </div>
+                  <button
+                    v-if="showSeasonsNextArrow"
+                    type="button"
+                    class="ll-strip-edge-arrow ll-strip-edge-arrow--next ll-strip-edge-arrow--poster"
+                    :title="t('localLibrary.nextPage')"
+                    :aria-label="t('localLibrary.nextPage')"
+                    @click.stop="slideHorizontalStrip('seasons', true)"
+                  >
+                    <VIcon icon="mdi-chevron-right" size="24" />
+                  </button>
                 </div>
               </section>
 
@@ -2823,23 +3004,23 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
 
-                <div v-else class="ll-episode-strip-wrap">
-                  <Transition name="ll-edge-arrow">
-                    <button
-                      v-if="showSeriesPrevArrow"
-                      type="button"
-                      class="ll-strip-edge-arrow ll-strip-edge-arrow--prev"
-                      :title="t('localLibrary.prevPage')"
-                      :aria-label="t('localLibrary.prevPage')"
-                      @click="goSeriesEpisodesPage(episodesPage - 1)"
-                    >
-                      <VIcon icon="mdi-chevron-left" size="22" />
-                    </button>
-                  </Transition>
+                <div v-else class="ll-episode-strip-wrap" :class="{ 'is-scrolling': stripEdges.series.scrolling }">
+                  <button
+                    v-if="showSeriesPrevArrow"
+                    type="button"
+                    class="ll-strip-edge-arrow ll-strip-edge-arrow--prev"
+                    :class="{ 'll-strip-edge-arrow--page': !stripEdges.series.canScrollLeft && hasSeriesPrevPage }"
+                    :title="t('localLibrary.prevPage')"
+                    :aria-label="t('localLibrary.prevPage')"
+                    @click.stop="slideHorizontalStrip('series', false)"
+                  >
+                    <VIcon icon="mdi-chevron-left" size="24" />
+                  </button>
 
                   <div
                     ref="seriesEpisodeStripRef"
                     class="ll-episode-strip"
+                    tabindex="0"
                     @scroll.passive="onEpisodeStripScroll('series', $event)"
                   >
                     <LocalLibraryCard
@@ -2855,18 +3036,17 @@ onBeforeUnmount(() => {
                     />
                   </div>
 
-                  <Transition name="ll-edge-arrow">
-                    <button
-                      v-if="showSeriesNextArrow"
-                      type="button"
-                      class="ll-strip-edge-arrow ll-strip-edge-arrow--next"
-                      :title="t('localLibrary.nextPage')"
-                      :aria-label="t('localLibrary.nextPage')"
-                      @click="goSeriesEpisodesPage(episodesPage + 1)"
-                    >
-                      <VIcon icon="mdi-chevron-right" size="22" />
-                    </button>
-                  </Transition>
+                  <button
+                    v-if="showSeriesNextArrow"
+                    type="button"
+                    class="ll-strip-edge-arrow ll-strip-edge-arrow--next"
+                    :class="{ 'll-strip-edge-arrow--page': !stripEdges.series.canScrollRight && hasSeriesNextPage }"
+                    :title="t('localLibrary.nextPage')"
+                    :aria-label="t('localLibrary.nextPage')"
+                    @click.stop="slideHorizontalStrip('series', true)"
+                  >
+                    <VIcon icon="mdi-chevron-right" size="24" />
+                  </button>
                 </div>
               </section>
             </template>
@@ -2979,23 +3159,27 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <div v-else-if="items.length > 0" class="ll-episode-strip-wrap">
-                <Transition name="ll-edge-arrow">
-                  <button
-                    v-if="showSeasonPrevArrow"
-                    type="button"
-                    class="ll-strip-edge-arrow ll-strip-edge-arrow--prev"
-                    :title="t('localLibrary.prevPage')"
-                    :aria-label="t('localLibrary.prevPage')"
-                    @click="loadDetailChildrenPage(detailChildPage - 1)"
-                  >
-                    <VIcon icon="mdi-chevron-left" size="22" />
-                  </button>
-                </Transition>
+              <div
+                v-else-if="items.length > 0"
+                class="ll-episode-strip-wrap"
+                :class="{ 'is-scrolling': stripEdges.season.scrolling }"
+              >
+                <button
+                  v-if="showSeasonPrevArrow"
+                  type="button"
+                  class="ll-strip-edge-arrow ll-strip-edge-arrow--prev"
+                  :class="{ 'll-strip-edge-arrow--page': !stripEdges.season.canScrollLeft && hasSeasonPrevPage }"
+                  :title="t('localLibrary.prevPage')"
+                  :aria-label="t('localLibrary.prevPage')"
+                  @click.stop="slideHorizontalStrip('season', false)"
+                >
+                  <VIcon icon="mdi-chevron-left" size="24" />
+                </button>
 
                 <div
                   ref="seasonEpisodeStripRef"
                   class="ll-episode-strip"
+                  tabindex="0"
                   @scroll.passive="onEpisodeStripScroll('season', $event)"
                 >
                   <LocalLibraryCard
@@ -3011,18 +3195,17 @@ onBeforeUnmount(() => {
                   />
                 </div>
 
-                <Transition name="ll-edge-arrow">
-                  <button
-                    v-if="showSeasonNextArrow"
-                    type="button"
-                    class="ll-strip-edge-arrow ll-strip-edge-arrow--next"
-                    :title="t('localLibrary.nextPage')"
-                    :aria-label="t('localLibrary.nextPage')"
-                    @click="loadDetailChildrenPage(detailChildPage + 1)"
-                  >
-                    <VIcon icon="mdi-chevron-right" size="22" />
-                  </button>
-                </Transition>
+                <button
+                  v-if="showSeasonNextArrow"
+                  type="button"
+                  class="ll-strip-edge-arrow ll-strip-edge-arrow--next"
+                  :class="{ 'll-strip-edge-arrow--page': !stripEdges.season.canScrollRight && hasSeasonNextPage }"
+                  :title="t('localLibrary.nextPage')"
+                  :aria-label="t('localLibrary.nextPage')"
+                  @click.stop="slideHorizontalStrip('season', true)"
+                >
+                  <VIcon icon="mdi-chevron-right" size="24" />
+                </button>
               </div>
             </section>
           </template>
@@ -3032,19 +3215,46 @@ onBeforeUnmount(() => {
             <div class="ll-section-header">
               <h2 class="ll-section-title">{{ t('localLibrary.castTitle') }}</h2>
             </div>
-            <div class="ll-cast-strip">
-              <div
-                v-for="person in (currentItem.people ?? []).slice(0, 14)"
-                :key="person.id || person.name"
-                class="ll-cast-card"
+            <div class="ll-episode-strip-wrap" :class="{ 'is-scrolling': stripEdges.cast.scrolling }">
+              <button
+                v-if="showCastPrevArrow"
+                type="button"
+                class="ll-strip-edge-arrow ll-strip-edge-arrow--prev ll-strip-edge-arrow--cast"
+                :title="t('localLibrary.prevPage')"
+                :aria-label="t('localLibrary.prevPage')"
+                @click.stop="slideHorizontalStrip('cast', false)"
               >
-                <VAvatar size="64" class="ll-cast-avatar">
-                  <VImg v-if="itemImage(person.image)" :src="itemImage(person.image)" cover />
-                  <VIcon v-else icon="mdi-account-outline" size="28" />
-                </VAvatar>
-                <div class="ll-cast-name">{{ person.name }}</div>
-                <div v-if="person.role" class="ll-cast-role">{{ person.role }}</div>
+                <VIcon icon="mdi-chevron-left" size="24" />
+              </button>
+              <div
+                ref="castStripRef"
+                class="ll-cast-strip"
+                tabindex="0"
+                @scroll.passive="onEpisodeStripScroll('cast', $event)"
+              >
+                <div
+                  v-for="person in (currentItem.people ?? []).slice(0, 14)"
+                  :key="person.id || person.name"
+                  class="ll-cast-card"
+                >
+                  <VAvatar size="64" class="ll-cast-avatar">
+                    <VImg v-if="itemImage(person.image)" :src="itemImage(person.image)" cover />
+                    <VIcon v-else icon="mdi-account-outline" size="28" />
+                  </VAvatar>
+                  <div class="ll-cast-name">{{ person.name }}</div>
+                  <div v-if="person.role" class="ll-cast-role">{{ person.role }}</div>
+                </div>
               </div>
+              <button
+                v-if="showCastNextArrow"
+                type="button"
+                class="ll-strip-edge-arrow ll-strip-edge-arrow--next ll-strip-edge-arrow--cast"
+                :title="t('localLibrary.nextPage')"
+                :aria-label="t('localLibrary.nextPage')"
+                @click.stop="slideHorizontalStrip('cast', true)"
+              >
+                <VIcon icon="mdi-chevron-right" size="24" />
+              </button>
             </div>
           </section>
         </template>
@@ -3221,7 +3431,7 @@ onBeforeUnmount(() => {
   scroll-margin-block-start: 5rem;
 }
 
-/* 详情页横向滚动单集滑轨（每页 20 条，滚动至左右顶点时浮动显示翻页箭头） */
+/* 详情页横向滚动单集滑轨（参考推荐榜单 VirtualSlideView：隐藏滚动条，通过左右切换按钮翻页并衔接后端分页） */
 .ll-episode-strip-wrap {
   position: relative;
 }
@@ -3229,10 +3439,17 @@ onBeforeUnmount(() => {
 .ll-episode-strip {
   display: flex;
   gap: 14px;
-  overflow-x: auto;
-  padding-block-end: 8px;
+  -ms-overflow-style: none !important;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain !important;
+  padding-block: 4px 8px;
+  scroll-behavior: smooth;
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  scrollbar-width: none !important;
+}
+
+.ll-episode-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .ll-episode-strip__item {
@@ -3243,28 +3460,31 @@ onBeforeUnmount(() => {
 
 .ll-strip-edge-arrow {
   position: absolute;
-  z-index: 4;
-  inset-block-start: 71px;
+  z-index: 20;
+  inset-block-start: 75px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 40px;
-  block-size: 40px;
-  border: 1px solid var(--mp-border);
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--mp-surface) 88%, transparent);
-  color: var(--mp-fg);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  padding: 0;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border: 1px solid rgba(248, 250, 252, 0.24);
+  border-radius: 50%;
+  background: rgba(13, 14, 17, 0.76);
+  color: var(--mp-on-media);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
   transform: translateY(-50%);
   transition:
-    transform 160ms ease,
-    border-color 160ms ease,
-    background-color 160ms ease,
-    color 160ms ease,
-    opacity 160ms ease;
+    opacity 0.25s ease,
+    transform 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
+    background-color 0.25s ease,
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
 }
 
 .ll-strip-edge-arrow--prev {
@@ -3275,39 +3495,64 @@ onBeforeUnmount(() => {
   inset-inline-end: 8px;
 }
 
+.ll-strip-edge-arrow--poster {
+  inset-block-start: 99px;
+}
+
+.ll-strip-edge-arrow--cast {
+  inset-block-start: 36px;
+}
+
 .ll-strip-edge-arrow:hover {
-  border-color: var(--mp-primary-border);
-  background: var(--mp-surface);
-  color: var(--mp-primary-fg);
-  transform: translateY(-50%) scale(1.06);
+  border-color: rgba(248, 250, 252, 0.42);
+  background: rgba(13, 14, 17, 0.92);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
+  color: var(--mp-on-media);
+  transform: translateY(-50%) scale(1.05);
 }
 
-.ll-detail-glass .ll-strip-edge-arrow {
-  border-color: var(--glass-border);
-  background: var(--glass-button-surface);
-  color: rgb(var(--v-theme-on-surface));
+.ll-strip-edge-arrow:focus-visible {
+  outline: 2px solid var(--mp-ring);
+  outline-offset: 2px;
+  opacity: 1;
+  pointer-events: auto;
 }
 
-.ll-edge-arrow-enter-active,
-.ll-edge-arrow-leave-active {
-  transition:
-    opacity 160ms ease,
-    transform 160ms ease;
+.ll-episode-strip-wrap.is-scrolling .ll-strip-edge-arrow,
+.ll-episode-strip-wrap:focus-within .ll-strip-edge-arrow {
+  opacity: 1;
+  pointer-events: auto;
 }
 
-.ll-edge-arrow-enter-from,
-.ll-edge-arrow-leave-to {
-  opacity: 0;
-  transform: translateY(-50%) scale(0.88);
+@media (hover: hover) {
+  .ll-episode-strip-wrap:hover .ll-strip-edge-arrow {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* 触控设备上仅在滑轨抵边且存在后端上下页时显示边缘翻页按钮，常规区间直接手指滑动。 */
+@media (hover: none) {
+  .ll-strip-edge-arrow--page {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /* 剧集分季横滑条 */
 .ll-season-strip {
   display: flex;
   gap: 14px;
-  overflow-x: auto;
-  padding-block-end: 6px;
-  scrollbar-width: thin;
+  -ms-overflow-style: none !important;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain !important;
+  padding-block: 4px 6px;
+  scroll-behavior: smooth;
+  scrollbar-width: none !important;
+}
+
+.ll-season-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .ll-season-strip__item {
@@ -4152,9 +4397,16 @@ onBeforeUnmount(() => {
 .ll-cast-strip {
   display: flex;
   gap: 16px;
-  overflow-x: auto;
-  padding-block-end: 6px;
-  scrollbar-width: thin;
+  -ms-overflow-style: none !important;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain !important;
+  padding-block: 4px 6px;
+  scroll-behavior: smooth;
+  scrollbar-width: none !important;
+}
+
+.ll-cast-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .ll-cast-card {
@@ -4273,6 +4525,14 @@ onBeforeUnmount(() => {
   .ll-episode-strip__item {
     flex: 0 0 218px;
     inline-size: 218px;
+  }
+
+  .ll-strip-edge-arrow {
+    inset-block-start: 65px;
+  }
+
+  .ll-strip-edge-arrow--poster {
+    inset-block-start: 88px;
   }
 
   .ll-pager__ranges {

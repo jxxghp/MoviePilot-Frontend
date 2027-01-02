@@ -770,7 +770,7 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 .library-search-empty {
   display: grid;
   justify-items: center;
-  gap: 0.75rem;
+  gap: 0.625rem;
   padding: 3.5rem 1rem;
   color: var(--mp-muted-fg);
   text-align: center;
@@ -779,12 +779,9 @@ useNativePageHeader({ title: () => t('dialog.searchBar.mediaLibrary') })
 .library-search-empty__icon {
   display: grid;
   place-items: center;
-  inline-size: 3.5rem;
-  block-size: 3.5rem;
-  border: 1px solid var(--mp-border-subtle);
-  border-radius: 9999px;
-  background: var(--mp-muted);
-  color: var(--mp-muted-fg);
+  border: 0;
+  background: transparent;
+  color: var(--mp-faint);
 }
 
 .library-search-empty__text {

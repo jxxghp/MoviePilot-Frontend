@@ -2,11 +2,11 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-/** 公共空态/错误态支持的语义色阶，用于映射自适应前景与柔和衬底令牌。 */
+/** 公共空态/错误态支持的语义色阶，用于映射自适应前景与扁平色块令牌。 */
 type StateTone = 'error' | 'info' | 'primary' | 'success' | 'warning'
 
-/** 内置视觉徽章变体，根据错误码区分故障、受限与空态/未找到场景。 */
-type VisualVariant = 'empty' | 'restricted' | 'server-error'
+/** 内置扁平主体插画变体，用大尺寸图形直接表达页面缺失、服务故障、访问受限与暂无内容含义。 */
+type VisualVariant = 'empty' | 'not-found' | 'restricted' | 'server-error'
 
 /** 公共错误与空状态组件契约，兼容全站既有 404/500 与自定义图标调用方。 */
 interface Props {
@@ -15,9 +15,13 @@ interface Props {
   errorDescription?: string
   icon?: string
   iconColor?: string
+  /** 可选显式指定内置主体插画变体，默认按状态码自动推导。 */
+  variant?: 'auto' | VisualVariant
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  variant: 'auto',
+})
 
 const { t } = useI18n()
 
@@ -43,8 +47,9 @@ const stateTone = computed<StateTone>(() => {
   return 'primary'
 })
 
-/** 按状态码或错误语义选择内置几何徽章，避免 500 故障误用旋转胶卷。 */
+/** 按显式变体或状态码选择最具辨识度的扁平主体插画。 */
 const visualVariant = computed<VisualVariant>(() => {
+  if (props.variant !== 'auto') return props.variant
   const code = normalizedErrorCode.value
   if (code.startsWith('5') || stateTone.value === 'error') return 'server-error'
   if (code === '401' || code === '403' || code === '429') return 'restricted'
@@ -63,73 +68,201 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
     :role="isAlertRole ? 'alert' : 'status'"
     :aria-label="displayTitle"
   >
-    <!-- 光学取景框与核心徽章舞台 -->
-    <div class="no-data-stage" aria-hidden="true">
-      <span class="no-data-halo" />
-
-      <span v-if="hasErrorCode" class="no-data-ghost-code num">
-        {{ normalizedErrorCode }}
-      </span>
-
-      <span class="no-data-frame">
-        <span class="no-data-frame__corner no-data-frame__corner--tl" />
-        <span class="no-data-frame__corner no-data-frame__corner--tr" />
-        <span class="no-data-frame__corner no-data-frame__corner--bl" />
-        <span class="no-data-frame__corner no-data-frame__corner--br" />
-      </span>
-
-      <div class="no-data-medallion">
-        <VIcon v-if="props.icon" :icon="props.icon" size="30" class="no-data-custom-icon" />
-
-        <!-- 5xx 服务连接或加载故障徽章 -->
-        <svg v-else-if="visualVariant === 'server-error'" class="no-data-svg" viewBox="0 0 40 40" fill="none">
-          <rect x="6.5" y="8" width="27" height="10" rx="3" stroke="currentColor" stroke-width="1.75" />
-          <rect x="6.5" y="22" width="27" height="10" rx="3" stroke="currentColor" stroke-width="1.75" opacity="0.58" />
-          <circle cx="12" cy="13" r="1.5" fill="currentColor" />
-          <circle cx="12" cy="27" r="1.5" fill="currentColor" opacity="0.65" />
-          <path d="M17 13H26.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" opacity="0.55" />
-          <path d="M22.5 27H27.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" opacity="0.45" />
-          <path d="M29.5 19.5L10.5 34.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-        </svg>
-
-        <!-- 401/403 访问受限徽章 -->
-        <svg v-else-if="visualVariant === 'restricted'" class="no-data-svg" viewBox="0 0 40 40" fill="none">
+    <!-- 突出主体的大尺寸扁平向量插画：无卡片边框与异色底板，靠清晰图形直达语义 -->
+    <div class="no-data-graphic" aria-hidden="true">
+      <div v-if="props.icon" class="no-data-custom-stage">
+        <svg class="no-data-custom-backdrop" viewBox="0 0 128 96" fill="none">
+          <circle cx="64" cy="48" r="36" fill="var(--nd-accent-soft)" />
+          <circle cx="24" cy="26" r="5" fill="var(--nd-accent-mid)" />
+          <circle cx="104" cy="72" r="4" fill="var(--nd-accent-mid)" />
           <path
-            d="M20 6.5L30.5 10.7V19.6C30.5 26.2 26.1 31.3 20 33.5C13.9 31.3 9.5 26.2 9.5 19.6V10.7L20 6.5Z"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linejoin="round"
-          />
-          <rect x="15.5" y="18.5" width="9" height="7" rx="2" stroke="currentColor" stroke-width="1.75" />
-          <path
-            d="M17.5 18.5V16.2C17.5 14.8 18.6 13.7 20 13.7C21.4 13.7 22.5 14.8 22.5 16.2V18.5"
-            stroke="currentColor"
-            stroke-width="1.75"
+            d="M101 24H109M105 20V28"
+            stroke="var(--nd-accent-fg)"
+            stroke-width="2"
             stroke-linecap="round"
+            opacity="0.55"
           />
         </svg>
-
-        <!-- 404 与空态：精密电影胶片光圈 -->
-        <svg v-else class="no-data-svg" viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="14.25" stroke="currentColor" stroke-width="1.65" opacity="0.32" />
-          <g class="no-data-reel-rotor">
-            <circle cx="20" cy="20" r="11.25" stroke="currentColor" stroke-width="1.75" />
-            <circle cx="20" cy="13.2" r="2.1" stroke="currentColor" stroke-width="1.5" />
-            <circle cx="25.9" cy="16.6" r="2.1" stroke="currentColor" stroke-width="1.5" />
-            <circle cx="25.9" cy="23.4" r="2.1" stroke="currentColor" stroke-width="1.5" />
-            <circle cx="20" cy="26.8" r="2.1" stroke="currentColor" stroke-width="1.5" />
-            <circle cx="14.1" cy="23.4" r="2.1" stroke="currentColor" stroke-width="1.5" />
-            <circle cx="14.1" cy="16.6" r="2.1" stroke="currentColor" stroke-width="1.5" />
-          </g>
-          <circle cx="20" cy="20" r="2.4" fill="currentColor" />
-        </svg>
+        <VIcon :icon="props.icon" size="56" class="no-data-custom-icon" />
       </div>
+
+      <!-- 5xx 服务连接或加载故障：双层服务器机架 + 断开连接斜杠与警告标识 -->
+      <svg v-else-if="visualVariant === 'server-error'" class="no-data-svg" viewBox="0 0 136 104" fill="none">
+        <circle cx="68" cy="54" r="38" fill="var(--nd-accent-soft)" />
+        <circle cx="22" cy="28" r="4" fill="var(--nd-accent-mid)" />
+        <circle cx="115" cy="74" r="3.5" fill="var(--nd-accent-mid)" />
+        <!-- 底层服务器 -->
+        <rect
+          x="30"
+          y="58"
+          width="76"
+          height="24"
+          rx="6"
+          fill="var(--nd-surface-shape)"
+          stroke="var(--nd-ink-muted)"
+          stroke-width="2"
+        />
+        <circle cx="43" cy="70" r="3" fill="var(--nd-accent-mid)" />
+        <rect x="53" y="68" width="22" height="4" rx="2" fill="var(--nd-ink-soft)" />
+        <!-- 顶层服务器 -->
+        <rect
+          x="30"
+          y="24"
+          width="76"
+          height="24"
+          rx="6"
+          fill="var(--nd-surface-shape)"
+          stroke="var(--nd-ink)"
+          stroke-width="2"
+        />
+        <circle cx="43" cy="36" r="3.2" fill="var(--nd-accent-fg)" />
+        <rect x="53" y="34" width="28" height="4" rx="2" fill="var(--nd-ink-muted)" />
+        <rect x="88" y="34" width="8" height="4" rx="2" fill="var(--nd-accent-mid)" />
+        <!-- 连接断线徽标 -->
+        <circle cx="98" cy="72" r="16" fill="var(--nd-accent-fg)" />
+        <path
+          d="M92.5 66.5L103.5 77.5M103.5 66.5L92.5 77.5"
+          stroke="var(--nd-on-accent)"
+          stroke-width="2.6"
+          stroke-linecap="round"
+        />
+      </svg>
+
+      <!-- 401/403/429 访问受限：大尺寸盾牌与实体锁芯 -->
+      <svg v-else-if="visualVariant === 'restricted'" class="no-data-svg" viewBox="0 0 136 104" fill="none">
+        <circle cx="68" cy="52" r="38" fill="var(--nd-accent-soft)" />
+        <circle cx="24" cy="70" r="4" fill="var(--nd-accent-mid)" />
+        <path
+          d="M108 24H116M112 20V28"
+          stroke="var(--nd-accent-fg)"
+          stroke-width="2"
+          stroke-linecap="round"
+          opacity="0.55"
+        />
+        <path
+          d="M68 14L101 26.5V51.8C101 71.2 87.2 85.4 68 92C48.8 85.4 35 71.2 35 51.8V26.5L68 14Z"
+          fill="var(--nd-surface-shape)"
+          stroke="var(--nd-ink)"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M68 22L93 31.4V51.2C93 66.2 82.4 77.6 68 83C53.6 77.6 43 66.2 43 51.2V31.4L68 22Z"
+          fill="var(--nd-accent-soft)"
+        />
+        <path
+          d="M59 48V42.5C59 37.5 63 33.5 68 33.5C73 33.5 77 37.5 77 42.5V48"
+          stroke="var(--nd-accent-fg)"
+          stroke-width="2.6"
+          stroke-linecap="round"
+        />
+        <rect x="53" y="47" width="30" height="22" rx="5" fill="var(--nd-accent-fg)" />
+        <circle cx="68" cy="56.5" r="2.6" fill="var(--nd-on-accent)" />
+        <path d="M68 59V63" stroke="var(--nd-on-accent)" stroke-width="2.4" stroke-linecap="round" />
+      </svg>
+
+      <!-- 独立 404 页面：断链视窗 + 迷航指针徽标，一眼传达「页面不存在」 -->
+      <svg v-else-if="visualVariant === 'not-found'" class="no-data-svg" viewBox="0 0 136 104" fill="none">
+        <circle cx="68" cy="54" r="38" fill="var(--nd-accent-soft)" />
+        <circle cx="21" cy="30" r="4" fill="var(--nd-accent-mid)" />
+        <circle cx="114" cy="28" r="3.5" fill="var(--nd-accent-mid)" />
+        <path
+          d="M22 76H30M26 72V80"
+          stroke="var(--nd-accent-fg)"
+          stroke-width="2"
+          stroke-linecap="round"
+          opacity="0.55"
+        />
+        <!-- 断页视窗 -->
+        <rect
+          x="28"
+          y="20"
+          width="78"
+          height="58"
+          rx="8"
+          fill="var(--nd-surface-shape)"
+          stroke="var(--nd-ink)"
+          stroke-width="2"
+        />
+        <path d="M28 34H106" stroke="var(--nd-ink-soft)" stroke-width="2" />
+        <circle cx="38" cy="27" r="2.4" fill="var(--nd-accent-mid)" />
+        <circle cx="46" cy="27" r="2.4" fill="var(--nd-ink-soft)" />
+        <circle cx="54" cy="27" r="2.4" fill="var(--nd-ink-soft)" />
+        <!-- 虚线缺页占位块 -->
+        <rect
+          x="42"
+          y="44"
+          width="36"
+          height="22"
+          rx="4"
+          fill="var(--nd-accent-soft)"
+          stroke="var(--nd-accent-fg)"
+          stroke-width="1.8"
+          stroke-dasharray="4 4"
+        />
+        <!-- 主体未找到放大镜/问号徽标 -->
+        <circle cx="94" cy="68" r="18" fill="var(--nd-accent-fg)" />
+        <path
+          d="M89.8 63.5C89.8 61.1 91.7 59.4 94.1 59.4C96.5 59.4 98.2 61 98.2 63.1C98.2 64.9 97 65.9 95.6 66.8C94.5 67.5 94 68.3 94 69.8"
+          stroke="var(--nd-on-accent)"
+          stroke-width="2.5"
+          stroke-linecap="round"
+        />
+        <circle cx="94" cy="74.8" r="1.8" fill="var(--nd-on-accent)" />
+      </svg>
+
+      <!-- 通用空态：大尺寸打开的影库片盒 + 浮起空白胶片帧，清晰表达「暂无内容」 -->
+      <svg v-else class="no-data-svg" viewBox="0 0 136 104" fill="none">
+        <circle cx="68" cy="54" r="38" fill="var(--nd-accent-soft)" />
+        <circle cx="22" cy="68" r="4" fill="var(--nd-accent-mid)" />
+        <path
+          d="M107 24H115M111 20V28"
+          stroke="var(--nd-accent-fg)"
+          stroke-width="2"
+          stroke-linecap="round"
+          opacity="0.55"
+        />
+        <!-- 上方浮起的空白胶片卡 -->
+        <rect
+          x="44"
+          y="16"
+          width="48"
+          height="36"
+          rx="6"
+          fill="var(--nd-surface-shape)"
+          stroke="var(--nd-accent-fg)"
+          stroke-width="2"
+          stroke-dasharray="5 4"
+        />
+        <path
+          d="M62 29L74 35L62 41V29Z"
+          fill="var(--nd-accent-mid)"
+          stroke="var(--nd-accent-fg)"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+        />
+        <!-- 下方主体敞口收纳盒 -->
+        <path
+          d="M28 52H48L54 61H82L88 52H108V79C108 83.4 104.4 87 100 87H36C31.6 87 28 83.4 28 79V52Z"
+          fill="var(--nd-surface-shape)"
+          stroke="var(--nd-ink)"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M28 52L37 40H44M108 52L99 40H92"
+          stroke="var(--nd-ink-muted)"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <rect x="55" y="72" width="26" height="4" rx="2" fill="var(--nd-accent-fg)" opacity="0.7" />
+      </svg>
     </div>
 
-    <!-- 状态码胶囊（仅显式传入 errorCode 时展示） -->
-    <div v-if="hasErrorCode" class="no-data-code-pill">
-      <span class="no-data-code-pill__dot" aria-hidden="true" />
-      <span class="num">{{ normalizedErrorCode }}</span>
+    <!-- 纯文字状态码眉标（仅显式传入 errorCode 时展示，无边框与底色块） -->
+    <div v-if="hasErrorCode" class="no-data-code-pill num">
+      {{ normalizedErrorCode }}
     </div>
 
     <!-- 标题 -->
@@ -158,202 +291,100 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
 .no-data-container {
   --nd-accent-fg: var(--mp-primary-fg);
   --nd-accent-soft: var(--mp-primary-soft);
-  --nd-accent-border: var(--mp-primary-border);
-  --nd-accent-rgb: var(--v-theme-primary, var(--mp-primary-rgb));
+  --nd-accent-mid: var(--mp-primary-border);
+  --nd-on-accent: #fff;
+  --nd-ink: rgba(var(--v-theme-on-surface, var(--mp-fg-rgb)), 0.74);
+  --nd-ink-muted: rgba(var(--v-theme-on-surface, var(--mp-fg-rgb)), 0.36);
+  --nd-ink-soft: rgba(var(--v-theme-on-surface, var(--mp-fg-rgb)), 0.16);
+  --nd-surface-shape: rgba(var(--v-theme-on-surface, var(--mp-fg-rgb)), 0.055);
 
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   min-inline-size: 0;
-  inline-size: min(100%, 34rem);
-  min-block-size: 18rem;
-  margin-block: 1.5rem;
+  inline-size: min(100%, 30rem);
+  min-block-size: clamp(16rem, 36vh, 22rem);
   margin-inline: auto;
-  padding: clamp(2rem, 5vw, 2.75rem) clamp(1.5rem, 4vw, 2.25rem);
-  border: var(--nd-surface-border, var(--app-surface-border));
-  border-radius: var(--app-surface-radius, 1.25rem);
-  background: var(--nd-surface-bg, var(--mp-card));
-  box-shadow: var(--nd-surface-shadow, var(--app-surface-shadow));
-  backdrop-filter: var(--nd-surface-filter, none);
-  -webkit-backdrop-filter: var(--nd-surface-filter, none);
+  padding: clamp(2rem, 5vw, 3.25rem) clamp(1.25rem, 4vw, 2rem);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   text-align: center;
-  animation: no-data-rise-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: no-data-rise-in 0.24s ease-out both;
 }
 
 .no-data-container[data-tone='error'] {
   --nd-accent-fg: var(--mp-destructive-fg);
   --nd-accent-soft: var(--mp-destructive-soft);
-  --nd-accent-border: var(--mp-destructive-border);
-  --nd-accent-rgb: var(--v-theme-error, var(--mp-destructive-rgb));
+  --nd-accent-mid: var(--mp-destructive-border);
 }
 
 .no-data-container[data-tone='warning'] {
   --nd-accent-fg: var(--mp-warning-fg);
   --nd-accent-soft: var(--mp-warning-soft);
-  --nd-accent-border: var(--mp-warning-border);
-  --nd-accent-rgb: var(--v-theme-warning, var(--mp-warning-rgb));
+  --nd-accent-mid: var(--mp-warning-border);
 }
 
 .no-data-container[data-tone='info'] {
   --nd-accent-fg: var(--mp-info-fg);
   --nd-accent-soft: var(--mp-info-soft);
-  --nd-accent-border: var(--mp-info-border);
-  --nd-accent-rgb: var(--v-theme-info, var(--mp-info-rgb));
+  --nd-accent-mid: var(--mp-info-border);
 }
 
 .no-data-container[data-tone='success'] {
   --nd-accent-fg: var(--mp-success-fg);
   --nd-accent-soft: var(--mp-success-soft);
-  --nd-accent-border: var(--mp-success-border);
-  --nd-accent-rgb: var(--v-theme-success, var(--mp-success-rgb));
+  --nd-accent-mid: var(--mp-success-border);
 }
 
-/* ---------- 光学徽章舞台 ---------- */
-.no-data-stage {
-  position: relative;
+.no-data-graphic {
   display: grid;
-  inline-size: min(100%, 16.5rem);
-  min-block-size: 6.25rem;
-  margin-block-end: 1.125rem;
-  isolation: isolate;
-  place-items: center;
-}
-
-.no-data-halo {
-  position: absolute;
-  inset: -1.5rem -1rem;
-  z-index: -2;
-  border-radius: 999px;
-  background: radial-gradient(closest-side, rgba(var(--nd-accent-rgb), var(--nd-halo-alpha, 0.11)), transparent 74%);
-  pointer-events: none;
-}
-
-.no-data-ghost-code {
-  position: absolute;
-  z-index: -1;
-  color: rgba(var(--v-theme-on-surface, var(--mp-fg-rgb)), var(--nd-ghost-alpha, 0.065));
-  font-size: clamp(4.25rem, 11vw, 5.5rem);
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.92) 20%, rgba(0, 0, 0, 0.24) 100%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.92) 20%, rgba(0, 0, 0, 0.24) 100%);
-  pointer-events: none;
-  user-select: none;
-}
-
-.no-data-frame {
-  position: absolute;
-  inset: 0.35rem 1.25rem;
-  z-index: -1;
-  pointer-events: none;
-}
-
-.no-data-frame__corner {
-  position: absolute;
-  inline-size: 0.625rem;
-  block-size: 0.625rem;
-  border-color: var(--nd-frame-color, rgba(var(--v-theme-on-surface, var(--mp-fg-rgb)), 0.16));
-  border-style: solid;
-  border-width: 0;
-}
-
-.no-data-frame__corner--tl {
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  border-block-start-width: 1.5px;
-  border-inline-start-width: 1.5px;
-  border-start-start-radius: 3px;
-}
-
-.no-data-frame__corner--tr {
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  border-block-start-width: 1.5px;
-  border-inline-end-width: 1.5px;
-  border-start-end-radius: 3px;
-}
-
-.no-data-frame__corner--bl {
-  inset-block-end: 0;
-  inset-inline-start: 0;
-  border-block-end-width: 1.5px;
-  border-inline-start-width: 1.5px;
-  border-end-start-radius: 3px;
-}
-
-.no-data-frame__corner--br {
-  inset-block-end: 0;
-  inset-inline-end: 0;
-  border-block-end-width: 1.5px;
-  border-inline-end-width: 1.5px;
-  border-end-end-radius: 3px;
-}
-
-.no-data-medallion {
-  display: grid;
-  inline-size: 4rem;
-  block-size: 4rem;
-  border: 1px solid var(--nd-accent-border);
-  border-radius: var(--app-control-radius, 0.875rem);
-  background:
-    linear-gradient(155deg, rgba(var(--nd-accent-rgb), 0.14), rgba(var(--nd-accent-rgb), 0.04)),
-    var(--nd-medallion-bg, var(--mp-muted));
-  box-shadow: var(
-    --nd-medallion-shadow,
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 8px 20px -10px rgba(var(--nd-accent-rgb), 0.28)
-  );
+  margin-block-end: 1.25rem;
   color: var(--nd-accent-fg);
   place-items: center;
 }
 
 .no-data-svg {
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
+  inline-size: 10rem;
+  block-size: 7.625rem;
 }
 
-.no-data-reel-rotor {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: no-data-reel-spin 36s linear infinite;
+.no-data-custom-stage {
+  position: relative;
+  display: grid;
+  inline-size: 9.25rem;
+  block-size: 7rem;
+  place-items: center;
+}
+
+.no-data-custom-backdrop {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
 }
 
 .no-data-custom-icon {
-  color: inherit;
+  position: relative;
+  z-index: 1;
+  color: var(--nd-accent-fg);
 }
 
-/* ---------- 状态码与文案 ---------- */
 .no-data-code-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin-block-end: 0.75rem;
-  padding: 0.2rem 0.65rem;
-  border: 1px solid var(--nd-accent-border);
-  border-radius: 999px;
-  background: var(--nd-accent-soft);
+  margin-block-end: 0.375rem;
   color: var(--nd-accent-fg);
   font-size: var(--mp-text-caption);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  line-height: 1.4;
-}
-
-.no-data-code-pill__dot {
-  inline-size: 0.375rem;
-  block-size: 0.375rem;
-  border-radius: 999px;
-  background: currentColor;
-  opacity: 0.85;
+  letter-spacing: 0.14em;
+  line-height: 1.3;
 }
 
 .error-title {
   margin: 0 0 0.5rem;
   color: var(--mp-fg);
-  font-size: clamp(var(--mp-text-heading), 2.2vw, var(--mp-text-page-title));
+  font-size: var(--mp-text-page-title);
   font-weight: 600;
   line-height: 1.35;
   text-wrap: balance;
@@ -361,9 +392,9 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
 
 .error-description {
   margin: 0;
-  max-inline-size: 26rem;
+  max-inline-size: 25rem;
   color: var(--mp-muted-fg);
-  font-size: var(--mp-text-title);
+  font-size: var(--mp-text-body);
   line-height: 1.65;
   text-wrap: pretty;
 }
@@ -373,7 +404,7 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
   justify-content: center;
   min-inline-size: 0;
   inline-size: 100%;
-  margin-block-start: 1rem;
+  margin-block-start: 0.875rem;
 }
 
 .actions-container {
@@ -381,16 +412,44 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.75rem;
+  gap: 0.625rem;
   inline-size: 100%;
   margin-block-start: 1.5rem;
 }
 
-/* ---------- 动画 ---------- */
+/* 嵌套在卡片、弹窗等已有表面容器内时收紧留白。 */
+:is(.v-card, .app-surface, .app-surface-static, .v-dialog) .no-data-container {
+  min-block-size: 15rem;
+  padding: clamp(1.75rem, 4vw, 2.5rem) clamp(1rem, 3vw, 1.5rem);
+}
+
+/* 深色模式下图形内高对比符号改用深底锚色，避免高亮度语义填充配纯白字发糊。 */
+html:where([data-glass-color-scheme='dark'], [data-theme='glass']:not([data-glass-color-scheme='light']))
+  .no-data-container {
+  --nd-on-accent: #111318;
+  --nd-surface-shape: rgba(255, 255, 255, 0.06);
+}
+
+/* 玻璃主题直接落在壁纸画布上时仅补轻微文字阴影保证清晰，不叠加卡片框或异色背景。 */
+html[data-theme='glass'] .no-data-container {
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.36);
+}
+
+html[data-theme='glass'][data-glass-color-scheme='light'] .no-data-container {
+  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.72);
+}
+
+html[data-theme='glass'] :is(.v-card, .app-surface, .app-surface-static, .v-dialog) .no-data-container,
+html[data-theme='glass'][data-glass-color-scheme='light']
+  :is(.v-card, .app-surface, .app-surface-static, .v-dialog)
+  .no-data-container {
+  text-shadow: none;
+}
+
 @keyframes no-data-rise-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
 
   to {
@@ -399,152 +458,30 @@ const isAlertRole = computed(() => visualVariant.value === 'server-error' || vis
   }
 }
 
-@keyframes no-data-reel-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (width <= 600px) {
   .no-data-container {
-    min-block-size: 16rem;
-    margin-block: 1rem;
-    padding: 1.75rem 1.25rem;
-  }
-
-  .no-data-stage {
-    min-block-size: 5.5rem;
-  }
-
-  .no-data-medallion {
-    inline-size: 3.5rem;
-    block-size: 3.5rem;
+    min-block-size: 15rem;
+    padding: 1.75rem 1rem;
   }
 
   .no-data-svg {
-    inline-size: 2rem;
-    block-size: 2rem;
+    inline-size: 8.5rem;
+    block-size: 6.5rem;
+  }
+
+  .no-data-custom-stage {
+    inline-size: 7.75rem;
+    block-size: 5.875rem;
+  }
+
+  .error-title {
+    font-size: var(--mp-text-heading);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .no-data-container,
-  .no-data-reel-rotor {
+  .no-data-container {
     animation: none;
   }
-}
-</style>
-
-<style>
-/* 在根节点注入组件语义变量，天然向下继承，避免与 Vue scoped 属性权重冲突。 */
-html[data-theme='plain'][data-glass-color-scheme='dark'] {
-  --nd-halo-alpha: 0.16;
-  --nd-ghost-alpha: 0.085;
-  --nd-frame-color: rgba(255, 255, 255, 0.15);
-  --nd-medallion-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --nd-surface-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-/* 玻璃深色（清透） */
-html[data-theme='glass'] {
-  --nd-halo-alpha: 0.2;
-  --nd-ghost-alpha: 0.095;
-  --nd-frame-color: rgba(255, 255, 255, 0.16);
-  --nd-medallion-bg: rgba(255, 255, 255, 0.05);
-  --nd-medallion-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px -10px rgba(0, 0, 0, 0.45);
-  --nd-surface-border: 1px solid var(--mp-reading-border);
-  --nd-surface-bg:
-    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.08)), transparent 42%),
-    var(--mp-reading-surface);
-  --nd-surface-shadow:
-    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.12)),
-    var(--glass-v3-shadow, 0 12px 30px rgba(0, 0, 0, 0.22));
-  --nd-surface-filter: var(--glass-native-surface-backdrop-filter);
-}
-
-/* 玻璃深色（色调） */
-html[data-theme='glass'][data-glass-appearance='tinted'] {
-  --nd-surface-bg:
-    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.08)), transparent 42%),
-    linear-gradient(
-      135deg,
-      rgba(
-        var(--glass-material-accent-rgb, var(--v-theme-primary)),
-        clamp(0.08, var(--glass-v3-card-tint, 0.11), 0.18)
-      ),
-      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.04)
-    ),
-    var(--mp-reading-surface);
-}
-
-/* 玻璃深色（磨砂） */
-html[data-theme='glass'][data-glass-appearance='frosted'] {
-  --nd-surface-bg:
-    linear-gradient(128deg, rgba(255, 255, 255, var(--glass-v3-sheen, 0.12)), transparent 44%),
-    rgba(var(--glass-popup-rgb, 33, 35, 41), 0.54);
-  --nd-surface-filter: blur(var(--glass-popup-blur, 24px)) saturate(135%);
-}
-
-/* 玻璃浅色（清透） */
-html[data-theme='glass'][data-glass-color-scheme='light'] {
-  --nd-halo-alpha: 0.13;
-  --nd-ghost-alpha: 0.065;
-  --nd-frame-color: rgba(15, 23, 42, 0.15);
-  --nd-medallion-bg: rgba(255, 255, 255, 0.68);
-  --nd-medallion-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 6px 18px -10px rgba(15, 23, 42, 0.16);
-  --nd-surface-border: 1px solid var(--mp-reading-border);
-  --nd-surface-bg: linear-gradient(128deg, rgba(255, 255, 255, 0.55), transparent 44%), var(--mp-reading-surface);
-  --nd-surface-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.86), var(--glass-v3-shadow, 0 10px 24px -10px rgba(15, 23, 42, 0.14));
-  --nd-surface-filter: var(--glass-native-surface-backdrop-filter);
-}
-
-/* 玻璃浅色（色调） */
-html[data-theme='glass'][data-glass-color-scheme='light'][data-glass-appearance='tinted'] {
-  --nd-surface-border: 1px solid
-    color-mix(in srgb, rgba(15, 23, 42, 0.1) 72%, rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.28));
-  --nd-surface-bg:
-    linear-gradient(128deg, rgba(255, 255, 255, 0.58), transparent 44%),
-    linear-gradient(
-      135deg,
-      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.13),
-      rgba(var(--glass-material-accent-rgb, var(--v-theme-primary)), 0.06)
-    ),
-    var(--mp-reading-surface);
-}
-
-/* 玻璃浅色（磨砂） */
-html[data-theme='glass'][data-glass-color-scheme='light'][data-glass-appearance='frosted'] {
-  --nd-surface-bg: linear-gradient(128deg, rgba(255, 255, 255, 0.62), transparent 46%), rgba(255, 255, 255, 0.72);
-  --nd-surface-filter: blur(20px) saturate(150%);
-}
-
-/* 降低透明度辅助模式回退至高对比实色表面。 */
-@media (prefers-reduced-transparency: reduce) {
-  html[data-theme='glass'] {
-    --nd-surface-border: 1px solid var(--mp-border);
-    --nd-surface-bg: rgb(var(--mp-surface-rgb));
-    --nd-surface-shadow: none;
-    --nd-surface-filter: none;
-  }
-}
-
-/* 嵌套在卡片、弹窗或独立错误页外壳内时直接覆盖自身变量为透明无框，避免双层套壳与重复采样。 */
-:is(.v-card, .app-surface, .app-surface-static, .v-dialog, .mp-error-page__card) .no-data-container {
-  --nd-surface-border: 0;
-  --nd-surface-bg: transparent;
-  --nd-surface-shadow: none;
-  --nd-surface-filter: none;
-
-  inline-size: 100%;
-  max-inline-size: none;
-  margin: 0;
-  padding: clamp(1.75rem, 4vw, 2.5rem) clamp(1rem, 3vw, 1.5rem);
-  border-radius: 0;
-}
-
-/* 应用进入后台暂停装饰动画时同步暂停胶片旋转。 */
-.app-wrapper--decorative-motion-paused .no-data-reel-rotor {
-  animation-play-state: paused !important;
 }
 </style>

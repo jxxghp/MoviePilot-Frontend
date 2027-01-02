@@ -1266,7 +1266,7 @@ describe('本地媒体库', () => {
     expect(screen.getAllByText('149 分钟')).toHaveLength(1)
   })
 
-  it('剧集横向滚动列表移除独立分页栏，仅滚动到左右顶点且存在对应页时浮动显示翻页箭头', async () => {
+  it('剧集横向列表隐藏滚动条，提供左右翻页按钮先按可视区平滑滑动，抵边后再衔接后端上下页', async () => {
     calls.get.mockImplementation((url: string, { params }: { params?: Record<string, unknown> } = {}) => {
       if (url.endsWith('/library')) return [{ id: 'tv', name: '剧集' }]
       if (url.endsWith('/detail')) {
@@ -1310,31 +1310,42 @@ describe('本地媒体库', () => {
 
     const strip = container.querySelector('.ll-episode-strip') as HTMLElement
     Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: 2000 })
-    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 400 })
+    Object.defineProperty(strip, 'clientWidth', { configurable: true, value: 560 })
+    const scrollTo = vi.fn(({ left }: ScrollToOptions) => {
+      strip.scrollLeft = left ?? 0
+    })
+    strip.scrollTo = scrollTo as typeof strip.scrollTo
     strip.scrollLeft = 0
     await fireEvent.scroll(strip)
-    expect(screen.queryByRole('button', { name: '上一页' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '下一页' })).toBeNull()
 
-    strip.scrollLeft = 800
-    await fireEvent.scroll(strip)
+    // 处于第 1 页左起点时仅显示右侧按钮，点击先按可视区平滑向右滚动而不立刻请求下一页。
     expect(screen.queryByRole('button', { name: '上一页' })).toBeNull()
-    expect(screen.queryByRole('button', { name: '下一页' })).toBeNull()
-
-    strip.scrollLeft = 1600
-    await fireEvent.scroll(strip)
     const nextBtn = await screen.findByRole('button', { name: '下一页' })
-    expect(screen.queryByRole('button', { name: '上一页' })).toBeNull()
-
     await fireEvent.click(nextBtn)
+    expect(scrollTo).toHaveBeenCalledWith({ behavior: 'smooth', left: 532, top: 0 })
+    expect(screen.getByText('第1集标题')).toBeTruthy()
+
+    // 位于中间区域时左右切换按钮同时可用，点击左侧平滑回滚。
+    await fireEvent.scroll(strip)
+    const prevBtn = await screen.findByRole('button', { name: '上一页' })
+    expect(screen.getByRole('button', { name: '下一页' })).toBeTruthy()
+    await fireEvent.click(prevBtn)
+    expect(scrollTo).toHaveBeenLastCalledWith({ behavior: 'smooth', left: 0, top: 0 })
+
+    // 滚动抵右边界后再次点击右侧按钮，无缝请求后端第 2 页。
+    strip.scrollLeft = 1440
+    await fireEvent.scroll(strip)
+    await fireEvent.click(await screen.findByRole('button', { name: '下一页' }))
     expect(await screen.findByText('第21集标题')).toBeTruthy()
+
+    // 进入第 2 页起点后左右按钮均可用（左侧衔接第 1 页，右侧可继续滑向本页尾部）。
     const nextStrip = container.querySelector('.ll-episode-strip') as HTMLElement
     Object.defineProperty(nextStrip, 'scrollWidth', { configurable: true, value: 2000 })
-    Object.defineProperty(nextStrip, 'clientWidth', { configurable: true, value: 400 })
+    Object.defineProperty(nextStrip, 'clientWidth', { configurable: true, value: 560 })
     nextStrip.scrollLeft = 0
     await fireEvent.scroll(nextStrip)
     expect(await screen.findByRole('button', { name: '上一页' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '下一页' })).toBeNull()
+    expect(await screen.findByRole('button', { name: '下一页' })).toBeTruthy()
   })
 
   it('MKV 仅默认切到同一版本的自适应流，支持原画时保留直出', () => {
